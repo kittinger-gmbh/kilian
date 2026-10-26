@@ -98,10 +98,26 @@ design for cost than to retrofit it.
 
 ## Development Workflow & Quality Gates
 
-This project is maintained by a single developer but follows team-grade practices:
+This project is maintained by a single developer but follows team-grade practices.
+
+**Enforcement model**: The repository is private on a free GitHub plan, where branch protection,
+rulesets, and GitHub secret scanning are unavailable. The rules below are therefore enforced by
+this constitution, not by the platform. They bind the maintainer and every automated agent
+(including AI coding assistants) equally; the absence of a technical block is never permission to
+bypass a rule. If the plan or visibility changes, these rules MUST also be configured as platform
+branch protection.
 
 - **Protected `main`**: Direct pushes to `main` are prohibited. All changes land via pull request,
-  including the maintainer's own.
+  including the maintainer's own. Work happens on a short-lived branch (`<type>/<short-name>`,
+  e.g. `feat/…`, `fix/…`, `docs/…`), never on `main`.
+- **No history rewriting on `main`**: Force-pushes to `main`, deleting `main`, and rewriting
+  published commits on `main` are prohibited.
+- **Merge preconditions**: A PR MAY be merged only when all CI gates are green, every review
+  comment is resolved, and the branch is up to date with `main`. Merging with failing or skipped
+  gates is prohibited. Until CI exists for a gate, the PR description MUST state that gate's
+  result from a local run.
+- **Agents**: Automated agents MUST NOT push to `main`, merge PRs, or force-push any branch without
+  an explicit instruction from the maintainer for that specific action.
 - **Feature flow**: Non-trivial work follows Spec Kit: `/speckit-specify` → `/speckit-plan` →
   `/speckit-tasks` → `/speckit-implement`. Plans MUST include a Constitution Check against this
   document.
@@ -111,7 +127,8 @@ This project is maintained by a single developer but follows team-grade practice
   - Linting, formatting, and static analysis (including .NET analyzers)
   - Dependency vulnerability scanning (e.g., `npm audit`, `dotnet list package --vulnerable`,
     GitHub Dependabot alerts)
-  - Secret scanning and SAST (e.g., CodeQL)
+  - Secret scanning and SAST run in CI (e.g., gitleaks, Semgrep, .NET security analyzers), since
+    GitHub-native secret scanning and code scanning are unavailable on this plan
   - IaC validation (Bicep lint/build and `az deployment what-if`)
 - **Review**: Each PR MUST be self-reviewed against a checklist covering the five principles;
   automated review tooling SHOULD be used as a second reviewer.
