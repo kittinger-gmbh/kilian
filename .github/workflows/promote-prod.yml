@@ -1,0 +1,67 @@
+# Manual gate for production. Run it from main with the git SHA of an image that already passed in dev.
+# It refuses tags that were not deployed to dev successfully (including the /health/ready smoke test),
+# so a broken build cannot reach prod by merging. Rollback = promote an older SHA that was good in dev.
+name: Promote to prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (git SHA) to promote; it must have a successful dev deployment
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Never run two deployments at once, and never cancel one halfway (same group as deploy.yml).
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if ! [[ "$INPUT_TAG" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::tag must be a git SHA"
+            exit 1
+          fi
+          full=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${INPUT_TAG}" --jq .sha)
+          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${full}" --jq .status)
+          if [[ "$status" != "identical" && "$status" != "behind" ]]; then
+            echo "::error::${full} is not part of main"
+            exit 1
+          fi
+          ok=0
+          for id in $(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=dev&sha=${full}" --jq '.[].id'); do
+            state=$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${id}/statuses" --jq '.[0].state')
+            [[ "$state" == "success" ]] && ok=1
+          done
+          if [[ "$ok" != 1 ]]; then
+            echo "::error::${full} has no successful dev deployment; deploy and verify it in dev first"
+            exit 1
+          fi
+          # The image is tagged with the full commit SHA by deploy.yml.
+          echo "tag=${full}" >> "$GITHUB_OUTPUT"
+
+  deploy-prod:
+    needs: verify
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: prod
+      tag: ${{ needs.verify.outputs.tag }}
+    permissions:
+      contents: read
+      id-token: write

@@ -1,0 +1,25 @@
+using '../main.bicep'
+
+// Non-secret values only. Ids come from the environment (GitHub variables in deploy.yml, shell locally).
+param environmentName = 'prod'
+param location = 'westeurope'
+param sharedResourceGroupName = readEnvironmentVariable('SHARED_RG', 'rg-kilian-shared')
+param acrName = readEnvironmentVariable('ACR_NAME', 'crkiliandev0000')
+param image = readEnvironmentVariable('IMAGE', 'crkiliandev0000.azurecr.io/kilian:prod')
+param releaseVersion = readEnvironmentVariable('RELEASE_VERSION', 'prod')
+param tenantId = readEnvironmentVariable('AUTH_TENANT_ID', '00000000-0000-0000-0000-000000000000')
+param clientId = readEnvironmentVariable('AUTH_CLIENT_ID', '00000000-0000-0000-0000-000000000000')
+param alertEmail = readEnvironmentVariable('ALERT_EMAIL', 'alerts@example.invalid')
+
+// Cost-relevant settings, explicit (research R6). Set minReplicas = 1 if SC-003 (cold start) is missed.
+param minReplicas = 0
+param maxReplicas = 2
+param cpu = '0.25'
+param memory = '0.5Gi'
+param logDailyCapGb = '0.5'
+param budgetAmountEur = 10
+param deployAlerts = true
+
+// Custom domain with a free managed certificate. Two steps: (1) deploy with '' and create the DNS records
+// (CNAME -> app FQDN, TXT asuid.<host> -> customDomainVerificationId); (2) set the domain and redeploy.
+param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')

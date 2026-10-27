@@ -1,0 +1,21 @@
+.page {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+  color: var(--color-text);
+}
+
+.button {
+  margin-top: 1rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-brand-hover);
+}

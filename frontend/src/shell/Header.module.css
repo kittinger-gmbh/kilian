@@ -1,0 +1,56 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.brand {
+  flex: none;
+}
+
+.sidebarSlot {
+  flex: none;
+}
+
+.section {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebarSlot:empty {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .header {
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+}
+
+/* Desktop: the logo column is as wide as the sidebar, so the sidebar edge continues up through the header
+   and the tabs start exactly where the section content starts. */
+@media (min-width: 768px) {
+  .header {
+    gap: 0;
+    padding: 0 1rem 0 0;
+  }
+
+  .brand {
+    box-sizing: border-box;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    width: 16rem;
+    padding: 0.5rem 1rem;
+    border-right: 1px solid var(--color-border);
+  }
+}

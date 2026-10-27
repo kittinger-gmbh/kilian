@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kilian.Api/Kilian.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kilian.Api.UnitTests/Kilian.Api.UnitTests.csproj" />
+    <Project Path="tests/Kilian.Api.IntegrationTests/Kilian.Api.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

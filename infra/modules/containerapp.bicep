@@ -1,0 +1,122 @@
+// Container Apps consumption environment + app (research R6, R9, R14).
+param environmentName string
+param location string
+param acrLoginServer string
+param userAssignedIdentityId string
+param image string
+param releaseVersion string
+param tenantId string
+param clientId string
+param appInsightsConnectionString string
+@minValue(0)
+param minReplicas int = 0
+@minValue(1)
+param maxReplicas int = 2
+param cpu string = '0.25'
+param memory string = '0.5Gi'
+@description('Optional custom domain (prod). Needs DNS records first; see infra/env/prod.bicepparam.')
+param customDomain string = ''
+
+resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: 'cae-kilian-${environmentName}'
+  location: location
+  properties: {
+    // Console logs are not duplicated into Log Analytics (no appLogsConfiguration destination);
+    // telemetry goes to Application Insights via OpenTelemetry.
+    workloadProfiles: [
+      { name: 'Consumption', workloadProfileType: 'Consumption' }
+    ]
+  }
+}
+
+resource certificate 'Microsoft.App/managedEnvironments/managedCertificates@2024-03-01' = if (!empty(customDomain)) {
+  parent: env
+  name: 'cert-${replace(customDomain, '.', '-')}'
+  location: location
+  properties: {
+    subjectName: customDomain
+    domainControlValidation: 'HTTP'
+  }
+}
+
+resource app 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-kilian-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${userAssignedIdentityId}': {} }
+  }
+  properties: {
+    managedEnvironmentId: env.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        allowInsecure: false
+        customDomains: empty(customDomain) ? [] : [
+          {
+            name: customDomain
+            bindingType: 'SniEnabled'
+            certificateId: certificate.id
+          }
+        ]
+      }
+      registries: [
+        {
+          server: acrLoginServer
+          identity: userAssignedIdentityId
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'kilian'
+          image: image
+          resources: {
+            cpu: json(cpu)
+            memory: memory
+          }
+          // Deliberately NOT set: ASPNETCORE_ENVIRONMENT=E2E and Testing__EnableTestAuth (research R15).
+          env: [
+            { name: 'Auth__TenantId', value: tenantId }
+            { name: 'Auth__ClientId', value: clientId }
+            { name: 'RELEASE_VERSION', value: releaseVersion }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
+          ]
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: { path: '/health/live', port: 8080 }
+              periodSeconds: 10
+              failureThreshold: 3
+            }
+            {
+              type: 'Readiness'
+              httpGet: { path: '/health/ready', port: 8080 }
+              periodSeconds: 10
+              failureThreshold: 3
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: maxReplicas
+        rules: [
+          {
+            name: 'http'
+            http: { metadata: { concurrentRequests: '50' } }
+          }
+        ]
+      }
+    }
+  }
+}
+
+output appId string = app.id
+output appName string = app.name
+output fqdn string = app.properties.configuration.ingress.fqdn

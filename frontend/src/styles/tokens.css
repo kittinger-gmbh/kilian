@@ -1,0 +1,15 @@
+/* Design tokens from specs/001-app-foundation/research.md (R11). Contrast values are measured
+   against the surface each colour sits on. */
+:root {
+  --color-brand: rgb(150, 68, 27); /* active tab marker, primary buttons, links, focus ring */
+  --color-brand-hover: rgb(122, 55, 22); /* hover and pressed primary; white text 8.80 : 1 */
+  --color-bg: rgb(248, 246, 245); /* header and page background */
+  --color-surface-sidebar: rgb(238, 233, 229); /* sidebar background */
+  --color-border: rgb(215, 207, 201); /* header and sidebar separators (decorative) */
+  --color-text: rgb(46, 29, 20); /* body text; 14.97 : 1 on the page background */
+  --color-text-muted: rgb(107, 88, 78); /* secondary text; 6.23 : 1 on the page background */
+  --color-on-brand: rgb(255, 255, 255); /* text on rust buttons; 6.69 : 1 */
+  --color-danger: rgb(178, 34, 34); /* errors; 6.20 : 1 */
+  --color-success: rgb(46, 107, 62); /* success; 5.93 : 1 */
+  --color-warning: rgb(138, 90, 0); /* warnings; 5.50 : 1 */
+}

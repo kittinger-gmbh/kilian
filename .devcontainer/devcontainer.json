@@ -1,0 +1,9 @@
+{
+  "name": "kilian",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:1-10.0",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+  },
+  "forwardPorts": [5000, 8080, 5173],
+  "postCreateCommand": "dotnet --version && node --version"
+}

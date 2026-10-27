@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+
+FROM docker.io/library/node:24 AS spa
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
+WORKDIR /src/backend
+COPY backend/ ./
+RUN dotnet restore src/Kilian.Api/Kilian.Api.csproj
+RUN dotnet publish src/Kilian.Api/Kilian.Api.csproj -c Release --no-restore -o /out
+COPY --from=spa /src/frontend/dist/ /out/wwwroot/
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
+ARG RELEASE_VERSION=dev
+ENV RELEASE_VERSION=${RELEASE_VERSION} \
+    ASPNETCORE_URLS=http://+:8080
+WORKDIR /app
+COPY --from=api /out/ ./
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Kilian.Api.dll"]

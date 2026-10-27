@@ -1,0 +1,67 @@
+.nav {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* The strip scrolls sideways only when the tabs do not fit; otherwise no scrollbar shows. */
+.list {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.item {
+  flex: none;
+}
+
+.link {
+  display: block;
+  padding: 0.75rem 0.75rem 0.625rem;
+  border-bottom: 3px solid transparent;
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link:hover {
+  color: var(--color-brand);
+}
+
+/* Active tab: rust marker under the label. */
+.active {
+  border-bottom-color: var(--color-brand);
+  color: var(--color-brand);
+  font-weight: 600;
+}
+
+/* Desktop: first tab label lines up with the section content (main has 1rem padding). */
+@media (min-width: 768px) {
+  .nav {
+    padding-inline-start: 0.5rem;
+  }
+
+  .link {
+    padding-inline: 1rem;
+  }
+}
+
+/* Phone menu: vertical list, active entry marked by a rust bar on the left. */
+.menu .list {
+  flex-direction: column;
+  gap: 0;
+  overflow: visible;
+}
+
+.menu .link {
+  padding: 0.75rem 0.75rem;
+  border-bottom: 0;
+  border-left: 3px solid transparent;
+}
+
+.menu .active {
+  border-left-color: var(--color-brand);
+}

@@ -1,0 +1,116 @@
+// kilian environment (T077): Container App on a consumption environment, monitoring, identity for ACR pull,
+// prod alerts and a budget. One deployment per environment into its own resource group:
+//   az deployment group create -g rg-kilian-<env> -f infra/main.bicep -p infra/env/<env>.bicepparam
+// The registry lives in infra/shared.bicep. The Entra app registration lives in infra/identity.bicep.
+// No secrets: the image is pulled with a managed identity; tenant/client ids and the App Insights
+// connection string are configuration. The E2E test-auth switches are intentionally never set here.
+targetScope = 'resourceGroup'
+
+@allowed(['dev', 'prod'])
+param environmentName string
+param location string = resourceGroup().location
+
+@description('Resource group and name of the shared registry (infra/shared.bicep).')
+param sharedResourceGroupName string
+param acrName string
+
+@description('Full image reference, e.g. <acr>.azurecr.io/kilian:<git-sha>.')
+param image string
+@description('Value of RELEASE_VERSION; normally the git SHA.')
+param releaseVersion string
+
+@description('Entra tenant id (non-secret).')
+param tenantId string
+@description('Client id of the kilian-<env> app registration (non-secret).')
+param clientId string
+
+@minValue(0)
+param minReplicas int = 0
+@minValue(1)
+param maxReplicas int = 2
+param cpu string = '0.25'
+param memory string = '0.5Gi'
+
+@description('Log Analytics daily cap in GB.')
+param logDailyCapGb string = '0.5'
+
+@description('Custom domain for prod; empty for none. Create the CNAME/TXT DNS records first.')
+param customDomain string = ''
+
+@description('Deploy the three alert rules (prod only).')
+param deployAlerts bool = false
+@description('Recipient of alert and budget e-mails.')
+param alertEmail string
+param budgetAmountEur int = 10
+
+resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
+  name: acrName
+  scope: resourceGroup(sharedResourceGroupName)
+}
+
+resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-kilian-${environmentName}'
+  location: location
+}
+
+module acrPull 'modules/acrpull.bicep' = {
+  name: 'acrpull-${environmentName}'
+  scope: resourceGroup(sharedResourceGroupName)
+  params: {
+    acrName: acrName
+    principalId: identity.properties.principalId
+  }
+}
+
+module monitoring 'modules/monitoring.bicep' = {
+  name: 'monitoring'
+  params: {
+    environmentName: environmentName
+    location: location
+    dailyCapGb: logDailyCapGb
+  }
+}
+
+module app 'modules/containerapp.bicep' = {
+  name: 'containerapp'
+  dependsOn: [acrPull] // role must exist before the first image pull
+  params: {
+    environmentName: environmentName
+    location: location
+    acrLoginServer: registry.properties.loginServer
+    userAssignedIdentityId: identity.id
+    image: image
+    releaseVersion: releaseVersion
+    tenantId: tenantId
+    clientId: clientId
+    appInsightsConnectionString: monitoring.outputs.connectionString
+    minReplicas: minReplicas
+    maxReplicas: maxReplicas
+    cpu: cpu
+    memory: memory
+    customDomain: customDomain
+  }
+}
+
+module alerts 'modules/alerts.bicep' = if (deployAlerts) {
+  name: 'alerts'
+  params: {
+    environmentName: environmentName
+    location: location
+    containerAppId: app.outputs.appId
+    appInsightsId: monitoring.outputs.insightsId
+    alertEmail: alertEmail
+  }
+}
+
+module budget 'modules/budget.bicep' = {
+  name: 'budget'
+  params: {
+    environmentName: environmentName
+    amount: budgetAmountEur
+    contactEmail: alertEmail
+  }
+}
+
+output appName string = app.outputs.appName
+output fqdn string = app.outputs.fqdn
