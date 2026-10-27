@@ -44,5 +44,13 @@
         "vite": "^8.3.4",
         "vitest": "^5.0.5",
         "vitest-axe": "^0.1.0"
+    },
+    "overrides": {
+        "eslint-plugin-jsx-a11y": {
+            "eslint": "$eslint"
+        },
+        "eslint-plugin-react": {
+            "eslint": "$eslint"
+        }
     }
 }
