@@ -65,7 +65,7 @@ describe("api client", () => {
 
   it("on InteractionRequiredAuthError does the same without calling the API", async () => {
     const { auth, onSessionExpired, client } = setup(
-      vi.fn().mockRejectedValue(new InteractionRequiredAuthError("login_required")),
+      vi.fn().mockRejectedValue(new InteractionRequiredAuthError("login_required", "")),
     );
 
     await expect(client.getJson("/api/me")).rejects.toBeInstanceOf(SessionExpiredError);
