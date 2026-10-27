@@ -30,7 +30,7 @@
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",
         "@vitejs/plugin-react": "^5.0.0",
-        "eslint": "^9.0.0",
+        "eslint": "^10.13.0",
         "eslint-plugin-jsx-a11y": "^6.10.0",
         "eslint-plugin-react": "^7.37.0",
         "eslint-plugin-react-hooks": "^7.1.1",
@@ -44,5 +44,13 @@
         "vite": "^8.3.4",
         "vitest": "^5.0.5",
         "vitest-axe": "^0.1.0"
+    },
+    "overrides": {
+        "eslint-plugin-jsx-a11y": {
+            "eslint": "$eslint"
+        },
+        "eslint-plugin-react": {
+            "eslint": "$eslint"
+        }
     }
 }
