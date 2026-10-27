@@ -1,0 +1,72 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderApp, setViewport } from "./shellTestUtils";
+
+beforeEach(() => setViewport(false));
+afterEach(() => vi.restoreAllMocks());
+
+describe("AppShell", () => {
+  it("has logo, main navigation, user menu, a skip link and a main landmark", () => {
+    renderApp("/start");
+    const header = screen.getByRole("banner");
+    expect(header.querySelector("img[alt='kilian']")).not.toBeNull();
+    expect(screen.getByRole("navigation", { name: "Hauptmenü" })).toBeTruthy();
+    expect(screen.getByText("Angemeldet als Erika Muster")).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Aktionen" })).toBeTruthy();
+    const main = screen.getByRole("main");
+    const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
+    expect(skip.getAttribute("href")).toBe(`#${main.id}`);
+    expect(main.id).not.toBe("");
+  });
+
+  it("shows only one Hauptmenü navigation and no burger on desktop", () => {
+    renderApp("/start");
+    expect(screen.getAllByRole("navigation", { name: "Hauptmenü" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Menü öffnen" })).toBeNull();
+  });
+
+  it("shows the current section name and a burger instead of the tabs on the phone", () => {
+    setViewport(true);
+    renderApp("/artikelverwaltung");
+    const header = screen.getByRole("banner");
+    expect(header.textContent).toContain("Artikelverwaltung");
+    expect(screen.queryByRole("navigation", { name: "Hauptmenü" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Benutzermenü" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Menü öffnen" })).toBeTruthy();
+  });
+
+  it("redirects / to /start and greets the user by name", () => {
+    const router = renderApp("/");
+    expect(router.state.location.pathname).toBe("/start");
+    expect(screen.getByRole("heading", { name: "Willkommen, Erika Muster!" })).toBeTruthy();
+  });
+
+  it.each([
+    ["/start", "Start"],
+    ["/artikelverwaltung", "Artikelverwaltung"],
+    ["/admin", "Admin"],
+    ["/gibt-es-nicht", "Seite nicht gefunden"],
+  ])("sets the document title for %s", (path, section) => {
+    renderApp(path);
+    expect(document.title).toBe(`${section} – kilian`);
+  });
+
+  it("shows the not-found page with a link back to Start", async () => {
+    const router = renderApp("/gibt-es-nicht");
+    expect(screen.getByRole("heading", { name: "Seite nicht gefunden" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Zur Startseite" }));
+    expect(router.state.location.pathname).toBe("/start");
+  });
+
+  it("makes no network request when switching tabs", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const router = renderApp("/start");
+    const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
+    await userEvent.click(nav.querySelector("a[href='/artikelverwaltung']")!);
+    expect(router.state.location.pathname).toBe("/artikelverwaltung");
+    await userEvent.click(nav.querySelector("a[href='/admin']")!);
+    expect(router.state.location.pathname).toBe("/admin");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

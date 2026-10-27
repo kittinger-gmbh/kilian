@@ -1,0 +1,36 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1rem;
+}
+
+.main:focus {
+  outline: none;
+}
+
+/* Visible only while focused, so keyboard users can jump past the header. */
+.skip {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 20;
+  padding: 0.5rem 1rem;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.skip:focus {
+  top: 0.5rem;
+}
