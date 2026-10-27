@@ -1,0 +1,91 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Rollback: redeploy this existing image tag (a previous git SHA) instead of building"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Never run two deployments at once, and never cancel one halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  SHARED_RG: ${{ vars.SHARED_RG }}
+  ACR_NAME: ${{ vars.ACR_NAME }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+        run: |
+          tag="${INPUT_TAG:-$GITHUB_SHA}"
+          if ! [[ "$tag" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::image tag must be a git SHA"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    # Skipped on rollback: the image already exists in ACR.
+    if: inputs.image_tag == ''
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy shared registry
+        run: >
+          az deployment group create
+          --resource-group "$SHARED_RG"
+          --template-file infra/shared.bicep
+          --parameters acrName="$ACR_NAME"
+      - name: Build and push image (once, tagged with the git SHA)
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          az acr login --name "$ACR_NAME"
+          image="$ACR_NAME.azurecr.io/kilian:$TAG"
+          docker build --build-arg RELEASE_VERSION="$TAG" -t "$image" .
+          docker push "$image"
+
+  deploy-dev:
+    needs: [prepare, build]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: dev
+      tag: ${{ needs.prepare.outputs.tag }}
+    permissions:
+      contents: read
+      id-token: write
+
+  deploy-prod:
+    needs: [prepare, deploy-dev]
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: prod
+      tag: ${{ needs.prepare.outputs.tag }}
+    permissions:
+      contents: read
+      id-token: write

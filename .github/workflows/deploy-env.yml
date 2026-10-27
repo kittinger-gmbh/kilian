@@ -1,0 +1,71 @@
+# Reusable: deploy one environment from an image that already exists in ACR (called by deploy.yml).
+name: Deploy environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: dev or prod (also the GitHub environment name)
+        required: true
+        type: string
+      tag:
+        description: Image tag (git SHA) to deploy
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SHARED_RG: ${{ vars.SHARED_RG }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      AUTH_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
+      ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+      CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+      RELEASE_VERSION: ${{ inputs.tag }}
+      ENV_NAME: ${{ inputs.environment }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy infrastructure
+        id: infra
+        run: |
+          export IMAGE="${ACR_NAME}.azurecr.io/kilian:${RELEASE_VERSION}"
+          fqdn=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters "infra/env/${ENV_NAME}.bicepparam" \
+            --query properties.outputs.fqdn.value -o tsv)
+          echo "fqdn=$fqdn" >> "$GITHUB_OUTPUT"
+      - name: Point the app at the image
+        run: |
+          app=$(az containerapp list --resource-group "$RESOURCE_GROUP" --query "[0].name" -o tsv)
+          az containerapp update --resource-group "$RESOURCE_GROUP" --name "$app" \
+            --image "${ACR_NAME}.azurecr.io/kilian:${RELEASE_VERSION}"
+      - name: Smoke test /health/ready
+        env:
+          FQDN: ${{ steps.infra.outputs.fqdn }}
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "https://${FQDN}/health/ready"; then
+              echo
+              curl -fsS "https://${FQDN}/app-config.json" | grep -q "$RELEASE_VERSION" || { echo "::error::releaseVersion mismatch"; exit 1; }
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::/health/ready did not become healthy"
+          exit 1

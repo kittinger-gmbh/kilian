@@ -1,0 +1,25 @@
+// Monthly budget for the environment's resource group with alerts at 50/80/100 % (research R6).
+param environmentName string
+param amount int = 10
+param contactEmail string
+@description('First day of a month, yyyy-MM-01. The default is the current month.')
+param startDate string = utcNow('yyyy-MM-01')
+
+var thresholds = [50, 80, 100]
+
+resource budget 'Microsoft.Consumption/budgets@2023-05-01' = {
+  name: 'budget-kilian-${environmentName}'
+  properties: {
+    category: 'Cost'
+    amount: amount
+    timeGrain: 'Monthly'
+    timePeriod: { startDate: startDate }
+    notifications: toObject(thresholds, t => 'actual-${t}', t => {
+      enabled: true
+      operator: 'GreaterThanOrEqualTo'
+      threshold: t
+      thresholdType: 'Actual'
+      contactEmails: [contactEmail]
+    })
+  }
+}

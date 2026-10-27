@@ -1,0 +1,177 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore backend
+      - name: Format
+        run: dotnet format backend --verify-no-changes
+      - name: Build (warnings as errors via Directory.Build.props)
+        run: dotnet build backend --no-restore -c Release
+      - name: Test
+        run: dotnet test backend --no-build -c Release
+      - name: Vulnerable packages
+        run: |
+          dotnet list backend package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::Vulnerable NuGet packages found"
+            exit 1
+          fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run api:check
+      - run: npm run brand:check
+      - run: npm audit --audit-level=high
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  semgrep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install semgrep==1.95.0
+      - run: semgrep scan --config p/default --error --metrics=off
+
+  bicep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint and build
+        run: |
+          az bicep install
+          for f in infra/shared.bicep infra/identity.bicep infra/main.bicep; do
+            az bicep lint --file "$f"
+            az bicep build --file "$f" --stdout > /dev/null
+          done
+          for f in infra/env/dev.bicepparam infra/env/prod.bicepparam; do
+            az bicep build-params --file "$f" --stdout > /dev/null
+          done
+      - name: No E2E test-auth switches in infrastructure
+        run: |
+          if grep -rEn "Testing__EnableTestAuth|ASPNETCORE_ENVIRONMENT" infra/ --include='*.bicep' --include='*.bicepparam' | grep -v '^\S*:[0-9]*:\s*//'; then
+            echo "::error::Infrastructure must not set E2E/test-auth switches"
+            exit 1
+          fi
+
+  bicep-what-if:
+    # Needs OIDC, which is unavailable to fork PRs and before the Azure side is set up.
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.AZURE_CLIENT_ID != ''
+    needs: bicep
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SHARED_RG: ${{ vars.SHARED_RG }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      AUTH_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
+      ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+      IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/kilian:what-if
+      RELEASE_VERSION: what-if
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: >
+          az deployment group what-if
+          --resource-group "${{ vars.RESOURCE_GROUP }}"
+          --template-file infra/main.bicep
+          --parameters infra/env/dev.bicepparam
+
+  image-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --build-arg RELEASE_VERSION="${{ github.sha }}" -t kilian:ci .
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: kilian:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          format: table
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start the image in E2E mode
+        # E2E-only switches (research R15). Dummy ids: the E2E test-auth adapter replaces Entra.
+        run: |
+          docker run -d --name kilian-e2e -p 8080:8080 \
+            -e ASPNETCORE_ENVIRONMENT=E2E \
+            -e Testing__EnableTestAuth=true \
+            -e Auth__TenantId=00000000-0000-0000-0000-000000000000 \
+            -e Auth__ClientId=00000000-0000-0000-0000-000000000001 \
+            kilian:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/health/ready && exit 0
+            sleep 2
+          done
+          docker logs kilian-e2e
+          exit 1
+      - name: Install Playwright
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright E2E
+        working-directory: frontend
+        run: npm run e2e
+      - name: Container logs
+        if: failure()
+        run: docker logs kilian-e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: frontend/test-results
+          if-no-files-found: ignore
