@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, NetworkError, SessionExpiredError, createApiClient } from "../api/client";
 import { useAuth } from "../auth/authContext";
 import { t } from "../i18n/de";
@@ -10,7 +10,7 @@ const REFRESH_AFTER_MS = 15 * 60 * 1000;
 
 type LoadState =
   | { status: "loading" }
-  | { status: "ready"; user: CurrentUser }
+  | { status: "ready"; user: CurrentUser; loadedAt: number }
   | { status: "error"; network: boolean; traceId?: string };
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -20,38 +20,53 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [client, account, scopes, onSessionExpired],
   );
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const loadedAt = useRef(0);
 
-  const load = useCallback(async () => {
+  /** Fetches the current user; resolves to null when the session expired (the auth layer takes over). */
+  const fetchState = useCallback(async (): Promise<LoadState | null> => {
     try {
       const user = await api.getJson<CurrentUser>("/api/me");
-      loadedAt.current = Date.now();
-      setState({ status: "ready", user });
+      return { status: "ready", user, loadedAt: Date.now() };
     } catch (error) {
       if (error instanceof SessionExpiredError) {
-        return;
+        return null;
       }
-      setState({
+      return {
         status: "error",
         network: error instanceof NetworkError,
         traceId: error instanceof ApiError ? error.traceId : undefined,
-      });
+      };
     }
   }, [api]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = useCallback(async () => {
+    const next = await fetchState();
+    if (next) {
+      setState(next);
+    }
+  }, [fetchState]);
 
   useEffect(() => {
+    let active = true;
+    void fetchState().then((next) => {
+      if (active && next) {
+        setState(next);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchState]);
+
+  const loadedAt = state.status === "ready" ? state.loadedAt : 0;
+  useEffect(() => {
     function onFocus() {
-      if (loadedAt.current > 0 && Date.now() - loadedAt.current > REFRESH_AFTER_MS) {
+      if (loadedAt > 0 && Date.now() - loadedAt > REFRESH_AFTER_MS) {
         void load();
       }
     }
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [load]);
+  }, [load, loadedAt]);
 
   const value = useMemo<SessionState | null>(
     () => (state.status === "ready" ? { user: state.user, reload: load } : null),

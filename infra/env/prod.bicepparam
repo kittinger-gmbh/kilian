@@ -21,5 +21,6 @@ param budgetAmountEur = 10
 param deployAlerts = true
 
 // Custom domain with a free managed certificate. Two steps: (1) deploy with '' and create the DNS records
-// (CNAME -> app FQDN, TXT asuid.<host> -> customDomainVerificationId); (2) set the domain and redeploy.
+// (CNAME -> app FQDN, TXT asuid.<host> -> customDomainVerificationId); (2) set the CUSTOM_DOMAIN variable and
+// redeploy. deploy-env.yml adds the hostname to the app before Bicep creates and binds the certificate.
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')
