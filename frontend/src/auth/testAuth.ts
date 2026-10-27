@@ -19,7 +19,7 @@ function decodePayload(token: string): Record<string, unknown> {
 async function fetchToken(persona: string): Promise<string> {
   const response = await fetch(`/test-auth/token?as=${encodeURIComponent(persona)}`);
   if (!response.ok) {
-    throw new InteractionRequiredAuthError("test_auth_unavailable");
+    throw new InteractionRequiredAuthError("test_auth_unavailable", "");
   }
   const body = (await response.json()) as { accessToken: string };
   return body.accessToken;
@@ -98,7 +98,7 @@ export function createTestAuthClient(): AuthClient {
     async acquireTokenSilent() {
       const persona = storage().getItem(PERSONA_KEY);
       if (!persona) {
-        throw new InteractionRequiredAuthError("no_account");
+        throw new InteractionRequiredAuthError("no_account", "");
       }
       return toResult(await fetchToken(persona), "");
     },
