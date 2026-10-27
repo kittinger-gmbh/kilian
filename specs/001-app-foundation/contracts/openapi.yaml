@@ -1,0 +1,148 @@
+openapi: 3.1.0
+info:
+  title: kilian API
+  version: 0.1.0
+  description: |
+    Data interface of kilian. All names are English (FR-025).
+    Served by the same stateless ASP.NET Core container as the SPA (same origin).
+    Authentication: Entra ID access token (`Authorization: Bearer`, audience = app client id, scope
+    `access_as_user`), obtained by the SPA via MSAL.js. No cookies, no server session.
+    Every `/api/*` operation requires a valid token; missing/invalid token → `401`, missing permission → `403`
+    (ProblemDetails). See research R2–R4.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  /api/me:
+    get:
+      operationId: getCurrentUser
+      summary: Current user, role and effective permissions
+      description: Allowed for any signed-in user, including users without a role (role = null), so the UI can show "Konto nicht freigeschaltet".
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/client-errors:
+    post:
+      operationId: reportClientError
+      summary: Report a frontend error for telemetry
+      description: Requires a role (any). Body ≤ 16 KB; rate limited to 20 per user per minute. Must be sent as application/json.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClientErrorReport" }
+      responses:
+        "202": { description: Accepted and logged }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "429": { description: Rate limit exceeded }
+  /app-config.json:
+    get:
+      operationId: getAppConfig
+      summary: Public runtime configuration for the SPA (no secrets)
+      description: "Read by the SPA before MSAL is initialised, so one image works in every environment (research R9). Served with `Cache-Control: no-cache`."
+      security: []
+      responses:
+        "200":
+          description: Runtime configuration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppConfig" }
+  /health/live:
+    get:
+      operationId: getLiveness
+      security: []
+      responses:
+        "200": { description: Process is running }
+  /health/ready:
+    get:
+      operationId: getReadiness
+      security: []
+      responses:
+        "200": { description: Configuration valid and identity provider metadata reachable }
+        "503": { description: Not ready }
+components:
+  securitySchemes:
+    entra:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/authorize
+          tokenUrl: https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token
+          scopes:
+            api://{clientId}/access_as_user: Access kilian as the signed-in user
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired access token
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    Forbidden:
+      description: Signed in, but missing the required role or permission
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    ValidationProblem:
+      description: Invalid request body
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+  schemas:
+    Role:
+      type: string
+      enum: [Admin, User]
+    Permission:
+      type: string
+      enum: [sections.start.view, sections.articles.view, sections.admin.view]
+    CurrentUser:
+      type: object
+      required: [id, displayName, role, permissions]
+      properties:
+        id: { type: string, format: uuid, description: Entra object id (oid) }
+        displayName: { type: string }
+        role:
+          oneOf:
+            - $ref: "#/components/schemas/Role"
+            - type: "null"
+        permissions:
+          type: array
+          items: { $ref: "#/components/schemas/Permission" }
+    ClientErrorReport:
+      type: object
+      required: [message, route, releaseVersion, occurredAt]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 1000 }
+        stack: { type: string, maxLength: 8000 }
+        route: { type: string, maxLength: 300, pattern: "^/" }
+        releaseVersion: { type: string, maxLength: 64 }
+        traceId: { type: string, pattern: "^[0-9a-f]{32}$" }
+        occurredAt: { type: string, format: date-time }
+    AppConfig:
+      type: object
+      required: [tenantId, clientId, apiScope, releaseVersion, authMode]
+      properties:
+        tenantId: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        apiScope: { type: string, example: "api://00000000-0000-0000-0000-000000000000/access_as_user" }
+        releaseVersion: { type: string, description: Git SHA of the image }
+        authMode:
+          type: string
+          enum: [msal, test]
+          description: "`test` only in the fenced E2E environment (research R15)"
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
