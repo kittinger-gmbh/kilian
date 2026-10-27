@@ -1,0 +1,10 @@
+*
+!backend/
+!frontend/
+!Dockerfile
+
+**/bin
+**/obj
+**/node_modules
+specs
+assets

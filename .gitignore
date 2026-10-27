@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+node_modules/
+backend/src/Kilian.Api/wwwroot/
+frontend/dist/
+
+# Local files (appsettings.Development.json is intentionally NOT ignored)
+*.local
+
+# Test output
+frontend/test-results/
+frontend/playwright-report/
+coverage/
+
+# OS / editor
+.DS_Store
+.idea/
+*.swp
+
+# secrets
+.env
+.env.*
+*.pem
+*.pfx
