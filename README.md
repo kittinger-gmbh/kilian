@@ -52,3 +52,9 @@ The full list, with the image scan and the infrastructure build, is in [quicksta
 - `infra/` - Azure infrastructure as Bicep, plus the identity fallback script
 - `specs/` - feature specifications, plans and tasks
 - `Dockerfile` - the single image that serves the API and the SPA
+
+## Deploying
+
+- Merging to `main` builds one image (tagged with the git SHA) and deploys it to **dev** (`deploy.yml`).
+- **Prod is never deployed automatically.** Run the manual workflow **Promote to prod** (`promote-prod.yml`) from `main` with the SHA of an image that has already passed in dev. It refuses a SHA without a successful dev deployment (including the `/health/ready` smoke test). The same workflow is the prod rollback: promote an older SHA.
+- If the GitHub plan is upgraded, additionally add required reviewers to the `prod` environment.
