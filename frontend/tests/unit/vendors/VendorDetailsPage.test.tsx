@@ -158,7 +158,7 @@ describe("Vendor details page (US5)", () => {
     expect(
       fetchMock.mock.calls.filter(([url]) => url === `/api/vendors/${id}/history`),
     ).toHaveLength(1);
-    expect(document.title).toBe("PapierHaus – KILIAN");
+    await waitFor(() => expect(document.title).toBe("PapierHaus – KILIAN"));
     expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
       "/admin/lieferanten",
     );

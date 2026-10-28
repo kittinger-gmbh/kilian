@@ -91,7 +91,7 @@ describe("Tax rate details page (US5)", () => {
       "01.03.2026, 09:00 von Erika Muster",
       "04.03.2026, 14:05 von Max Beispiel",
     ]);
-    expect(document.title).toBe(`${P20} – KILIAN`);
+    await waitFor(() => expect(document.title).toBe(`${P20} – KILIAN`));
 
     const related = screen
       .getByRole("heading", { level: 2, name: t("taxRates.related.heading") })

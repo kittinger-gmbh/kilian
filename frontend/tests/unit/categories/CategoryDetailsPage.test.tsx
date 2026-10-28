@@ -117,7 +117,7 @@ describe("Category details page (US5)", () => {
 
     const h1 = await screen.findByRole("heading", { level: 1, name: "Weihnachten | Kerzen" });
     expect(text(h1)).toBe("Weihnachten | Kerzen");
-    expect(document.title).toBe("Weihnachten | Kerzen – KILIAN");
+    await waitFor(() => expect(document.title).toBe("Weihnachten | Kerzen – KILIAN"));
     const main = screen.getByRole("main");
     expect(within(main).getAllByRole("link")[0]!.textContent).toContain(t("common.back"));
     expect(screen.getAllByRole("term").map(text)).toEqual([
