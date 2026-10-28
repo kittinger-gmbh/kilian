@@ -18,9 +18,11 @@ section, built from native elements like the rest of the shell.
 
 - **Decision**: **Azure SQL Database**, one logical server and one database per environment.
   - **prod**: **Basic (5 DTU, 2 GB)**, always on, with 7-day point-in-time restore included.
-  - **dev**: **General Purpose serverless on the free offer** (`useFreeLimit: true`,
-    `freeLimitExhaustionBehavior: AutoPause`, 0.5–1 vCore, auto-pause after 60 min idle). If the monthly
-    free allowance runs out, dev pauses until the next month instead of billing.
+  - **dev**: **Basic (5 DTU, 2 GB)** as in prod (2026-10-28). The first choice was General Purpose
+    serverless on the free offer, but Azure rejects it in Austria East (`ProvisioningDisabled`: free limit
+    database not supported for the service level objective or region, tested with 1 and 2 vCores), and the
+    subscription cannot create SQL servers in West Europe. The Bicep module still supports the
+    `ServerlessFree` tier for a region that offers it.
   - **Locally, in CI and when self-hosting**: the SQL Server container image
     (`mcr.microsoft.com/mssql/server:2022-latest`), same EF Core provider and same migrations.
 - **Rationale**:
@@ -28,8 +30,8 @@ section, built from native elements like the rest of the shell.
     the same moment" (FR-006): a unique index does exactly that. Append-only history written in the same
     transaction as the vendor change (FR-012d) needs a real transaction across two tables.
   - SQL Server's `rowversion` gives a ready-made, server-maintained concurrency token for ETags (R4).
-  - Cost (Principle V): Basic is a flat ≈ €4.50/month with no cold start; the dev free offer is €0. Both
-    stay inside the existing €10 budget per environment.
+  - Cost (Principle V): Basic is a flat ≈ €4.50/month with no cold start, in dev and in prod. Each stays
+    inside its existing €10 budget per environment.
   - Portability: SQL Server runs in a container, so self-hosting stays a configuration change (001 R9).
 - **Cost estimate** (EUR, approximate list prices; first estimated for West Europe, check the Azure pricing pages for Austria East):
 
@@ -37,9 +39,9 @@ section, built from native elements like the rest of the shell.
   |---|---|---|
   | prod: Azure SQL Database Basic (5 DTU) | flat per month | ≈ €4.50 |
   | prod: backup storage | 7-day PITR, within the included allowance for a database this small | €0 |
-  | dev: Azure SQL Database serverless, free offer | 100,000 vCore-seconds + 32 GB per month free; pauses when exhausted | €0 |
+  | dev: Azure SQL Database Basic (5 DTU) | flat per month (the free serverless offer is not available in Austria East) | ≈ €4.50 |
   | Logical SQL servers | no charge | €0 |
-  | **Added per month** | | **≈ €4.50** (total for kilian ≈ €10–11, of which prod resource group ≈ €5) |
+  | **Added per month** | | **≈ €9** (dev ≈ €4.50 and prod ≈ €4.50) |
 
 - **Alternatives considered**:
   - *Azure SQL serverless (free offer) in prod too*: €0 while idle, but serverless bills at least 0.5

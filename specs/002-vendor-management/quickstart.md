@@ -88,13 +88,12 @@ dev in Azure with real Entra accounts. Each scenario maps to the spec.
 ## Azure (dev, then prod via the pipeline)
 
 1. Deploy `infra/main.bicep` as in 001; it now also creates `sql-kilian-<env>` (Entra-only, the app's
-   managed identity as administrator, TLS 1.2, "Allow Azure services") and the database `kilian` (dev:
-   serverless free offer, auto-pause; prod: Basic). The app receives `ConnectionStrings__Kilian` with
+   managed identity as administrator, TLS 1.2, "Allow Azure services") and the database `kilian` (Basic
+   5 DTU in dev and prod). The app receives `ConnectionStrings__Kilian` with
    `Authentication=Active Directory Managed Identity` and no password.
 2. On first start the app applies the migrations. Check `/health/ready` and then scenario 1 with a real
    Entra Admin account.
-3. Check the cost settings in the portal: dev database shows "Free offer" with auto-pause on exhaustion;
-   prod shows Basic 5 DTU. Budgets are unchanged at €10.
+3. Check the cost settings in the portal: both databases show Basic 5 DTU. Budgets are unchanged at €10.
 4. **Incident access** (maintainer): set yourself as the server's Entra administrator temporarily
    (`az sql server ad-admin create …`), connect with Entra authentication, and restore the managed
    identity as administrator afterwards (redeploy `main.bicep`).
