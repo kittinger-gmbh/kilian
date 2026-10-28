@@ -15,6 +15,9 @@
 ### Session 2026-10-28
 
 - Q: Can vendors be deleted? → A: Yes, so that vendors created by mistake can be removed, but only while no articles are associated with the vendor. A vendor with articles can only be deleted after all of its articles have been deleted. Until articles exist (a later feature), every vendor can be deleted.
+- Q: What range and precision should the calculation factor ("Kalkulation") allow? → A: 1,00 to 9,99, with at most two decimal places.
+- Q: When two Admins change the same vendor at the same time, what happens to the second save? → A: It is refused with a German message that the vendor was changed in the meantime, and the current values are shown. This is now a project-wide rule for every change to existing data (constitution 1.1.0, "Concurrency").
+- Q: Should each vendor record when it was created and last changed, and by whom? → A: Record the full history of every vendor (each creation, change, deactivation, reactivation and deletion, with when, by whom and the old and new values), and show who created and last changed the vendor, and when, while editing it.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -53,6 +56,8 @@ An Admin corrects a vendor's name or changes its calculation factor, for example
 3. **Given** an existing vendor, **When** the Admin changes only the capitalisation of its own name (for example "Papierhaus" to "PapierHaus"), **Then** the change is saved, as it is not a duplicate of another vendor.
 4. **Given** the Admin is editing a vendor, **When** they cancel, **Then** the vendor keeps its previous values.
 5. **Given** the Admin is editing a vendor, **When** they enter an invalid value (empty name, factor below 1,0, or not a number), **Then** nothing is saved and a German message explains the problem.
+6. **Given** two Admins have opened the same vendor for editing, **When** the first saves a change and then the second saves theirs, **Then** the second save is refused with a German message that the vendor was changed in the meantime, the current values are shown, and the first Admin's change is kept.
+7. **Given** the vendor "Papierhaus" was created by Anna on 03.11.2026 and last changed by Max on 05.11.2026 at 14:20, **When** an Admin opens it for editing, **Then** they see "Erstellt am 03.11.2026 von Anna" and "Zuletzt geändert am 05.11.2026, 14:20 von Max" (wording may vary; date, time and name must be shown).
 
 ---
 
@@ -99,8 +104,9 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - Two vendor names differ only in capitalisation or leading/trailing spaces: they count as the same name and the second is refused. Spaces at the start and end of a name are removed before saving.
 - A deactivated vendor has the name that a new vendor should get: the new vendor is refused; the Admin can reactivate the existing vendor instead.
 - The factor is entered with a comma ("2,5") or a point ("2.5"): both are accepted as 2,50. The factor is displayed with a decimal comma and two decimal places.
-- The factor has more than two decimal places ("2,555"), is exactly 1,0, is above the upper limit, or is not a number ("abc"): exactly 1,0 is accepted; the others are refused with a German message.
-- Two Admins edit the same vendor at the same time: the later save wins; the duplicate-name and factor rules are still enforced for every save, so two vendors can never end up with the same name, even when added at the same moment.
+- The factor has more than two decimal places ("2,555"), is exactly 1,0 or 9,99, is 10 or more (for example "25" typed instead of "2,5"), or is not a number ("abc"): exactly 1,0 and 9,99 are accepted; the others are refused with a German message.
+- Two Admins edit the same vendor at the same time: the first save succeeds; the second is refused with a German message that the vendor was changed in the meantime, and the current values are shown so the Admin can re-apply their change. The duplicate-name and factor rules are still enforced for every save, so two vendors can never end up with the same name, even when added at the same moment.
+- An Admin deactivates, reactivates or deletes a vendor from a list that is out of date because someone else changed that vendor since: the action is refused with the same "changed in the meantime" message, and the list is refreshed.
 - A vendor is deleted while another Admin is editing it: the other Admin's save is refused with a German message that the vendor no longer exists, and the list is refreshed.
 - A vendor is deleted at the moment an article is being assigned to it (once articles exist): either the article is assigned and the deletion is refused, or the vendor is deleted and the article cannot be assigned to it; an article never ends up referring to a deleted vendor.
 - A vendor that was already deleted is deleted again (for example, from an outdated list on a second device): the Admin sees a German message that the vendor no longer exists, and the list is refreshed.
@@ -124,7 +130,7 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - **FR-004**: Every vendor MUST have a unique, system-assigned identifier that never changes and is never reused. The identifier is not shown to or entered by people.
 - **FR-005**: Every vendor MUST have a name: required, 1 to 100 characters after removing leading and trailing spaces.
 - **FR-006**: Vendor names MUST be unique across all vendors, active and deactivated. Names that differ only in capitalisation or leading/trailing spaces MUST count as the same name. The system MUST enforce this on every save, including simultaneous saves.
-- **FR-007**: Every vendor MUST have a calculation factor ("Kalkulation"): the factor by which the net purchase price of an item from this vendor is multiplied to give the suggested gross sales price. It MUST be a decimal number from 1,00 to 99,99 with at most two decimal places.
+- **FR-007**: Every vendor MUST have a calculation factor ("Kalkulation"): the factor by which the net purchase price of an item from this vendor is multiplied to give the suggested gross sales price. It MUST be a decimal number from 1,00 to 9,99 with at most two decimal places.
 - **FR-008**: Every vendor MUST have a status, either "Aktiv" (active) or "Deaktiviert" (deactivated). New vendors MUST be active.
 - **FR-009**: A vendor MUST be deletable only while no articles are associated with it. The system MUST check this at the moment of deletion, in the data interface, and MUST refuse the deletion otherwise; there is no way to delete a vendor together with its articles.
 
@@ -135,6 +141,9 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - **FR-012**: Admins MUST be able to deactivate an active vendor and reactivate a deactivated one; this changes only the status, not the name or factor.
 - **FR-012a**: Admins MUST be able to delete a vendor, active or deactivated, that has no associated articles. The interface MUST ask for confirmation first, naming the vendor and stating that deleting cannot be undone. Deletion is permanent; afterwards the vendor's name is free to be used again, while its identifier is never reused (FR-004).
 - **FR-012b**: When a deletion is refused because the vendor has articles, the interface MUST show a German message stating the number of associated articles and pointing to deactivation as the alternative.
+- **FR-012c**: Every change, deactivation, reactivation or deletion MUST apply only to the vendor as the Admin last saw it. If the vendor was changed by someone else in the meantime, the system MUST refuse the action without changing anything, and the interface MUST show a German message that the vendor was changed in the meantime together with its current values.
+- **FR-012d**: The system MUST record a history entry for every successful creation, change, deactivation, reactivation and deletion of a vendor, stating what happened, when (date and time), by whom (the signed-in Admin), and the old and new values of every changed attribute. History entries MUST NOT be changeable or deletable by anyone through the application, and MUST be kept when the vendor itself is deleted. Refused actions do not create entries.
+- **FR-012e**: While editing a vendor, the interface MUST show when and by whom the vendor was created and when and by whom it was last changed. Viewing the full history is not part of this feature.
 - **FR-013**: The system MUST validate all vendor input in the data interface, independently of the checks in the interface, and MUST refuse invalid input without saving any part of it.
 - **FR-014**: When input is refused, the interface MUST show a German message that names the problem (for example missing name, duplicate name, factor below 1,00) at the affected field, and MUST keep the values the Admin entered.
 - **FR-015**: After a successful add, change, deactivation, reactivation or deletion, the interface MUST show a brief German confirmation and the list MUST reflect the change without a manual reload.
@@ -154,7 +163,8 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 
 ### Key Entities
 
-- **Vendor (Lieferant)**: A business that the shop buys goods from. Attributes: system-assigned identifier, name (unique, ignoring capitalisation), calculation factor (decimal, 1,00–99,99, two decimal places), status (Active or Inactive). A vendor can be deleted only while no articles are associated with it. In a later feature, articles will refer to a vendor, and only active vendors may be chosen for new articles; existing articles and stock of a deactivated vendor are unaffected by its status.
+- **Vendor (Lieferant)**: A business that the shop buys goods from. Attributes: system-assigned identifier, name (unique, ignoring capitalisation), calculation factor (decimal, 1,00–9,99, two decimal places), status (Active or Inactive). A vendor can be deleted only while no articles are associated with it. In a later feature, articles will refer to a vendor, and only active vendors may be chosen for new articles; existing articles and stock of a deactivated vendor are unaffected by its status.
+- **Vendor history entry**: One recorded event in a vendor's life: the vendor it belongs to, the kind of event (created, changed, deactivated, reactivated, deleted), date and time, the Admin who did it (stable identifier and display name at that time), and the old and new values of each changed attribute. Entries are only ever added, never changed, and outlive the vendor's deletion. A vendor's "created" and "last changed" information is derived from its entries.
 
 ## Success Criteria *(mandatory)*
 
@@ -163,6 +173,7 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - **SC-001**: An Admin can add a new vendor, from opening "Lieferanten" to seeing it in the list, in under 30 seconds.
 - **SC-002**: 100% of tested attempts to save a duplicate name (including differences only in capitalisation or surrounding spaces), an empty name, or a factor below 1,00 are refused, both through the interface and directly through the data interface.
 - **SC-002a**: An Admin can delete a vendor created by mistake, including confirmation, in under 15 seconds; 100% of tested deletions of a vendor with associated articles are refused (verifiable once articles exist).
+- **SC-002b**: 100% of tested successful vendor actions (create, change, deactivate, reactivate, delete) produce exactly one history entry with correct time, Admin and old/new values, and 100% of refused actions produce none.
 - **SC-003**: 100% of tested vendor requests by a User or by someone not signed in are refused without returning or changing data.
 - **SC-004**: Vendor data entered is still present and unchanged after a reload, a sign-in on another device and a restart of the application, in 100% of tested cases.
 - **SC-005**: With 500 vendors recorded, the list opens and the "Deaktivierte anzeigen" toggle takes effect in under 1 second as perceived by the Admin on a typical office or mobile connection.
@@ -174,14 +185,13 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - This feature introduces the application's first permanent business data storage; the choice of storage is a planning decision.
 - Deletion is meant for correcting mistakes; vendors the business has stopped working with are deactivated, not deleted. The amendment of 2026-10-28 replaces the original "vendors cannot be deleted".
 - Articles do not exist yet, so in this feature every vendor counts as having no associated articles and can be deleted. The rule that vendors with articles cannot be deleted MUST be built into the article feature; this spec only defines the behaviour.
-- A deleted vendor is removed completely; no recycle bin or undo is provided, which is why deleting needs a confirmation.
+- A deleted vendor is removed from the vendor list and cannot be restored; only its history entries remain. No recycle bin or undo is provided, which is why deleting needs a confirmation.
 - "Kalkulation" is the German label for the calculation factor. The factor is applied to the net purchase price and the result is the suggested gross sales price, so it already covers VAT and margin; calculating prices is a later feature.
-- An upper limit of 99,99 and two decimal places for the factor are sensible defaults to catch typing errors; the description only set the lower limit of 1,0.
 - Name uniqueness covers deactivated vendors as well, so a deactivated vendor is reactivated rather than recreated under the same name.
 - The number of vendors stays small (well under 500), so the list needs no search, filter (other than the status toggle) or paging in this feature.
 - The "Deaktivierte anzeigen" setting is not remembered between visits; it starts off each time vendor management is opened.
-- With only a few Admins, simultaneous edits of the same vendor are rare; the later save wins, and no conflict warning is shown.
-- No change history or audit trail of vendor changes is kept in this feature.
+- A screen for browsing a vendor's full history is a later feature; this feature records the history and shows only "created" and "last changed".
+- Recording the Admin in the history stores an employee identifier and display name, which is personal data. Its purpose is traceability of business data; it is kept as long as the business keeps its vendor records. Handling of history entries when an employee leaves (for example, anonymisation) is left for a later feature.
 - Further vendor details (address, contact person, customer number, payment terms) are out of scope and may be added in later features.
 - Choosing vendors for articles, and blocking deactivated vendors there, belongs to the later article feature; this feature only records the status.
-- No personal data is involved: vendors are businesses, and no contact persons are recorded.
+- Vendors themselves hold no personal data: they are businesses, and no contact persons are recorded. The only personal data in this feature is the Admin recorded in the history (see above).
