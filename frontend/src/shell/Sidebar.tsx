@@ -17,7 +17,8 @@ import styles from "./Sidebar.module.css";
  * modal `<dialog>` panel from the left (Esc or the close button closes it, focus returns).
  */
 interface SidebarProps {
-  children?: ReactNode;
+  /** Actions, or a function receiving a callback that closes the phone panel (call it on navigation). */
+  children?: ReactNode | ((onNavigate: () => void) => ReactNode);
   buttonContainer?: HTMLElement | null;
 }
 
@@ -30,7 +31,9 @@ export function Sidebar({ children, buttonContainer }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const hasActions = Children.toArray(children).length > 0;
+  const render = (onNavigate: () => void) =>
+    typeof children === "function" ? children(onNavigate) : children;
+  const hasActions = Children.toArray(render(() => {})).length > 0;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -77,7 +80,7 @@ export function Sidebar({ children, buttonContainer }: SidebarProps) {
   if (!phone) {
     return (
       <aside className={styles.aside} aria-label={t("sidebar.label")}>
-        <div>{children}</div>
+        <div>{render(() => {})}</div>
         <VersionLabel />
       </aside>
     );
@@ -118,7 +121,7 @@ export function Sidebar({ children, buttonContainer }: SidebarProps) {
         <button type="button" className={styles.close} onClick={close}>
           {t("sidebar.close")}
         </button>
-        <div className={styles.actions}>{children}</div>
+        <div className={styles.actions}>{render(() => setOpen(false))}</div>
       </dialog>
     </>
   );

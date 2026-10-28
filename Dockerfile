@@ -14,7 +14,7 @@ RUN dotnet restore src/Kilian.Api/Kilian.Api.csproj
 RUN dotnet publish src/Kilian.Api/Kilian.Api.csproj -c Release --no-restore -o /out
 COPY --from=spa /src/frontend/dist/ /out/wwwroot/
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
 ARG RELEASE_VERSION=dev
 ENV RELEASE_VERSION=${RELEASE_VERSION} \
     ASPNETCORE_URLS=http://+:8080

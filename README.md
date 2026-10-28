@@ -11,6 +11,35 @@ The application is a single container: an ASP.NET Core API (.NET 10) serves the 
 - **UI in German, API and data in English.** All visible text is German (`frontend/src/i18n/de.ts`). API routes, JSON fields and database terms are English.
 - Specs, plan and tasks live in `specs/`. The current feature is [specs/001-app-foundation](specs/001-app-foundation/spec.md).
 
+## Vendors (Lieferanten)
+
+- Admins (`vendors.manage`) manage vendors on the Admin page **Lieferanten** (`/admin/lieferanten`): add, edit, deactivate, reactivate, delete, and view the history. Users have no access to the page.
+- The API is `/api/vendors`. Reading the list and a single vendor needs `vendors.view`. Creating, changing, activating, deleting and reading the history (`/api/vendors/{id}/history`) need `vendors.manage`. Changes use ETags (`If-Match`). Details are in [specs/002-vendor-management](specs/002-vendor-management/spec.md).
+
+## Database
+
+The app uses SQL Server through EF Core. The connection string is `ConnectionStrings__Kilian`. Migrations live in `backend/src/Kilian.Api/Data/Migrations/` and are applied at startup, before the app starts listening. If a migration fails, the process exits and the platform keeps the previous revision serving.
+
+Schema changes must be **backward compatible** with the previous release (expand, then contract in a later release). Rollback means redeploying the previous image, and that image runs against the newer schema. See [research R2](specs/002-vendor-management/research.md#r2-data-access-ef-core-migrations-and-startup).
+
+Local SQL Server, in a Podman container with a throwaway password (never commit it):
+
+```bash
+podman network create kilian-net
+export KILIAN_SQL_PASSWORD="$(openssl rand -base64 24)Aa1!"
+podman run -d --name kilian-sql --network kilian-net -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$KILIAN_SQL_PASSWORD" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+```
+
+On Apple silicon without Rosetta in the Podman VM, the SQL Server image segfaults. Use `mcr.microsoft.com/azure-sql-edge:latest` locally instead (arm64-native, `-e ACCEPT_EULA=1`, same `MSSQL_SA_PASSWORD`). CI keeps SQL Server 2022.
+
+The integration tests need the server in `KILIAN_TEST_SQL`. Without it they fail; they are not skipped:
+
+```bash
+podman run --rm --network kilian-net -e KILIAN_TEST_SQL="Server=kilian-sql,1433;User Id=sa;Password=$KILIAN_SQL_PASSWORD;TrustServerCertificate=True" -v "$PWD":/work -v kilian-nuget:/root/.nuget/packages -w /work mcr.microsoft.com/dotnet/sdk:10.0 dotnet test backend
+```
+
+When you are done, remove the container with `podman rm -f kilian-sql`.
+
 ## Run locally
 
 Prerequisites: .NET SDK (see `global.json`), Node.js LTS (see `.nvmrc`), Docker or Podman, and access to the Entra ID tenant to sign in. The one-time identity setup is in [quickstart.md](specs/001-app-foundation/quickstart.md#one-time-setup).
@@ -27,21 +56,21 @@ Then either:
 
 **The container image**
 
-- Build: `docker build -t kilian:local .`
-- Run: `docker run -p 8080:8080 -e Auth__TenantId=… -e Auth__ClientId=… kilian:local`
+- Build: `podman build -t kilian:local .`
+- Run: `podman run -p 8080:8080 -e Auth__TenantId=… -e Auth__ClientId=… -e ConnectionStrings__Kilian=… kilian:local` (the database is in [Database](#database))
 - Open http://localhost:8080
 
 ## Checks
 
-| Command | What it checks |
-|---|---|
-| `dotnet test backend` | Backend unit and integration tests |
-| `npm test --prefix frontend` | Frontend component tests and accessibility checks |
-| `npm run lint --prefix frontend` | ESLint and Prettier |
-| `dotnet format backend --verify-no-changes` | C# formatting |
-| `npm run api:check --prefix frontend` | Generated API types match `openapi.json` |
-| `npm run brand:check --prefix frontend` | Logo asset size limits |
-| `npm run e2e --prefix frontend` | Playwright end-to-end tests (run after `docker build -t kilian:ci .`) |
+| Command                                     | What it checks                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `dotnet test backend`                       | Backend unit and integration tests (integration tests need `KILIAN_TEST_SQL`, see [Database](#database)) |
+| `npm test --prefix frontend`                | Frontend component tests and accessibility checks                                                        |
+| `npm run lint --prefix frontend`            | ESLint and Prettier                                                                                      |
+| `dotnet format backend --verify-no-changes` | C# formatting                                                                                            |
+| `npm run api:check --prefix frontend`       | Generated API types match `openapi.json`                                                                 |
+| `npm run brand:check --prefix frontend`     | Logo asset size limits                                                                                   |
+| `npm run e2e --prefix frontend`             | Playwright end-to-end tests (run after `podman build -t kilian:ci .`)                                    |
 
 The full list, with the image scan and the infrastructure build, is in [quickstart.md](specs/001-app-foundation/quickstart.md#automated-checks-the-same-as-ci). The manual validation against real Entra ID is in the same file.
 

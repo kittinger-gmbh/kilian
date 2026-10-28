@@ -9,10 +9,12 @@ public static class Permissions
     public const string StartView = "sections.start.view";
     public const string ArticlesView = "sections.articles.view";
     public const string AdminView = "sections.admin.view";
+    public const string VendorsView = "vendors.view";
+    public const string VendorsManage = "vendors.manage";
 
-    public static readonly IReadOnlyList<string> All = [StartView, ArticlesView, AdminView];
+    public static readonly IReadOnlyList<string> All = [StartView, ArticlesView, AdminView, VendorsView, VendorsManage];
 
-    public static readonly IReadOnlyList<string> UserGrants = [StartView];
+    public static readonly IReadOnlyList<string> UserGrants = [StartView, VendorsView];
 
     /// <summary><c>has(user, p) = role == Admin || (role == User &amp;&amp; p ∈ UserGrants)</c>.</summary>
     public static bool Has(string? role, string permission) =>

@@ -2,6 +2,7 @@
 // this project, so only the declarations needed here are provided.
 declare module "node:fs" {
   export function statSync(path: string): { size: number };
+  export function readFileSync(path: string, encoding: "utf8"): string;
 }
 
 declare module "node:path" {

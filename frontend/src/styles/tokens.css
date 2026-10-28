@@ -10,6 +10,16 @@
   --color-text-muted: rgb(107, 88, 78); /* secondary text; 6.23 : 1 on the page background */
   --color-on-brand: rgb(255, 255, 255); /* text on rust buttons; 6.69 : 1 */
   --color-danger: rgb(178, 34, 34); /* errors; 6.20 : 1 */
-  --color-success: rgb(46, 107, 62); /* success; 5.93 : 1 */
+  --color-success: rgb(46, 107, 62); /* success, add, reactivate; 5.93 : 1; white on it 6.39 : 1 */
+  --color-success-hover: rgb(34, 84, 48); /* hover and pressed add button; white on it 8.83 : 1 */
   --color-warning: rgb(138, 90, 0); /* warnings; 5.50 : 1 */
+  --color-info: rgb(30, 84, 160); /* info, edit actions; 6.89 : 1 */
+  /* Tints for banding and message backgrounds. Body text on each is >= 13.5 : 1, the matching
+     tone colour >= 5.0 : 1, so text and icons in the tone colour pass AA (4.5 : 1 / 3 : 1). */
+  --color-row-alt: rgb(240, 236, 233); /* zebra rows; text 13.73 : 1, muted text 5.71 : 1 */
+  --color-brand-bg: rgb(250, 232, 222); /* rust button hover tint; rust on it 5.63 : 1 */
+  --color-danger-bg: rgb(252, 232, 230); /* danger on it 5.67 : 1 */
+  --color-success-bg: rgb(228, 242, 231); /* success on it 5.52 : 1 */
+  --color-warning-bg: rgb(255, 240, 208); /* warning on it 5.26 : 1 */
+  --color-info-bg: rgb(226, 236, 250); /* info on it 6.22 : 1 */
 }

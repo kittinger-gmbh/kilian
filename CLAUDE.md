@@ -18,8 +18,28 @@ podman run --rm -v "$PWD":/work -v kilian-node-modules:/work/frontend/node_modul
 
 Backend:
 
+The integration tests need a SQL Server container on the `kilian-net` network and `KILIAN_TEST_SQL` (see [specs/002-vendor-management/quickstart.md](specs/002-vendor-management/quickstart.md#local-sql-server)). Start it once per session, with a password generated into the shell environment (never written to files or logs):
+
 ```bash
-podman run --rm -v "$PWD":/work -v kilian-nuget:/root/.nuget/packages -w /work mcr.microsoft.com/dotnet/sdk:10.0 dotnet test backend
+podman network create kilian-net 2>/dev/null || true
+export KILIAN_SQL_PASSWORD="$(openssl rand -base64 24)Aa1!"
+podman run -d --name kilian-sql --network kilian-net -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$KILIAN_SQL_PASSWORD" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+```
+
+Then run the tests in a throwaway .NET container attached to that network:
+
+```bash
+podman run --rm --network kilian-net -e KILIAN_TEST_SQL="Server=kilian-sql,1433;User Id=sa;Password=$KILIAN_SQL_PASSWORD;TrustServerCertificate=True" -v "$PWD":/work -v kilian-nuget:/root/.nuget/packages -w /work mcr.microsoft.com/dotnet/sdk:10.0 dotnet test backend
+```
+
+On Apple silicon without Rosetta in the Podman VM, the SQL Server image segfaults (exit 139). Locally use the arm64-native `mcr.microsoft.com/azure-sql-edge:latest` instead (`-e ACCEPT_EULA=1`, same `MSSQL_SA_PASSWORD`); CI keeps SQL Server 2022.
+
+Without `KILIAN_TEST_SQL` the integration tests fail. When finished, clean up with `podman rm -f kilian-sql` (and `podman network rm kilian-net` if no longer needed).
+
+EF migrations (the local tool is pinned in `.config/dotnet-tools.json`):
+
+```bash
+podman run --rm -v "$PWD":/work -v kilian-nuget:/root/.nuget/packages -w /work mcr.microsoft.com/dotnet/sdk:10.0 sh -c "dotnet tool restore && dotnet ef migrations has-pending-model-changes --project backend/src/Kilian.Api"
 ```
 
 Other rules:
@@ -31,3 +51,7 @@ Other rules:
 - Use named volumes for caches rather than writing into the repo. Clean up with `podman rm`/`podman volume rm` for anything you created and no longer need.
 - If the Podman machine is not running, `podman machine start` is acceptable; anything beyond that, ask first.
 - Do not commit build output or caches that a container run created (`bin/`, `obj/`, `dist/`, `node_modules/`); check `git status` afterwards.
+
+## Design
+
+UI work (colours, tables, dialogs, feedback, German texts, accessibility) MUST follow `.specify/memory/design-guidelines.md`; the vendor page is the reference implementation.

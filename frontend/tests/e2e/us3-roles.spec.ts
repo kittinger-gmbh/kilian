@@ -109,9 +109,15 @@ test.describe("US3 roles", () => {
     const expected = {
       admin: {
         role: "Admin",
-        permissions: ["sections.start.view", "sections.articles.view", "sections.admin.view"],
+        permissions: [
+          "sections.start.view",
+          "sections.articles.view",
+          "sections.admin.view",
+          "vendors.view",
+          "vendors.manage",
+        ],
       },
-      user: { role: "User", permissions: ["sections.start.view"] },
+      user: { role: "User", permissions: ["sections.start.view", "vendors.view"] },
       norole: { role: null, permissions: [] },
     };
 

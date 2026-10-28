@@ -8,6 +8,8 @@ param releaseVersion string
 param tenantId string
 param clientId string
 param appInsightsConnectionString string
+@description('Connection string using Entra managed identity authentication; contains no secret.')
+param sqlConnectionString string
 @minValue(0)
 param minReplicas int = 0
 @minValue(1)
@@ -84,6 +86,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
           env: [
             { name: 'Auth__TenantId', value: tenantId }
             { name: 'Auth__ClientId', value: clientId }
+            { name: 'ConnectionStrings__Kilian', value: sqlConnectionString }
             { name: 'RELEASE_VERSION', value: releaseVersion }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
           ]

@@ -43,6 +43,14 @@ param deployAlerts bool = false
 param alertEmail string
 param budgetAmountEur int = 10
 
+@description('Database tier (002 research R1): Basic 5 DTU for prod, serverless free offer for dev.')
+@allowed(['Basic', 'ServerlessFree'])
+param sqlTier string
+@description('Serverless only: vCore range and auto-pause delay in minutes.')
+param sqlServerlessMinVCores string = '0.5'
+param sqlServerlessMaxVCores int = 1
+param sqlAutoPauseDelayMinutes int = 60
+
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName
   scope: resourceGroup(sharedResourceGroupName)
@@ -71,6 +79,21 @@ module monitoring 'modules/monitoring.bicep' = {
   }
 }
 
+module sql 'modules/sql.bicep' = {
+  name: 'sql'
+  params: {
+    environmentName: environmentName
+    location: location
+    administratorPrincipalId: identity.properties.principalId
+    administratorName: identity.name
+    tenantId: tenantId
+    sqlTier: sqlTier
+    serverlessMinVCores: sqlServerlessMinVCores
+    serverlessMaxVCores: sqlServerlessMaxVCores
+    autoPauseDelayMinutes: sqlAutoPauseDelayMinutes
+  }
+}
+
 module app 'modules/containerapp.bicep' = {
   name: 'containerapp'
   dependsOn: [acrPull] // role must exist before the first image pull
@@ -84,6 +107,8 @@ module app 'modules/containerapp.bicep' = {
     tenantId: tenantId
     clientId: clientId
     appInsightsConnectionString: monitoring.outputs.connectionString
+    // No secret: the app authenticates to SQL with its managed identity (002 research R3).
+    sqlConnectionString: 'Server=tcp:${sql.outputs.serverFqdn};Database=${sql.outputs.databaseName};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True'
     minReplicas: minReplicas
     maxReplicas: maxReplicas
     cpu: cpu

@@ -1,0 +1,167 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--color-text);
+}
+
+.table th,
+.table td {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* Fixed column widths so toggling "Deaktivierte anzeigen" never shifts the layout. */
+.table {
+  table-layout: fixed;
+}
+
+.table th:first-child {
+  width: auto;
+}
+
+.table th.factor {
+  width: 8rem;
+}
+
+.table th.actionsHeader {
+  width: 13rem;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.name .nameText {
+  margin-right: 0.5rem;
+}
+
+/* Same bold look as plain text; rust accent (6.2 : 1) and underline mark it as a link. */
+.nameLink {
+  color: var(--color-brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.nameLink:hover {
+  color: var(--color-brand-hover);
+  text-decoration-thickness: 2px;
+}
+
+.name .badge {
+  font-weight: 400;
+}
+
+.table th.factor,
+.table td.factor {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zebra banding: --color-row-alt keeps text >= 5.7 : 1 (muted) / 13.7 : 1 (body). */
+.table tbody tr:nth-child(even) {
+  background: var(--color-row-alt);
+}
+
+.table th.actionsHeader {
+  text-align: right;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 767.98px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Cards keep the zebra banding of the rows and are separated by a border and a gap. */
+  .table tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+
+  .table tbody tr:nth-child(odd) {
+    background: var(--color-bg);
+  }
+
+  .table th,
+  .table td {
+    padding: 0.25rem 0;
+    border-bottom: 0;
+  }
+
+  .table th.factor,
+  .table td.factor {
+    text-align: left;
+  }
+
+  .table th.factor,
+  .table th.actionsHeader {
+    width: 100%;
+  }
+
+  .factor::before {
+    content: attr(data-label) " ";
+    color: var(--color-text-muted);
+  }
+
+  .actions:empty {
+    display: none;
+  }
+
+  .actions {
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+  }
+}

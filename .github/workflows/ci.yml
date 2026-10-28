@@ -19,11 +19,24 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
+      - name: Start SQL Server (throwaway password, never logged)
+        # A step instead of `services:` so the password can be generated per run and masked.
+        run: |
+          SQL_PASSWORD="Aa1-$(openssl rand -hex 16)"
+          echo "::add-mask::$SQL_PASSWORD"
+          docker run -d --name kilian-sql -p 1433:1433 \
+            -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQL_PASSWORD" \
+            mcr.microsoft.com/mssql/server:2022-latest
+          echo "KILIAN_TEST_SQL=Server=localhost,1433;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
       - run: dotnet restore backend
       - name: Format
         run: dotnet format backend --verify-no-changes
       - name: Build (warnings as errors via Directory.Build.props)
         run: dotnet build backend --no-restore -c Release
+      - name: EF Core model matches migrations
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project backend/src/Kilian.Api --no-build --configuration Release
       - name: Test
         run: dotnet test backend --no-build -c Release
       - name: Vulnerable packages
@@ -145,16 +158,28 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Start SQL Server (throwaway password, never logged)
+        run: |
+          SQL_PASSWORD="Aa1-$(openssl rand -hex 16)"
+          echo "::add-mask::$SQL_PASSWORD"
+          docker network create kilian-net
+          docker run -d --name kilian-sql --network kilian-net \
+            -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQL_PASSWORD" \
+            mcr.microsoft.com/mssql/server:2022-latest
+          echo "E2E_SQL_CONNECTION=Server=kilian-sql,1433;Database=kilian_e2e;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
       - name: Start the image in E2E mode
         # E2E-only switches (research R15). Dummy ids: the E2E test-auth adapter replaces Entra.
+        # The app applies its migrations at startup; SQL Server needs a while to accept logins,
+        # which the readiness loop below covers.
         run: |
-          docker run -d --name kilian-e2e -p 8080:8080 \
+          docker run -d --name kilian-e2e --network kilian-net -p 8080:8080 \
+            -e ConnectionStrings__Kilian="$E2E_SQL_CONNECTION" \
             -e ASPNETCORE_ENVIRONMENT=E2E \
             -e Testing__EnableTestAuth=true \
             -e Auth__TenantId=00000000-0000-0000-0000-000000000000 \
             -e Auth__ClientId=00000000-0000-0000-0000-000000000001 \
             kilian:ci
-          for i in $(seq 1 30); do
+          for i in $(seq 1 60); do
             curl -fsS http://localhost:8080/health/ready && exit 0
             sleep 2
           done
@@ -170,7 +195,9 @@ jobs:
         run: npm run e2e
       - name: Container logs
         if: failure()
-        run: docker logs kilian-e2e
+        run: |
+          docker logs kilian-e2e
+          docker logs kilian-sql
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

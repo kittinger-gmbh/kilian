@@ -18,6 +18,8 @@ param cpu = '0.25'
 param memory = '0.5Gi'
 param logDailyCapGb = '0.5'
 param budgetAmountEur = 10
+// Database (research R1): Basic 5 DTU / 2 GB, always on, 7-day point-in-time restore.
+param sqlTier = 'Basic'
 param deployAlerts = true
 
 // Custom domain with a free managed certificate. Two steps: (1) deploy with '' and create the DNS records

@@ -2,6 +2,8 @@ import { Navigate, type RouteObject } from "react-router";
 import { t } from "./i18n/de";
 import { NotFound } from "./pages/NotFound";
 import { AdminPage } from "./sections/admin/AdminPage";
+import VendorDetailsPage from "./sections/admin/vendors/VendorDetailsPage";
+import VendorsPage from "./sections/admin/vendors/VendorsPage";
 import { ArticlesPage } from "./sections/articles/ArticlesPage";
 import { StartPage } from "./sections/start/StartPage";
 import { RequirePermission } from "./shell/RequirePermission";
@@ -39,6 +41,25 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
         handle: { title: t("nav.admin") },
+      },
+      {
+        path: "/admin/lieferanten",
+        element: (
+          <RequirePermission permission="vendors.manage">
+            <VendorsPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("vendors.title") },
+      },
+      {
+        path: "/admin/lieferanten/:id",
+        element: (
+          <RequirePermission permission="vendors.manage">
+            <VendorDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{vendor name} – KILIAN" once the vendor is loaded.
+        handle: { title: t("vendors.details.title") },
       },
       { path: "*", element: <NotFound />, handle: { title: t("error.notFound.title") } },
     ],
