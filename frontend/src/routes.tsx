@@ -7,7 +7,7 @@ import { StartPage } from "./sections/start/StartPage";
 import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
 
-/** `handle.title` feeds the document title "{Section} – kilian" (see AppShell). */
+/** `handle.title` feeds the document title "{Section} – KILIAN" (see AppShell). */
 export const routes: RouteObject[] = [
   {
     element: <RoleGate />,

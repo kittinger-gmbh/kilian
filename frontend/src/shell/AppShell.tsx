@@ -10,11 +10,11 @@ import styles from "./AppShell.module.css";
 
 const MAIN_ID = "main-content";
 
-/** Sets `document.title` to "{Section} – kilian" from the deepest matched route's `handle.title`. */
+/** Sets `document.title` to "{Section} – KILIAN" from the deepest matched route's `handle.title`. */
 function useDocumentTitle() {
   const title = useRouteTitle();
   useEffect(() => {
-    document.title = title ? `${title} – kilian` : "kilian";
+    document.title = title ? `${title} – KILIAN` : "KILIAN";
   }, [title]);
 }
 
