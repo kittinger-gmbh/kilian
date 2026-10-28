@@ -10,7 +10,7 @@ describe("AppShell", () => {
   it("has logo, main navigation, user menu, a skip link and a main landmark", () => {
     renderApp("/start");
     const header = screen.getByRole("banner");
-    expect(header.querySelector("img[alt='kilian']")).not.toBeNull();
+    expect(header.querySelector("img[alt='KILIAN']")).not.toBeNull();
     expect(screen.getByRole("navigation", { name: "Hauptmenü" })).toBeTruthy();
     expect(screen.getByText("Angemeldet als Erika Muster")).toBeTruthy();
     expect(screen.getByRole("complementary", { name: "Aktionen" })).toBeTruthy();
@@ -49,7 +49,7 @@ describe("AppShell", () => {
     ["/gibt-es-nicht", "Seite nicht gefunden"],
   ])("sets the document title for %s", (path, section) => {
     renderApp(path);
-    expect(document.title).toBe(`${section} – kilian`);
+    expect(document.title).toBe(`${section} – KILIAN`);
   });
 
   it("shows the not-found page with a link back to Start", async () => {

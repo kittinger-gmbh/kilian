@@ -58,7 +58,7 @@ async function expectActiveSection(page: Page, label: string) {
       "page",
     );
   }
-  await expect(page).toHaveTitle(`${label} – kilian`);
+  await expect(page).toHaveTitle(`${label} – KILIAN`);
 }
 
 async function expectNoHorizontalScroll(page: Page) {

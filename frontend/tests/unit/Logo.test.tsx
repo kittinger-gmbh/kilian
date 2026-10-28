@@ -13,21 +13,21 @@ describe("Logo", () => {
     expect(source?.getAttribute("media")).toBe("(min-width: 768px)");
     expect(source?.getAttribute("srcset")).toMatch(/kilian-logo-345x80\.webp/);
 
-    const image = screen.getByRole("img", { name: "kilian" });
+    const image = screen.getByRole("img", { name: "KILIAN" });
     expect(image.getAttribute("src")).toMatch(/kilian-icon-64\.webp/);
     expect(image.getAttribute("width")).toBe("32");
     expect(image.getAttribute("height")).toBe("32");
   });
 
-  it("shows the text kilian in the same fixed-size box when the image fails to load", () => {
+  it("shows the text KILIAN in the same fixed-size box when the image fails to load", () => {
     const { container } = render(<Logo />);
     const box = container.firstElementChild;
-    const image = screen.getByRole("img", { name: "kilian" });
+    const image = screen.getByRole("img", { name: "KILIAN" });
 
     fireEvent.error(image);
 
-    expect(screen.queryByRole("img", { name: "kilian" })).toBeNull();
-    expect(screen.getByText("kilian")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "KILIAN" })).toBeNull();
+    expect(screen.getByText("KILIAN")).toBeTruthy();
     expect(container.firstElementChild).toBe(box);
     expect(container.firstElementChild?.getAttribute("data-state")).toBe("fallback");
   });

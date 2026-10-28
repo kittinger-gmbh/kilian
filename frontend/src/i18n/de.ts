@@ -25,7 +25,7 @@ export const de = {
   "error.backToStart": "Zur Startseite",
   "error.notEnabled.title": "Konto nicht freigeschaltet",
   "error.notEnabled.body":
-    "Ihr Konto ist für kilian noch nicht freigeschaltet. Bitte wenden Sie sich an eine Administratorin oder einen Administrator.",
+    "Ihr Konto ist für KILIAN noch nicht freigeschaltet. Bitte wenden Sie sich an eine Administratorin oder einen Administrator.",
   "error.network.title": "Keine Verbindung",
   "error.network.body":
     "Der Server ist gerade nicht erreichbar. Bitte versuchen Sie es in Kürze erneut.",
