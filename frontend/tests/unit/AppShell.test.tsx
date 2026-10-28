@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp, setViewport } from "./shellTestUtils";
@@ -68,5 +68,50 @@ describe("AppShell", () => {
     await userEvent.click(nav.querySelector("a[href='/admin']")!);
     expect(router.state.location.pathname).toBe("/admin");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  describe("Admin sidebar", () => {
+    it("lists the Lieferanten link, current on its route, with the Admin tab current too", () => {
+      renderApp("/admin/lieferanten");
+      const aside = screen.getByRole("complementary", { name: "Aktionen" });
+      const link = within(aside).getByRole("link", { name: "Lieferanten" });
+      expect(link.getAttribute("href")).toBe("/admin/lieferanten");
+      expect(link.getAttribute("aria-current")).toBe("page");
+      const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
+      expect(within(nav).getByRole("link", { name: "Admin" }).getAttribute("aria-current")).toBe(
+        "page",
+      );
+    });
+
+    it("shows the link on /admin without marking it current", () => {
+      renderApp("/admin");
+      const link = screen.getByRole("link", { name: "Lieferanten" });
+      expect(link.getAttribute("aria-current")).toBeNull();
+    });
+
+    it("hides the link without vendors.manage and in other sections", () => {
+      renderApp("/admin", { permissions: ["sections.start.view", "sections.admin.view"] });
+      expect(screen.queryByRole("link", { name: "Lieferanten" })).toBeNull();
+    });
+
+    it("has no sidebar links in the other sections", () => {
+      renderApp("/start");
+      expect(screen.queryByRole("link", { name: "Lieferanten" })).toBeNull();
+    });
+
+    it("offers the link in the phone sidebar dialog and closes it on navigation", async () => {
+      setViewport(true);
+      renderApp("/admin");
+      await userEvent.click(screen.getByRole("button", { name: "Aktionen anzeigen" }));
+      const dialog = screen.getByRole("dialog", { name: "Aktionen" });
+      await userEvent.click(within(dialog).getByRole("link", { name: "Lieferanten" }));
+      expect(dialog.hasAttribute("open")).toBe(false);
+    });
+
+    it("hides the phone button when the section has no links", () => {
+      setViewport(true);
+      renderApp("/start");
+      expect(screen.queryByRole("button", { name: "Aktionen anzeigen" })).toBeNull();
+    });
   });
 });

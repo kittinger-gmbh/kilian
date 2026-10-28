@@ -2,7 +2,6 @@ using '../main.bicep'
 
 // Non-secret values only. Ids come from the environment (GitHub variables in deploy.yml, shell locally).
 param environmentName = 'prod'
-param location = 'westeurope'
 param sharedResourceGroupName = readEnvironmentVariable('SHARED_RG', 'rg-kilian-shared')
 param acrName = readEnvironmentVariable('ACR_NAME', 'crkiliandev0000')
 param image = readEnvironmentVariable('IMAGE', 'crkiliandev0000.azurecr.io/kilian:prod')
@@ -18,6 +17,8 @@ param cpu = '0.25'
 param memory = '0.5Gi'
 param logDailyCapGb = '0.5'
 param budgetAmountEur = 10
+// Database (research R1): Basic 5 DTU / 2 GB, always on, 7-day point-in-time restore.
+param sqlTier = 'Basic'
 param deployAlerts = true
 
 // Custom domain with a free managed certificate. Two steps: (1) deploy with '' and create the DNS records

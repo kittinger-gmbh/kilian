@@ -13,7 +13,7 @@ extension microsoftGraphV1
 @allowed(['dev', 'prod'])
 param environmentName string
 
-@description('Host name of the deployed app (no scheme), e.g. ca-kilian-dev.<hash>.westeurope.azurecontainerapps.io or the prod custom domain.')
+@description('Host name of the deployed app (no scheme), e.g. ca-kilian-dev.<hash>.austriaeast.azurecontainerapps.io or the prod custom domain.')
 param appHost string
 
 @description('The app registration\'s own client id (output of a previous deployment). Empty on the first run.')
