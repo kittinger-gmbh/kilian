@@ -33,5 +33,6 @@
 
 - Validation passed on the first iteration.
 - FR-021 names English identifiers for the data interface (`Vendor`, `calculationFactor`, …). This follows the project rule from the application foundation (FR-025 there) that stored and interface names are English; it fixes naming, not technology.
-- The contradiction in the description about deletion was resolved in favour of the final statement (no deletion); see Assumptions.
+- Amendment 2026-10-28: vendors are now deletable while no articles are associated with them (User Story 4, FR-009, FR-012a, FR-012b, SC-002a), replacing the earlier "no deletion" reading. Re-validated after the amendment; all items still pass.
+- The "has articles" part of the deletion rule cannot be tested until the article feature exists; until then every vendor is deletable. Acceptance scenarios 4.5 and 4.6 and SC-002a say so explicitly.
 - Defaults chosen without asking (worth confirming in `/speckit-clarify`): factor upper limit 99,99 with two decimals; name uniqueness also covers deactivated vendors; vendor management is Admin-only, including read access; later save wins on simultaneous edits.

@@ -8,6 +8,14 @@
 
 **Input**: User description: "I want you to build the first business feature of this application. It's going to be the vendor management. The German word you need to use is Lieferant. For that, you're going to need to add a database. For now, I want the admin interface to be able to edit the vendors, add new ones, remove old ones, and so on. Some requirements about the vendors. So each vendor has to have, obviously, some ID in the background. Then they have a name. They should also have a calculation, which is a factor between the net buying price of an item of that vendor and the suggested gross sales price. So this needs to be a decimal number that has to be at least 1.0. Vendors, there should also be some check that the names are not duplicates. And a vendor can have one of two states. They can be active, which means that new items can be added later on, or they can be disabled, which means that we might still have stock from that vendor, but you're not able to pick that vendor for new articles in the database. So for now, that's just a state. A vendor can be deactivated and reactivated. And for deletion, for now, a vendor can be deleted as well. In the future, no, actually, vendors cannot be deleted. That would be too complex. In the admin interface, there should be some kind of toggle of show or hide disabled, which should hide the disabled vendors by default. And yeah, I think that's it for now. Yeah."
 
+**Amendment (2026-10-28)**: "I want the vendors to be deletable in case, for example, someone creates a vendor by accident. The main condition is a vendor can only be deleted when it does not have any articles associated with it. So the only way to delete an existing vendor that has articles would then in the future, once we have articles, be to delete all of the articles and then the vendor."
+
+## Clarifications
+
+### Session 2026-10-28
+
+- Q: Can vendors be deleted? → A: Yes, so that vendors created by mistake can be removed, but only while no articles are associated with the vendor. A vendor with articles can only be deleted after all of its articles have been deleted. Until articles exist (a later feature), every vendor can be deleted.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Add vendors and see the vendor list (Priority: P1)
@@ -50,7 +58,7 @@ An Admin corrects a vendor's name or changes its calculation factor, for example
 
 ### User Story 3 - Deactivate and reactivate vendors, and hide deactivated ones (Priority: P3)
 
-The business stops ordering from a vendor but may still have that vendor's goods in stock. The Admin deactivates the vendor instead of deleting it. Deactivated vendors stay recorded but are hidden from the list by default; a toggle "Deaktivierte anzeigen" shows them again, clearly marked as deactivated. A deactivated vendor can be reactivated at any time. Vendors are never deleted.
+The business stops ordering from a vendor but may still have that vendor's goods in stock. The Admin deactivates the vendor rather than deleting it. Deactivated vendors stay recorded but are hidden from the list by default; a toggle "Deaktivierte anzeigen" shows them again, clearly marked as deactivated. A deactivated vendor can be reactivated at any time.
 
 **Why this priority**: The active/deactivated status matters most once articles exist (only active vendors may be chosen for new articles). Today it keeps the list tidy and records the status in advance.
 
@@ -63,8 +71,26 @@ The business stops ordering from a vendor but may still have that vendor's goods
 3. **Given** at least one deactivated vendor, **When** the Admin switches "Deaktivierte anzeigen" on, **Then** deactivated vendors are listed together with active ones and are visibly marked as "Deaktiviert" (not by colour alone).
 4. **Given** a deactivated vendor is shown, **When** the Admin reactivates it, **Then** its status becomes "Aktiv" and it remains visible after "Deaktivierte anzeigen" is switched off.
 5. **Given** a deactivated vendor, **When** the Admin edits its name or factor, **Then** the change is saved under the same rules as for active vendors, and the vendor stays deactivated.
-6. **Given** any vendor, **When** the Admin looks for a way to delete it, **Then** there is none, in the interface or in the data interface.
-7. **Given** all vendors are deactivated and deactivated vendors are hidden, **When** the Admin views the list, **Then** they see a German message that only deactivated vendors exist, with a hint to the toggle.
+6. **Given** all vendors are deactivated and deactivated vendors are hidden, **When** the Admin views the list, **Then** they see a German message that only deactivated vendors exist, with a hint to the toggle.
+
+---
+
+### User Story 4 - Delete a vendor created by mistake (Priority: P4)
+
+An Admin created a vendor by accident, for example with a typo or twice under slightly different names. They delete it. Because articles will later refer to vendors, a vendor can only be deleted while no articles are associated with it; a vendor that still has articles must keep existing (it can be deactivated instead). To delete such a vendor, all of its articles have to be deleted first.
+
+**Why this priority**: Mistakes in the vendor list should be correctable, but this is a clean-up action that is needed far less often than adding, editing or deactivating.
+
+**Independent Test**: Add a vendor, delete it after confirming, and check that it is gone from the list (also with "Deaktivierte anzeigen" on) and that its name can be used again. Check that cancelling the confirmation keeps the vendor. Once articles exist, check that a vendor with articles cannot be deleted.
+
+**Acceptance Scenarios**:
+
+1. **Given** a vendor without associated articles (active or deactivated), **When** the Admin chooses "Löschen", **Then** they are asked in German to confirm, naming the vendor and stating that deleting cannot be undone.
+2. **Given** the confirmation is shown, **When** the Admin confirms, **Then** the vendor is permanently removed, no longer appears in the list (with or without "Deaktivierte anzeigen"), and a German confirmation is shown.
+3. **Given** the confirmation is shown, **When** the Admin cancels, **Then** the vendor stays unchanged.
+4. **Given** the vendor "Dekowelt GmbH" was deleted, **When** the Admin adds a new vendor named "Dekowelt GmbH", **Then** it is saved, as the name is free again.
+5. **Given** a vendor with at least one associated article (possible once articles exist), **When** the Admin tries to delete it, **Then** it is not deleted and a German message explains that the vendor still has articles, how many, and that it can be deactivated instead, or deleted after all of its articles have been deleted.
+6. **Given** a vendor with associated articles, **When** its deletion is requested directly through the data interface, **Then** the request is refused and nothing is deleted.
 
 ---
 
@@ -75,6 +101,9 @@ The business stops ordering from a vendor but may still have that vendor's goods
 - The factor is entered with a comma ("2,5") or a point ("2.5"): both are accepted as 2,50. The factor is displayed with a decimal comma and two decimal places.
 - The factor has more than two decimal places ("2,555"), is exactly 1,0, is above the upper limit, or is not a number ("abc"): exactly 1,0 is accepted; the others are refused with a German message.
 - Two Admins edit the same vendor at the same time: the later save wins; the duplicate-name and factor rules are still enforced for every save, so two vendors can never end up with the same name, even when added at the same moment.
+- A vendor is deleted while another Admin is editing it: the other Admin's save is refused with a German message that the vendor no longer exists, and the list is refreshed.
+- A vendor is deleted at the moment an article is being assigned to it (once articles exist): either the article is assigned and the deletion is refused, or the vendor is deleted and the article cannot be assigned to it; an article never ends up referring to a deleted vendor.
+- A vendor that was already deleted is deleted again (for example, from an outdated list on a second device): the Admin sees a German message that the vendor no longer exists, and the list is refreshed.
 - A User (not Admin) opens the address of "Lieferanten" directly or calls the vendor functions of the data interface: they are refused ("Kein Zugriff" in the interface, forbidden in the data interface) and no vendor data is returned or changed.
 - The connection is lost while saving: the Admin sees a German, non-technical error message, the entered values stay in the form, and they can try again.
 - A very long vendor name: names longer than 100 characters are refused with a German message; long names in the list do not break the layout on phones.
@@ -97,21 +126,23 @@ The business stops ordering from a vendor but may still have that vendor's goods
 - **FR-006**: Vendor names MUST be unique across all vendors, active and deactivated. Names that differ only in capitalisation or leading/trailing spaces MUST count as the same name. The system MUST enforce this on every save, including simultaneous saves.
 - **FR-007**: Every vendor MUST have a calculation factor ("Kalkulation"): the factor by which the net purchase price of an item from this vendor is multiplied to give the suggested gross sales price. It MUST be a decimal number from 1,00 to 99,99 with at most two decimal places.
 - **FR-008**: Every vendor MUST have a status, either "Aktiv" (active) or "Deaktiviert" (deactivated). New vendors MUST be active.
-- **FR-009**: Vendors MUST NOT be deletable, neither in the interface nor through the data interface.
+- **FR-009**: A vendor MUST be deletable only while no articles are associated with it. The system MUST check this at the moment of deletion, in the data interface, and MUST refuse the deletion otherwise; there is no way to delete a vendor together with its articles.
 
 **Managing vendors**
 
 - **FR-010**: Admins MUST be able to add a vendor by entering its name and calculation factor.
 - **FR-011**: Admins MUST be able to change the name and calculation factor of any vendor, active or deactivated, under the same rules as when adding.
 - **FR-012**: Admins MUST be able to deactivate an active vendor and reactivate a deactivated one; this changes only the status, not the name or factor.
+- **FR-012a**: Admins MUST be able to delete a vendor, active or deactivated, that has no associated articles. The interface MUST ask for confirmation first, naming the vendor and stating that deleting cannot be undone. Deletion is permanent; afterwards the vendor's name is free to be used again, while its identifier is never reused (FR-004).
+- **FR-012b**: When a deletion is refused because the vendor has articles, the interface MUST show a German message stating the number of associated articles and pointing to deactivation as the alternative.
 - **FR-013**: The system MUST validate all vendor input in the data interface, independently of the checks in the interface, and MUST refuse invalid input without saving any part of it.
 - **FR-014**: When input is refused, the interface MUST show a German message that names the problem (for example missing name, duplicate name, factor below 1,00) at the affected field, and MUST keep the values the Admin entered.
-- **FR-015**: After a successful add, change, deactivation or reactivation, the interface MUST show a brief German confirmation and the list MUST reflect the change without a manual reload.
+- **FR-015**: After a successful add, change, deactivation, reactivation or deletion, the interface MUST show a brief German confirmation and the list MUST reflect the change without a manual reload.
 - **FR-016**: The interface MUST accept the factor with either a decimal comma or a decimal point and MUST display it with a decimal comma and two decimal places (for example "2,50").
 
 **Vendor list**
 
-- **FR-017**: The vendor list MUST show each vendor's name, calculation factor and, where deactivated vendors are shown, its status, and offer the edit and deactivate/reactivate actions per vendor.
+- **FR-017**: The vendor list MUST show each vendor's name, calculation factor and, where deactivated vendors are shown, its status, and offer the edit, deactivate/reactivate and delete actions per vendor.
 - **FR-018**: The list MUST be sorted alphabetically by name, ignoring capitalisation.
 - **FR-019**: The list MUST provide a toggle "Deaktivierte anzeigen" that is off whenever vendor management is opened. While it is off, only active vendors are listed; while it is on, all vendors are listed, with deactivated ones visibly marked by text or icon, not by colour alone.
 - **FR-020**: The list MUST show a German message when no vendors exist, and a different one when vendors exist but all are hidden because they are deactivated.
@@ -123,7 +154,7 @@ The business stops ordering from a vendor but may still have that vendor's goods
 
 ### Key Entities
 
-- **Vendor (Lieferant)**: A business that the shop buys goods from. Attributes: system-assigned identifier, name (unique, ignoring capitalisation), calculation factor (decimal, 1,00–99,99, two decimal places), status (Active or Inactive). Vendors are never deleted. In a later feature, articles will refer to a vendor, and only active vendors may be chosen for new articles; existing articles and stock of a deactivated vendor are unaffected by its status.
+- **Vendor (Lieferant)**: A business that the shop buys goods from. Attributes: system-assigned identifier, name (unique, ignoring capitalisation), calculation factor (decimal, 1,00–99,99, two decimal places), status (Active or Inactive). A vendor can be deleted only while no articles are associated with it. In a later feature, articles will refer to a vendor, and only active vendors may be chosen for new articles; existing articles and stock of a deactivated vendor are unaffected by its status.
 
 ## Success Criteria *(mandatory)*
 
@@ -131,6 +162,7 @@ The business stops ordering from a vendor but may still have that vendor's goods
 
 - **SC-001**: An Admin can add a new vendor, from opening "Lieferanten" to seeing it in the list, in under 30 seconds.
 - **SC-002**: 100% of tested attempts to save a duplicate name (including differences only in capitalisation or surrounding spaces), an empty name, or a factor below 1,00 are refused, both through the interface and directly through the data interface.
+- **SC-002a**: An Admin can delete a vendor created by mistake, including confirmation, in under 15 seconds; 100% of tested deletions of a vendor with associated articles are refused (verifiable once articles exist).
 - **SC-003**: 100% of tested vendor requests by a User or by someone not signed in are refused without returning or changing data.
 - **SC-004**: Vendor data entered is still present and unchanged after a reload, a sign-in on another device and a restart of the application, in 100% of tested cases.
 - **SC-005**: With 500 vendors recorded, the list opens and the "Deaktivierte anzeigen" toggle takes effect in under 1 second as perceived by the Admin on a typical office or mobile connection.
@@ -140,7 +172,9 @@ The business stops ordering from a vendor but may still have that vendor's goods
 ## Assumptions
 
 - This feature introduces the application's first permanent business data storage; the choice of storage is a planning decision.
-- The user description first allowed deleting vendors and then withdrew it ("vendors cannot be deleted"). This spec follows the final statement: vendors cannot be deleted, and "removing" an old vendor means deactivating it.
+- Deletion is meant for correcting mistakes; vendors the business has stopped working with are deactivated, not deleted. The amendment of 2026-10-28 replaces the original "vendors cannot be deleted".
+- Articles do not exist yet, so in this feature every vendor counts as having no associated articles and can be deleted. The rule that vendors with articles cannot be deleted MUST be built into the article feature; this spec only defines the behaviour.
+- A deleted vendor is removed completely; no recycle bin or undo is provided, which is why deleting needs a confirmation.
 - "Kalkulation" is the German label for the calculation factor. The factor is applied to the net purchase price and the result is the suggested gross sales price, so it already covers VAT and margin; calculating prices is a later feature.
 - An upper limit of 99,99 and two decimal places for the factor are sensible defaults to catch typing errors; the description only set the lower limit of 1,0.
 - Name uniqueness covers deactivated vendors as well, so a deactivated vendor is reactivated rather than recreated under the same name.
