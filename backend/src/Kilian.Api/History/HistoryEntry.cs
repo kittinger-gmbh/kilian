@@ -1,0 +1,57 @@
+namespace Kilian.Api.History;
+
+/// <summary>The kind of item an entry is about. Stored as <c>tinyint</c>; append only, never renumber.</summary>
+public enum HistoryEntityType : byte
+{
+    Vendor = 0,
+    TaxRate = 1,
+    ProceedsAccount = 2,
+    Category = 3,
+}
+
+/// <summary>The <c>HistoryEvent</c> schema.</summary>
+public enum HistoryEvent : byte
+{
+    Created,
+    Changed,
+    Deactivated,
+    Reactivated,
+    Deleted,
+}
+
+/// <summary>
+/// Append-only audit entry, shared by every kind. Table <c>HistoryEntries</c>; <see cref="EntityId"/> has no foreign key,
+/// so entries outlive the item.
+/// </summary>
+public sealed class HistoryEntry
+{
+    public const int ActorIdMaxLength = 64;
+    public const int ActorNameMaxLength = 256;
+    public const int CausedByNameMaxLength = 203;
+
+    public long Id { get; set; }
+
+    public HistoryEntityType EntityType { get; set; }
+
+    public Guid EntityId { get; set; }
+
+    public HistoryEvent Event { get; set; }
+
+    /// <summary>UTC, from the injected <see cref="TimeProvider"/>; the same value for all entries of one action.</summary>
+    public DateTimeOffset OccurredAt { get; set; }
+
+    /// <summary>Entra <c>oid</c> of the acting Admin. Personal data, never exposed.</summary>
+    public string ActorId { get; set; } = "";
+
+    /// <summary>Display name of the acting Admin at that time. Personal data, Admins only.</summary>
+    public string ActorName { get; set; } = "";
+
+    /// <summary>Set on cascaded category status changes: the category the Admin acted on.</summary>
+    public Guid? CausedById { get; set; }
+
+    /// <summary>Display name of that category at that time.</summary>
+    public string? CausedByName { get; set; }
+
+    /// <summary>JSON array <c>[{field, old, new}]</c> keeping JSON value types.</summary>
+    public string Changes { get; set; } = "[]";
+}

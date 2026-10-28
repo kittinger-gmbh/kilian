@@ -132,7 +132,7 @@ test.describe("Vendors US1: add and list", () => {
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
     // The close button dismisses the message.
-    await page.getByRole("button", { name: t("vendors.statusBar.close") }).click();
+    await page.getByRole("button", { name: t("common.statusBar.close") }).click();
     await expect(page.getByText(t("vendors.created", { name }))).toHaveCount(0);
 
     // Name search: case-insensitive, name only, "no results" message; the switch sits above the table.

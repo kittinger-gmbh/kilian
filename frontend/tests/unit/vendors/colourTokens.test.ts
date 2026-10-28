@@ -39,13 +39,13 @@ describe("vendor page colours", () => {
   });
 
   it("deactivate uses exactly the accent rust token, add uses the success token", () => {
-    expect(read("sections/admin/vendors/RowActionButton.module.css")).toMatch(
+    expect(read("components/RowActionButton.module.css")).toMatch(
       /data-tone="accent"\]\s*\{\s*--tone: var\(--color-brand\);/,
     );
-    expect(read("sections/admin/vendors/DeleteVendorDialog.module.css")).toMatch(
-      /button\.deactivate\s*\{\s*border-color: var\(--color-brand\);\s*background: var\(--color-brand\);/,
+    expect(read("components/ConfirmDialog.module.css")).toMatch(
+      /button\.accent\s*\{\s*border-color: var\(--color-brand\);\s*background: var\(--color-brand\);/,
     );
-    expect(read("sections/admin/vendors/VendorsPage.module.css")).toMatch(
+    expect(read("components/ListToolbar.module.css")).toMatch(
       /\.addButton\s*\{[^}]*background: var\(--color-success\);/,
     );
   });

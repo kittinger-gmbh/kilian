@@ -1,0 +1,109 @@
+.bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  /* Clicks pass through the empty strip around the message. */
+  pointer-events: none;
+}
+
+.region {
+  /* Stays rendered (zero height when empty) so the live region is announced reliably. */
+  min-width: 0;
+}
+
+.message {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border: 1px solid var(--tone);
+  border-left-width: 0.375rem;
+  border-radius: 0.5rem;
+  background: var(--tone-bg);
+  color: var(--color-text);
+  box-shadow: 0 2px 8px rgb(46 29 20 / 0.2);
+  pointer-events: auto;
+  animation: slide-in 0.2s ease-out;
+}
+
+.message[data-tone="success"] {
+  --tone: var(--color-success);
+  --tone-bg: var(--color-success-bg);
+}
+
+.message[data-tone="warning"] {
+  --tone: var(--color-warning);
+  --tone-bg: var(--color-warning-bg);
+}
+
+.message[data-tone="error"] {
+  --tone: var(--color-danger);
+  --tone-bg: var(--color-danger-bg);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--tone);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: rgb(46 29 20 / 0.08);
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message {
+    animation: none;
+  }
+}
+
+/* A link inside a message keeps the body colour (contrast on every tint) and is told apart by underline and weight. */
+.text a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

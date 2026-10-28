@@ -6,9 +6,9 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.2.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-28
+**Version**: 1.3.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-28
 
-**Changelog**: 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
+**Changelog**: 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
 **Reference implementation**: the "Lieferanten" page, `frontend/src/sections/admin/vendors/`.
 **Source of truth for colours**: `frontend/src/styles/tokens.css` (the only place hex/rgb values for
@@ -170,7 +170,11 @@ Page for one record, reached through the name link in the list (the name is a ro
 underlined, bold, thicker underline on hover, standard focus ring, accessible name = record name).
 Section order, top to bottom:
 
-1. Back link to the list ("Zurück zu Lieferanten"): rust, underlined, 44 px high, decorative arrow.
+1. Back link (`BackLink`, text "Zurück"): rust, underlined, 44 px high, decorative arrow. It returns to
+   the previous page: if the page was reached inside the app (`location.key !== "default"`) it calls
+   `navigate(-1)`; otherwise (bookmark, reload, new tab) it navigates to the list of that kind, so browser
+   back and forward behave the same. The same component is used on all details pages (vendors included,
+   which previously said "Zurück zu Lieferanten").
 2. Header: `<h1>` with the record name and the text badge when deactivated (separated by a space); the
    same colour-coded `RowActionButton`s as the list row (edit, deactivate/reactivate, delete) at the
    right, wrapping below the title on phones. The actions reuse the list's dialogs and messages; a
@@ -184,13 +188,45 @@ Section order, top to bottom:
    (the removed heading text) and a `<dl>` of who/when, between two 1px `--color-border` lines (top
    and bottom). These lines are the only separators between the data block, this block and the
    history, so there is exactly one line on each side.
-5. Related data as a `<section>` with an `h2` (for example the expanded history, section 5a).
+5. Related data as a `<section>` with an `h2` (for example the expanded history, section 5a). Lists of
+   related items use `RelatedLinks`: a list of item links (rust, underlined, standard focus ring), each
+   with its status badge as text (section 3, "Deaktiviert"); an empty list shows the text "Keine.".
+   Related items are never shown as a separate table.
 6. States as plain paragraphs: loading ("Wird geladen …"), gone (`role="alert"`, with the back link),
    error with "Erneut versuchen". `StatusBar` present; 6 rem bottom space.
 7. Document title "{record name} – KILIAN" once loaded (fallback from the route handle); the section
    tab and sidebar link stay current.
 8. Tests: component tests incl. forbidden/no request, 404, error + retry, every action, axe;
    Playwright at 360 and 1280 px with axe and the overflow check.
+
+## 3b. Tree list (reference: "Kategorien" list)
+
+A two-level list (parents with subcategories) uses the same `<table>`, toolbar, banding, states and
+responsive cards as section 3. The tree is a table with disclosure buttons, not an ARIA `treegrid`.
+
+- Each subcategory row follows its parent and is indented by 1.5 rem on desktop; on cards it is indented
+  by 1 rem and has a 3 px `--color-border` left border. Subcategory rows carry the parent's id in
+  `data-parent`. The subcategory's name shows only its own name; its accessible name includes the
+  parent (visually hidden text).
+- Top-level rows are sorted by name; each parent is followed by its subcategories, sorted by name.
+- Parent rows start with a row toggle: 44 × 44 px icon button (chevron down when expanded, chevron right
+  when collapsed), `aria-expanded`, `aria-controls` listing the ids of its child rows, `aria-label` and
+  `title` "{name} einklappen" / "{name} ausklappen". Leaf top-level rows reserve the same width so the
+  names align.
+- A collapsed parent shows the muted text "{n} Unterkategorien ausgeblendet" after its name.
+- Parent rows show the text badge "Nicht für Artikel wählbar" (text, never colour alone), because the
+  parent cannot be chosen for articles.
+- The toolbar, between the switch and the add button, has two icon buttons, 44 × 44 px, neutral tone,
+  `aria-label` = `title`: "Alle einklappen" (chevrons pointing together) and "Alle ausklappen" (chevrons
+  pointing apart). They act on all parents currently visible.
+- The collapsed state is component state only (a set of collapsed ids): all parents are expanded on
+  every visit; nothing is persisted.
+- While a search term is set, parents of matching subcategories are shown expanded regardless of the
+  collapsed state; a matching parent shows all its visible subcategories.
+- Deactivated parents hide their whole family when the switch is off (section 3).
+- Status confirmations for a family name every affected item (the deactivated parent and its active
+  subcategories) in one sentence; the sentence and the success message are German texts from `de.ts`.
+- Icons for the toggles and the collapse/expand-all buttons are inline SVG components (section 6).
 
 ## 4. Feedback: status bar
 
@@ -308,22 +344,24 @@ carry meaning are covered by a contrast test.
 6. Use only tokens; add a token (with measured contrast) rather than a literal colour.
 7. Run eslint, prettier, tsc, `api:check`, Vitest and the E2E specs (in Podman, see CLAUDE.md).
 
-Reuse: `RowActionButton`, `StatusBar`, `Icons`, `DeleteVendorDialog` (confirmation) and the
-`VendorList` / `VendorsPage` CSS modules live under `sections/admin/vendors/` and are currently
-vendor-specific by location. YAGNI: do not extract them now. When the SECOND table page is built,
-move the generic parts (`RowActionButton`, `StatusBar`, `Icons`, the confirmation dialog, the
-table/toolbar styles) to a shared folder (for example `frontend/src/components/`) as part of that
-feature and note it in its plan.
+Reuse: the generic parts live in `frontend/src/components/` and are imported from there by every list and
+details page: `RowActionButton`, `StatusBar`, `Icons`, `ConfirmDialog` (title, body, confirm label and tone
+as props; the former `DeleteVendorDialog`), `HistoryList`, `BackLink`, `ListToolbar`, `RelatedLinks`,
+`formatStamp`, `decimal`, and the shared styles `ListPage.module.css` (page, hint, error), `ListTable.module.css`, `ListToolbar.module.css` and `FormDialog.module.css` (dialog, fields, selects, read-only facts). The move happened with the second table page
+(feature 003, research R11). Vendor-specific pieces (`VendorList`, `VendorsPage`, `VendorFormDialog`, `VendorDetailsPage` and its CSS module) stay under `sections/admin/vendors/`. A new page reuses a component from `components/` before it
+writes its own; a component that is needed by one page only stays in that page's folder (YAGNI). A new
+generic component is added to `components/` when a second page needs it, and the section above that
+describes it is updated in the same change.
 
 ## Reference files
 
 - Tokens and base: `frontend/src/styles/tokens.css`, `frontend/src/styles/global.css`
 - Page and list: `VendorsPage.tsx` / `.module.css`, `VendorList.tsx` / `.module.css`
 - Details page: `VendorDetailsPage.tsx` / `.module.css`
-- Actions and icons: `RowActionButton.tsx` / `.module.css`, `Icons.tsx`
-- Feedback: `StatusBar.tsx` / `.module.css`
-- Dialogs: `VendorFormDialog.tsx`, `VendorHistory.tsx` (history list), `DeleteVendorDialog.tsx` (all under
-  `frontend/src/sections/admin/vendors/`)
+- Shared components (all under `frontend/src/components/`): `RowActionButton.tsx` / `.module.css`, `Icons.tsx`,
+  `StatusBar.tsx` / `.module.css`, `ConfirmDialog.tsx`, `HistoryList.tsx`, `BackLink.tsx`, `ListToolbar.tsx`,
+  `RelatedLinks.tsx`, `formatStamp.ts`, `decimal.ts`, tree list and table styles
+- Vendor-specific: `VendorFormDialog.tsx` (under `frontend/src/sections/admin/vendors/`)
 - Texts: `frontend/src/i18n/de.ts`
 - Shell and navigation: `frontend/src/shell/` (`AppShell`, `Sidebar`, `SectionLinks`, `sections.ts`)
 - Contract: `specs/002-vendor-management/contracts/ui-routes.md`

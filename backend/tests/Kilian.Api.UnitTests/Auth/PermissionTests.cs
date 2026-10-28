@@ -10,6 +10,12 @@ public sealed class PermissionTests
     [InlineData("sections.admin.view")]
     [InlineData("vendors.view")]
     [InlineData("vendors.manage")]
+    [InlineData("taxRates.view")]
+    [InlineData("taxRates.manage")]
+    [InlineData("proceedsAccounts.view")]
+    [InlineData("proceedsAccounts.manage")]
+    [InlineData("categories.view")]
+    [InlineData("categories.manage")]
     [InlineData("sections.future.view")]
     public void Admin_HasEveryPermission(string permission) =>
         Assert.True(Permissions.Has(Roles.Admin, permission));
@@ -35,8 +41,39 @@ public sealed class PermissionTests
     [InlineData("sections.admin.view")]
     [InlineData("vendors.view")]
     [InlineData("vendors.manage")]
+    [InlineData("taxRates.view")]
+    [InlineData("taxRates.manage")]
+    [InlineData("proceedsAccounts.view")]
+    [InlineData("proceedsAccounts.manage")]
+    [InlineData("categories.view")]
+    [InlineData("categories.manage")]
     public void NoRole_HasNothing(string permission) =>
         Assert.False(Permissions.Has(null, permission));
+
+    [Theory]
+    [InlineData("taxRates.view")]
+    [InlineData("proceedsAccounts.view")]
+    [InlineData("categories.view")]
+    public void User_CanViewTheMasterDataKinds(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Theory]
+    [InlineData("taxRates.manage")]
+    [InlineData("proceedsAccounts.manage")]
+    [InlineData("categories.manage")]
+    public void User_CannotManageTheMasterDataKinds(string permission) =>
+        Assert.False(Permissions.Has(Roles.User, permission));
+
+    [Fact]
+    public void MasterDataPermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("taxRates.view", Permissions.TaxRatesView);
+        Assert.Equal("taxRates.manage", Permissions.TaxRatesManage);
+        Assert.Equal("proceedsAccounts.view", Permissions.ProceedsAccountsView);
+        Assert.Equal("proceedsAccounts.manage", Permissions.ProceedsAccountsManage);
+        Assert.Equal("categories.view", Permissions.CategoriesView);
+        Assert.Equal("categories.manage", Permissions.CategoriesManage);
+    }
 
     [Fact]
     public void VendorPermissionConstants_HaveTheDocumentedValues()
@@ -48,16 +85,24 @@ public sealed class PermissionTests
     [Fact]
     public void EffectivePermissions_PerRole()
     {
-        Assert.Equal(["sections.start.view", "vendors.view"], Permissions.For(Roles.User).Order().ToArray());
+        Assert.Equal(
+            ["categories.view", "proceedsAccounts.view", "sections.start.view", "taxRates.view", "vendors.view"],
+            Permissions.For(Roles.User).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(
             [
+                "categories.manage",
+                "categories.view",
+                "proceedsAccounts.manage",
+                "proceedsAccounts.view",
                 "sections.admin.view",
                 "sections.articles.view",
                 "sections.start.view",
+                "taxRates.manage",
+                "taxRates.view",
                 "vendors.manage",
                 "vendors.view",
             ],
-            Permissions.For(Roles.Admin).Order().ToArray());
+            Permissions.For(Roles.Admin).Order(StringComparer.Ordinal).ToArray());
         Assert.Empty(Permissions.For(null));
     }
 }

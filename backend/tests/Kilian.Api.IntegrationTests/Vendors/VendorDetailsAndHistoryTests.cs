@@ -54,7 +54,7 @@ public sealed class VendorDetailsAndHistoryTests : IClassFixture<KilianFactory>
     /// <summary>Inserts a history entry directly, with a distinctive actor id that must never leave the server.</summary>
     private Task SeedEntry(Guid vendorId, byte @event, DateTimeOffset at, string actorName, string changes, string actorId = "seed-actor-oid") =>
         Execute(
-            "INSERT INTO VendorHistoryEntries (VendorId, [Event], OccurredAt, ActorId, ActorName, Changes) VALUES (@v, @e, @at, @aid, @an, @c)",
+            "INSERT INTO HistoryEntries (EntityType, EntityId, [Event], OccurredAt, ActorId, ActorName, Changes) VALUES (0, @v, @e, @at, @aid, @an, @c)",
             p =>
             {
                 p.AddWithValue("@v", vendorId);

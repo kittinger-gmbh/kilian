@@ -1,0 +1,141 @@
+import type { ReactNode } from "react";
+
+/** Inline 24x24 stroke icons (no icon dependency). Decorative: always `aria-hidden`. */
+function Icon({ children, size = 24 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+type IconProps = { size?: number };
+
+export const PencilIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </Icon>
+);
+
+/** Pause symbol in a circle: "deactivate". */
+export const PauseCircleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="10" y1="9" x2="10" y2="15" />
+    <line x1="14" y1="9" x2="14" y2="15" />
+  </Icon>
+);
+
+/** Counter-clockwise arrow: "reactivate" (restore). */
+export const RotateCcwIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="1 4 1 10 7 10" />
+    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+  </Icon>
+);
+
+export const TrashIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+  </Icon>
+);
+
+export const PlusIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </Icon>
+);
+
+export const CheckCircleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <polyline points="8 12.5 11 15.5 16 9" />
+  </Icon>
+);
+
+export const AlertCircleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" y1="7" x2="12" y2="13" />
+    <line x1="12" y1="16.5" x2="12" y2="16.6" />
+  </Icon>
+);
+
+export const AlertTriangleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12" y2="17.1" />
+  </Icon>
+);
+
+export const CloseIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </Icon>
+);
+
+/** Chevron pointing down: an expanded tree row. */
+export const ChevronDownIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="6 9 12 15 18 9" />
+  </Icon>
+);
+
+/** Chevron pointing right: a collapsed tree row. */
+export const ChevronRightIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="9 6 15 12 9 18" />
+  </Icon>
+);
+
+/** Two chevrons pointing together: "Alle einklappen". */
+export const CollapseAllIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="7 4 12 9 17 4" />
+    <polyline points="7 20 12 15 17 20" />
+  </Icon>
+);
+
+/** Two chevrons pointing apart: "Alle ausklappen". */
+export const ExpandAllIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="7 9 12 4 17 9" />
+    <polyline points="7 15 12 20 17 15" />
+  </Icon>
+);
+
+/** Folder with a plus: "Unterkategorie hinzufügen". */
+export const FolderPlusIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z" />
+    <line x1="12" y1="11" x2="12" y2="17" />
+    <line x1="9" y1="14" x2="15" y2="14" />
+  </Icon>
+);
+
+/** Arrow pointing left: the back link. */
+export const ArrowLeftIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="19" y1="12" x2="5" y2="12" />
+    <polyline points="12 19 5 12 12 5" />
+  </Icon>
+);

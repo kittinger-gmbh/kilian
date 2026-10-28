@@ -1,7 +1,10 @@
 using Kilian.Api.Auth;
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
+using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.TaxRates;
 using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
 using Kilian.Api.Vendors;
@@ -42,6 +45,9 @@ app.MapAppConfig(testAuthEnabled);
 app.MapKilianHealth();
 app.MapMe();
 app.MapVendors();
+app.MapTaxRates();
+app.MapProceedsAccounts();
+app.MapCategories();
 app.MapClientErrors();
 if (testAuthEnabled)
 {
