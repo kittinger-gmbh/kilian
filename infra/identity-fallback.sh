@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Idempotent fallback for infra/identity.bicep (research R8) using `az ad app` / Microsoft Graph.
 # Usage: infra/identity-fallback.sh <dev|prod> <app-host>
-#   e.g. infra/identity-fallback.sh dev ca-kilian-dev.example.westeurope.azurecontainerapps.io
+#   e.g. infra/identity-fallback.sh dev ca-kilian-dev.example.austriaeast.azurecontainerapps.io
 # Needs `az login` as a user with Entra "Application Administrator". Safe to re-run.
 # Prints the tenant id and client id (non-secret) at the end.
 set -euo pipefail
