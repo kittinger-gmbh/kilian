@@ -1,0 +1,714 @@
+openapi: 3.1.0
+info:
+  title: kilian API – tax rates, proceeds accounts and categories
+  version: 0.3.0
+  description: |
+    Endpoints added by feature 003. Extends `specs/001-app-foundation/contracts/openapi.yaml` and
+    `specs/002-vendor-management/contracts/openapi.yaml`; the contract test merges `paths` and `components`
+    of all features (a later feature wins for a schema defined twice, here `Permission`). The history
+    schemas `HistoryEntry`, `HistoryEvent` and `HistoryChange` are shared by every kind, vendors included:
+    they replace 002's `VendorHistory*` schemas with the same JSON (research R7). Reused from
+    earlier features: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`,
+    `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`.
+
+    Permissions (FR-002): list and single read require `taxRates.view` / `proceedsAccounts.view` /
+    `categories.view` (User and Admin); every change and the history require the matching `*.manage`
+    (Admin). No token → 401, missing permission → 403.
+
+    Concurrency (constitution): reads return `ETag`; every `PUT` and `DELETE` requires `If-Match` with one
+    strong ETag. Unknown id → 404 (checked first), missing or `*` → 428, stale → 412. Nothing changes in
+    these cases. A category's ETag changes whenever any category of its family (parent and subcategories)
+    changes (research R6).
+
+    Bodies: `application/json` (else 415), at most 16 KB (else 413). Validation errors are codes
+    ([data-model.md](../data-model.md)). Tax rates have no update operation (`PUT /api/tax-rates/{id}` →
+    405); fixed fields in update bodies → 400 `notChangeable`.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ---------------------------------------------------------------- tax rates
+  /api/tax-rates:
+    get:
+      operationId: listTaxRates
+      summary: All tax rates, active and deactivated, highest percentage first
+      description: Permission `taxRates.view`.
+      responses:
+        "200":
+          description: All tax rates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaxRate" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createTaxRate
+      summary: Add a tax rate (active)
+      description: "Permission `taxRates.manage`. Duplicate value (numerically equal, any status) → 409 `percentage: duplicate`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaxRateInput" }
+      responses:
+        "201":
+          description: Created. Writes a `Created` history entry.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaxRate" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+  /api/tax-rates/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    get:
+      operationId: getTaxRate
+      summary: One tax rate with the proceeds accounts using it and created/last changed
+      description: Permission `taxRates.view`; `created.by` / `lastChanged.by` only with `taxRates.manage`.
+      responses:
+        "200":
+          description: The tax rate
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaxRateDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    delete:
+      operationId: deleteTaxRate
+      summary: Permanently delete a tax rate that no proceeds account uses
+      description: Permission `taxRates.manage`. Used → 409 `inUse` with `count`. Writes a `Deleted` entry.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/tax-rates/{id}/active:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    put:
+      operationId: setTaxRateActive
+      summary: Deactivate (`false`) or reactivate (`true`) a tax rate
+      description: Permission `taxRates.manage`. Accounts using the rate are not changed.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Current state (unchanged ETag and no history entry if it already had this status)
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaxRate" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/tax-rates/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    get:
+      operationId: getTaxRateHistory
+      summary: All history entries of a tax rate, newest first (also after deletion)
+      description: Permission `taxRates.manage`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ---------------------------------------------------------------- proceeds accounts
+  /api/proceeds-accounts:
+    get:
+      operationId: listProceedsAccounts
+      summary: All proceeds accounts, active and deactivated, by account number
+      description: Permission `proceedsAccounts.view`.
+      responses:
+        "200":
+          description: All proceeds accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProceedsAccount" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createProceedsAccount
+      summary: Add a proceeds account (active) with an active tax rate
+      description: |
+        Permission `proceedsAccounts.manage`. 409 for `accountNumber: duplicate`, `name: duplicate`,
+        `taxRateId: notFound | inactive` (the tax rate is read with an update lock, research R5).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProceedsAccountInput" }
+      responses:
+        "201":
+          description: Created. Writes a `Created` history entry.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProceedsAccount" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+  /api/proceeds-accounts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    get:
+      operationId: getProceedsAccount
+      summary: One proceeds account with the categories using it and created/last changed
+      description: Permission `proceedsAccounts.view`; `by` only with `proceedsAccounts.manage`.
+      responses:
+        "200":
+          description: The proceeds account
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProceedsAccountDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateProceedsAccount
+      summary: Rename a proceeds account (number and tax rate are fixed)
+      description: |
+        Permission `proceedsAccounts.manage`. `accountNumber` or `taxRateId` in the body → 400
+        `notChangeable`. Allowed for deactivated accounts.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProceedsAccountUpdateInput" }
+      responses:
+        "200":
+          description: Saved (a `Changed` entry if the name changed)
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProceedsAccount" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteProceedsAccount
+      summary: Permanently delete a proceeds account that no category uses
+      description: Permission `proceedsAccounts.manage`. Used → 409 `inUse` with `count`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/proceeds-accounts/{id}/active:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    put:
+      operationId: setProceedsAccountActive
+      summary: Deactivate or reactivate a proceeds account
+      description: |
+        Permission `proceedsAccounts.manage`. Reactivation while its tax rate is deactivated → 409
+        `reactivationBlocked` with `blockedBy.type = taxRate`. Categories using it are not changed.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Current state
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProceedsAccount" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/proceeds-accounts/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    get:
+      operationId: getProceedsAccountHistory
+      summary: All history entries of a proceeds account, newest first (also after deletion)
+      description: Permission `proceedsAccounts.manage`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ---------------------------------------------------------------- categories
+  /api/categories:
+    get:
+      operationId: listCategories
+      summary: All categories in tree order (top-level by name, each followed by its subcategories by name)
+      description: Permission `categories.view`. Includes deactivated categories and display names.
+      responses:
+        "200":
+          description: All categories, flat, in tree order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Category" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createCategory
+      summary: Add a top-level category or a subcategory beneath an active top-level category
+      description: |
+        Permission `categories.manage`. 409 for `name: duplicate` (among siblings),
+        `proceedsAccountId: notFound | inactive`, `parentId: notFound | inactive | notTopLevel`.
+        Changes the ETag of every category in the parent's family.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryInput" }
+      responses:
+        "201":
+          description: Created. Writes a `Created` history entry.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+  /api/categories/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    get:
+      operationId: getCategory
+      summary: One category with its parent or subcategories, proceeds account and created/last changed
+      description: Permission `categories.view`; `by` only with `categories.manage`.
+      responses:
+        "200":
+          description: The category
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateCategory
+      summary: Change name and proceeds account (the parent is fixed)
+      description: |
+        Permission `categories.manage`. `parentId` in the body → 400 `notChangeable`. A different account
+        must be active (409 `proceedsAccountId: inactive`); the current one may be kept even if inactive.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryUpdateInput" }
+      responses:
+        "200":
+          description: Saved (one `Changed` entry listing every changed field)
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteCategory
+      summary: Permanently delete a category without subcategories
+      description: Permission `categories.manage`. With subcategories → 409 `inUse` with `count`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/categories/{id}/active:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    put:
+      operationId: setCategoryActive
+      summary: Deactivate or reactivate a category, with the parent/subcategory cascade
+      description: |
+        Permission `categories.manage`. Deactivating a parent also deactivates its active subcategories;
+        reactivating a subcategory of a deactivated parent also reactivates the parent (FR-028). Refused
+        with 409 `reactivationBlocked` (`blockedBy.type = proceedsAccount`) when the category's account,
+        or the account of a parent that would be reactivated with it, is deactivated (FR-028a).
+        `If-Match` is the target's ETag, which covers its whole family (research R6).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: The target and every category whose status changed (empty if nothing changed)
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryStatusChange" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/MasterDataConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/categories/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    get:
+      operationId: getCategoryHistory
+      summary: All history entries of a category, newest first (also after deletion)
+      description: Permission `categories.manage`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+components:
+  parameters:
+    MasterDataId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    MasterDataValidationProblem:
+      description: |
+        Invalid input; nothing saved. `errors` maps fields to codes: `percentage`: required | outOfRange |
+        tooManyDecimals; `accountNumber`: required | invalidFormat | outOfRange; `name`: required | tooLong |
+        invalidCharacters; `taxRateId`, `proceedsAccountId`: required; fixed fields in an update body:
+        notChangeable; `isActive`: required; `""`: invalidBody.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    MasterDataConflict:
+      description: |
+        Refused because of stored state; nothing saved. Either a field error
+        (`ValidationProblemDetails`: `duplicate`, `notFound`, `inactive`, `notTopLevel`) or a
+        `MasterDataRefusal` (`inUse`, `reactivationBlocked`).
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ValidationProblemDetails"
+              - $ref: "#/components/schemas/MasterDataRefusal"
+    MasterDataNotFound:
+      description: No item with this id (never existed or deleted); for history, no entries for this id.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    MasterDataPreconditionFailed:
+      description: The item (for categories, its family) was changed in the meantime. Nothing changed; read it again.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    History:
+      description: History entries, newest first
+      content:
+        application/json:
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/HistoryEntry" }
+  schemas:
+    Permission:
+      type: string
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+    ActiveInput:
+      type: object
+      required: [isActive]
+      properties:
+        isActive: { type: boolean }
+
+    TaxRateInput:
+      type: object
+      required: [percentage]
+      properties:
+        percentage: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01, example: 20 }
+    TaxRateRef:
+      type: object
+      required: [id, percentage, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        percentage: { type: number }
+        isActive: { type: boolean }
+    TaxRate:
+      type: object
+      required: [id, percentage, isActive, proceedsAccountCount, etag]
+      properties:
+        id: { type: string, format: uuid }
+        percentage: { type: number, example: 7.5 }
+        isActive: { type: boolean }
+        proceedsAccountCount: { type: integer, description: Proceeds accounts (any status) using this rate }
+        etag: { type: string }
+    TaxRateDetails:
+      allOf:
+        - $ref: "#/components/schemas/TaxRate"
+        - type: object
+          required: [created, lastChanged, proceedsAccounts]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            proceedsAccounts:
+              type: array
+              description: Accounts using this rate, by account number
+              items: { $ref: "#/components/schemas/ProceedsAccountRef" }
+
+    ProceedsAccountInput:
+      type: object
+      required: [accountNumber, name, taxRateId]
+      properties:
+        accountNumber: { type: integer, minimum: 4000, maximum: 4999, example: 4020 }
+        name: { type: string, maxLength: 100, description: Trimmed; unique ignoring capitalisation }
+        taxRateId: { type: string, format: uuid, description: An existing, active tax rate }
+    ProceedsAccountUpdateInput:
+      type: object
+      required: [name]
+      description: Only the name is editable; `accountNumber` or `taxRateId` present → 400 `notChangeable`.
+      properties:
+        name: { type: string, maxLength: 100 }
+    ProceedsAccountRef:
+      type: object
+      required: [id, accountNumber, name, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        accountNumber: { type: integer }
+        name: { type: string }
+        isActive: { type: boolean }
+    ProceedsAccount:
+      type: object
+      required: [id, accountNumber, name, taxRate, isActive, categoryCount, etag]
+      properties:
+        id: { type: string, format: uuid }
+        accountNumber: { type: integer, example: 4020 }
+        name: { type: string }
+        taxRate: { $ref: "#/components/schemas/TaxRateRef" }
+        isActive: { type: boolean }
+        categoryCount: { type: integer, description: Categories (any status, parents included) using this account }
+        etag: { type: string }
+    ProceedsAccountDetails:
+      allOf:
+        - $ref: "#/components/schemas/ProceedsAccount"
+        - type: object
+          required: [created, lastChanged, categories]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            categories:
+              type: array
+              description: Categories using this account, in tree order
+              items: { $ref: "#/components/schemas/CategoryRef" }
+
+    CategoryInput:
+      type: object
+      required: [name, proceedsAccountId]
+      properties:
+        name: { type: string, maxLength: 100, description: Trimmed; unique among siblings ignoring capitalisation }
+        proceedsAccountId: { type: string, format: uuid, description: An existing, active proceeds account }
+        parentId:
+          type: [string, "null"]
+          format: uuid
+          description: An existing, active top-level category; absent or null for a top-level category. Fixed afterwards.
+    CategoryUpdateInput:
+      type: object
+      required: [name, proceedsAccountId]
+      description: "`parentId` present → 400 `notChangeable`."
+      properties:
+        name: { type: string, maxLength: 100 }
+        proceedsAccountId: { type: string, format: uuid }
+    CategoryRef:
+      type: object
+      required: [id, displayName, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string, example: "Weihnachten | Kerzen" }
+        isActive: { type: boolean }
+    Category:
+      type: object
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, etag]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Kerzen }
+        displayName:
+          type: string
+          description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
+          example: "Weihnachten | Kerzen"
+        parentId: { type: [string, "null"], format: uuid }
+        proceedsAccount: { $ref: "#/components/schemas/ProceedsAccountRef" }
+        isActive: { type: boolean }
+        isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
+        subcategoryCount: { type: integer }
+        etag: { type: string, description: Changes whenever any category of the family changes }
+    CategoryDetails:
+      allOf:
+        - $ref: "#/components/schemas/Category"
+        - type: object
+          required: [created, lastChanged, parent, subcategories]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            parent:
+              oneOf:
+                - $ref: "#/components/schemas/CategoryRef"
+                - type: "null"
+            subcategories:
+              type: array
+              description: Empty for subcategories and leaves; by name
+              items: { $ref: "#/components/schemas/CategoryRef" }
+    CategoryStatusChange:
+      type: object
+      required: [category, changed]
+      properties:
+        category: { $ref: "#/components/schemas/Category" }
+        changed:
+          type: array
+          description: Every category whose status this request changed (target first), with its new status
+          items: { $ref: "#/components/schemas/CategoryRef" }
+
+    MasterDataRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [inUse, reactivationBlocked] }
+            count:
+              type: integer
+              description: "`inUse`: number of accounts using the tax rate, categories using the account, or subcategories of the category"
+            blockedBy:
+              type: object
+              description: "`reactivationBlocked`: the deactivated item that must be reactivated first"
+              required: [type, id]
+              properties:
+                type: { type: string, enum: [taxRate, proceedsAccount] }
+                id: { type: string, format: uuid }
+                percentage: { type: number }
+                accountNumber: { type: integer }
+                name: { type: string }
+    HistoryEvent:
+      type: string
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted]
+    HistoryEntry:
+      type: object
+      required: [id, event, occurredAt, by, changes]
+      properties:
+        id: { type: integer, format: int64 }
+        event: { $ref: "#/components/schemas/HistoryEvent" }
+        occurredAt: { type: string, format: date-time }
+        by: { type: string, description: Display name of the Admin at that time }
+        causedBy:
+          type: object
+          description: Present on cascaded category status changes; the category the Admin acted on, as named at that time
+          required: [id, displayName]
+          properties:
+            id: { type: string, format: uuid }
+            displayName: { type: string }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/HistoryChange" }
+    HistoryChange:
+      type: object
+      required: [field, old, new]
+      properties:
+        field:
+          type: string
+          enum: [name, calculationFactor, isActive, percentage, accountNumber, taxRate, parent, proceedsAccount]
+        old:
+          description: "Value before; `null` for `Created`. References are snapshots (`{id, percentage}`, `{id, accountNumber, name}`, `{id, name}`)."
+          type: [string, number, boolean, object, "null"]
+        new:
+          description: Value after; `null` for `Deleted`.
+          type: [string, number, boolean, object, "null"]

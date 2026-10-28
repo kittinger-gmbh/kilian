@@ -146,7 +146,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/VendorHistoryEntry" }
+                items: { $ref: "#/components/schemas/HistoryEntry" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/VendorNotFound" }
@@ -279,34 +279,8 @@ components:
         by:
           type: string
           description: Display name of the Admin at that time. Present only when the caller is an Admin; never the Entra object id.
-    VendorHistoryEvent:
-      type: string
-      enum: [Created, Changed, Deactivated, Reactivated, Deleted]
-    VendorHistoryEntry:
-      type: object
-      required: [id, event, occurredAt, by, changes]
-      properties:
-        id: { type: integer, format: int64 }
-        event: { $ref: "#/components/schemas/VendorHistoryEvent" }
-        occurredAt: { type: string, format: date-time }
-        by: { type: string, description: Display name of the Admin at that time (never the Entra object id) }
-        changes:
-          type: array
-          description: Every attribute changed by this one action (several for a `PUT` that changed name and factor).
-          items: { $ref: "#/components/schemas/VendorHistoryChange" }
-    VendorHistoryChange:
-      type: object
-      required: [field, old, new]
-      properties:
-        field:
-          type: string
-          enum: [name, calculationFactor, isActive]
-        old:
-          description: Value before the action; `null` for `Created`. Keeps its JSON type.
-          type: [string, number, boolean, "null"]
-        new:
-          description: Value after the action; `null` for `Deleted`. Keeps its JSON type.
-          type: [string, number, boolean, "null"]
+    # VendorHistoryEvent, VendorHistoryEntry and VendorHistoryChange were replaced by the shared
+    # HistoryEvent, HistoryEntry and HistoryChange in specs/003-tax-accounts-categories (same JSON).
     ValidationProblemDetails:
       allOf:
         - $ref: "#/components/schemas/ProblemDetails"
