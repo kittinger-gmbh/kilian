@@ -12,7 +12,7 @@ import type { components } from "../../../api/schema";
 import { useAuth } from "../../../auth/authContext";
 import type { VendorListItem } from "./VendorList";
 import type { SubmitResult, VendorInput } from "./VendorFormDialog";
-import type { HistoryEntry, Stamp } from "./VendorHistory";
+import type { HistoryEntry, Stamp } from "../../../components/HistoryList";
 
 type VendorDto = components["schemas"]["Vendor"];
 

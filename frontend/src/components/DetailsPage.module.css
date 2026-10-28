@@ -1,0 +1,100 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+}
+
+.page > * {
+  max-width: 100%;
+}
+
+.page h1 {
+  margin: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Created/last-changed stamps: one horizontal line above and below, no heading. */
+.stamps {
+  width: 100%;
+  max-width: 48rem;
+  border-block: 1px solid var(--color-border);
+}
+
+/* Two columns on desktop, stacked on phones; each term sits above its value. */
+.details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 2rem;
+  width: 100%;
+  max-width: 48rem;
+  margin: 0;
+  padding: 1rem 0;
+}
+
+.details dt {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.details dd {
+  margin: 0.125rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.page > section {
+  width: 100%;
+  max-width: 48rem;
+}
+
+@media (max-width: 767.98px) {
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}

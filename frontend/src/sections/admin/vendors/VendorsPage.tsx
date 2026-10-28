@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { t } from "../../../i18n/de";
-import styles from "./VendorsPage.module.css";
-import { DeleteVendorDialog, type VendorConfirmKind } from "./DeleteVendorDialog";
+import styles from "../../../components/ListPage.module.css";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { ListToolbar } from "../../../components/ListToolbar";
+import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import { RowActionButton } from "../../../components/RowActionButton";
+import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { VendorFormDialog, type VendorInput } from "./VendorFormDialog";
-import { PauseCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon, TrashIcon } from "./Icons";
-import { RowActionButton } from "./RowActionButton";
-import { StatusBar, type StatusMessage } from "./StatusBar";
+import { closedTexts, confirmTexts, type VendorConfirmKind } from "./confirmTexts";
 import { VendorList, type VendorListItem } from "./VendorList";
 import { useVendors, type UpdateResult } from "./useVendors";
 
@@ -32,7 +34,6 @@ export default function VendorsPage() {
   const success = (text: string) => setMessage({ tone: "success", text });
   const failure = (text: string) => setMessage({ tone: "error", text });
   const headingId = useId();
-  const searchId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [search, setSearch] = useState("");
@@ -125,40 +126,17 @@ export default function VendorsPage() {
   return (
     <section className={styles.page} aria-labelledby={headingId}>
       <h1 id={headingId}>{t("vendors.title")}</h1>
-      <div className={styles.listToolbar}>
-        <div className={styles.search}>
-          <label htmlFor={searchId} className={styles.visuallyHidden}>
-            {t("vendors.search.label")}
-          </label>
-          <input
-            id={searchId}
-            type="search"
-            value={search}
-            placeholder={t("vendors.search.placeholder")}
-            autoComplete="off"
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <label className={styles.switch}>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-          />
-          <span>{t("vendors.showInactive")}</span>
-        </label>
-        <button
-          ref={addButton}
-          type="button"
-          className={styles.addButton}
-          aria-label={t("vendors.add")}
-          title={t("vendors.add")}
-          onClick={() => setDialog({ open: true })}
-        >
-          <PlusIcon />
-        </button>
-      </div>
+      <ListToolbar
+        searchLabel={t("vendors.search.label")}
+        searchPlaceholder={t("vendors.search.placeholder")}
+        search={search}
+        onSearchChange={setSearch}
+        showInactive={showInactive}
+        onShowInactiveChange={setShowInactive}
+        addLabel={t("vendors.add")}
+        onAdd={() => setDialog({ open: true })}
+        addButtonRef={addButton}
+      />
       <div aria-live="polite" className={styles.visuallyHidden}>
         {state.status === "ready" && term !== "" && visible.length > 0
           ? visible.length === 1
@@ -227,9 +205,9 @@ export default function VendorsPage() {
             )}
           />
         ))}
-      <DeleteVendorDialog
-        vendor={pending?.vendor ?? null}
-        kind={pending?.kind}
+      <ConfirmDialog
+        open={pending !== null}
+        {...(pending ? confirmTexts(pending.kind, pending.vendor.name) : closedTexts)}
         onCancel={() => setPending(null)}
         onConfirm={confirmPending}
       />

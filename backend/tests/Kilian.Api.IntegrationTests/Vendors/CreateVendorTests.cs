@@ -38,7 +38,7 @@ public sealed class CreateVendorTests : IClassFixture<KilianFactory>
         await using var connection = new SqlConnection(_factory.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT COUNT_BIG(*) FROM VendorHistoryEntries WHERE {where}";
+        command.CommandText = $"SELECT COUNT_BIG(*) FROM HistoryEntries WHERE EntityType = 0 AND {where}";
         parameters?.Invoke(command.Parameters);
         return (long)(await command.ExecuteScalarAsync())!;
     }
@@ -289,7 +289,7 @@ public sealed class CreateVendorTests : IClassFixture<KilianFactory>
         await using var connection = new SqlConnection(_factory.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT [Event], ActorId, ActorName, OccurredAt, Changes FROM VendorHistoryEntries WHERE VendorId = @id";
+        command.CommandText = "SELECT [Event], ActorId, ActorName, OccurredAt, Changes FROM HistoryEntries WHERE EntityType = 0 AND EntityId = @id";
         command.Parameters.AddWithValue("@id", id);
         await using var reader = await command.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
@@ -313,7 +313,7 @@ public sealed class CreateVendorTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Url, new { name, calculationFactor = 3 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Url, new { name = "", calculationFactor = 3 })).StatusCode);
         Assert.Equal(historyBefore, await HistoryCount("1 = 1"));
-        Assert.Equal(1, await HistoryCount("VendorId = @id", p => p.AddWithValue("@id", id)));
+        Assert.Equal(1, await HistoryCount("EntityId = @id", p => p.AddWithValue("@id", id)));
     }
 
     [Fact]

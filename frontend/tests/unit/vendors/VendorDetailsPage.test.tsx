@@ -127,12 +127,12 @@ describe("Vendor details page (US5)", () => {
     ]);
     // Only the history is an h2; the created/last-changed group has no heading.
     expect(screen.getAllByRole("heading", { level: 2 }).map(text)).toEqual([
-      t("vendors.history.title"),
+      t("common.history.title"),
     ]);
     // Order: data block, created/last changed group, history.
     const dataList = screen.getByText(t("vendors.details.status"), { selector: "dt" });
     const stamps = screen.getByRole("group", { name: t("vendors.details.stamps") });
-    const history = screen.getByRole("heading", { level: 2, name: t("vendors.history.title") });
+    const history = screen.getByRole("heading", { level: 2, name: t("common.history.title") });
     expect(
       dataList.compareDocumentPosition(stamps) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -140,7 +140,7 @@ describe("Vendor details page (US5)", () => {
     // The name appears once as heading, not again in the data block.
     expect(screen.getAllByText("PapierHaus", { selector: "h1 span, dd" })).toHaveLength(1);
 
-    const heading = screen.getByRole("heading", { level: 2, name: t("vendors.history.title") });
+    const heading = screen.getByRole("heading", { level: 2, name: t("common.history.title") });
     expect(heading.closest("details")).toBeNull();
     const rows = await within(heading.closest("section")!).findAllByRole("listitem");
     expect(rows).toHaveLength(2);
@@ -159,7 +159,7 @@ describe("Vendor details page (US5)", () => {
       fetchMock.mock.calls.filter(([url]) => url === `/api/vendors/${id}/history`),
     ).toHaveLength(1);
     expect(document.title).toBe("PapierHaus – KILIAN");
-    expect(screen.getByRole("link", { name: t("vendors.details.back") }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
       "/admin/lieferanten",
     );
   });
@@ -185,7 +185,7 @@ describe("Vendor details page (US5)", () => {
     renderAt(`/admin/lieferanten/${id}`);
 
     expect(await screen.findByText(t("vendors.details.gone"))).toBeTruthy();
-    expect(screen.getByRole("link", { name: t("vendors.details.back") })).toBeTruthy();
+    expect(screen.getByRole("link", { name: t("common.back") })).toBeTruthy();
     expect(screen.queryByRole("term")).toBeNull();
   });
 
@@ -219,10 +219,10 @@ describe("Vendor details page (US5)", () => {
     });
     renderAt(`/admin/lieferanten/${id}`);
 
-    expect(await screen.findByText(t("vendors.history.loadFailed"))).toBeTruthy();
+    expect(await screen.findByText(t("common.history.loadFailed"))).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: t("error.retry") }));
     const section = screen
-      .getByRole("heading", { level: 2, name: t("vendors.history.title") })
+      .getByRole("heading", { level: 2, name: t("common.history.title") })
       .closest("section")!;
     await waitFor(() => expect(within(section).getAllByRole("listitem")).toHaveLength(2));
   });
@@ -255,7 +255,7 @@ describe("Vendor details page (US5)", () => {
     expect(current).toContain("/admin/lieferanten");
     expect(current).toContain("/admin");
 
-    await userEvent.click(screen.getByRole("link", { name: t("vendors.details.back") }));
+    await userEvent.click(screen.getByRole("link", { name: t("common.back") }));
     expect(await screen.findByRole("heading", { level: 1, name: t("vendors.title") })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/admin/lieferanten");
   });
@@ -425,8 +425,8 @@ describe("Vendor details page (US5)", () => {
   it("has no axe violations (details)", async () => {
     serve();
     renderAt(`/admin/lieferanten/${id}`);
-    await screen.findByRole("heading", { level: 2, name: t("vendors.history.title") });
-    await screen.findByText(t("vendors.history.event.Changed"));
+    await screen.findByRole("heading", { level: 2, name: t("common.history.title") });
+    await screen.findByText(t("common.history.event.Changed"));
     expect((await axe(document.body)).violations).toEqual([]);
   });
 

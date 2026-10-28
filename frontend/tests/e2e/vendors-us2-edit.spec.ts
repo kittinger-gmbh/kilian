@@ -217,7 +217,7 @@ test.describe("Vendors US2: edit", () => {
     // The edit dialog shows neither history nor created/last changed any more.
     await openEdit(page, renamed);
     await expect(editDialog(page).locator("details")).toHaveCount(0);
-    await expect(editDialog(page).getByText(t("vendors.history.title"))).toHaveCount(0);
+    await expect(editDialog(page).getByText(t("common.history.title"))).toHaveCount(0);
     await expect(editDialog(page).getByText(/Erstellt am|Zuletzt geändert/)).toHaveCount(0);
     await cancelIn(editDialog(page)).click();
 

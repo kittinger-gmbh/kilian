@@ -33,6 +33,21 @@ export const sections: readonly Section[] = [
         label: "nav.admin.vendors",
         requiredPermission: "vendors.manage",
       },
+      {
+        path: "/admin/steuersaetze",
+        label: "nav.admin.taxRates",
+        requiredPermission: "taxRates.manage",
+      },
+      {
+        path: "/admin/erloeskonten",
+        label: "nav.admin.proceedsAccounts",
+        requiredPermission: "proceedsAccounts.manage",
+      },
+      {
+        path: "/admin/kategorien",
+        label: "nav.admin.categories",
+        requiredPermission: "categories.manage",
+      },
     ],
   },
 ];
