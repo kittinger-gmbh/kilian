@@ -262,7 +262,7 @@ section, built from native elements like the rest of the shell.
     CSS (no second component), so name, factor, status and actions fit 360 px without horizontal scrolling
     (FR-022). Long names wrap (`overflow-wrap: anywhere`).
   - **Status**: deactivated rows show the text "Deaktiviert" in a badge (not colour alone, FR-019).
-  - **Toggle**: a native checkbox "Deaktivierte anzeigen", off on every visit (state in the component, not
+  - **Toggle**: a native checkbox (`role="switch"`, drawn as a switch above the table since the 2026-10-28 UI refinements) "Deaktivierte anzeigen", off on every visit (state in the component, not
     in the URL or storage).
   - **Add/Edit**: one form component in a native modal `<dialog>` (the shell's existing pattern), with
     `<label>`s, `aria-invalid`, `aria-describedby` error texts at the field, and focus moved to the first

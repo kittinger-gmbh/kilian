@@ -60,10 +60,11 @@ dev in Azure with real Entra accounts. Each scenario maps to the spec.
    request with an Admin token includes `by`. Every change and `GET /api/vendors/{id}/history` as User → 403.
    Without a token → 401. Responses use `isActive: true|false`, no status strings.
 4. **Edit and history (US2, FR-012e)**: edit "Dekowelt GmbH", change the factor to "2,8" → saved; the
-   dialog shows "Erstellt am … von …" and "Zuletzt geändert am …, … von …" with your name, and "Verlauf"
-   is collapsed (no history request yet). Expand it → entries newest first, e.g. "Kalkulation: 2,50 →
-   2,80" and "Angelegt". Change name **and** factor in one save → the history shows that save as **one**
-   row with both changes. Reopen the dialog → collapsed again. Rename "Papierhaus" to "PapierHaus" → saved.
+   dialog shows only the fields (no "Erstellt am …" or "Zuletzt geändert am …" lines, no history). On the
+   details page the same save shows "Angelegt" and "Zuletzt geändert" with your name in a block without
+   heading, and "Verlauf" is expanded with entries newest first, e.g. "Kalkulation: 2,50 → 2,80" and
+   "Angelegt". Change name **and** factor in one save → the history shows that save as **one** row with
+   both changes. Rename "Papierhaus" to "PapierHaus" → saved.
 5. **Concurrency (US2-6, constitution)**: open the same vendor in two browsers, save in the first, then
    in the second → "Dieser Lieferant wurde inzwischen geändert …" with the current values. Via the API:
    `PUT` without `If-Match` → 428; with an old ETag → 412; nothing changed.

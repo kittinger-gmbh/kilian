@@ -10,6 +10,8 @@
 
 **Amendment (2026-10-28)**: "I want the vendors to be deletable in case, for example, someone creates a vendor by accident. The main condition is a vendor can only be deleted when it does not have any articles associated with it. So the only way to delete an existing vendor that has articles would then in the future, once we have articles, be to delete all of the articles and then the vendor."
 
+**Amendment (2026-10-28, UI refinements after review)**: The "Deaktivierte anzeigen" setting becomes a switch placed directly above the table, next to a new search field that filters the list by vendor name. Row actions become icon buttons, the rows are banded, and confirmations and errors appear in a status bar fixed at the bottom of the screen instead of inside the page.
+
 ## Clarifications
 
 ### Session 2026-10-28
@@ -22,9 +24,19 @@
 - Q: Can Users see vendor data? → A: Yes, Users can read vendors (list and single vendor) through the data interface, but not change them and not read their history. There is no vendor screen for Users in this feature.
 - Q: Can the full history of a vendor be viewed? → A: Yes. The data interface provides a vendor's history to Admins only, and the edit view shows it in a collapsed section; only "created" and "last changed" are visible by default.
 - Q: What does reading a single vendor return about its creation and last change? → A: Always the date and time of both; the name of the Admin only when an Admin makes the request.
-- Q: How are several fields changed in one save shown in the history? → A: As one entry (one row) listing all changed fields, not one row per field.
+- Q: How are several fields changed in one save shown in the history? → A: As one entry (one row) listing all changed fields, not one row per field. (Layout refined 2026-10-28, see below: still one entry per action, but one line per changed field inside it.)
+- Q: Does the vendor list need a search? → A: Yes, a search field above the table that filters by vendor name only (not by the calculation factor), ignoring capitalisation and matching anywhere in the name. It works together with the "Deaktivierte anzeigen" switch and is not remembered between visits. This replaces the earlier assumption that no search was needed.
+- Q: Where do the "Deaktivierte anzeigen" setting and the confirmations go? → A: The setting is a switch (not a checkbox) directly above the table, next to the search field. Confirmations and error messages appear in a status bar fixed at the bottom of the viewport: green with an icon for successes (disappearing after about 6 seconds), red with an icon for errors (staying until dismissed or replaced; the "changed in the meantime" conflict is shown in amber).
+- Q: How are the row actions shown? → A: As icon buttons (edit, deactivate/reactivate, delete) at least 44 × 44 px, colour-coded, right-aligned in the "Aktionen" column; each has a German accessible name and a tooltip, so colour is never the only cue. Rows are banded (alternating background) for readability.
+- Q: Where is the add button and how is the deactivated status shown? → A: (2026-10-28) The add button is an icon button at the right end of the toolbar row above the table (FR-026). The status is shown only as a "Deaktiviert" marker next to the vendor name, not as a separate column, so the table layout does not change when the switch is toggled (FR-017, FR-019).
+- Q: Which colours do the add and deactivate buttons use? → A: (2026-10-28) The add button is filled green (the success colour, white icon, contrast 6.39 : 1); the deactivate button and the confirm button of its dialog use exactly the app's accent rust (no near-miss amber). Reactivate stays green, edit blue and delete red; the amber tone remains only for the "changed in the meantime" conflict message. The colour rules are recorded in `.specify/memory/design-guidelines.md`.
+- Q: Do deactivating and reactivating need a confirmation? → A: (2026-10-28) Yes. Both ask first and explain the effect in one German sentence (FR-027); this replaces the earlier view that reversible actions need no confirmation.
+- Q: Can an Admin look at a single vendor? → A: (2026-10-28) Yes. The vendor name in the list is a link to a details page (`/admin/lieferanten/{id}`) showing name, calculation factor, status, when and by whom it was created and last changed, and the full history, expanded by default (FR-028, FR-029), and offers the same actions as the list.
+- Q: How is a history entry laid out? → A: (2026-10-28) Entries stay one per action (newest first), but the one continuous line was hard to read: each entry now shows a first line with date, time, the event and the Admin (for example "28.10.2026, 14:20 · Geändert von Max"), followed by one line per changed field inside the same entry ("Name: Papierhaus → PapierHaus", "Kalkulation: 2,50 → 2,80", "Status: Aktiv → Deaktiviert"; a "created" entry lists the initial values one per line). It is shown on the details page only (FR-029).
+- Q: Where are the creation and last-change details shown? → A: (2026-10-28) Only on the vendor details page (FR-028). The edit dialog no longer shows the "Erstellt am …" and "Zuletzt geändert am …" lines (this supersedes the edit-view wording above and in User Story 2, scenario 7); it shows the fields, the status of a deactivated vendor and the conflict message. On the details page the creation and last-change block has no heading and sits between two horizontal lines: one between the data block and the block, one between the block and the history.
+- Q: Where does the history live, and what does the details page offer? → A: (2026-10-28) The history is removed from the edit dialog (which keeps only the compact "Erstellt am …" and "Zuletzt geändert am …" lines) and lives only on the details page. The details page has the same row actions as the list (edit, deactivate/reactivate, delete, with the same confirmations), shows the name only once (as title, not again in the data block), and puts creation and last change in their own section between the data and the history (FR-028).
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - Add vendors and see the vendor list (Priority: P1)
 
@@ -62,9 +74,7 @@ An Admin corrects a vendor's name or changes its calculation factor, for example
 4. **Given** the Admin is editing a vendor, **When** they cancel, **Then** the vendor keeps its previous values.
 5. **Given** the Admin is editing a vendor, **When** they enter an invalid value (empty name, factor below 1,0, or not a number), **Then** nothing is saved and a German message explains the problem.
 6. **Given** two Admins have opened the same vendor for editing, **When** the first saves a change and then the second saves theirs, **Then** the second save is refused with a German message that the vendor was changed in the meantime, the current values are shown, and the first Admin's change is kept.
-7. **Given** the vendor "Papierhaus" was created by Anna on 03.11.2026 and last changed by Max on 05.11.2026 at 14:20, **When** an Admin opens it for editing, **Then** they see "Erstellt am 03.11.2026 von Anna" and "Zuletzt geändert am 05.11.2026, 14:20 von Max" (wording may vary; date, time and name must be shown), and the full history is collapsed.
-8. **Given** the Admin is editing a vendor that was created, changed twice and deactivated, **When** they expand "Verlauf", **Then** they see all four events, newest first, each with date, time, Admin and the old and new values in German (for example "Kalkulation: 2,50 → 2,80", "Status: Aktiv → Deaktiviert").
-9. **Given** an Admin changed both the name and the factor of a vendor in one save, **When** the history is shown, **Then** that save appears as a single row containing both changes (for example "Name: Papierhaus → PapierHaus, Kalkulation: 2,50 → 2,80").
+7. **Given** the vendor "Papierhaus" was created by Anna on 03.11.2026 and last changed by Max on 05.11.2026 at 14:20, **When** an Admin opens it for editing, **Then** the edit view shows the fields with their current values and no created or last-changed lines; who created and last changed the vendor, and when (date, time and name), is shown on the details page (User Story 5). The edit view does not show the history either.
 
 ---
 
@@ -78,10 +88,10 @@ The business stops ordering from a vendor but may still have that vendor's goods
 
 **Acceptance Scenarios**:
 
-1. **Given** an active vendor, **When** the Admin deactivates it, **Then** its status becomes "Deaktiviert", it disappears from the list (while deactivated vendors are hidden), and a German confirmation is shown.
+1. **Given** an active vendor, **When** the Admin deactivates it and confirms the question that explains the effect, **Then** its status becomes "Deaktiviert", it disappears from the list (while deactivated vendors are hidden), and a German confirmation is shown.
 2. **Given** the Admin opens "Lieferanten", **When** the list is first shown, **Then** deactivated vendors are hidden and the toggle "Deaktivierte anzeigen" is off.
 3. **Given** at least one deactivated vendor, **When** the Admin switches "Deaktivierte anzeigen" on, **Then** deactivated vendors are listed together with active ones and are visibly marked as "Deaktiviert" (not by colour alone).
-4. **Given** a deactivated vendor is shown, **When** the Admin reactivates it, **Then** its status becomes "Aktiv" and it remains visible after "Deaktivierte anzeigen" is switched off.
+4. **Given** a deactivated vendor is shown, **When** the Admin reactivates it and confirms the question that explains the effect, **Then** its status becomes "Aktiv" and it remains visible after "Deaktivierte anzeigen" is switched off.
 5. **Given** a deactivated vendor, **When** the Admin edits its name or factor, **Then** the change is saved under the same rules as for active vendors, and the vendor stays deactivated.
 6. **Given** all vendors are deactivated and deactivated vendors are hidden, **When** the Admin views the list, **Then** they see a German message that only deactivated vendors exist, with a hint to the toggle.
 
@@ -106,6 +116,29 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 
 ---
 
+### User Story 5 - Look at a vendor (Priority: P5)
+
+An Admin wants to see everything about one vendor: its values, when and by whom it was created and last changed, and what happened to it over time, and to act on it from there. They click the vendor's name in the list and get the vendor's details page with the same actions as in the list.
+
+**Why this priority**: It presents data that already exists (Stories 1 to 4) and offers the same actions; the list remains sufficient for managing vendors.
+
+**Independent Test**: In the list click a vendor's name, check the details and history on the new page, deactivate, reactivate and edit it there, go back with the back link, and open the same address directly after a reload.
+
+**Acceptance Scenarios**:
+
+1. **Given** the vendor list, **When** the Admin clicks (or activates by keyboard) a vendor's name, **Then** the details page `/admin/lieferanten/{id}` opens; the name is a real link with a visible focus and hover cue.
+2. **Given** the details page of a vendor, **When** it has loaded, **Then** the Admin sees the name once, as page title (with "Deaktiviert" next to it when deactivated, as text), the data Kalkulation (for example "2,50") and Status ("Aktiv" or "Deaktiviert"), and, below a horizontal line and without a heading, when and by whom the vendor was created and last changed (date, time, "von {name}").
+3. **Given** the details page, **When** it has loaded, **Then** the full history is already expanded below those sections under the heading "Verlauf", newest first, one entry per action and one line per changed field (FR-029). For example, an Admin who changed both name and factor in one save sees one entry whose changes are on two lines ("Name: Papierhaus → PapierHaus" and "Kalkulation: 2,50 → 2,80"); a vendor that was created, changed twice and deactivated shows four entries.
+4. **Given** the details page, **When** the Admin chooses "Zurück zu Lieferanten", **Then** the list opens again; the browser's back and forward buttons and a reload of the address work as well.
+5. **Given** the vendor no longer exists (for example deleted by another Admin), **When** its details page is opened, **Then** a German message says so and the back link is offered.
+6. **Given** a User, **When** they open a vendor details address, **Then** they see the "Kein Zugriff" page and no vendor data is requested.
+7. **Given** the details page, **When** the Admin uses "Bearbeiten" and saves, **Then** the page shows the new values and history without a manual reload and a German confirmation.
+8. **Given** the details page of an active (deactivated) vendor, **When** the Admin chooses "Deaktivieren" ("Reaktivieren") and confirms in the same confirmation as in the list, **Then** the status and history are updated, a German confirmation is shown, and cancelling changes nothing.
+9. **Given** the details page, **When** the Admin chooses "Löschen" and confirms, **Then** the vendor is deleted, the list opens and shows the German confirmation; if the vendor was changed in the meantime the conflict message is shown and the vendor is read again, and if it no longer exists the list opens with the "no longer exists" message.
+10. **Given** the details page on a 360 px wide screen, **Then** the sections are stacked, the action buttons wrap, nothing scrolls horizontally and long names wrap.
+
+---
+
 ### Edge Cases
 
 - Two vendor names differ only in capitalisation or leading/trailing spaces: they count as the same name and the second is refused. Spaces at the start and end of a name are removed before saving.
@@ -123,7 +156,7 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - A very long vendor name: names longer than 100 characters are refused with a German message; long names in the list do not break the layout on phones.
 - The vendor list is used on a phone (360 px wide): name, factor, status and actions remain usable without horizontal page scrolling.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -151,7 +184,7 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - **FR-012b**: When a deletion is refused because the vendor has articles, the interface MUST show a German message stating the number of associated articles and pointing to deactivation as the alternative.
 - **FR-012c**: Every change, deactivation, reactivation or deletion MUST apply only to the vendor as the Admin last saw it. If the vendor was changed by someone else in the meantime, the system MUST refuse the action without changing anything, and the interface MUST show a German message that the vendor was changed in the meantime together with its current values.
 - **FR-012d**: The system MUST record exactly one history entry for every successful creation, change, deactivation, reactivation and deletion of a vendor, stating what happened, when (date and time), by whom (the signed-in Admin), and the old and new values of every changed attribute. History entries MUST NOT be changeable or deletable by anyone through the application, and MUST be kept when the vendor itself is deleted. Refused actions do not create entries.
-- **FR-012e**: While editing a vendor, the interface MUST show when and by whom the vendor was created and when and by whom it was last changed. It MUST also offer the vendor's full history in a section that is collapsed by default, listing every entry newest first with date, time, Admin, the kind of event and the old and new values in German. All attributes changed by one action MUST be shown together in that action's single row.
+- **FR-012e**: While editing a vendor, the interface MUST NOT show when and by whom the vendor was created or last changed; this information is shown on the vendor details page only (FR-028). The edit view shows the fields, the status of a deactivated vendor and the conflict message. The vendor's full history is NOT part of the edit view either; it is shown on the vendor details page (FR-029).
 - **FR-012g**: Reading a single vendor through the data interface MUST always return the date and time it was created and last changed; the name of the Admin who did so MUST be included only when the request is made by an Admin.
 - **FR-012f**: The data interface MUST provide the history of a vendor, including a deleted one, to Admins only.
 - **FR-013**: The system MUST validate all vendor input in the data interface, independently of the checks in the interface, and MUST refuse invalid input without saving any part of it.
@@ -161,10 +194,17 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 
 **Vendor list**
 
-- **FR-017**: The vendor list MUST show each vendor's name, calculation factor and, where deactivated vendors are shown, its status, and offer the edit, deactivate/reactivate and delete actions per vendor.
+- **FR-017**: The vendor list MUST show each vendor's name and calculation factor, with a marker "Deaktiviert" (text, not colour alone) directly next to the name of deactivated vendors where they are shown (there is no separate status column, so the table has the same columns whether or not deactivated vendors are shown), and offer the edit, deactivate/reactivate and delete actions per vendor.
 - **FR-018**: The list MUST be sorted alphabetically by name, ignoring capitalisation.
-- **FR-019**: The list MUST provide a toggle "Deaktivierte anzeigen" that is off whenever vendor management is opened. While it is off, only active vendors are listed; while it is on, all vendors are listed, with deactivated ones visibly marked by text or icon, not by colour alone.
+- **FR-019**: The list MUST provide a switch "Deaktivierte anzeigen", placed directly above the table, that is off whenever vendor management is opened. While it is off, only active vendors are listed; while it is on, all vendors are listed, with deactivated ones visibly marked by text or icon, not by colour alone. The marker is shown next to the vendor's name and switching the setting never changes the table's columns or their widths.
 - **FR-020**: The list MUST show a German message when no vendors exist, and a different one when vendors exist but all are hidden because they are deactivated.
+- **FR-023**: Above the table the interface MUST provide a search field that filters the loaded list by vendor name only (not by calculation factor), ignoring capitalisation and leading/trailing spaces and matching anywhere in the name, combined with the "Deaktivierte anzeigen" switch. When the search term is not empty and nothing matches, a German "no results" message is shown (different from the messages of FR-020). The search term is not remembered between visits.
+- **FR-024**: Confirmations (FR-015) and error messages (conflict, vendor no longer exists, saving failed) MUST appear in a status bar fixed at the bottom of the viewport, never hidden under the browser's safe area and never covering page content permanently. Each message has an icon and text (not colour alone); successes are announced politely and disappear after about 6 seconds, errors are announced assertively and stay until dismissed with a close button or replaced by a newer message. Animations respect the reduced-motion setting.
+- **FR-025**: The row actions MUST be icon buttons of at least 44 × 44 px with a German accessible name and tooltip, right-aligned in the "Aktionen" column, and the list rows MUST be banded with alternating backgrounds that keep text and icons at WCAG 2.1 AA contrast.
+- **FR-026**: The "add vendor" action MUST be an icon button (plus symbol, at least 44 × 44 px, accessible name and tooltip "Lieferant hinzufügen") in the toolbar row directly above the table, at its right end, after the search field and the switch, aligned with the row action buttons.
+- **FR-027**: Deactivating and reactivating a vendor MUST each ask for confirmation first, naming the vendor and stating the effect (a deactivated vendor can no longer be chosen for new articles; existing articles and stock stay unchanged; it can be reactivated at any time), and MUST send the change only after the Admin confirms. Cancelling changes nothing.
+- **FR-028**: The vendor name in the list MUST be a link (keyboard accessible, with a visible focus and hover cue, same bold look, long names still wrapping) to the vendor details page at `/admin/lieferanten/{id}`, available to Admins only like the list (Users get the "Kein Zugriff" page and no vendor request is sent; the address can be bookmarked, reloaded and used with the browser's back and forward buttons). Top to bottom the page MUST show: a link "Zurück zu Lieferanten"; the vendor name once as page title with the "Deaktiviert" marker (text) when deactivated, with the same colour-coded icon actions as the list (edit, deactivate or reactivate, delete; each with the same confirmation, status bar messages and conflict/"no longer exists" handling; after a deletion the list opens and shows the confirmation); a data block with Kalkulation and Status in a description list (two columns on wide screens, stacked on phones); a block without heading, between two horizontal lines, with when and by whom the vendor was created and last changed (date, time, "von {name}"); and the full history under the heading "Verlauf", expanded and loaded with the page. It MUST show a loading text, a German message with a link back when the vendor no longer exists, and an error with "Erneut versuchen" when loading fails. The browser tab title is "{vendor name} – KILIAN". The "Admin" tab and the "Lieferanten" link stay marked as current.
+- **FR-029**: On the details page each entry (one per action, newest first) MUST be laid out as a first line with date, time, the event (emphasised) and the Admin (for example "28.10.2026, 14:20 · Geändert von Max"), followed by one line per changed field inside the same entry: "Name: Papierhaus → PapierHaus", "Kalkulation: 2,50 → 2,80", "Status: Aktiv → Deaktiviert"; an entry for "created" lists the initial values one per line ("Name: Dekowelt GmbH", "Kalkulation: 2,50", "Status: Aktiv"). The old value is muted and struck through, the new value emphasised, and the arrow is text, so that colour is never the only cue. Entries are separated by a line and nothing overflows at 360 px.
 
 **General**
 
@@ -176,7 +216,7 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - **Vendor (Lieferant)**: A business that the shop buys goods from. Attributes: system-assigned identifier, name (unique, ignoring capitalisation), calculation factor (decimal, 1,00–9,99, two decimal places), active (yes/no). A vendor can be deleted only while no articles are associated with it. In a later feature, articles will refer to a vendor, and only active vendors may be chosen for new articles; existing articles and stock of a deactivated vendor are unaffected by its status.
 - **Vendor history entry**: One recorded event in a vendor's life: the vendor it belongs to, the kind of event (created, changed, deactivated, reactivated, deleted), date and time, the Admin who did it (stable identifier and display name at that time), and the old and new values of each changed attribute. Entries are only ever added, never changed, and outlive the vendor's deletion. A vendor's "created" and "last changed" information is derived from its entries.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 
@@ -198,8 +238,8 @@ An Admin created a vendor by accident, for example with a typo or twice under sl
 - A deleted vendor is removed from the vendor list and cannot be restored; only its history entries remain. No recycle bin or undo is provided, which is why deleting needs a confirmation.
 - "Kalkulation" is the German label for the calculation factor. The factor is applied to the net purchase price and the result is the suggested gross sales price, so it already covers VAT and margin; calculating prices is a later feature.
 - Name uniqueness covers deactivated vendors as well, so a deactivated vendor is reactivated rather than recreated under the same name.
-- The number of vendors stays small (well under 500), so the list needs no search, filter (other than the status toggle) or paging in this feature.
-- The "Deaktivierte anzeigen" setting is not remembered between visits; it starts off each time vendor management is opened.
+- The number of vendors stays small (well under 500), so the list is filtered on the client (name search and the status switch, FR-023) and needs no paging or server-side search in this feature. This replaces the earlier assumption that no search was needed (amendment of 2026-10-28).
+- The "Deaktivierte anzeigen" setting and the search term are not remembered between visits; it starts off each time vendor management is opened.
 - A vendor's history is short (a few dozen entries at most), so it is shown in full without paging. A separate history screen across all vendors is out of scope.
 - A screen for Users to look up vendors is a later feature; for now Users read vendors only through the data interface (for later features such as articles).
 - Recording the Admin in the history stores an employee identifier and display name, which is personal data. Its purpose is traceability of business data; it is kept as long as the business keeps its vendor records. Handling of history entries when an employee leaves (for example, anonymisation) is left for a later feature.

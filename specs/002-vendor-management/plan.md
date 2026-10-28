@@ -76,6 +76,7 @@ No open "NEEDS CLARIFICATION" items remain; all were resolved in [research.md](.
 | **III. Observability** | <ul><li>Structured log per vendor action (vendor id + event; user `oid` from the request scope).</li><li>SQL dependency traces via the Azure Monitor distro.</li><li>Database deliberately not in the readiness probe (would keep dev from pausing); failures covered by the existing 5xx and restart alerts (R11).</li></ul> | ✅ |
 | **IV. Security & Privacy** | <ul><li>New permissions: `vendors.view` (User and Admin) for reads only, `vendors.manage` (Admin) for every change and the history; deny by default.</li><li>All input validated server-side; size-limited JSON bodies.</li><li>Entra-only DB auth via managed identity, TLS 1.2+, no secrets (R3).</li><li>Personal data: only the Admin's `oid` + display name in history; purpose and retention documented (R7); the API exposes the name only, and only to Admins (on vendor reads, Users get the times but no names).</li><li>Accepted trade-offs: public SQL endpoint with "Allow Azure services" and the app identity as DB admin (R3).</li></ul> | ✅ |
 | **V. Cost-Effectiveness** | <ul><li>Smallest fitting tiers: Basic 5 DTU in prod (≈ €4.50), free serverless offer in dev (€0, pauses instead of billing).</li><li>Cost driver: flat DTU price; estimate in R1. Budgets stay at €10 per environment.</li><li>Provisioned in Bicep with SKU and free-limit settings explicit.</li><li>One list request, no N+1; the full history is loaded only when "Verlauf" is opened, bounded per vendor by an index.</li></ul> | ✅ |
+| **UI Design Guidelines** (constitution 1.2.0) | <ul><li>Vendor page is the reference implementation of [.specify/memory/design-guidelines.md](../../.specify/memory/design-guidelines.md): palette tokens, list layout, status bar, dialogs, icons, German texts, accessibility.</li><li>No deviations.</li></ul> | ✅ |
 | **Platform constraints** | <ul><li>React + TS strict; .NET 10 with nullable and warnings-as-errors (migrations marked generated).</li><li>OpenAPI generated and checked against [contracts/openapi.yaml](./contracts/openapi.yaml); TS types regenerated.</li><li>**Concurrency**: rowversion ETags, `If-Match` required, 412/428, German conflict message with current values (R4).</li><li>Packages pinned via central package management and lock files; Dependabot already covers NuGet.</li><li>New datastore (Azure SQL) justified per Principle II below.</li></ul> | ✅ |
 | **Workflow gates** | <ul><li>Work on `feat/vendor-management`, via PR.</li><li>CI gains a SQL Server service container for backend tests and one beside the E2E container; all gates unchanged.</li><li>Bicep what-if covers the new SQL resources.</li><li>Migrations backward compatible with the previous release, so rollback by previous image still works (R2).</li></ul> | ✅ |
 
@@ -140,20 +141,22 @@ frontend/
 │   ├── api/client.ts                # + send() with If-Match/ETag, typed 400/409/412/404 errors
 │   ├── api/schema.d.ts              # regenerated
 │   ├── i18n/de.ts                   # + vendor texts (contracts/ui-routes.md)
-│   ├── routes.tsx                   # + /admin/lieferanten
+│   ├── routes.tsx                   # + /admin/lieferanten, /admin/lieferanten/:id (details)
 │   ├── shell/sections.ts            # + per-section sidebar links (Admin → Lieferanten)
 │   ├── shell/AppShell.tsx           # passes the section's sidebar links to Sidebar
 │   └── sections/admin/vendors/
 │       ├── VendorsPage.tsx          # list, toggle, empty states, live region
 │       ├── VendorList.tsx (+ .module.css)   # table / stacked cards on phones
-│       ├── VendorFormDialog.tsx     # add + edit
-│       ├── VendorHistory.tsx        # created/last changed + collapsed <details> "Verlauf"
+│       ├── VendorFormDialog.tsx     # add + edit (edit shows fields only, no created/last changed lines, no history)
+│       ├── VendorDetailsPage.tsx (+ .module.css)  # NEW: details page (/admin/lieferanten/:id): header with row actions, data, created/last changed, expanded history
+│       ├── VendorHistory.tsx        # shared HistoryList (one <li> per entry, one line per field) and VendorHistorySection (h2 + list) for the details page
+│       ├── formatStamp.ts           # NEW: dd.MM.yyyy / HH:mm formatting
 │       ├── DeleteVendorDialog.tsx   # confirmation
-│       ├── useVendors.ts            # load list, actions, refresh
+│       ├── useVendors.ts            # load list, actions, refresh; useVendorApi (single vendor, actions, history; no list) for the details page
 │       └── calculationFactor.ts     # parse "2,5"/"2.5", format "2,50"
 └── tests/
-    ├── unit/vendors/                # component + parsing tests, axe
-    └── e2e/vendors-us{1..4}-*.spec.ts  # one journey per user story of this feature
+    ├── unit/vendors/                # component + parsing tests, axe (incl. VendorDetailsPage.test.tsx)
+    └── e2e/vendors-us{1..5}-*.spec.ts  # one journey per user story of this feature
 infra/
 ├── main.bicep                       # + sql module; passes connection string to the app
 ├── modules/sql.bicep                # NEW: logical server (Entra-only, MI admin, TLS 1.2, Azure-services rule) + database

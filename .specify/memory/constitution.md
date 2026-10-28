@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.1.0 (MINOR: new API concurrency constraint)
-- Modified sections: Technology & Platform Constraints (added "Concurrency" bullet)
-- Added sections: none
+- Version change: 1.1.0 → 1.2.0 (MINOR: new section, UI Design Guidelines)
+- Modified sections: Governance (Compliance mentions the guidelines)
+- Added sections: UI Design Guidelines (points to .specify/memory/design-guidelines.md)
 - Removed sections: none
-- Templates: .specify/templates/plan-template.md ✅ no change needed (Constitution Check is
-  derived from this file); spec-template.md, tasks-template.md ✅ no change needed
-- Migration: none; no existing endpoint changes stored data (feature 001 is read-only)
+- Templates: .specify/templates/plan-template.md ✅ updated (Constitution Check asks for design
+  guideline compliance); spec-template.md, tasks-template.md ✅ no change needed
+- Migration: none; the vendor management UI (feature 002) is the reference implementation
+- Earlier: 1.0.0 → 1.1.0 (MINOR: API concurrency constraint, "Concurrency" bullet)
 - Follow-up TODOs: none
 -->
 
@@ -114,6 +115,16 @@ design for cost than to retrofit it.
 - Introducing a new language, framework, datastore, or Azure service category requires
   justification per Principle II.
 
+## UI Design Guidelines
+
+- All user interface work MUST follow `.specify/memory/design-guidelines.md` (colour palette and
+  semantics, typography and spacing, list-page layout, feedback, dialogs, icons, German texts,
+  accessibility). The vendor management page is the reference implementation.
+- A deviation MUST be justified in the plan's Complexity Tracking; a lasting change to the
+  guidelines is made by amending that file in the same pull request as the code it changes.
+- The guidelines MUST NOT relax Principle II; they add the accessibility baseline (WCAG 2.1 AA,
+  colour never the only cue) for every screen.
+
 ## Development Workflow & Quality Gates
 
 This project is maintained by a single developer but follows team-grade practices.
@@ -165,7 +176,7 @@ branch protection.
   - MINOR: new principle or section, or materially expanded guidance.
   - PATCH: clarifications, wording, and typo fixes.
 - **Compliance**: Every `plan.md` MUST pass the Constitution Check before implementation begins;
-  any violation MUST be recorded in Complexity Tracking with justification. Every PR review MUST
-  confirm compliance. The constitution SHOULD be reviewed for relevance at least every six months.
+  any violation (including a deviation from the UI design guidelines) MUST be recorded in
+  Complexity Tracking with justification. Every PR review MUST confirm compliance. The constitution SHOULD be reviewed for relevance at least every six months.
 
-**Version**: 1.1.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-10-28
+**Version**: 1.2.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-10-28
