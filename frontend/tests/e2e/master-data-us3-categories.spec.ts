@@ -189,7 +189,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
   test("an Admin finds Kategorien in the sidebar and opens the list", async ({ page }) => {
     await signInAs(page, "admin", "/admin");
     if (isPhone(page)) {
-      await page.getByRole("button", { name: t("sidebar.open") }).click();
+      await page.getByRole("button", { name: t("menu.open") }).click();
     }
     await page.getByRole("link", { name: t("nav.admin.categories") }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/kategorien");
