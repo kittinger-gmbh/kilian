@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Kilian.Api.Hosting;
 using Kilian.Api.IntegrationTests.Support;
 
 namespace Kilian.Api.IntegrationTests.Hosting;
@@ -29,7 +30,7 @@ public sealed class HostingTests : IClassFixture<KilianFactory>
         Assert.Equal(KilianFactory.TenantId, root.GetProperty("tenantId").GetString());
         Assert.Equal(KilianFactory.ClientId, root.GetProperty("clientId").GetString());
         Assert.Equal($"api://{KilianFactory.ClientId}/access_as_user", root.GetProperty("apiScope").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("releaseVersion").GetString()));
+        Assert.Equal(ReleaseVersion.Current, root.GetProperty("releaseVersion").GetString());
         Assert.Equal("msal", root.GetProperty("authMode").GetString());
     }
 

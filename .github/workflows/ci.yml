@@ -12,6 +12,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  versioning:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/test-next-version.sh
+      - run: shellcheck scripts/*.sh
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -131,8 +138,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags are needed to compute the version
+      - name: Compute version
+        id: version
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+          # For a PR, github.sha is a synthetic merge commit; the head commit is the one a reader can check out.
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # What main would get if this were merged (computed from the commits since the last tag).
+          next=$(scripts/next-version.sh)
+          if [ -n "$PR_NUMBER" ]; then
+            suffix="-pr.${PR_NUMBER}.${GITHUB_RUN_NUMBER}"
+          else
+            suffix="-ci.${GITHUB_RUN_NUMBER}"
+          fi
+          version="${next}${suffix}+${COMMIT:0:7}"
+          if [ "${#version}" -gt 64 ]; then
+            echo "::error::version '$version' is longer than 64 characters"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Build version: \`$version\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Build image
-        run: docker build --build-arg RELEASE_VERSION="${{ github.sha }}" -t kilian:ci .
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: docker build --build-arg RELEASE_VERSION="$RELEASE_VERSION" -t kilian:ci .
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

@@ -15,6 +15,7 @@ export const de = {
   "menu.open": "Menü öffnen",
   "menu.close": "Menü schließen",
   "user.signedInAs": "Angemeldet als {name}",
+  "app.version": "Version {version}",
   "auth.signOut": "Abmelden",
   "auth.signInAgain": "Erneut anmelden",
   "start.welcome": "Willkommen, {name}!",

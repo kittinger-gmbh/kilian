@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import { t } from "../i18n/de";
 import { MainNav } from "./MainNav";
 import { UserMenu } from "./UserMenu";
+import { VersionInfo } from "./VersionInfo";
 import styles from "./PhoneMenu.module.css";
 
 interface PhoneMenuProps {
@@ -95,7 +96,10 @@ export function PhoneMenu({ displayName, onSignOut }: PhoneMenuProps) {
         {open && (
           <div className={styles.content}>
             <MainNav variant="menu" onNavigate={close} />
-            <UserMenu variant="stacked" displayName={displayName} onSignOut={onSignOut} />
+            <div>
+              <UserMenu variant="stacked" displayName={displayName} onSignOut={onSignOut} />
+              <VersionInfo variant="menu" />
+            </div>
           </div>
         )}
       </dialog>

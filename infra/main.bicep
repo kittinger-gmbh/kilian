@@ -16,7 +16,7 @@ param acrName string
 
 @description('Full image reference, e.g. <acr>.azurecr.io/kilian:<git-sha>.')
 param image string
-@description('Value of RELEASE_VERSION; normally the git SHA.')
+@description('Semantic version of the build (e.g. 1.4.2); a git SHA for builds from before versioning.')
 param releaseVersion string
 
 @description('Entra tenant id (non-secret).')

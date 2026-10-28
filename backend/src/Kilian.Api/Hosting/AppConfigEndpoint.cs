@@ -18,7 +18,7 @@ public static class AppConfigEndpoint
                 auth.TenantId ?? string.Empty,
                 auth.ClientId ?? string.Empty,
                 auth.ApiScope,
-                Environment.GetEnvironmentVariable("RELEASE_VERSION") is { Length: > 0 } version ? version : "dev",
+                ReleaseVersion.Current,
                 testAuthEnabled ? "test" : "msal"));
         })
             .WithName("getAppConfig")

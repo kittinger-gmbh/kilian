@@ -1,4 +1,5 @@
 import { t } from "../i18n/de";
+import { VersionInfo } from "../shell/VersionInfo";
 import styles from "./ErrorFallback.module.css";
 
 export type ErrorFallbackVariant = "network" | "unexpected" | "signInFailed";
@@ -20,14 +21,17 @@ export function ErrorFallback({ variant, traceId, onAction }: ErrorFallbackProps
   const actionLabel = variant === "signInFailed" ? t("auth.signInAgain") : t("error.retry");
 
   return (
-    <div className={styles.page} role="alert">
-      <h1>{title}</h1>
-      <p>{body}</p>
-      {onAction && (
-        <button type="button" className={styles.button} onClick={onAction}>
-          {actionLabel}
-        </button>
-      )}
+    <div className={styles.page}>
+      <div role="alert">
+        <h1>{title}</h1>
+        <p>{body}</p>
+        {onAction && (
+          <button type="button" className={styles.button} onClick={onAction}>
+            {actionLabel}
+          </button>
+        )}
+      </div>
+      <VersionInfo variant="page" />
     </div>
   );
 }

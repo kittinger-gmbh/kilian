@@ -6,6 +6,7 @@ import type { AuthClient } from "./auth/authClient";
 import { createMsalClient } from "./auth/msal";
 import { createTestAuthClient } from "./auth/testAuth";
 import { loadAppConfig } from "./config/appConfig";
+import { ReleaseVersionContext } from "./config/releaseVersion";
 import { t } from "./i18n/de";
 import { ErrorFallback } from "./pages/ErrorFallback";
 import { ErrorBoundary } from "./shell/ErrorBoundary";
@@ -22,11 +23,13 @@ async function start() {
       config.authMode === "test" ? createTestAuthClient() : await createMsalClient(config);
     root.render(
       <StrictMode>
-        <ErrorBoundary>
-          <AuthGate client={client} scopes={[config.apiScope]}>
-            <App releaseVersion={config.releaseVersion} />
-          </AuthGate>
-        </ErrorBoundary>
+        <ReleaseVersionContext value={config.releaseVersion}>
+          <ErrorBoundary>
+            <AuthGate client={client} scopes={[config.apiScope]}>
+              <App releaseVersion={config.releaseVersion} />
+            </AuthGate>
+          </ErrorBoundary>
+        </ReleaseVersionContext>
       </StrictMode>,
     );
   } catch {

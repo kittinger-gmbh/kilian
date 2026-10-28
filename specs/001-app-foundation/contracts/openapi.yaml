@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: kilian API
-  version: 0.1.0
+  version: dev # the real value is the release version, injected at build time (RELEASE_VERSION)
   description: |
     Data interface of kilian. All names are English (FR-025).
     Served by the same stateless ASP.NET Core container as the SPA (same origin).
@@ -132,7 +132,7 @@ components:
         tenantId: { type: string, format: uuid }
         clientId: { type: string, format: uuid }
         apiScope: { type: string, example: "api://00000000-0000-0000-0000-000000000000/access_as_user" }
-        releaseVersion: { type: string, description: Git SHA of the image }
+        releaseVersion: { type: string, description: Semantic release version of the build (e.g. 1.4.2), or a git SHA for builds from before versioning }
         authMode:
           type: string
           enum: [msal, test]

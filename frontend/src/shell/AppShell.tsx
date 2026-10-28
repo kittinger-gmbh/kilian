@@ -5,6 +5,8 @@ import { t } from "../i18n/de";
 import { useSession } from "../session/useSession";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
+import { VersionInfo } from "./VersionInfo";
+import { useIsPhone } from "./useIsPhone";
 import { useRouteTitle } from "./useRouteTitle";
 import styles from "./AppShell.module.css";
 
@@ -23,6 +25,7 @@ export function AppShell() {
   const { client, account } = useAuth();
   const { user } = useSession();
   const [buttonContainer, setButtonContainer] = useState<HTMLElement | null>(null);
+  const isPhone = useIsPhone();
   useDocumentTitle();
 
   return (
@@ -41,6 +44,11 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      {!isPhone && (
+        <footer>
+          <VersionInfo variant="corner" />
+        </footer>
+      )}
     </div>
   );
 }

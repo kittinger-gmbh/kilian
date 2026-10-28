@@ -27,6 +27,12 @@ async function signInAs(page: Page, path: string) {
   await expect(isPhone(page) ? burger(page) : mainNav(page)).toBeVisible();
 }
 
+/** The version the server reports; CI builds carry a -pr… suffix, so it is read, not hard-coded. */
+async function releaseVersion(page: Page): Promise<string> {
+  const response = await page.request.get("/app-config.json");
+  return ((await response.json()) as { releaseVersion: string }).releaseVersion;
+}
+
 async function expectPath(page: Page, path: string) {
   await expect.poll(() => new URL(page.url()).pathname).toBe(path);
 }
@@ -77,7 +83,9 @@ async function expectNoAxeViolations(page: Page) {
 
 /** Every visible line of text must be one of the German strings of de.ts (or the user's name). */
 async function expectOnlyGermanTexts(page: Page) {
+  const version = await releaseVersion(page);
   const allowed = new Set<string>([
+    t("app.version", { version }),
     ...Object.values(de).map((text) => text.replace(/\{\w+\}/g, "").trim()),
     t("user.signedInAs", { name: ADMIN_NAME }),
     t("start.welcome", { name: ADMIN_NAME }),
@@ -132,6 +140,32 @@ test.describe("US2 shell", () => {
       await expectPath(page, path);
       await expectActiveSection(page, label);
     }
+  });
+
+  test("desktop shows the version in the bottom-right corner", async ({ page }) => {
+    test.skip(isPhone(page), "desktop only");
+    await signInAs(page, "/start");
+
+    const label = page.getByText(t("app.version", { version: await releaseVersion(page) }));
+    await expect(label).toBeVisible();
+    const box = (await label.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(box.x).toBeGreaterThan(viewport.width / 2);
+    expect(box.y).toBeGreaterThan(viewport.height / 2);
+  });
+
+  test("phone shows the version at the bottom of the burger menu, below sign-out", async ({
+    page,
+  }) => {
+    test.skip(!isPhone(page), "phone only");
+    await signInAs(page, "/start");
+    await expect(page.getByText(/^Version /)).toHaveCount(0);
+
+    await openMenu(page);
+    const label = menu(page).getByText(t("app.version", { version: await releaseVersion(page) }));
+    await expect(label).toBeVisible();
+    const signOut = (await menu(page).getByRole("button", { name: t("auth.signOut") }).boundingBox())!;
+    expect((await label.boundingBox())!.y).toBeGreaterThan(signOut.y + signOut.height - 1);
   });
 
   test("/ redirects to Start, which greets the user by name", async ({ page }) => {

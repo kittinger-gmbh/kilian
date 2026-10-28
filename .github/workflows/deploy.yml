@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Dev rollback: redeploy this existing image tag (a previous git SHA) instead of building"
+        description: "Dev rollback: redeploy an existing image by version (vX.Y.Z) or git SHA instead of building"
         required: false
         type: string
 
@@ -28,18 +28,34 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
-      - id: tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags are needed to compute and resolve versions
+      - id: resolve
         env:
-          INPUT_TAG: ${{ inputs.image_tag }}
+          INPUT: ${{ inputs.image_tag }}
         run: |
-          tag="${INPUT_TAG:-$GITHUB_SHA}"
-          if ! [[ "$tag" =~ ^[0-9a-f]{7,40}$ ]]; then
-            echo "::error::image tag must be a git SHA"
+          semver='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+          if [ -z "$INPUT" ]; then
+            sha="$GITHUB_SHA"
+            version=$(scripts/next-version.sh)
+          elif [[ "$INPUT" =~ $semver ]]; then
+            version="${INPUT#v}"
+            sha=$(git rev-list -n1 "refs/tags/v${version}" 2>/dev/null) || { echo "::error::no tag v${version}"; exit 1; }
+          elif [[ "$INPUT" =~ ^[0-9a-f]{7,40}$ ]]; then
+            sha=$(git rev-parse --verify "${INPUT}^{commit}")
+            tagged=$(git tag --points-at "$sha" --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+            version="${tagged#v}"
+            version="${version:-$sha}" # builds from before versioning used the SHA as the version
+          else
+            echo "::error::image tag must be a version (vX.Y.Z) or a git SHA"
             exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     # Skipped on rollback: the image already exists in ACR.
@@ -47,10 +63,12 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # to push the release tag
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -62,14 +80,43 @@ jobs:
           --resource-group "$SHARED_RG"
           --template-file infra/shared.bicep
           --parameters acrName="$ACR_NAME"
-      - name: Build and push image (once, tagged with the git SHA)
+      - name: Build and push image (once, tagged with the git SHA and the version)
         env:
-          TAG: ${{ needs.prepare.outputs.tag }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           az acr login --name "$ACR_NAME"
-          image="$ACR_NAME.azurecr.io/kilian:$TAG"
-          docker build --build-arg RELEASE_VERSION="$TAG" -t "$image" .
-          docker push "$image"
+          image="$ACR_NAME.azurecr.io/kilian"
+          docker build --build-arg RELEASE_VERSION="$VERSION" -t "$image:$SHA" -t "$image:$VERSION" .
+          docker push "$image:$SHA"
+          docker push "$image:$VERSION"
+      - name: Tag the release
+        # After the push, so a failed build does not burn a version number.
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          tag="v${VERSION}"
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::warning::not on main; $tag was not created"
+            exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
+            existing=$(git rev-list -n1 "refs/tags/${tag}")
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::${tag} already points at ${existing}, not ${GITHUB_SHA}; the version computation is broken"
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" "$GITHUB_SHA" -m "Release ${VERSION}"
+            git push origin "refs/tags/${tag}"
+          fi
+          {
+            echo "Released **${VERSION}** from ${GITHUB_SHA}"
+            echo
+            echo "[${tag}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${tag})"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-dev:
     needs: [prepare, build]
@@ -77,7 +124,8 @@ jobs:
     uses: ./.github/workflows/deploy-env.yml
     with:
       environment: dev
-      tag: ${{ needs.prepare.outputs.tag }}
+      tag: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
     permissions:
       contents: read
       id-token: write

@@ -41,6 +41,7 @@ Then either:
 | `dotnet format backend --verify-no-changes` | C# formatting |
 | `npm run api:check --prefix frontend` | Generated API types match `openapi.json` |
 | `npm run brand:check --prefix frontend` | Logo asset size limits |
+| `scripts/test-next-version.sh` | Version computation (`scripts/next-version.sh`) |
 | `npm run e2e --prefix frontend` | Playwright end-to-end tests (run after `docker build -t kilian:ci .`) |
 
 The full list, with the image scan and the infrastructure build, is in [quickstart.md](specs/001-app-foundation/quickstart.md#automated-checks-the-same-as-ci). The manual validation against real Entra ID is in the same file.
@@ -55,6 +56,16 @@ The full list, with the image scan and the infrastructure build, is in [quicksta
 
 ## Deploying
 
-- Merging to `main` builds one image (tagged with the git SHA) and deploys it to **dev** (`deploy.yml`).
-- **Prod is never deployed automatically.** Run the manual workflow **Promote to prod** (`promote-prod.yml`) from `main` with the SHA of an image that has already passed in dev. It refuses a SHA without a successful dev deployment (including the `/health/ready` smoke test). The same workflow is the prod rollback: promote an older SHA.
+- Merging to `main` builds one image (tagged with the git SHA and the version) and deploys it to **dev** (`deploy.yml`).
+- **Prod is never deployed automatically.** Run the manual workflow **Promote to prod** (`promote-prod.yml`) from `main` with the version (`vX.Y.Z`) or SHA of an image that has already passed in dev. It refuses a build without a successful dev deployment (including the `/health/ready` smoke test). The same workflow is the prod rollback: promote an older version or SHA. Rolling back dev works the same way: run `deploy.yml` manually with the `image_tag` input.
 - If the GitHub plan is upgraded, additionally add required reviewers to the `prod` environment.
+
+## Versioning and releases
+
+The single source of the version is the git tag `vX.Y.Z` (`package.json` stays at `0.0.0`). Frontend, backend and API contract share it.
+
+- Every build on `main` gets the next version, computed by `scripts/next-version.sh` from the Conventional Commit subjects since the last tag: `type!:` or a `BREAKING CHANGE:` footer bumps **major**, `feat` bumps **minor**, everything else (including dependency bumps) bumps **patch**. Because PRs are squash-merged, **the PR title must follow Conventional Commits**: it becomes the commit subject.
+- `deploy.yml` builds the image with that version, pushes `kilian:<sha>` and `kilian:<X.Y.Z>`, then pushes the annotated tag `vX.Y.Z` on the built commit.
+- PR builds are not tagged. Their version is `<next>-pr.<PR>.<run>+<short sha>`, and the `+<short sha>` points to the commit.
+- The version is visible in the UI: bottom-right on desktop, at the bottom of the burger menu on the phone, and on error and status pages.
+- From a reported version to the code: `git fetch --tags && git checkout vX.Y.Z`.

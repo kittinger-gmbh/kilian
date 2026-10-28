@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kilian.Api.Hosting;
 using YamlDotNet.Serialization;
 
 namespace Kilian.Api.IntegrationTests.Contract;
@@ -15,6 +16,10 @@ public sealed class OpenApiContractTests
 
     private readonly JsonObject _contract = LoadContract();
     private readonly JsonObject _generated = LoadGenerated();
+
+    [Fact]
+    public void InfoVersion_IsTheReleaseVersion() =>
+        Assert.Equal(ReleaseVersion.Current, (string?)_generated["info"]!["version"]);
 
     [Fact]
     public void Paths_MatchTheContract() =>

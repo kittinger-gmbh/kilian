@@ -1,5 +1,6 @@
 import { useAuth } from "../auth/authContext";
 import { t } from "../i18n/de";
+import { VersionInfo } from "../shell/VersionInfo";
 import styles from "./NotFound.module.css";
 
 /** Shown instead of the whole app for a signed-in account that has no role (FR-015). */
@@ -16,6 +17,7 @@ export function AccountNotEnabled() {
       >
         {t("auth.signOut")}
       </button>
+      <VersionInfo variant="page" />
     </main>
   );
 }

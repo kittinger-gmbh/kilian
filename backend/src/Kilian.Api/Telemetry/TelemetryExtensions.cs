@@ -1,4 +1,5 @@
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using Kilian.Api.Hosting;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
@@ -35,11 +36,13 @@ public static class TelemetryExtensions
         switch (SelectExporter(builder.Configuration))
         {
             case TelemetryExporter.AzureMonitor:
-                builder.Services.AddOpenTelemetry().UseAzureMonitor();
+                builder.Services.AddOpenTelemetry()
+                    .ConfigureResource(resource => resource.AddService("kilian", serviceVersion: ReleaseVersion.Current))
+                    .UseAzureMonitor();
                 break;
             case TelemetryExporter.Otlp:
                 builder.Services.AddOpenTelemetry()
-                    .ConfigureResource(resource => resource.AddService("kilian"))
+                    .ConfigureResource(resource => resource.AddService("kilian", serviceVersion: ReleaseVersion.Current))
                     .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddOtlpExporter())
                     .WithMetrics(metrics => metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddOtlpExporter());
                 builder.Logging.AddOpenTelemetry(options =>

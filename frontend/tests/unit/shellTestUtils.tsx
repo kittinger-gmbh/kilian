@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { AuthContext } from "../../src/auth/authContext";
 import type { AuthClient } from "../../src/auth/authClient";
+import { ReleaseVersionContext } from "../../src/config/releaseVersion";
 import { routes } from "../../src/routes";
 import { SessionContext, type CurrentUser } from "../../src/session/sessionContext";
 
@@ -42,7 +43,13 @@ export const allPermissions: CurrentUser["permissions"] = [
   "sections.admin.view",
 ];
 
-export function renderApp(path: string, overrides: Partial<CurrentUser> = {}) {
+export const TEST_VERSION = "1.2.3";
+
+export function renderApp(
+  path: string,
+  overrides: Partial<CurrentUser> = {},
+  releaseVersion: string = TEST_VERSION,
+) {
   logoutRedirect.mockReset();
   const client = { logoutRedirect } as unknown as AuthClient;
   const user: CurrentUser = {
@@ -56,7 +63,9 @@ export function renderApp(path: string, overrides: Partial<CurrentUser> = {}) {
   render(
     <AuthContext.Provider value={{ client, account, scopes: [], onSessionExpired: () => {} }}>
       <SessionContext.Provider value={{ user, reload: async () => {} }}>
-        <RouterProvider router={router} />
+        <ReleaseVersionContext value={releaseVersion}>
+          <RouterProvider router={router} />
+        </ReleaseVersionContext>
       </SessionContext.Provider>
     </AuthContext.Provider>,
   );

@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "kilian API",
-    "version": "0.1.0"
+    "version": "dev"
   },
   "paths": {
     "/app-config.json": {

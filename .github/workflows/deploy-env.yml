@@ -9,7 +9,11 @@ on:
         required: true
         type: string
       tag:
-        description: Image tag (git SHA) to deploy
+        description: Image tag (full git SHA) to deploy
+        required: true
+        type: string
+      version:
+        description: Release version of that image (X.Y.Z; the git SHA for builds from before versioning)
         required: true
         type: string
 
@@ -30,7 +34,8 @@ jobs:
       AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
       ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
       CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
-      RELEASE_VERSION: ${{ inputs.tag }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      IMAGE_TAG: ${{ inputs.tag }}
       ENV_NAME: ${{ inputs.environment }}
       RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
     steps:
@@ -59,7 +64,7 @@ jobs:
       - name: Deploy infrastructure
         id: infra
         run: |
-          export IMAGE="${ACR_NAME}.azurecr.io/kilian:${RELEASE_VERSION}"
+          export IMAGE="${ACR_NAME}.azurecr.io/kilian:${IMAGE_TAG}"
           fqdn=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
             --template-file infra/main.bicep \
@@ -70,7 +75,7 @@ jobs:
         run: |
           app=$(az containerapp list --resource-group "$RESOURCE_GROUP" --query "[0].name" -o tsv)
           az containerapp update --resource-group "$RESOURCE_GROUP" --name "$app" \
-            --image "${ACR_NAME}.azurecr.io/kilian:${RELEASE_VERSION}"
+            --image "${ACR_NAME}.azurecr.io/kilian:${IMAGE_TAG}"
       - name: Smoke test /health/ready
         env:
           FQDN: ${{ steps.infra.outputs.fqdn }}
