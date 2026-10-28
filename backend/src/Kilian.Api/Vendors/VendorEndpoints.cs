@@ -2,8 +2,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
-using Kilian.Api.Hosting;
 using Kilian.Api.History;
+using Kilian.Api.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
