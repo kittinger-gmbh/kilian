@@ -87,7 +87,11 @@ async function expectOnlyGermanTexts(page: Page) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-  const unknown = lines.filter((line) => !allowed.has(line));
+  // The release version is a SHA that differs per build: allow the version lines by pattern.
+  const shortVersion = t("version.short", { version: "(?:[0-9a-f]{7}|dev)" });
+  const fullVersion = t("version.full", { version: "(?:[0-9a-f]{40}|dev)" });
+  const versionLine = new RegExp(`^(?:${shortVersion}|${fullVersion})$`);
+  const unknown = lines.filter((line) => !allowed.has(line) && !versionLine.test(line));
   expect(unknown).toEqual([]);
 }
 
