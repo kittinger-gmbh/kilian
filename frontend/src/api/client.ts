@@ -16,6 +16,33 @@ export class ApiError extends Error {
   }
 }
 
+/** 400 or 409 with a `errors` map of field name to machine-readable codes. */
+export class ValidationError extends ApiError {
+  readonly errors: Record<string, string[]>;
+
+  constructor(status: number, errors: Record<string, string[]>, traceId?: string) {
+    super(status, traceId);
+    this.name = "ValidationError";
+    this.errors = errors;
+  }
+}
+
+/** 412: the resource changed since the ETag was read. */
+export class PreconditionFailedError extends ApiError {
+  constructor(traceId?: string) {
+    super(412, traceId);
+    this.name = "PreconditionFailedError";
+  }
+}
+
+/** 404: the resource does not exist (any more). */
+export class NotFoundError extends ApiError {
+  constructor(traceId?: string) {
+    super(404, traceId);
+    this.name = "NotFoundError";
+  }
+}
+
 /** The server could not be reached (`error.network`). */
 export class NetworkError extends Error {
   constructor() {
@@ -40,8 +67,36 @@ export interface ApiClientOptions {
   onSessionExpired?: () => void;
 }
 
+export interface SendOptions {
+  body?: unknown;
+  /** Sent unchanged as `If-Match`. */
+  etag?: string;
+}
+
+export interface SendResult<T> {
+  data: T | undefined;
+  etag: string | null;
+}
+
 export interface ApiClient {
   getJson<T>(path: string): Promise<T>;
+  send<T = void>(
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    options?: SendOptions,
+  ): Promise<SendResult<T>>;
+}
+
+function toFieldErrors(value: unknown): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  if (typeof value === "object" && value !== null) {
+    for (const [field, codes] of Object.entries(value)) {
+      if (Array.isArray(codes)) {
+        result[field] = codes.filter((c): c is string => typeof c === "string");
+      }
+    }
+  }
+  return result;
 }
 
 function randomHex(bytes: number): string {
@@ -66,7 +121,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     throw new SessionExpiredError();
   }
 
-  async function getJson<T>(path: string): Promise<T> {
+  async function request(
+    method: string,
+    path: string,
+    options: SendOptions = {},
+  ): Promise<Response> {
     let token: string;
     try {
       token = (await auth.acquireTokenSilent({ account, scopes })).accessToken;
@@ -77,15 +136,26 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       throw error;
     }
 
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      traceparent: createTraceparent(),
+    };
+    const init: RequestInit = { headers };
+    if (method !== "GET") {
+      init.method = method;
+    }
+    if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(options.body);
+    }
+    if (options.etag !== undefined) {
+      headers["If-Match"] = options.etag;
+    }
+
     let response: Response;
     try {
-      response = await fetch(path, {
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-          traceparent: createTraceparent(),
-        },
-      });
+      response = await fetch(path, init);
     } catch {
       throw new NetworkError();
     }
@@ -94,17 +164,44 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return expireSession();
     }
     if (!response.ok) {
-      let traceId: string | undefined;
+      let problem: { traceId?: unknown; errors?: unknown } = {};
       try {
-        const problem = (await response.json()) as { traceId?: unknown };
-        traceId = typeof problem.traceId === "string" ? problem.traceId : undefined;
+        problem = (await response.json()) as typeof problem;
       } catch {
         // No ProblemDetails body.
       }
+      const traceId = typeof problem.traceId === "string" ? problem.traceId : undefined;
+      if (response.status === 400 || response.status === 409) {
+        throw new ValidationError(response.status, toFieldErrors(problem.errors), traceId);
+      }
+      if (response.status === 412) {
+        throw new PreconditionFailedError(traceId);
+      }
+      if (response.status === 404) {
+        throw new NotFoundError(traceId);
+      }
       throw new ApiError(response.status, traceId);
     }
+    return response;
+  }
+
+  async function getJson<T>(path: string): Promise<T> {
+    const response = await request("GET", path);
     return (await response.json()) as T;
   }
 
-  return { getJson };
+  async function send<T = void>(
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    options?: SendOptions,
+  ): Promise<SendResult<T>> {
+    const response = await request(method, path, options);
+    const text = await response.text();
+    return {
+      data: text === "" ? undefined : (JSON.parse(text) as T),
+      etag: response.headers.get("ETag"),
+    };
+  }
+
+  return { getJson, send };
 }

@@ -4,6 +4,7 @@ import { useAuth } from "../auth/authContext";
 import { t } from "../i18n/de";
 import { useSession } from "../session/useSession";
 import { Header } from "./Header";
+import { SectionLinks, useSectionLinks } from "./SectionLinks";
 import { Sidebar } from "./Sidebar";
 import { useRouteTitle } from "./useRouteTitle";
 import styles from "./AppShell.module.css";
@@ -23,6 +24,7 @@ export function AppShell() {
   const { client, account } = useAuth();
   const { user } = useSession();
   const [buttonContainer, setButtonContainer] = useState<HTMLElement | null>(null);
+  const links = useSectionLinks();
   useDocumentTitle();
 
   return (
@@ -36,7 +38,10 @@ export function AppShell() {
         sidebarButtonRef={setButtonContainer}
       />
       <div className={styles.body}>
-        <Sidebar buttonContainer={buttonContainer} />
+        <Sidebar buttonContainer={buttonContainer}>
+          {links.length > 0 &&
+            ((onNavigate: () => void) => <SectionLinks links={links} onNavigate={onNavigate} />)}
+        </Sidebar>
         <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
           <Outlet />
         </main>

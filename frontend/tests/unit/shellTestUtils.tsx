@@ -40,7 +40,8 @@ export const allPermissions: CurrentUser["permissions"] = [
   "sections.start.view",
   "sections.articles.view",
   "sections.admin.view",
-];
+  "vendors.manage",
+] as CurrentUser["permissions"];
 
 export function renderApp(path: string, overrides: Partial<CurrentUser> = {}) {
   logoutRedirect.mockReset();

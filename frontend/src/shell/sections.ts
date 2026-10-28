@@ -1,19 +1,38 @@
 import type { MessageKey } from "../i18n/de";
 import type { Permission } from "../session/hasPermission";
 
-export interface Section {
+export interface SectionLink {
   path: string;
   label: MessageKey;
   requiredPermission: Permission;
 }
 
+export interface Section {
+  path: string;
+  label: MessageKey;
+  requiredPermission: Permission;
+  /** Links shown in the section's sidebar ("Aktionen"). */
+  links?: readonly SectionLink[];
+}
+
 /** The Section table of data-model.md; the order is the order in the header. */
-export const sections = [
+export const sections: readonly Section[] = [
   { path: "/start", label: "nav.start", requiredPermission: "sections.start.view" },
   {
     path: "/artikelverwaltung",
     label: "nav.articles",
     requiredPermission: "sections.articles.view",
   },
-  { path: "/admin", label: "nav.admin", requiredPermission: "sections.admin.view" },
-] as const satisfies readonly Section[];
+  {
+    path: "/admin",
+    label: "nav.admin",
+    requiredPermission: "sections.admin.view",
+    links: [
+      {
+        path: "/admin/lieferanten",
+        label: "nav.admin.vendors",
+        requiredPermission: "vendors.manage",
+      },
+    ],
+  },
+];
