@@ -1,8 +1,10 @@
 using Kilian.Api.Auth;
+using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
 using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
+using Kilian.Api.Vendors;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,11 +13,15 @@ builder.Services.AddOptions<AuthOptions>().BindConfiguration(AuthOptions.Section
 builder.AddKilianTelemetry();
 builder.Services.AddKilianAuth();
 builder.Services.AddKilianHealth();
+builder.Services.AddKilianData();
 builder.Services.AddKilianOpenApi();
 builder.Services.AddClientErrorReporting();
 var testAuthEnabled = TestAuthExtensions.AddTestAuth(builder.Services, builder.Configuration, builder.Environment.EnvironmentName);
 
 var app = builder.Build();
+
+// Fail fast: if migration throws, the process exits and the previous revision keeps serving.
+await app.Services.MigrateKilianDataAsync();
 
 if (!app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.TryValidate(out var authError))
 {
@@ -35,6 +41,7 @@ app.UseUserLogScope();
 app.MapAppConfig(testAuthEnabled);
 app.MapKilianHealth();
 app.MapMe();
+app.MapVendors();
 app.MapClientErrors();
 if (testAuthEnabled)
 {

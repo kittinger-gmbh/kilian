@@ -223,7 +223,27 @@ public sealed class ClientErrorEndpointTests : IClassFixture<KilianFactory>
 
     private sealed class CapturingLoggerProvider : ILoggerProvider
     {
-        public List<LogEntry> Entries { get; } = [];
+        private readonly List<LogEntry> _entries = [];
+
+        // Snapshot under the same lock the writers use: background threads may still be logging while the test asserts.
+        public IReadOnlyList<LogEntry> Entries
+        {
+            get
+            {
+                lock (_entries)
+                {
+                    return [.. _entries];
+                }
+            }
+        }
+
+        private void Add(LogEntry entry)
+        {
+            lock (_entries)
+            {
+                _entries.Add(entry);
+            }
+        }
 
         public ILogger CreateLogger(string categoryName) => new CapturingLogger(this);
 
@@ -241,10 +261,7 @@ public sealed class ClientErrorEndpointTests : IClassFixture<KilianFactory>
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
                 var pairs = state as IReadOnlyList<KeyValuePair<string, object?>> ?? [];
-                lock (owner.Entries)
-                {
-                    owner.Entries.Add(new LogEntry(formatter(state, exception), [.. pairs]));
-                }
+                owner.Add(new LogEntry(formatter(state, exception), [.. pairs]));
             }
         }
     }

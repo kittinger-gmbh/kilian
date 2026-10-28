@@ -6,8 +6,8 @@ namespace Kilian.Api.IntegrationTests.Contract;
 
 /// <summary>
 /// The generated <c>openapi.json</c> (build output, consumed by the frontend type generation) must match the
-/// hand-written contract <c>specs/001-app-foundation/contracts/openapi.yaml</c>: paths, operationIds, status codes
-/// and schema fields.
+/// hand-written contracts of <b>all</b> features (<c>specs/*/contracts/openapi.yaml</c>, merged in folder order; a later
+/// feature wins for a schema defined twice): paths, operationIds, status codes and schema fields (research R12).
 /// </summary>
 public sealed class OpenApiContractTests
 {
@@ -18,7 +18,7 @@ public sealed class OpenApiContractTests
 
     [Fact]
     public void Paths_MatchTheContract() =>
-        Assert.Equal(Keys(_contract["paths"]), Keys(_generated["paths"]));
+        AssertSameKeys("paths", Keys(_contract["paths"]), Keys(_generated["paths"]));
 
     [Fact]
     public void Operations_MatchTheContract()
@@ -27,7 +27,7 @@ public sealed class OpenApiContractTests
         {
             var generatedItem = _generated["paths"]![path]?.AsObject();
             Assert.True(generatedItem is not null, $"Path {path} is missing from openapi.json.");
-            Assert.Equal(OperationMethods(contractItem), OperationMethods(generatedItem));
+            AssertSameKeys($"{path} operations", OperationMethods(contractItem), OperationMethods(generatedItem));
             foreach (var method in OperationMethods(contractItem))
             {
                 var expected = contractItem![method]!.AsObject();
@@ -36,7 +36,7 @@ public sealed class OpenApiContractTests
                 Assert.True(
                     (string?)expected["operationId"] == (string?)actual["operationId"],
                     $"{where}: operationId '{actual["operationId"]}' differs from contract '{expected["operationId"]}'.");
-                Assert.Equal(Keys(expected["responses"]), Keys(actual["responses"]));
+                AssertSameKeys($"{where} responses", Keys(expected["responses"]), Keys(actual["responses"]));
                 Assert.True(
                     IsAnonymous(expected) == IsAnonymous(actual),
                     $"{where}: anonymous access differs from the contract.");
@@ -51,8 +51,9 @@ public sealed class OpenApiContractTests
         {
             foreach (var method in OperationMethods(contractItem))
             {
+                var actual = _generated["paths"]![path]?[method]?.AsObject();
+                Assert.True(actual is not null, $"{method.ToUpperInvariant()} {path} is missing from openapi.json.");
                 var expected = contractItem![method]!.AsObject();
-                var actual = _generated["paths"]![path]![method]!.AsObject();
                 var where = $"{method.ToUpperInvariant()} {path}";
 
                 Assert.Equal(SchemaRef(expected["requestBody"]), SchemaRef(actual["requestBody"]));
@@ -76,36 +77,108 @@ public sealed class OpenApiContractTests
         var expected = _contract["components"]!["schemas"]!.AsObject();
         var actual = _generated["components"]!["schemas"]!.AsObject();
 
+        var missingSchemas = Keys(expected).Where(name => !actual.ContainsKey(name)).ToArray();
+        Assert.True(
+            missingSchemas.Length == 0,
+            $"Schemas in the contract but not in openapi.json ({missingSchemas.Length}): {string.Join(", ", missingSchemas)}");
+
         // AppConfig is served by a minimal-API lambda without a typed contract in the generated document.
+        var failures = new List<string>();
         foreach (var (name, schema) in expected)
         {
-            Assert.True(actual.ContainsKey(name), $"Schema {name} is missing from openapi.json.");
-            var contract = schema!.AsObject();
-            var generated = actual[name]!.AsObject();
-
-            if (contract["enum"] is JsonArray contractEnum)
+            try
             {
-                Assert.Equal(contractEnum.Select(v => (string?)v).Order(), ((JsonArray)generated["enum"]!).Select(v => (string?)v).Order());
-                continue;
+                AssertSchema(name, schema!.AsObject(), actual[name]!.AsObject());
             }
-
-            Assert.Equal(Keys(contract["properties"]), Keys(generated["properties"]));
-            Assert.Equal(
-                ((JsonArray?)contract["required"] ?? []).Select(v => (string?)v).Order(),
-                ((JsonArray?)generated["required"] ?? []).Select(v => (string?)v).Order());
-            foreach (var (property, contractProperty) in contract["properties"]!.AsObject())
+            catch (Xunit.Sdk.XunitException ex)
             {
-                var generatedProperty = generated["properties"]![property]!;
-                Assert.True(
-                    (string?)contractProperty!["$ref"] == (string?)generatedProperty["$ref"]
-                        || contractProperty["$ref"] is null,
-                    $"{name}.{property}: $ref differs from the contract.");
-                if (contractProperty["format"] is { } format)
-                {
-                    Assert.Equal((string?)format, (string?)generatedProperty["format"]);
-                }
+                failures.Add(ex.Message);
             }
         }
+
+        Assert.True(failures.Count == 0, $"{failures.Count} schema(s) differ from the contract:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}");
+    }
+
+    private void AssertSchema(string name, JsonObject contract, JsonObject generated)
+    {
+        if (contract["enum"] is JsonArray contractEnum)
+        {
+            Assert.Equal(contractEnum.Select(v => (string?)v).Order(), ((JsonArray)generated["enum"]!).Select(v => (string?)v).Order());
+            return;
+        }
+
+        var expectedShape = Flatten(_contract, contract, name);
+        var actualShape = Flatten(_generated, generated, name);
+
+        AssertSameKeys($"schema {name} properties", [.. expectedShape.Properties.Keys.Order(StringComparer.Ordinal)], [.. actualShape.Properties.Keys.Order(StringComparer.Ordinal)]);
+        AssertSameKeys(
+            $"schema {name} required",
+            [.. expectedShape.Required.Order(StringComparer.Ordinal)],
+            [.. actualShape.Required.Order(StringComparer.Ordinal)]);
+        foreach (var (property, contractProperty) in expectedShape.Properties)
+        {
+            var generatedProperty = actualShape.Properties[property];
+            Assert.True(
+                (string?)contractProperty?["$ref"] == (string?)generatedProperty?["$ref"]
+                    || contractProperty?["$ref"] is null,
+                $"{name}.{property}: $ref differs from the contract.");
+            if (contractProperty?["format"] is { } format)
+            {
+                Assert.Equal((string?)format, (string?)generatedProperty?["format"]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The union of properties and required names of a schema, following <c>allOf</c> members
+    /// (inline objects, or <c>$ref</c>s resolved against the same document).
+    /// </summary>
+    private static (Dictionary<string, JsonNode?> Properties, HashSet<string> Required) Flatten(JsonObject root, JsonObject schema, string where)
+    {
+        var properties = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        Collect(schema, where, 0);
+        return (properties, required);
+
+        void Collect(JsonObject node, string path, int depth)
+        {
+            Assert.True(depth < 16, $"{path}: allOf/$ref nesting too deep (cycle?).");
+            if (node["$ref"] is { } reference)
+            {
+                var resolved = Resolve(root, node);
+                Assert.True(resolved is JsonObject, $"{path}: $ref '{(string?)reference}' cannot be resolved.");
+                Collect(resolved!.AsObject(), $"{path} -> {(string?)reference}", depth + 1);
+                return;
+            }
+
+            foreach (var (property, value) in node["properties"] as JsonObject ?? [])
+            {
+                properties[property] = value;
+            }
+
+            foreach (var name in node["required"] as JsonArray ?? [])
+            {
+                required.Add((string)name!);
+            }
+
+            var members = node["allOf"] as JsonArray ?? [];
+            for (var i = 0; i < members.Count; i++)
+            {
+                Collect(members[i]!.AsObject(), $"{path}.allOf[{i}]", depth + 1);
+            }
+        }
+    }
+
+    /// <summary>Fails with the exact difference: what the contract has and the app lacks, and the other way round.</summary>
+    private static void AssertSameKeys(string what, string[] contract, string[] generated)
+    {
+        var missing = contract.Except(generated).ToArray();
+        var extra = generated.Except(contract).ToArray();
+        Assert.True(
+            missing.Length == 0 && extra.Length == 0,
+            $"{what} differ from the contract.{Environment.NewLine}"
+            + $"  In the contract but not in openapi.json ({missing.Length}): {string.Join(", ", missing)}{Environment.NewLine}"
+            + $"  In openapi.json but not in the contract ({extra.Length}): {string.Join(", ", extra)}");
     }
 
     private static string[] Keys(JsonNode? node) => node is JsonObject obj ? [.. obj.Select(p => p.Key).Order(StringComparer.Ordinal)] : [];
@@ -138,10 +211,41 @@ public sealed class OpenApiContractTests
 
     private static JsonObject LoadContract()
     {
-        var yaml = File.ReadAllText(Path.Combine(RepoRoot(), "specs", "001-app-foundation", "contracts", "openapi.yaml"));
-        var graph = new DeserializerBuilder().Build().Deserialize<object>(yaml);
-        var json = new SerializerBuilder().JsonCompatible().Build().Serialize(graph);
-        return JsonNode.Parse(json)!.AsObject();
+        var specs = Path.Combine(RepoRoot(), "specs");
+        var files = Directory.GetDirectories(specs)
+            .Order(StringComparer.Ordinal)
+            .Select(dir => Path.Combine(dir, "contracts", "openapi.yaml"))
+            .Where(File.Exists)
+            .ToArray();
+        Assert.True(files.Length > 0, $"No specs/*/contracts/openapi.yaml found under {specs}.");
+
+        var merged = new JsonObject { ["paths"] = new JsonObject(), ["components"] = new JsonObject() };
+        foreach (var file in files)
+        {
+            var yaml = File.ReadAllText(file);
+            var graph = new DeserializerBuilder().Build().Deserialize<object>(yaml);
+            var json = new SerializerBuilder().JsonCompatible().Build().Serialize(graph);
+            var document = JsonNode.Parse(json)!.AsObject();
+
+            Merge((JsonObject)merged["paths"]!, document["paths"] as JsonObject);
+            foreach (var (section, content) in document["components"]?.AsObject() ?? [])
+            {
+                var target = merged["components"]!.AsObject();
+                target[section] ??= new JsonObject();
+                Merge((JsonObject)target[section]!, content as JsonObject);
+            }
+        }
+
+        return merged;
+    }
+
+    // Later features win; a path shared by two features would be replaced as a whole.
+    private static void Merge(JsonObject target, JsonObject? source)
+    {
+        foreach (var (key, value) in source ?? [])
+        {
+            target[key] = value?.DeepClone();
+        }
     }
 
     private static JsonObject LoadGenerated() =>

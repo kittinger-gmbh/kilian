@@ -18,5 +18,10 @@ param cpu = '0.25'
 param memory = '0.5Gi'
 param logDailyCapGb = '0.5'
 param budgetAmountEur = 10
+// Database (research R1): free serverless offer; pauses instead of billing when the monthly allowance is used up.
+param sqlTier = 'ServerlessFree'
+param sqlServerlessMinVCores = '0.5'
+param sqlServerlessMaxVCores = 1
+param sqlAutoPauseDelayMinutes = 60
 param deployAlerts = false
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')

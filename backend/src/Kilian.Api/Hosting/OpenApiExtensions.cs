@@ -15,6 +15,32 @@ public static class OpenApiExtensions
     {
         services.AddOpenApi(options =>
         {
+            // The entity is called Vendor; the contract's Vendor schema is the response record.
+            options.CreateSchemaReferenceId = type =>
+            {
+                if (type.Type == typeof(Vendors.VendorResponse))
+                {
+                    return "Vendor";
+                }
+
+                // The API names differ from the entity and helper types behind them.
+                if (type.Type == typeof(Vendors.VendorHistoryEntryResponse))
+                {
+                    return "VendorHistoryEntry";
+                }
+
+                if (type.Type == typeof(Vendors.VendorChange))
+                {
+                    return "VendorHistoryChange";
+                }
+
+                if (type.Type == typeof(Vendors.VendorEvent))
+                {
+                    return "VendorHistoryEvent";
+                }
+
+                return OpenApiOptions.CreateDefaultSchemaReferenceId(type);
+            };
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Info.Title = "kilian API";
@@ -74,10 +100,75 @@ public static class OpenApiExtensions
                     properties["authMode"] = EnumSchema(["msal", "test"]);
                 }
 
-                // ProblemDetails responses carry the trace id as an extension member (added at runtime by AddProblemDetails).
-                if (schemas.TryGetValue("ProblemDetails", out var problem) && problem.Properties is { } problemProperties)
+                // VendorInput is read by hand and its properties are nullable so that missing values yield error codes
+                // instead of a binding failure; the contract still requires both.
+                if (schemas.TryGetValue("VendorInput", out var vendorInput) && vendorInput is OpenApiSchema vendorInputSchema)
                 {
-                    problemProperties["traceId"] = new OpenApiSchema { Type = JsonSchemaType.String };
+                    vendorInputSchema.Required = new HashSet<string> { "name", "calculationFactor" };
+                }
+
+                if (schemas.TryGetValue("VendorActiveInput", out var activeInput) && activeInput is OpenApiSchema activeInputSchema)
+                {
+                    activeInputSchema.Required = new HashSet<string> { "isActive" };
+                }
+
+                // VendorDetails is a Vendor plus two stamps (contract: allOf), and a change lists one of the tracked fields.
+                if (schemas.TryGetValue("VendorDetails", out var details) && details.Properties is { } detailProperties)
+                {
+                    var extra = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.Object,
+                        Required = new HashSet<string> { "created", "lastChanged" },
+                        Properties = new Dictionary<string, IOpenApiSchema>
+                        {
+                            ["created"] = detailProperties["created"],
+                            ["lastChanged"] = detailProperties["lastChanged"],
+                        },
+                    };
+                    schemas["VendorDetails"] = new OpenApiSchema { AllOf = [new OpenApiSchemaReference("Vendor", document), extra] };
+                }
+
+                if (schemas.TryGetValue("ChangeStamp", out var stamp))
+                {
+                    // "by" is left out of the JSON for non-Admins, so only "at" is guaranteed.
+                    ((OpenApiSchema)stamp).Required = new HashSet<string> { "at" };
+                }
+
+                if (schemas.TryGetValue("VendorHistoryEntry", out var historyEntry) && historyEntry.Properties is { } entryProperties)
+                {
+                    entryProperties["id"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int64" };
+                }
+
+                if (schemas.TryGetValue("VendorHistoryEvent", out var historyEvent))
+                {
+                    ((OpenApiSchema)historyEvent).Type = JsonSchemaType.String;
+                }
+
+                // Only referenced by the (removed) generic property types of VendorChange.
+                schemas.Remove("JsonNode");
+
+                if (schemas.TryGetValue("VendorHistoryChange", out var historyChange) && historyChange.Properties is { } changeProperties)
+                {
+                    changeProperties["field"] = EnumSchema(["name", "calculationFactor", "isActive"]);
+                    var any = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Number | JsonSchemaType.Boolean | JsonSchemaType.Null };
+                    changeProperties["old"] = any;
+                    changeProperties["new"] = any;
+                    ((OpenApiSchema)historyChange).Required = new HashSet<string> { "field", "old", "new" };
+                }
+
+                // ProblemDetails responses carry the trace id as an extension member (added at runtime by AddProblemDetails).
+                foreach (var problemName in new[] { "ProblemDetails", "ValidationProblemDetails" })
+                {
+                    if (schemas.TryGetValue(problemName, out var problem) && problem.Properties is { } problemProperties)
+                    {
+                        problemProperties["traceId"] = new OpenApiSchema { Type = JsonSchemaType.String };
+                    }
+                }
+
+                // Every validation response carries its field errors.
+                if (schemas.TryGetValue("ValidationProblemDetails", out var validationProblem))
+                {
+                    ((OpenApiSchema)validationProblem).Required = new HashSet<string> { "errors" };
                 }
 
                 // Health probes are mapped by the health check middleware, which the generator does not see.
@@ -104,6 +195,19 @@ public static class OpenApiExtensions
                             ["application/json"] = new() { Schema = new OpenApiSchemaReference(name, context.Document) },
                         },
                     };
+                }
+
+                if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IfMatchDocumentation>().Any())
+                {
+                    operation.Parameters ??= [];
+                    operation.Parameters.Add(new OpenApiParameter
+                    {
+                        Name = "If-Match",
+                        In = ParameterLocation.Header,
+                        Required = true,
+                        Description = "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+                    });
                 }
 
                 var anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();
