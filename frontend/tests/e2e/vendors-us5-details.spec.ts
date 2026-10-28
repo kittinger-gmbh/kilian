@@ -14,6 +14,8 @@ async function signInAsAdmin(page: Page) {
 }
 
 async function expectNoAxeViolations(page: Page) {
+  // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

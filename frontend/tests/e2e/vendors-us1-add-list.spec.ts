@@ -14,6 +14,8 @@ async function signInAs(page: Page, persona: string, path: string) {
 }
 
 async function expectNoAxeViolations(page: Page) {
+  // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
@@ -56,7 +58,10 @@ test.describe("Vendors US1: add and list", () => {
     const switchBox = await page
       .getByRole("switch", { name: t("vendors.showInactive") })
       .boundingBox();
-    const table = await page.getByRole("table").boundingBox();
+    // A fresh database shows the empty message instead of a table; the add test checks the layout
+    // against the table once a vendor exists.
+    const tableLocator = page.getByRole("table");
+    const table = (await tableLocator.count()) > 0 ? await tableLocator.boundingBox() : null;
     if (box && search && switchBox && table) {
       expect(box.y + box.height).toBeLessThanOrEqual(table.y);
       expect(box.x + box.width).toBeLessThanOrEqual(table.x + table.width);
@@ -97,6 +102,12 @@ test.describe("Vendors US1: add and list", () => {
     await expect(page.getByRole("status")).toContainText(t("vendors.created", { name }));
     const row = page.getByRole("row", { name: new RegExp(name) });
     await expect(row).toContainText("2,50");
+
+    // The icon add button sits in the toolbar row above the table.
+    const addBox = await page.getByRole("button", { name: t("vendors.add") }).boundingBox();
+    const listBox = await page.getByRole("table").boundingBox();
+    expect(addBox!.y + addBox!.height).toBeLessThanOrEqual(listBox!.y);
+    expect(addBox!.x + addBox!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width);
     await expect(page.getByText(t("vendors.empty"))).toHaveCount(0);
 
     // The confirmation sits in the status bar fixed at the bottom of the viewport.
