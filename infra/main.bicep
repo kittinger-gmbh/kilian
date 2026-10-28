@@ -43,7 +43,7 @@ param deployAlerts bool = false
 param alertEmail string
 param budgetAmountEur int = 10
 
-@description('Database tier (002 research R1): Basic 5 DTU for prod, serverless free offer for dev.')
+@description('Database tier (002 research R1): Basic 5 DTU by default; ServerlessFree only where the free offer exists (not Austria East).')
 @allowed(['Basic', 'ServerlessFree'])
 param sqlTier string
 @description('Serverless only: vCore range and auto-pause delay in minutes.')
