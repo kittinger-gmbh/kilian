@@ -1,0 +1,14 @@
+.label,
+.full {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.label {
+  font-family: ui-monospace, monospace;
+}
+
+.full {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}

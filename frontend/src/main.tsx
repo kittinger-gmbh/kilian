@@ -6,6 +6,7 @@ import type { AuthClient } from "./auth/authClient";
 import { createMsalClient } from "./auth/msal";
 import { createTestAuthClient } from "./auth/testAuth";
 import { loadAppConfig } from "./config/appConfig";
+import { setReleaseVersion } from "./config/releaseVersion";
 import { t } from "./i18n/de";
 import { ErrorFallback } from "./pages/ErrorFallback";
 import { ErrorBoundary } from "./shell/ErrorBoundary";
@@ -18,6 +19,7 @@ async function start() {
   root.render(<p role="status">{t("loading")}</p>);
   try {
     const config = await loadAppConfig();
+    setReleaseVersion(config.releaseVersion);
     const client: AuthClient =
       config.authMode === "test" ? createTestAuthClient() : await createMsalClient(config);
     root.render(

@@ -32,6 +32,8 @@ export const de = {
   "error.unexpected.title": "Etwas ist schiefgelaufen",
   "error.unexpected.body": "Ein unerwarteter Fehler ist aufgetreten. Fehler-ID: {traceId}",
   "error.retry": "Erneut versuchen",
+  "version.short": "Version {version}",
+  "version.full": "Version: {version}",
   "session.expired": "Ihre Sitzung ist abgelaufen. Sie werden zur Anmeldung weitergeleitet …",
   loading: "Wird geladen …",
 } as const;

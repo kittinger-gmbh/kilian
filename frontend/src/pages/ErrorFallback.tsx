@@ -1,4 +1,5 @@
 import { t } from "../i18n/de";
+import { ErrorVersion } from "../shell/VersionLabel";
 import styles from "./ErrorFallback.module.css";
 
 export type ErrorFallbackVariant = "network" | "unexpected" | "signInFailed";
@@ -23,6 +24,7 @@ export function ErrorFallback({ variant, traceId, onAction }: ErrorFallbackProps
     <div className={styles.page} role="alert">
       <h1>{title}</h1>
       <p>{body}</p>
+      <ErrorVersion />
       {onAction && (
         <button type="button" className={styles.button} onClick={onAction}>
           {actionLabel}
