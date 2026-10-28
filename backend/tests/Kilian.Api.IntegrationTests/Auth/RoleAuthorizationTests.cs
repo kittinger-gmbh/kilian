@@ -20,8 +20,8 @@ public sealed class RoleAuthorizationTests : IClassFixture<KilianFactory>
 
     [Theory]
     [InlineData(Caller.NoRole, null, new string[0])]
-    [InlineData(Caller.User, "User", new[] { "sections.start.view", "vendors.view" })]
-    [InlineData(Caller.Admin, "Admin", new[] { "sections.start.view", "sections.articles.view", "sections.admin.view", "vendors.view", "vendors.manage" })]
+    [InlineData(Caller.User, "User", new[] { "sections.start.view", "vendors.view", "taxRates.view", "proceedsAccounts.view", "categories.view" })]
+    [InlineData(Caller.Admin, "Admin", new[] { "sections.start.view", "sections.articles.view", "sections.admin.view", "vendors.view", "vendors.manage", "taxRates.view", "taxRates.manage", "proceedsAccounts.view", "proceedsAccounts.manage", "categories.view", "categories.manage" })]
     public async Task Me_ReturnsRoleAndPermissions(Caller caller, string? role, string[] permissions)
     {
         using var client = _factory.CreateClientAs(caller);

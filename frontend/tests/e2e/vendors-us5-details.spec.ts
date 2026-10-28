@@ -103,7 +103,7 @@ test.describe("Vendors US5: details page", () => {
 
     // History is expanded: no <details>, newest entry first, one line per changed field.
     await expect(
-      page.getByRole("heading", { level: 2, name: t("vendors.history.title") }),
+      page.getByRole("heading", { level: 2, name: t("common.history.title") }),
     ).toBeVisible();
     await expect(page.locator("details")).toHaveCount(0);
     const entries = page.getByRole("main").locator("ol > li");
@@ -124,10 +124,11 @@ test.describe("Vendors US5: details page", () => {
     await expectNoAxeViolations(page);
 
     // Back link, then browser back/forward.
-    await page.getByRole("link", { name: t("vendors.details.back") }).click();
-    await expect(page).toHaveURL(/\/admin\/lieferanten$/);
+    await page.getByRole("link", { name: t("common.back") }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/lieferanten");
     await expect(page.getByRole("heading", { level: 1, name: t("vendors.title") })).toBeVisible();
-    await page.goBack();
+    // The back link stepped back in the history, so forward leads to the details page again.
+    await page.goForward();
     await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeVisible();
   });
 
@@ -199,8 +200,8 @@ test.describe("Vendors US5: details page", () => {
     // Both changes are in the history, newest first.
     const entries = page.getByRole("main").locator("ol > li");
     await expect(entries).toHaveCount(3);
-    await expect(entries.nth(0)).toContainText(t("vendors.history.event.Reactivated"));
-    await expect(entries.nth(1)).toContainText(t("vendors.history.event.Deactivated"));
+    await expect(entries.nth(0)).toContainText(t("common.history.event.Reactivated"));
+    await expect(entries.nth(1)).toContainText(t("common.history.event.Deactivated"));
   });
 
   test("edits from the details page and refreshes the page", async ({ page }) => {
@@ -256,7 +257,7 @@ test.describe("Vendors US5: details page", () => {
   test("shows the gone message for an unknown vendor and Users get no access", async ({ page }) => {
     await page.goto("/admin/lieferanten/00000000-0000-0000-0000-00000000dead?as=admin");
     await expect(page.getByText(t("vendors.details.gone"))).toBeVisible();
-    await expect(page.getByRole("link", { name: t("vendors.details.back") })).toBeVisible();
+    await expect(page.getByRole("link", { name: t("common.back") })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
 

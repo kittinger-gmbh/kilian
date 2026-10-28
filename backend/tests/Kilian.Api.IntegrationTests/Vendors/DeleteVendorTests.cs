@@ -87,7 +87,7 @@ public sealed class DeleteVendorTests : IClassFixture<KilianFactory>
     private Task<long> RowCount(Guid id) => Scalar("SELECT COUNT_BIG(*) FROM Vendors WHERE Id = @id", id);
 
     private Task<long> HistoryCount(Guid id) =>
-        Scalar("SELECT COUNT_BIG(*) FROM VendorHistoryEntries WHERE VendorId = @id", id);
+        Scalar("SELECT COUNT_BIG(*) FROM HistoryEntries WHERE EntityType = 0 AND EntityId = @id", id);
 
     private static async Task<bool> InList(HttpClient client, Guid id)
     {
@@ -169,7 +169,7 @@ public sealed class DeleteVendorTests : IClassFixture<KilianFactory>
         await using var connection = new SqlConnection(_factory.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ActorId, ActorName FROM VendorHistoryEntries WHERE VendorId = @id AND [Event] = @e";
+        command.CommandText = "SELECT ActorId, ActorName FROM HistoryEntries WHERE EntityType = 0 AND EntityId = @id AND [Event] = @e";
         command.Parameters.AddWithValue("@id", vendor.Id);
         command.Parameters.AddWithValue("@e", DeletedEvent);
         await using var reader = await command.ExecuteReaderAsync();

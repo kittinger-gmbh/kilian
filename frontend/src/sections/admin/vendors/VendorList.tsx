@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { t } from "../../../i18n/de";
 import { formatCalculationFactor } from "./calculationFactor";
-import styles from "./VendorList.module.css";
+import styles from "../../../components/ListTable.module.css";
 
 /** Minimal vendor shape the list needs (compatible with the generated API type). */
 export interface VendorListItem {
@@ -34,7 +34,7 @@ export function VendorList({ vendors, renderActions }: VendorListProps) {
       <thead>
         <tr>
           <th scope="col">{t("vendors.column.name")}</th>
-          <th scope="col" className={styles.factor}>
+          <th scope="col" className={styles.numeric}>
             {t("vendors.column.factor")}
           </th>
           <th scope="col" className={styles.actionsHeader}>
@@ -55,7 +55,7 @@ export function VendorList({ vendors, renderActions }: VendorListProps) {
                 <span className={styles.badge}>{t("vendors.status.inactive")}</span>
               )}
             </th>
-            <td className={styles.factor} data-label={t("vendors.column.factor")}>
+            <td className={styles.numeric} data-label={t("vendors.column.factor")}>
               {formatCalculationFactor(vendor.calculationFactor)}
             </td>
             <td className={styles.actions}>{renderActions?.(vendor)}</td>

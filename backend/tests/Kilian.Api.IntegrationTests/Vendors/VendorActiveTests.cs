@@ -76,7 +76,7 @@ public sealed class VendorActiveTests : IClassFixture<KilianFactory>
         await using var connection = new SqlConnection(_factory.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT_BIG(*) FROM VendorHistoryEntries WHERE VendorId = @id";
+        command.CommandText = "SELECT COUNT_BIG(*) FROM HistoryEntries WHERE EntityType = 0 AND EntityId = @id";
         command.Parameters.AddWithValue("@id", id);
         return (long)(await command.ExecuteScalarAsync())!;
     }
@@ -273,7 +273,7 @@ public sealed class VendorActiveTests : IClassFixture<KilianFactory>
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT [Event], ActorId, ActorName, Changes FROM VendorHistoryEntries WHERE VendorId = @id AND [Event] IN (@off, @on) ORDER BY Id";
+            "SELECT [Event], ActorId, ActorName, Changes FROM HistoryEntries WHERE EntityType = 0 AND EntityId = @id AND [Event] IN (@off, @on) ORDER BY Id";
         command.Parameters.AddWithValue("@id", vendor.Id);
         command.Parameters.AddWithValue("@off", DeactivatedEvent);
         command.Parameters.AddWithValue("@on", ReactivatedEvent);

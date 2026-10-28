@@ -115,9 +115,24 @@ test.describe("US3 roles", () => {
           "sections.admin.view",
           "vendors.view",
           "vendors.manage",
+          "taxRates.view",
+          "taxRates.manage",
+          "proceedsAccounts.view",
+          "proceedsAccounts.manage",
+          "categories.view",
+          "categories.manage",
         ],
       },
-      user: { role: "User", permissions: ["sections.start.view", "vendors.view"] },
+      user: {
+        role: "User",
+        permissions: [
+          "sections.start.view",
+          "vendors.view",
+          "taxRates.view",
+          "proceedsAccounts.view",
+          "categories.view",
+        ],
+      },
       norole: { role: null, permissions: [] },
     };
 

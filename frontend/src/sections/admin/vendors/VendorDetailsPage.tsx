@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { NetworkError, NotFoundError, ApiError, SessionExpiredError } from "../../../api/client";
 import { t } from "../../../i18n/de";
-import { formatDate, formatTime } from "./formatStamp";
-import { DeleteVendorDialog, type VendorConfirmKind } from "./DeleteVendorDialog";
-import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "./Icons";
-import { RowActionButton } from "./RowActionButton";
-import { StatusBar, type StatusMessage } from "./StatusBar";
+import { BackLink } from "../../../components/BackLink";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { HistorySection, type Stamp } from "../../../components/HistoryList";
+import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import { RowActionButton } from "../../../components/RowActionButton";
+import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
+import { formatDate, formatTime } from "../../../components/formatStamp";
+import { closedTexts, confirmTexts, type VendorConfirmKind } from "./confirmTexts";
 import { VendorFormDialog, type VendorInput } from "./VendorFormDialog";
-import { VendorHistorySection, type Stamp } from "./VendorHistory";
+import { vendorHistoryFormat } from "./vendorHistory";
 import { useVendorApi, type UpdateResult, type VendorDetails } from "./useVendors";
 import { formatCalculationFactor } from "./calculationFactor";
-import styles from "./VendorDetailsPage.module.css";
+import styles from "../../../components/DetailsPage.module.css";
 
 type State =
   | { status: "loading" }
@@ -23,7 +26,7 @@ function stampText(stamp: Stamp): string {
   const params = { date: formatDate(stamp.at), time: formatTime(stamp.at) };
   return stamp.by
     ? t("vendors.details.stamp", { ...params, name: stamp.by })
-    : t("vendors.history.entry.when", params);
+    : t("common.history.entry.when", params);
 }
 
 /** Read-only details of one vendor (`/admin/lieferanten/:id`) with the full history below. */
@@ -118,11 +121,7 @@ export default function VendorDetailsPage() {
     return false;
   };
 
-  const back = (
-    <Link className={styles.back} to="/admin/lieferanten">
-      <span aria-hidden="true">←</span> {t("vendors.details.back")}
-    </Link>
-  );
+  const back = <BackLink fallback="/admin/lieferanten" />;
 
   if (state.status === "loading") {
     return (
@@ -224,10 +223,14 @@ export default function VendorDetailsPage() {
           </div>
         </dl>
       </div>
-      <VendorHistorySection loadHistory={() => getHistory(id)} refreshKey={`${id}:${version}`} />
-      <DeleteVendorDialog
-        vendor={pending === null ? null : { id, name: vendor.name }}
-        kind={pending ?? undefined}
+      <HistorySection
+        loadHistory={() => getHistory(id)}
+        refreshKey={`${id}:${version}`}
+        {...vendorHistoryFormat}
+      />
+      <ConfirmDialog
+        open={pending !== null}
+        {...(pending ? confirmTexts(pending, vendor.name) : closedTexts)}
         onCancel={() => setPending(null)}
         onConfirm={confirmPending}
       />

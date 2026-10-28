@@ -23,20 +23,25 @@ public static class OpenApiExtensions
                     return "Vendor";
                 }
 
+                if (type.Type == typeof(TaxRates.TaxRateResponse))
+                {
+                    return "TaxRate";
+                }
+
+                if (type.Type == typeof(ProceedsAccounts.ProceedsAccountResponse))
+                {
+                    return "ProceedsAccount";
+                }
+
+                if (type.Type == typeof(Categories.CategoryResponse))
+                {
+                    return "Category";
+                }
+
                 // The API names differ from the entity and helper types behind them.
-                if (type.Type == typeof(Vendors.VendorHistoryEntryResponse))
+                if (type.Type == typeof(History.HistoryEntryResponse))
                 {
-                    return "VendorHistoryEntry";
-                }
-
-                if (type.Type == typeof(Vendors.VendorChange))
-                {
-                    return "VendorHistoryChange";
-                }
-
-                if (type.Type == typeof(Vendors.VendorEvent))
-                {
-                    return "VendorHistoryEvent";
+                    return "HistoryEntry";
                 }
 
                 return OpenApiOptions.CreateDefaultSchemaReferenceId(type);
@@ -107,6 +112,90 @@ public static class OpenApiExtensions
                     vendorInputSchema.Required = new HashSet<string> { "name", "calculationFactor" };
                 }
 
+                if (schemas.TryGetValue("TaxRateInput", out var taxRateInput) && taxRateInput is OpenApiSchema taxRateInputSchema)
+                {
+                    taxRateInputSchema.Required = new HashSet<string> { "percentage" };
+                }
+
+                // Both account inputs are read by hand with nullable properties; the contract requires them and types the number as integer.
+                if (schemas.TryGetValue("ProceedsAccountInput", out var accountInput) && accountInput is OpenApiSchema accountInputSchema)
+                {
+                    accountInputSchema.Required = new HashSet<string> { "accountNumber", "name", "taxRateId" };
+                    if (accountInputSchema.Properties?.TryGetValue("accountNumber", out var accountNumber) == true && accountNumber is OpenApiSchema numberSchema)
+                    {
+                        numberSchema.Type = JsonSchemaType.Integer;
+                        numberSchema.Format = null;
+                    }
+                }
+
+                if (schemas.TryGetValue("ProceedsAccountUpdateInput", out var accountUpdateInput) && accountUpdateInput is OpenApiSchema accountUpdateSchema)
+                {
+                    accountUpdateSchema.Required = new HashSet<string> { "name" };
+                }
+
+                if (schemas.TryGetValue("CategoryInput", out var categoryInput) && categoryInput is OpenApiSchema categoryInputSchema)
+                {
+                    categoryInputSchema.Required = new HashSet<string> { "name", "proceedsAccountId" };
+                }
+
+                if (schemas.TryGetValue("CategoryUpdateInput", out var categoryUpdateInput) && categoryUpdateInput is OpenApiSchema categoryUpdateSchema)
+                {
+                    categoryUpdateSchema.Required = new HashSet<string> { "name", "proceedsAccountId" };
+                }
+
+                // Refusals that are not field errors (inUse, reactivationBlocked): a ProblemDetails with a code (contract: MasterDataRefusal).
+                if (schemas.ContainsKey("ProblemDetails"))
+                {
+                    schemas["MasterDataRefusal"] = new OpenApiSchema
+                    {
+                        AllOf =
+                        [
+                            new OpenApiSchemaReference("ProblemDetails", document),
+                            new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.Object,
+                                Required = new HashSet<string> { "code" },
+                                Properties = new Dictionary<string, IOpenApiSchema>
+                                {
+                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked"]),
+                                    ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                                    ["blockedBy"] = new OpenApiSchema
+                                    {
+                                        Type = JsonSchemaType.Object,
+                                        Required = new HashSet<string> { "type", "id" },
+                                        Properties = new Dictionary<string, IOpenApiSchema>
+                                        {
+                                            ["type"] = EnumSchema(["taxRate", "proceedsAccount"]),
+                                            ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                            ["percentage"] = new OpenApiSchema { Type = JsonSchemaType.Number },
+                                            ["accountNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                                            ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                    };
+
+                    // Delete and active operations refuse with a MasterDataRefusal on 409.
+                    foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                    {
+                        if (operation.OperationId is "deleteTaxRate" or "deleteProceedsAccount" or "setProceedsAccountActive" or "deleteCategory"
+                            && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+                        {
+                            conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                            {
+                                ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("MasterDataRefusal", document) },
+                            };
+                        }
+                    }
+                }
+
+                if (schemas.TryGetValue("ActiveInput", out var sharedActiveInput) && sharedActiveInput is OpenApiSchema sharedActiveInputSchema)
+                {
+                    sharedActiveInputSchema.Required = new HashSet<string> { "isActive" };
+                }
+
                 if (schemas.TryGetValue("VendorActiveInput", out var activeInput) && activeInput is OpenApiSchema activeInputSchema)
                 {
                     activeInputSchema.Required = new HashSet<string> { "isActive" };
@@ -134,23 +223,31 @@ public static class OpenApiExtensions
                     ((OpenApiSchema)stamp).Required = new HashSet<string> { "at" };
                 }
 
-                if (schemas.TryGetValue("VendorHistoryEntry", out var historyEntry) && historyEntry.Properties is { } entryProperties)
+                if (schemas.TryGetValue("HistoryEntry", out var historyEntry) && historyEntry.Properties is { } entryProperties)
                 {
                     entryProperties["id"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int64" };
+
+                    // causedBy is omitted (not null) when absent: the contract makes it optional.
+                    ((OpenApiSchema)historyEntry).Required?.Remove("causedBy");
+                    if (entryProperties.ContainsKey("causedBy"))
+                    {
+                        entryProperties["causedBy"] = new OpenApiSchemaReference("CausedBy", document);
+                    }
                 }
 
-                if (schemas.TryGetValue("VendorHistoryEvent", out var historyEvent))
+                if (schemas.TryGetValue("HistoryEvent", out var historyEvent))
                 {
                     ((OpenApiSchema)historyEvent).Type = JsonSchemaType.String;
                 }
 
-                // Only referenced by the (removed) generic property types of VendorChange.
+                // Only referenced by the (removed) generic property types of HistoryChange.
                 schemas.Remove("JsonNode");
 
-                if (schemas.TryGetValue("VendorHistoryChange", out var historyChange) && historyChange.Properties is { } changeProperties)
+                if (schemas.TryGetValue("HistoryChange", out var historyChange) && historyChange.Properties is { } changeProperties)
                 {
-                    changeProperties["field"] = EnumSchema(["name", "calculationFactor", "isActive"]);
-                    var any = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Number | JsonSchemaType.Boolean | JsonSchemaType.Null };
+                    changeProperties["field"] = EnumSchema(
+                    ["name", "calculationFactor", "isActive", "percentage", "accountNumber", "taxRate", "parent", "proceedsAccount"]);
+                    var any = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Number | JsonSchemaType.Boolean | JsonSchemaType.Object | JsonSchemaType.Null };
                     changeProperties["old"] = any;
                     changeProperties["new"] = any;
                     ((OpenApiSchema)historyChange).Required = new HashSet<string> { "field", "old", "new" };

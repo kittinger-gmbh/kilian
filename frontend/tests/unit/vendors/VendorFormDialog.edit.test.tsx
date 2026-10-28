@@ -307,7 +307,7 @@ describe("VendorsPage: edit dialog (US2)", () => {
   it("shows no history in the dialog", async () => {
     renderPage();
     const dialog = await openEdit();
-    expect(within(dialog).queryByText(t("vendors.history.title"))).toBeNull();
+    expect(within(dialog).queryByText(t("common.history.title"))).toBeNull();
     expect(dialog.querySelector("details")).toBeNull();
     expect(calls(`/api/vendors/${id}/history`)).toHaveLength(0);
   });

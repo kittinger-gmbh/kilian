@@ -1,0 +1,81 @@
+/* Tree specifics on top of ListTable.module.css (section 3b of the design guidelines). */
+
+table.tree th.account {
+  width: 16rem;
+}
+
+.nameCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.625rem 0 -0.625rem -0.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: var(--color-brand-bg);
+  color: var(--color-brand);
+}
+
+/* Leaf top-level rows reserve the toggle width so the names align. */
+.toggleSpace {
+  display: inline-block;
+  flex: none;
+  width: 2.75rem;
+  margin-left: -0.75rem;
+}
+
+.collapsedCount {
+  color: var(--color-text-muted);
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+
+/* Subcategory names start 1.5 rem to the right of their parent's name. */
+.sub th:first-child {
+  padding-left: calc(0.75rem + 2.75rem + 1.5rem);
+}
+
+.sub .nameCell {
+  gap: 0 0.5rem;
+}
+
+@media (max-width: 767.98px) {
+  /* Cards: 1 rem indentation and a 3 px left border; the toggle width is not reserved. */
+  .sub {
+    margin-left: 1rem;
+    border-left: 3px solid var(--color-border);
+  }
+
+  .sub th:first-child {
+    padding-left: 0;
+  }
+
+  .toggleSpace {
+    display: none;
+  }
+
+  .toggle,
+  .toggleSpace {
+    margin-left: -0.75rem;
+  }
+
+  .nameCell {
+    min-width: 0;
+  }
+}

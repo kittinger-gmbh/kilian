@@ -11,7 +11,7 @@ import { NotFoundError } from "../../../api/client";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatCalculationFactor, parseCalculationFactor } from "./calculationFactor";
 import type { VendorDetails } from "./useVendors";
-import styles from "./VendorFormDialog.module.css";
+import styles from "../../../components/FormDialog.module.css";
 
 export interface VendorInput {
   name: string;

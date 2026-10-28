@@ -1,0 +1,73 @@
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--tone);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--tone-bg);
+}
+
+.button:active {
+  background: var(--tone-bg);
+  filter: brightness(0.95);
+}
+
+.button[data-tone="info"] {
+  --tone: var(--color-info);
+  --tone-bg: var(--color-info-bg);
+}
+
+.button[data-tone="accent"] {
+  --tone: var(--color-brand);
+  --tone-bg: var(--color-brand-bg);
+}
+
+.button[data-tone="success"] {
+  --tone: var(--color-success);
+  --tone-bg: var(--color-success-bg);
+}
+
+.button[data-tone="danger"] {
+  --tone: var(--color-danger);
+  --tone-bg: var(--color-danger-bg);
+}
+
+/* Neutral (expand/collapse all): muted text colour, 6.23 : 1 on the page. */
+.button[data-tone="neutral"] {
+  --tone: var(--color-text-muted);
+  --tone-bg: var(--color-row-alt);
+}
+
+/* Unavailable but focusable; the reason is the tooltip. */
+.button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button[aria-disabled="true"]:hover,
+.button[aria-disabled="true"]:active {
+  background: transparent;
+  filter: none;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
