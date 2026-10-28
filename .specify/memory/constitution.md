@@ -1,3 +1,15 @@
+<!--
+Sync Impact Report
+- Version change: 1.0.0 → 1.1.0 (MINOR: new API concurrency constraint)
+- Modified sections: Technology & Platform Constraints (added "Concurrency" bullet)
+- Added sections: none
+- Removed sections: none
+- Templates: .specify/templates/plan-template.md ✅ no change needed (Constitution Check is
+  derived from this file); spec-template.md, tasks-template.md ✅ no change needed
+- Migration: none; no existing endpoint changes stored data (feature 001 is read-only)
+- Follow-up TODOs: none
+-->
+
 # Kilian Constitution
 
 ## Core Principles
@@ -90,6 +102,12 @@ design for cost than to retrofit it.
   response, which MUST be back-ported to IaC.
 - **API contract**: The backend API MUST be described by an OpenAPI document; frontend clients
   SHOULD be generated from or validated against it.
+- **Concurrency**: Every API request that changes or deletes an existing resource MUST use
+  optimistic concurrency via HTTP ETags. Reads of a single resource return its `ETag`; changing
+  requests MUST send it in `If-Match`. A stale `ETag` is refused with `412 Precondition Failed`, a
+  missing `If-Match` with `428 Precondition Required`, and nothing is changed. The frontend MUST
+  tell the person in German that the data was changed in the meantime and show the current state.
+  Last-write-wins is not permitted.
 - **Dependencies**: Pinned via lock files (`package-lock.json`/`pnpm-lock.yaml`, NuGet lock files
   or central package management). Automated update tooling (e.g., Dependabot/Renovate) MUST be
   enabled.
@@ -150,4 +168,4 @@ branch protection.
   any violation MUST be recorded in Complexity Tracking with justification. Every PR review MUST
   confirm compliance. The constitution SHOULD be reviewed for relevance at least every six months.
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-10-26
+**Version**: 1.1.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-10-28
