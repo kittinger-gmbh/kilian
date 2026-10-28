@@ -2,7 +2,6 @@ using '../main.bicep'
 
 // Non-secret values only. Ids come from the environment (GitHub variables in deploy.yml, shell locally).
 param environmentName = 'prod'
-param location = 'westeurope'
 param sharedResourceGroupName = readEnvironmentVariable('SHARED_RG', 'rg-kilian-shared')
 param acrName = readEnvironmentVariable('ACR_NAME', 'crkiliandev0000')
 param image = readEnvironmentVariable('IMAGE', 'crkiliandev0000.azurecr.io/kilian:prod')

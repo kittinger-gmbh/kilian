@@ -31,7 +31,7 @@ section, built from native elements like the rest of the shell.
   - Cost (Principle V): Basic is a flat ≈ €4.50/month with no cold start; the dev free offer is €0. Both
     stay inside the existing €10 budget per environment.
   - Portability: SQL Server runs in a container, so self-hosting stays a configuration change (001 R9).
-- **Cost estimate** (EUR, approximate, West Europe; check the Azure pricing pages):
+- **Cost estimate** (EUR, approximate list prices; first estimated for West Europe, check the Azure pricing pages for Austria East):
 
   | Item | Cost driver | Estimate |
   |---|---|---|
