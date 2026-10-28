@@ -12,10 +12,6 @@
   flex: none;
 }
 
-.sidebarSlot {
-  flex: none;
-}
-
 .section {
   flex: 1 1 auto;
   min-width: 0;
@@ -23,10 +19,6 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.sidebarSlot:empty {
-  display: none;
 }
 
 @media (max-width: 767.98px) {

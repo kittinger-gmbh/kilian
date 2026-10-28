@@ -20,3 +20,9 @@
   color: var(--color-brand);
   font-weight: 600;
 }
+
+/* Sub-entries in the phone menu: indented below their parent section. */
+.nested {
+  margin-bottom: 0.25rem;
+  padding-inline-start: 1.25rem;
+}

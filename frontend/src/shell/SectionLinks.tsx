@@ -14,16 +14,18 @@ export function useSectionLinks(): SectionLink[] {
 
 interface SectionLinksProps {
   links: readonly SectionLink[];
-  /** Called after a link was chosen (the phone sidebar closes itself). */
+  /** Called after a link was chosen (the phone menu closes itself). */
   onNavigate?: () => void;
+  /** Indented sub-entries of a parent entry (phone menu). */
+  nested?: boolean;
 }
 
-export function SectionLinks({ links, onNavigate }: SectionLinksProps) {
+export function SectionLinks({ links, onNavigate, nested }: SectionLinksProps) {
   if (links.length === 0) {
     return null;
   }
   return (
-    <ul className={styles.list}>
+    <ul className={nested ? `${styles.list} ${styles.nested}` : styles.list}>
       {links.map((link) => (
         <li key={link.path}>
           <NavLink

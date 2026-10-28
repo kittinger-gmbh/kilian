@@ -1,6 +1,7 @@
-import { NavLink } from "react-router";
+import { NavLink, matchPath, useLocation } from "react-router";
 import { t } from "../i18n/de";
 import { useSession } from "../session/useSession";
+import { SectionLinks, useSectionLinks } from "./SectionLinks";
 import { sections } from "./sections";
 import styles from "./MainNav.module.css";
 
@@ -13,6 +14,9 @@ interface MainNavProps {
 
 export function MainNav({ variant = "tabs", onNavigate }: MainNavProps) {
   const { hasPermission } = useSession();
+  const { pathname } = useLocation();
+  const activeLinks = useSectionLinks();
+  const isActiveSection = (path: string) => matchPath({ path, end: false }, pathname) !== null;
   const visible = sections.filter((section) => hasPermission(section.requiredPermission));
   return (
     <nav
@@ -31,6 +35,9 @@ export function MainNav({ variant = "tabs", onNavigate }: MainNavProps) {
             >
               {t(item.label)}
             </NavLink>
+            {variant === "menu" && isActiveSection(item.path) && (
+              <SectionLinks links={activeLinks} onNavigate={onNavigate} nested />
+            )}
           </li>
         ))}
       </ul>

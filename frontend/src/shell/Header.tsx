@@ -9,15 +9,13 @@ import styles from "./Header.module.css";
 interface HeaderProps {
   displayName: string;
   onSignOut: () => void;
-  /** Receives the element the phone sidebar button is portaled into. */
-  sidebarButtonRef: (element: HTMLElement | null) => void;
 }
 
 /**
- * Desktop: logo · navigation · user menu. Phone: icon · sidebar button · current section name ·
- * burger (the burger menu holds the navigation and the user menu).
+ * Desktop: logo · navigation · user menu. Phone: icon · current section name · burger (the burger
+ * menu holds the navigation, the active section's sub-entries and the user menu).
  */
-export function Header({ displayName, onSignOut, sidebarButtonRef }: HeaderProps) {
+export function Header({ displayName, onSignOut }: HeaderProps) {
   const phone = useIsPhone();
   const section = useRouteTitle();
   return (
@@ -25,7 +23,6 @@ export function Header({ displayName, onSignOut, sidebarButtonRef }: HeaderProps
       <div className={styles.brand}>
         <Logo />
       </div>
-      <div ref={sidebarButtonRef} className={styles.sidebarSlot} />
       {phone ? (
         <>
           <span className={styles.section}>{section}</span>

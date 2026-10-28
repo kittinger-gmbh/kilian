@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Outlet } from "react-router";
 import { useAuth } from "../auth/authContext";
 import { t } from "../i18n/de";
@@ -23,7 +23,6 @@ function useDocumentTitle() {
 export function AppShell() {
   const { client, account } = useAuth();
   const { user } = useSession();
-  const [buttonContainer, setButtonContainer] = useState<HTMLElement | null>(null);
   const links = useSectionLinks();
   useDocumentTitle();
 
@@ -35,13 +34,9 @@ export function AppShell() {
       <Header
         displayName={user.displayName}
         onSignOut={() => void client.logoutRedirect({ account })}
-        sidebarButtonRef={setButtonContainer}
       />
       <div className={styles.body}>
-        <Sidebar buttonContainer={buttonContainer}>
-          {links.length > 0 &&
-            ((onNavigate: () => void) => <SectionLinks links={links} onNavigate={onNavigate} />)}
-        </Sidebar>
+        <Sidebar>{links.length > 0 && <SectionLinks links={links} />}</Sidebar>
         <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
           <Outlet />
         </main>

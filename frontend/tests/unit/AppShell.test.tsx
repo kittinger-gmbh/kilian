@@ -99,19 +99,21 @@ describe("AppShell", () => {
       expect(screen.queryByRole("link", { name: "Lieferanten" })).toBeNull();
     });
 
-    it("offers the link in the phone sidebar dialog and closes it on navigation", async () => {
+    it("offers the link as a sub-entry of Admin in the burger menu and closes it on navigation", async () => {
       setViewport(true);
       renderApp("/admin");
-      await userEvent.click(screen.getByRole("button", { name: "Aktionen anzeigen" }));
-      const dialog = screen.getByRole("dialog", { name: "Aktionen" });
+      expect(screen.queryByRole("button", { name: "Aktionen anzeigen" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Menü öffnen" }));
+      const dialog = screen.getByRole("dialog", { name: "Menü" });
       await userEvent.click(within(dialog).getByRole("link", { name: "Lieferanten" }));
       expect(dialog.hasAttribute("open")).toBe(false);
     });
 
-    it("hides the phone button when the section has no links", () => {
+    it("shows no sub-entries in the burger menu for other sections", async () => {
       setViewport(true);
       renderApp("/start");
-      expect(screen.queryByRole("button", { name: "Aktionen anzeigen" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Menü öffnen" }));
+      expect(screen.queryByRole("link", { name: "Lieferanten" })).toBeNull();
     });
   });
 });
