@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/de";
 import { useIsPhone } from "./useIsPhone";
+import { VersionLabel } from "./VersionLabel";
 import styles from "./Sidebar.module.css";
 
 /**
@@ -76,7 +77,8 @@ export function Sidebar({ children, buttonContainer }: SidebarProps) {
   if (!phone) {
     return (
       <aside className={styles.aside} aria-label={t("sidebar.label")}>
-        {children}
+        <div>{children}</div>
+        <VersionLabel />
       </aside>
     );
   }
