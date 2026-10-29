@@ -85,7 +85,9 @@
   text-align: right;
 }
 
-.actions {
+/* The cell stays a table cell so its height and bottom border follow the tallest cell of the row;
+   the flex layout lives on the inner group. */
+.actionGroup {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -167,12 +169,11 @@
     color: var(--color-text-muted);
   }
 
-  .actions:empty {
+  .actions:has(> .actionGroup:empty) {
     display: none;
   }
 
-  .actions {
-    justify-content: flex-end;
+  .actionGroup {
     padding-top: 0.5rem;
   }
 }

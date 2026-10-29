@@ -4,6 +4,13 @@ table.tree th.account {
   width: 16rem;
 }
 
+/* Four row actions (4 x 2.75rem + 3 x 0.5rem gap + 1.5rem cell padding) on one line. */
+@media (min-width: 768px) {
+  table.tree th.actions {
+    width: 14rem;
+  }
+}
+
 .nameCell {
   display: flex;
   flex-wrap: wrap;

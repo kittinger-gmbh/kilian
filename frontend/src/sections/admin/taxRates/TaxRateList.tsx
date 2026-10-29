@@ -50,7 +50,9 @@ export function TaxRateList({ rates, renderActions }: TaxRateListProps) {
             <td className={styles.numeric} data-label={t("taxRates.column.accounts")}>
               {rate.proceedsAccountCount}
             </td>
-            <td className={styles.actions}>{renderActions?.(rate)}</td>
+            <td className={styles.actions}>
+              <div className={styles.actionGroup}>{renderActions?.(rate)}</div>
+            </td>
           </tr>
         ))}
       </tbody>

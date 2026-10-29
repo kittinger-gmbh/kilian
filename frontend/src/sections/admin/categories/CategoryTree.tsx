@@ -40,7 +40,7 @@ export function CategoryTree({ groups, onToggle, renderActions }: CategoryTreePr
           <th scope="col" className={`${styles.secondary} ${tree.account}`}>
             {t("categories.column.account")}
           </th>
-          <th scope="col" className={styles.actionsHeader}>
+          <th scope="col" className={`${styles.actionsHeader} ${tree.actions}`}>
             {t("common.column.actions")}
           </th>
         </tr>
@@ -112,7 +112,9 @@ function GroupRows({
           </span>
         </th>
         <AccountCell category={category} />
-        <td className={styles.actions}>{renderActions?.(category, true)}</td>
+        <td className={styles.actions}>
+          <div className={styles.actionGroup}>{renderActions?.(category, true)}</div>
+        </td>
       </tr>
       {expanded &&
         subs.map((child) => (
@@ -131,7 +133,9 @@ function GroupRows({
               </span>
             </th>
             <AccountCell category={child} />
-            <td className={styles.actions}>{renderActions?.(child, false)}</td>
+            <td className={styles.actions}>
+              <div className={styles.actionGroup}>{renderActions?.(child, false)}</div>
+            </td>
           </tr>
         ))}
     </>
