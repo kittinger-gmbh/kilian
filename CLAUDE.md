@@ -52,6 +52,10 @@ Other rules:
 - If the Podman machine is not running, `podman machine start` is acceptable; anything beyond that, ask first.
 - Do not commit build output or caches that a container run created (`bin/`, `obj/`, `dist/`, `node_modules/`); check `git status` afterwards.
 
+## Before submitting a PR
+
+All tests must pass locally first, including the Playwright e2e tests: frontend unit tests, lint, typecheck, backend tests and the e2e suite against the locally built image (`podman build -t kilian:ci .`, then the container setup from the CI `image-e2e` job). Run them in Podman as described above. Do not open or update a PR on the hope that CI will sort it out; if a suite cannot run locally, say so explicitly in the PR description.
+
 ## Design
 
 UI work (colours, tables, dialogs, feedback, German texts, accessibility) MUST follow `.specify/memory/design-guidelines.md`; the vendor page is the reference implementation.
