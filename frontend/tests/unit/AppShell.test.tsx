@@ -65,8 +65,9 @@ describe("AppShell", () => {
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     await userEvent.click(nav.querySelector("a[href='/artikelverwaltung']")!);
     expect(router.state.location.pathname).toBe("/artikelverwaltung");
-    await userEvent.click(nav.querySelector("a[href='/admin']")!);
-    expect(router.state.location.pathname).toBe("/admin");
+    await userEvent.click(nav.querySelector("a[href='/start']")!);
+    expect(router.state.location.pathname).toBe("/start");
+    // /admin is left out on purpose: its index tiles load their counts.
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
