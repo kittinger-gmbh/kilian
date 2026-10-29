@@ -144,5 +144,6 @@ describe("CategoriesPage: performance with 500 categories (SC-007)", () => {
     for (const ms of [switchMs, collapseMs, expandMs, searchMs]) {
       expect(ms).toBeLessThan(BUDGET_MS);
     }
-  });
+    // The per-step budget above is the assertion; the test timeout only has to survive a loaded CI runner.
+  }, 30_000);
 });

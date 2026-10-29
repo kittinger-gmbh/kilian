@@ -10,8 +10,6 @@ export const de = {
   "nav.label": "Hauptmenü",
   "skip.toContent": "Zum Inhalt springen",
   "sidebar.label": "Aktionen",
-  "sidebar.open": "Aktionen anzeigen",
-  "sidebar.close": "Aktionen schließen",
   "menu.label": "Menü",
   "menu.open": "Menü öffnen",
   "menu.close": "Menü schließen",

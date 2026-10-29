@@ -85,10 +85,10 @@ const accountAction = (
 const showInactive = (page: Page) => page.getByRole("switch", { name: t("common.showInactive") });
 const addButton = (page: Page) => page.getByRole("button", { name: t("proceedsAccounts.add") });
 
-/** On the phone the sidebar links live in a dialog opened by the "Aktionen anzeigen" button. */
+/** On the phone the sidebar links are sub-entries of Admin in the burger menu. */
 async function openFromSidebar(page: Page) {
   if (isPhone(page)) {
-    await page.getByRole("button", { name: t("sidebar.open") }).click();
+    await page.getByRole("button", { name: t("menu.open") }).click();
   }
   await page.getByRole("link", { name: t("nav.admin.proceedsAccounts") }).click();
   await expect(

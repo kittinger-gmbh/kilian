@@ -144,9 +144,7 @@ test.describe("US2 shell", () => {
     await expect(page.getByText(t("start.welcome", { name: ADMIN_NAME }))).toBeVisible();
   });
 
-  test("sidebar is visible on desktop; on the phone its button is hidden while there are no actions", async ({
-    page,
-  }) => {
+  test("sidebar is visible on desktop and absent on the phone", async ({ page }) => {
     await signInAs(page, "/start");
 
     if (!isPhone(page)) {
@@ -154,7 +152,6 @@ test.describe("US2 shell", () => {
     } else {
       await expect(sidebar(page)).toHaveCount(0);
     }
-    await expect(page.getByRole("button", { name: t("sidebar.open") })).toHaveCount(0);
   });
 
   test("sign-out is reachable in every section without horizontal scrolling", async ({ page }) => {

@@ -29,10 +29,10 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** On the phone the sidebar links live in a dialog opened by the "Aktionen anzeigen" button. */
+/** On the phone the sidebar links are sub-entries of Admin in the burger menu. */
 async function openVendorsFromSidebar(page: Page) {
   if (isPhone(page)) {
-    await page.getByRole("button", { name: t("sidebar.open") }).click();
+    await page.getByRole("button", { name: t("menu.open") }).click();
   }
   await page.getByRole("link", { name: t("nav.admin.vendors") }).click();
   await expect(page.getByRole("heading", { level: 1, name: t("vendors.title") })).toBeVisible();

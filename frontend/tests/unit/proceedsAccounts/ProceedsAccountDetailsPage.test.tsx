@@ -100,7 +100,7 @@ describe("Proceeds account details page (US5)", () => {
     ]);
     const rateLink = within(screen.getAllByRole("definition")[1]!).getByRole("link");
     expect(rateLink.getAttribute("href")).toBe("/admin/steuersaetze/r-1");
-    expect(document.title).toBe(`${label} – KILIAN`);
+    await waitFor(() => expect(document.title).toBe(`${label} – KILIAN`));
 
     const related = screen
       .getByRole("heading", { level: 2, name: t("proceedsAccounts.related.heading") })
