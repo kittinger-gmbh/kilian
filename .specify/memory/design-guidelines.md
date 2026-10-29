@@ -6,9 +6,9 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.3.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-28
+**Version**: 1.4.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-29
 
-**Changelog**: 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
+**Changelog**: 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
 **Reference implementation**: the "Lieferanten" page, `frontend/src/sections/admin/vendors/`.
 **Source of truth for colours**: `frontend/src/styles/tokens.css` (the only place hex/rgb values for
@@ -228,6 +228,21 @@ responsive cards as section 3. The tree is a table with disclosure buttons, not 
   subcategories) in one sentence; the sentence and the success message are German texts from `de.ts`.
 - Icons for the toggles and the collapse/expand-all buttons are inline SVG components (section 6).
 
+## 3c. Section index tiles and phone menu (reference: `AdminPage`)
+
+- The index page of a section (`/admin`) shows one tile per maintenance page the user may open, in the
+  order of the sidebar links (`sections.ts`). A tile is a `Link` (not a button): 1 rem padding, 1 px
+  `--color-border`, 0.5 rem radius, minimum height 7.5 rem; hover uses `--color-brand-bg` with a rust
+  border; standard focus ring. Grid: `repeat(auto-fill, minmax(14rem, 1fr))` with 1 rem gap; one column
+  on the phone, so the tiles replace opening the menu there.
+- Content, top to bottom: a 32 px icon in `--color-brand` (decorative), the page name (1.125 rem, bold),
+  and a muted count line such as "12 aktive Lieferanten" ("1 aktiver Lieferant" in the singular). The
+  count line keeps its height while loading; if the list cannot be read the tile simply has no count.
+- Counts come from the existing list endpoints (items with `isActive`); the tile never blocks the page.
+- Phone menu (burger): the top level lists the sections; the links of the current section appear
+  indented below it as sub-entries (`SectionLinks` with `nested`). The desktop sidebar is unchanged and
+  absent on the phone.
+
 ## 4. Feedback: status bar
 
 Component `StatusBar` (fixed bottom, full width with 1rem side padding, safe-area aware, z-index
@@ -294,7 +309,7 @@ are text). Used on the details page (expanded, under an `h2`); the edit dialog s
   round caps and joins, `aria-hidden="true"`, `focusable="false"`.
 - Default size 24 px (inside 44 x 44 buttons and in the status bar); a `size` prop exists for other
   sizes. Set: pencil (edit), pause circle (deactivate), counter-clockwise arrow (reactivate), trash
-  (delete), plus (add), check circle, alert triangle, alert circle, close.
+  (delete), truck, percent, book, tag (admin tiles), plus (add), check circle, alert triangle, alert circle, close.
 - Icons are decorative; the accessible name always sits on the button.
 
 ## 7. German texts
@@ -364,5 +379,6 @@ describes it is updated in the same change.
 - Vendor-specific: `VendorFormDialog.tsx` (under `frontend/src/sections/admin/vendors/`)
 - Texts: `frontend/src/i18n/de.ts`
 - Shell and navigation: `frontend/src/shell/` (`AppShell`, `Sidebar`, `SectionLinks`, `sections.ts`)
+- Admin index tiles: `frontend/src/sections/admin/AdminPage.tsx` / `.module.css`, `useActiveCount.ts`
 - Contract: `specs/002-vendor-management/contracts/ui-routes.md`
 - Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`

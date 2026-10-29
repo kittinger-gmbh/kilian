@@ -1,0 +1,84 @@
+import { screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setViewport } from "./shellTestUtils";
+import { admin, json, renderAt } from "./detailsTestUtils";
+
+const fetchMock = vi.fn();
+
+function serve(lists: Record<string, { isActive: boolean }[]>) {
+  fetchMock.mockImplementation((input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost").pathname;
+    const list = lists[url];
+    return Promise.resolve(list ? json(200, list) : new Response(null, { status: 500 }));
+  });
+}
+
+const items = (active: number, inactive = 0) => [
+  ...Array.from({ length: active }, () => ({ isActive: true })),
+  ...Array.from({ length: inactive }, () => ({ isActive: false })),
+];
+
+describe("Admin index page", () => {
+  beforeEach(() => {
+    setViewport(false);
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a tile per maintenance page with the number of active items", async () => {
+    serve({
+      "/api/vendors": items(12, 3),
+      "/api/tax-rates": items(1, 2),
+      "/api/proceeds-accounts": items(0, 1),
+      "/api/categories": items(7),
+    });
+    renderAt("/admin");
+
+    const main = screen.getByRole("main");
+    expect(
+      within(main)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual([
+      "/admin/lieferanten",
+      "/admin/steuersaetze",
+      "/admin/erloeskonten",
+      "/admin/kategorien",
+    ]);
+    expect(
+      await within(main).findByRole("link", { name: /Lieferanten.*12 aktive Lieferanten/ }),
+    ).toBeTruthy();
+    expect(
+      await within(main).findByRole("link", { name: /Steuersätze.*1 aktiver Steuersatz/ }),
+    ).toBeTruthy();
+    expect(
+      await within(main).findByRole("link", { name: /Erlöskonten.*0 aktive Erlöskonten/ }),
+    ).toBeTruthy();
+    expect(
+      await within(main).findByRole("link", { name: /Kategorien.*7 aktive Kategorien/ }),
+    ).toBeTruthy();
+  });
+
+  it("only offers the pages the user may manage", async () => {
+    serve({ "/api/vendors": items(2) });
+    renderAt("/admin", {
+      ...admin,
+      permissions: ["sections.start.view", "sections.admin.view", "vendors.manage"],
+    });
+    const main = screen.getByRole("main");
+    expect(within(main).getAllByRole("link")).toHaveLength(1);
+    expect(await within(main).findByRole("link", { name: /2 aktive Lieferanten/ })).toBeTruthy();
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual(["/api/vendors"]);
+  });
+
+  it("keeps the tile without a count when the list cannot be read", async () => {
+    serve({});
+    renderAt("/admin");
+    const main = screen.getByRole("main");
+    const tile = await within(main).findByRole("link", { name: "Lieferanten" });
+    expect(tile.textContent).toBe("Lieferanten");
+  });
+});

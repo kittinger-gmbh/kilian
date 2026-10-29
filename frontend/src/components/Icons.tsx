@@ -139,3 +139,38 @@ export const ArrowLeftIcon = (p: IconProps) => (
     <polyline points="12 19 5 12 12 5" />
   </Icon>
 );
+
+/** Delivery truck: "Lieferanten". */
+export const TruckIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M1 3h15v13H1z" />
+    <path d="M16 8h4l3 3v5h-7z" />
+    <circle cx="5.5" cy="18.5" r="2.5" />
+    <circle cx="18.5" cy="18.5" r="2.5" />
+  </Icon>
+);
+
+/** Percent sign: "Steuersätze". */
+export const PercentIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="19" y1="5" x2="5" y2="19" />
+    <circle cx="6.5" cy="6.5" r="2.5" />
+    <circle cx="17.5" cy="17.5" r="2.5" />
+  </Icon>
+);
+
+/** Open book: "Erlöskonten" (accounts). */
+export const BookIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
+  </Icon>
+);
+
+/** Tag: "Kategorien". */
+export const TagIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />
+    <line x1="7" y1="7" x2="7.01" y2="7" />
+  </Icon>
+);
