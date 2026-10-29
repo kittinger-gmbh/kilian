@@ -8,6 +8,12 @@ import { t } from "../../src/i18n/de";
 // The database of the E2E container persists across tests, so the vendor name is unique per run.
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
+/** The sidebar on desktop, the burger menu on the phone (the admin index tiles repeat these links). */
+const sidebarOrMenu = (page: Page) =>
+  isPhone(page)
+    ? page.getByRole("dialog", { name: t("menu.label") })
+    : page.getByRole("complementary", { name: t("sidebar.label") });
+
 async function signInAs(page: Page, persona: string, path: string) {
   await page.goto(`${path}?as=${persona}`);
   await expect(page.getByText(t("loading"))).toHaveCount(0);
@@ -34,7 +40,9 @@ async function openVendorsFromSidebar(page: Page) {
   if (isPhone(page)) {
     await page.getByRole("button", { name: t("menu.open") }).click();
   }
-  await page.getByRole("link", { name: t("nav.admin.vendors") }).click();
+  await sidebarOrMenu(page)
+    .getByRole("link", { name: t("nav.admin.vendors") })
+    .click();
   await expect(page.getByRole("heading", { level: 1, name: t("vendors.title") })).toBeVisible();
 }
 

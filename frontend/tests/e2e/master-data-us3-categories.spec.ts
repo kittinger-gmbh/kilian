@@ -9,6 +9,12 @@ import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercen
 // The database persists across tests: tax rate, account numbers and category names are random per
 // test, and everything the test creates is deleted again at the end.
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+
+/** The sidebar on desktop, the burger menu on the phone (the admin index tiles repeat these links). */
+const sidebarOrMenu = (page: Page) =>
+  isPhone(page)
+    ? page.getByRole("dialog", { name: t("menu.label") })
+    : page.getByRole("complementary", { name: t("sidebar.label") });
 const NBSP = /\u00a0/g;
 
 async function signInAs(page: Page, persona: string, path: string) {
@@ -191,7 +197,9 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     if (isPhone(page)) {
       await page.getByRole("button", { name: t("menu.open") }).click();
     }
-    await page.getByRole("link", { name: t("nav.admin.categories") }).click();
+    await sidebarOrMenu(page)
+      .getByRole("link", { name: t("nav.admin.categories") })
+      .click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/kategorien");
     await expect(page).toHaveTitle(/Kategorien – KILIAN/);
     await expect(page.getByRole("searchbox")).toHaveAttribute(
