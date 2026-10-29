@@ -32,6 +32,19 @@ canvas {
   max-width: 100%;
 }
 
+/* Default link look (rust, underlined); :where keeps it at zero specificity so any class overrides it. */
+:where(a) {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+:where(a):hover {
+  color: var(--color-brand-hover);
+  text-decoration-thickness: 2px;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;

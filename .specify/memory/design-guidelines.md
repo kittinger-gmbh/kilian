@@ -213,6 +213,8 @@ responsive cards as section 3. The tree is a table with disclosure buttons, not 
   when collapsed), `aria-expanded`, `aria-controls` listing the ids of its child rows, `aria-label` and
   `title` "{name} einklappen" / "{name} ausklappen". Leaf top-level rows reserve the same width so the
   names align.
+- Top-level rows have four row actions (edit, add subcategory, deactivate/reactivate, delete), so the
+  "Aktionen" column is 14rem instead of 13rem to keep them on one line on desktop.
 - A collapsed parent shows the muted text "{n} Unterkategorien ausgeblendet" after its name.
 - Parent rows show the text badge "Nicht für Artikel wählbar" (text, never colour alone), because the
   parent cannot be chosen for articles.

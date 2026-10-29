@@ -40,7 +40,7 @@ export function CategoryTree({ groups, onToggle, renderActions }: CategoryTreePr
           <th scope="col" className={`${styles.secondary} ${tree.account}`}>
             {t("categories.column.account")}
           </th>
-          <th scope="col" className={styles.actionsHeader}>
+          <th scope="col" className={`${styles.actionsHeader} ${tree.actions}`}>
             {t("common.column.actions")}
           </th>
         </tr>
