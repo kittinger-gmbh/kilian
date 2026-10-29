@@ -112,9 +112,7 @@ function GroupRows({
           </span>
         </th>
         <AccountCell category={category} />
-        <td className={styles.actions}>
-          <div className={styles.actionGroup}>{renderActions?.(category, true)}</div>
-        </td>
+        <td className={styles.actions}>{renderActions?.(category, true)}</td>
       </tr>
       {expanded &&
         subs.map((child) => (
@@ -133,9 +131,7 @@ function GroupRows({
               </span>
             </th>
             <AccountCell category={child} />
-            <td className={styles.actions}>
-              <div className={styles.actionGroup}>{renderActions?.(child, false)}</div>
-            </td>
+            <td className={styles.actions}>{renderActions?.(child, false)}</td>
           </tr>
         ))}
     </>

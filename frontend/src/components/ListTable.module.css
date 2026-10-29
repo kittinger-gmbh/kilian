@@ -85,13 +85,19 @@
   text-align: right;
 }
 
-/* The cell stays a table cell so its height and bottom border follow the tallest cell of the row;
-   the flex layout lives on the inner group. */
-.actionGroup {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
+/* The cell stays a table cell (no flex) so its height and bottom border follow the tallest cell of
+   the row; the buttons sit inline, right-aligned, on one line. */
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.actions > button {
+  vertical-align: middle;
+}
+
+.actions > button:not(:first-child) {
+  margin-left: 0.5rem;
 }
 
 .badge {
@@ -169,11 +175,21 @@
     color: var(--color-text-muted);
   }
 
-  .actions:has(> .actionGroup:empty) {
+  .actions:empty {
     display: none;
   }
 
-  .actionGroup {
+  /* Cards are not table cells, so the actions can wrap as a flex row. */
+  .table td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
     padding-top: 0.5rem;
+    white-space: normal;
+  }
+
+  .actions > button:not(:first-child) {
+    margin-left: 0;
   }
 }

@@ -64,9 +64,7 @@ export function ProceedsAccountList({ accounts, renderActions }: ProceedsAccount
             <td className={styles.numeric} data-label={t("proceedsAccounts.column.categories")}>
               {account.categoryCount}
             </td>
-            <td className={styles.actions}>
-              <div className={styles.actionGroup}>{renderActions?.(account)}</div>
-            </td>
+            <td className={styles.actions}>{renderActions?.(account)}</td>
           </tr>
         ))}
       </tbody>

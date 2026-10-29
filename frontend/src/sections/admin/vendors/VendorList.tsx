@@ -58,9 +58,7 @@ export function VendorList({ vendors, renderActions }: VendorListProps) {
             <td className={styles.numeric} data-label={t("vendors.column.factor")}>
               {formatCalculationFactor(vendor.calculationFactor)}
             </td>
-            <td className={styles.actions}>
-              <div className={styles.actionGroup}>{renderActions?.(vendor)}</div>
-            </td>
+            <td className={styles.actions}>{renderActions?.(vendor)}</td>
           </tr>
         ))}
       </tbody>
