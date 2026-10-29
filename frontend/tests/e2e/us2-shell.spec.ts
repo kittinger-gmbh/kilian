@@ -91,7 +91,14 @@ async function expectOnlyGermanTexts(page: Page) {
   const shortVersion = t("version.short", { version: "(?:[0-9a-f]{7}|dev)" });
   const fullVersion = t("version.full", { version: "(?:[0-9a-f]{40}|dev)" });
   const versionLine = new RegExp(`^(?:${shortVersion}|${fullVersion})$`);
-  const unknown = lines.filter((line) => !allowed.has(line) && !versionLine.test(line));
+  // The admin tiles show counts: "{count} aktive Lieferanten" with any number.
+  const countTexts = Object.entries(de)
+    .filter(([key]) => key.startsWith("adminTiles."))
+    .map(([, text]) => text.replace("{count}", "\\d+"));
+  const countLine = new RegExp(`^(?:${countTexts.join("|")})$`);
+  const unknown = lines.filter(
+    (line) => !allowed.has(line) && !versionLine.test(line) && !countLine.test(line),
+  );
   expect(unknown).toEqual([]);
 }
 
