@@ -87,7 +87,7 @@
 
 /* The cell stays a table cell (no flex) so its height and bottom border follow the tallest cell of
    the row; the buttons sit inline, right-aligned, on one line. */
-.actions {
+.table td.actions {
   text-align: right;
   white-space: nowrap;
 }

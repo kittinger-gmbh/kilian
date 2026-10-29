@@ -294,13 +294,6 @@ export default function CategoriesPage() {
               };
               return (
                 <>
-                  <RowActionButton
-                    tone="info"
-                    icon={<PencilIcon />}
-                    label={t("categories.action.edit.label", { name: category.displayName })}
-                    buttonRef={register}
-                    onClick={() => setDialog({ open: true, edit: category.id })}
-                  />
                   {isTopLevel && (
                     <RowActionButton
                       tone="success"
@@ -313,6 +306,13 @@ export default function CategoriesPage() {
                       onClick={() => setDialog({ open: true, parent: category.id })}
                     />
                   )}
+                  <RowActionButton
+                    tone="info"
+                    icon={<PencilIcon />}
+                    label={t("categories.action.edit.label", { name: category.displayName })}
+                    buttonRef={register}
+                    onClick={() => setDialog({ open: true, edit: category.id })}
+                  />
                   {category.isActive ? (
                     <RowActionButton
                       tone="accent"
