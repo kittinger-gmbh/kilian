@@ -367,7 +367,7 @@ public static class ArticleEndpoints
             return Results.ValidationProblem(conflicts, statusCode: StatusCodes.Status409Conflict);
         }
 
-        logger.LogInformation("Article {Id} {Event}", created.Id, HistoryEvent.Created);
+        logger.LogInformation("Article {Id} {Event}, {EanCount} EANs", created.Id, HistoryEvent.Created, created.Eans.Count);
 
         var (createdStamp, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, created.Id, showActor: true, cancellationToken);
         var body = ArticleDetails.From(ArticleResponse.From(created), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged);
@@ -702,7 +702,7 @@ public static class ArticleEndpoints
         db.ChangeTracker.Clear();
         if (outcome.Changed)
         {
-            logger.LogInformation("Article {Id} {Event}", id, HistoryEvent.Changed);
+            logger.LogInformation("Article {Id} {Event}, {EanCount} EANs", id, HistoryEvent.Changed, outcome.Article!.Eans.Count);
             return await OkWithDetails(context, db, outcome.Article!, cancellationToken);
         }
 

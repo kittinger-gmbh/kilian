@@ -102,14 +102,23 @@ interface Seed {
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
   const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: 1 + Math.floor(Math.random() * 9998) / 100,
+    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
   });
-  const accountNumber = 4000 + Math.floor(Math.random() * 999);
-  const account = await create(request, headers, "/api/proceeds-accounts", {
-    accountNumber,
-    name: `E2E Erlöse Artikel ${accountNumber}-${tag}`,
-    taxRateId: rate.id,
-  });
+  // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
+  let accountNumber = 0;
+  let accountName = "";
+  let account: { id: string } | undefined;
+  for (let attempt = 0; attempt < 30 && !account; attempt++) {
+    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
+    const response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber, name: accountName, taxRateId: rate.id },
+    });
+    if (response.status() === 201) account = (await response.json()) as { id: string };
+    else expect(response.status(), "/api/proceeds-accounts").toBe(409);
+  }
+  if (!account) throw new Error("no free account number");
   const vendor = await create(request, headers, "/api/vendors", {
     name: `Dekowelt ${tag}`,
     calculationFactor: 2.5,
@@ -209,10 +218,14 @@ test.describe("Articles US2: EANs of an article", () => {
       // A check digit and a length the EAN rules refuse, each shown at the field.
       await eanInput.pressSequentially("4006381333932");
       await eanInput.press("Enter");
-      await expect(page.getByRole("alert")).toContainText(t("articles.ean.error.checkDigit"));
+      await expect(
+        page.getByRole("alert").filter({ hasText: t("articles.ean.error.checkDigit") }),
+      ).toBeVisible();
       await eanInput.fill("12345");
       await eanInput.press("Enter");
-      await expect(page.getByRole("alert")).toContainText(t("articles.ean.error.length"));
+      await expect(
+        page.getByRole("alert").filter({ hasText: t("articles.ean.error.length") }),
+      ).toBeVisible();
       await expectNoAxeViolations(page);
 
       // A scanner-like input: the digits, then Enter adds the EAN and does not submit the form.
@@ -239,8 +252,9 @@ test.describe("Articles US2: EANs of an article", () => {
       const id = await articleIdOf(request, seeded.vendorId, "Stumpenkerze rot");
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
       await expect(page.getByText(printed(ownEan), { exact: true })).toBeVisible();
-      await expect(page.getByText(/^2 100000 \d{6}$/)).toBeVisible();
-      await expect(page.getByText(t("articles.ean.custom"), { exact: true })).toBeVisible();
+      const customEan = page.getByRole("listitem").filter({ hasText: /^2 100000 \d{6}/ });
+      await expect(customEan).toBeVisible();
+      await expect(customEan.getByText(t("articles.ean.custom"), { exact: true })).toBeVisible();
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
 
@@ -259,7 +273,7 @@ test.describe("Articles US2: EANs of an article", () => {
       await eanInput.pressSequentially(taken);
       await add.click();
       await page.getByRole("button", { name: t("articles.form.save") }).click();
-      const refusal = page.getByRole("alert");
+      const refusal = page.getByRole("alert").filter({ hasText: `Kerzen Vorlage ${tag}` });
       await expect(refusal).toContainText(
         t("articles.ean.error.assigned", {
           ean: taken,
@@ -278,7 +292,9 @@ test.describe("Articles US2: EANs of an article", () => {
       await generate.click();
       await eanInput.pressSequentially("2100000000005");
       await add.click();
-      await expect(page.getByRole("alert")).toContainText(t("articles.ean.error.customLimit"));
+      await expect(
+        page.getByRole("alert").filter({ hasText: t("articles.ean.error.customLimit") }),
+      ).toBeVisible();
     } finally {
       await cleanUp(request, seeded);
     }

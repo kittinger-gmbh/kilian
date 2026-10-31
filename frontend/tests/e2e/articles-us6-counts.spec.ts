@@ -95,15 +95,23 @@ interface Seed {
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
   const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: 1 + Math.floor(Math.random() * 9998) / 100,
+    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
   });
-  const accountNumber = 4000 + Math.floor(Math.random() * 999);
-  const accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
-  const account = await create(request, headers, "/api/proceeds-accounts", {
-    accountNumber,
-    name: accountName,
-    taxRateId: rate.id,
-  });
+  // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
+  let accountNumber = 0;
+  let accountName = "";
+  let account: { id: string } | undefined;
+  for (let attempt = 0; attempt < 30 && !account; attempt++) {
+    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
+    const response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber, name: accountName, taxRateId: rate.id },
+    });
+    if (response.status() === 201) account = (await response.json()) as { id: string };
+    else expect(response.status(), "/api/proceeds-accounts").toBe(409);
+  }
+  if (!account) throw new Error("no free account number");
   const vendor = await create(request, headers, "/api/vendors", {
     name: `Dekowelt ${tag}`,
     calculationFactor: 2.5,
@@ -223,9 +231,10 @@ test.describe("Articles US6: active article counts and refusals while articles e
       // Vendors: three active articles (the deactivated one is not counted).
       await signInAs(page, "admin", VENDORS);
       const vendorRow = page.getByRole("row", { name: new RegExp(seeded.vendorName) });
-      await expect(
-        page.getByRole("columnheader", { name: t("vendors.column.activeArticles") }),
-      ).toBeVisible();
+      // The phone shows the rows as cards and hides the header row visually.
+      const header = page.getByRole("columnheader", { name: t("vendors.column.activeArticles") });
+      if ((page.viewportSize()?.width ?? 0) < 768) await expect(header).toBeAttached();
+      else await expect(header).toBeVisible();
       await expect(vendorRow.getByRole("cell").nth(1)).toHaveText("3");
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);

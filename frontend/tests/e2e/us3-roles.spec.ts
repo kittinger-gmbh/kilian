@@ -70,7 +70,19 @@ test.describe("US3 roles", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung/artikel");
     await expect(page.getByRole("heading", { name: t("articles.list.title") })).toBeVisible();
     await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toHaveCount(0);
-    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
+    // On the phone the burger menu lists the sub-entries of the current section below its tab.
+    await expectTabs(
+      page,
+      isPhone(page)
+        ? [
+            t("nav.start"),
+            t("nav.articles"),
+            t("nav.articles.list"),
+            t("nav.articles.new"),
+            t("nav.articles.search"),
+          ]
+        : [t("nav.start"), t("nav.articles")],
+    );
   });
 
   test("an account without a role sees only 'Konto nicht freigeschaltet'", async ({ page }) => {

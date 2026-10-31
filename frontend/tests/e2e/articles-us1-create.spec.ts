@@ -87,14 +87,23 @@ interface Seed {
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
   const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: 1 + Math.floor(Math.random() * 9998) / 100,
+    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
   });
-  const accountNumber = 4000 + Math.floor(Math.random() * 999);
-  const account = await create(request, headers, "/api/proceeds-accounts", {
-    accountNumber,
-    name: `E2E Erlöse Artikel ${accountNumber}-${tag}`,
-    taxRateId: rate.id,
-  });
+  // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
+  let accountNumber = 0;
+  let accountName = "";
+  let account: { id: string } | undefined;
+  for (let attempt = 0; attempt < 30 && !account; attempt++) {
+    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
+    const response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber, name: accountName, taxRateId: rate.id },
+    });
+    if (response.status() === 201) account = (await response.json()) as { id: string };
+    else expect(response.status(), "/api/proceeds-accounts").toBe(409);
+  }
+  if (!account) throw new Error("no free account number");
   const vendor = await create(request, headers, "/api/vendors", {
     name: `Dekowelt ${tag}`,
     calculationFactor: 2.5,
@@ -198,8 +207,8 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       const id = await articleIdOf(request, seeded.vendorId);
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
       await expect(page.getByRole("heading", { level: 1, name: "Stumpenkerze rot" })).toBeVisible();
-      await expect(page.getByText(/^3,98\s€$/)).toBeVisible();
-      await expect(page.getByText(/^10,00\s€$/)).toBeVisible();
+      await expect(page.getByRole("definition").filter({ hasText: /^3,98\s€$/ })).toBeVisible();
+      await expect(page.getByRole("definition").filter({ hasText: /^10,00\s€$/ })).toBeVisible();
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
     } finally {

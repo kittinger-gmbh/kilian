@@ -75,7 +75,7 @@ test.describe("Vendors US3: deactivate and reactivate", () => {
     await addVendor(page, name, "2,5");
     await expect(showInactive(page)).not.toBeChecked();
     const headerCount = await page.getByRole("columnheader").count();
-    expect(headerCount).toBe(3);
+    expect(headerCount).toBe(4);
 
     await deactivate(page, name).click();
     const confirmDialog = page.getByRole("alertdialog", { name: t("vendors.deactivate.title") });
@@ -96,7 +96,7 @@ test.describe("Vendors US3: deactivate and reactivate", () => {
     await showInactive(page).check();
     await expect(rowOf(page, name)).toBeVisible();
     // The badge sits in the Name cell next to the name; there is no Status column and the
-    // table keeps its three columns (on the phone the header row is visually hidden by design).
+    // table keeps its four columns (Name, Faktor, Aktive Artikel, Aktionen) (on the phone the header row is visually hidden by design).
     const nameCell = rowOf(page, name).getByRole("rowheader");
     await expect(nameCell).toContainText(name);
     await expect(nameCell.getByText(t("vendors.status.inactive"))).toBeVisible();
