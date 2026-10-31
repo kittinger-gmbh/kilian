@@ -296,13 +296,13 @@ The owner wants to see what happened to the stock. They open "Lagerbewegungen": 
 
 ### Measurable Outcomes
 
-- **SC-001**: Adding an article to a delivery by scanning its EAN takes under 1 second from the scanner's Enter to the focused count field for 95 % of scans, at 50.000 articles.
+- **SC-001**: Adding an article to a delivery by scanning its EAN takes under 1 second from the scanner's Enter to the focused count field for 95 % of scans, at 5.000 articles.
 - **SC-002**: A User can record a delivery of 20 articles with known EANs into two locations in under 5 minutes.
 - **SC-003**: After a reload, browser restart or device change, 100 % of draft changes made more than 2 seconds before are present.
 - **SC-004**: For every article and location, the shown stock equals the sum of finalized movements in 100 % of test cases, including simultaneous finalizations; drafts never change the shown stock.
 - **SC-005**: No transfer can be finalized that takes more than the available stock at its source, including under simultaneous finalizations.
 - **SC-006**: Reverting a finalized movement and finalizing the prepared correction restores every affected stock count to its value before the original movement in 100 % of test cases (when nothing else changed meanwhile), and no transfer or correction ever leaves a stock count below 0.
-- **SC-007**: The movement list and article list with stock column and stock filter show their results within 1 second for 95 % of requests at 50.000 articles and 100.000 movements.
+- **SC-007**: The movement list and article list with stock column and stock filter show their results within 1 second for 95 % of requests at 5.000 articles and 10.000 movements.
 - **SC-008**: Every movement's history shows its creation, every change and its finalization or discarding, with who and when; nothing is lost or altered.
 - **SC-009**: Every new screen passes the accessibility checks of the design guidelines (no automated violations, keyboard-only use, 360 px without horizontal scroll).
 
@@ -318,4 +318,4 @@ The owner wants to see what happened to the stock. They open "Lagerbewegungen": 
 - Deactivating a location is only possible when it is empty, so stock never stays "stuck" at a location that cannot be chosen; deactivated reasons simply cannot be chosen any more.
 - The article details page shows stock per location but no list of the article's movements; the movement list can be filtered by location and vendor. A per-article movement filter can be added later.
 - Counts are stored exactly as entered (no rounding); units (pieces, metres, kg) are not modelled; the decimal confirmation guards against accidental decimals.
-- Expected volume: up to 50.000 articles, about 20 locations, about 30 reasons, up to 100.000 movements with up to a few hundred lines each; a few simultaneous users.
+- Expected volume: about 5.000 articles, 2 to 5 locations, about 5 Admin-created reasons, about 10.000 movements (typically a few to a few dozen lines, rarely a few hundred); a few simultaneous users.

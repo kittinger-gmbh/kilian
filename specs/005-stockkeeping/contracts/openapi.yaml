@@ -1,0 +1,919 @@
+openapi: 3.1.0
+info:
+  title: kilian API – stockkeeping
+  version: 0.5.0
+  description: |
+    Endpoints added by feature 005. Extends the contracts of 001–004; the contract test merges `paths` and
+    `components` of all features in folder order, and a later feature wins for a schema defined twice.
+    Redefined here: `Article` (+ `stockTotal`, `stockAtLocation`), `ArticleDetails` (+ `stock`),
+    `ArticleRefusal` (+ `hasStockMovements`), `MasterDataRefusal` (+ `hasStock`, `fixedReason`,
+    `hasStockMovements`), `HistoryEvent` (+ `finalized`), `HistoryChange` (+ stock fields), `Permission`
+    (+ stock permissions). Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`,
+    `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`, `ActiveInput`, `History`,
+    `MasterDataNotFound`, `MasterDataPreconditionFailed`, `VendorRef`, `CategoryRef`, `ArticleEan`, `HistoryEntry`.
+
+    Changed operations of earlier features (added to their contract files in the implementing PR, since
+    paths are not redefined here): `listArticles` gains the query parameters `stock` and `stockLocationId`;
+    `deleteArticle` gains `409 ArticleRefusal` code `hasStockMovements`; `deleteVendor`'s `409
+    MasterDataRefusal` may carry `hasStockMovements`.
+
+    Permissions (research R1): locations need `stockLocations.view` to read and `stockLocations.manage` for
+    everything else, reasons `movementReasons.view` / `.manage`, movements and the lookup
+    `stockMovements.view` to read and `stockMovements.edit` to change. No token → 401, missing permission →
+    403. `created.by` / `lastChanged.by` are present for movements (both roles) and for master data when
+    the caller has the `manage` permission.
+
+    Concurrency (constitution): reads return `ETag`; every `PUT`, `DELETE`, `…/active`, `…/finalize`
+    requires `If-Match`. Unknown id → 404 (checked first), missing or `*` → 428, stale → 412.
+
+    Bodies: `application/json` (else 415); at most 16 KB for master data, 512 KB for movement documents
+    (else 413). Validation errors are codes ([data-model.md](../data-model.md#validation-codes)). Unknown body
+    properties are ignored.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ------------------------------------------------------------------ locations
+  /api/stock-locations:
+    get:
+      operationId: listStockLocations
+      summary: All locations, any status, by name
+      description: Permission `stockLocations.view`.
+      responses:
+        "200":
+          description: The locations
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/StockLocation" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createStockLocation
+      summary: Add an active location
+      description: Permission `stockLocations.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NameInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockLocationDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/StockValidationProblem" }
+  /api/stock-locations/{id}:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getStockLocation
+      description: Permission `stockLocations.view`.
+      responses:
+        "200":
+          description: The location
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockLocationDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateStockLocation
+      summary: Rename
+      description: "Permission `stockLocations.manage`. Duplicate name → 409 `name: duplicate`."
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NameInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockLocationDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/StockValidationProblem" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteStockLocation
+      description: Permission `stockLocations.manage`. Referred to by any movement → 409 `inUse` (count = movements).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Refused
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/stock-locations/{id}/active:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    put:
+      operationId: setStockLocationActive
+      description: Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Changed
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockLocationDetails" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Refused
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/stock-locations/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getStockLocationHistory
+      description: Permission `stockLocations.manage`. Newest first.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ------------------------------------------------------------------ reasons
+  /api/movement-reasons:
+    get:
+      operationId: listMovementReasons
+      summary: All reasons, any status, by name
+      description: Permission `movementReasons.view`.
+      responses:
+        "200":
+          description: The reasons
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/MovementReason" } }
+    post:
+      operationId: createMovementReason
+      description: Permission `movementReasons.manage`. Same rules as `createStockLocation`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NameInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MovementReasonDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "409": { $ref: "#/components/responses/StockValidationProblem" }
+  /api/movement-reasons/{id}:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getMovementReason
+      description: Permission `movementReasons.view`.
+      responses:
+        "200":
+          description: The reason
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MovementReasonDetails" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateMovementReason
+      description: Permission `movementReasons.manage`. A fixed reason → 409 `fixedReason`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NameInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MovementReasonDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Duplicate name (`ValidationProblemDetails`) or fixed reason (`MasterDataRefusal`)
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ValidationProblemDetails"
+                  - $ref: "#/components/schemas/MasterDataRefusal"
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteMovementReason
+      description: Permission `movementReasons.manage`. Fixed → 409 `fixedReason`; referred to by a movement → 409 `inUse`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Refused
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/movement-reasons/{id}/active:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    put:
+      operationId: setMovementReasonActive
+      description: Permission `movementReasons.manage`. Fixed → 409 `fixedReason`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Changed
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MovementReasonDetails" }
+        "409":
+          description: Refused
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/movement-reasons/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getMovementReasonHistory
+      description: Permission `movementReasons.manage`. Newest first.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ------------------------------------------------------------------ movements
+  /api/stock-movements:
+    get:
+      operationId: listStockMovements
+      summary: Open drafts and one page of finalized movements
+      description: |
+        Permission `stockMovements.view` (research R11). Filters apply to both sections. `open`: every
+        matching draft (at most 200), newest change first. `finalized`: newest finalization first, 50 per
+        page; a `page` beyond the last returns the last.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, open, finalized], default: all } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/MovementType" } }
+        - { name: reasonId, in: query, schema: { type: string, format: uuid } }
+        - { name: locationId, in: query, schema: { type: string, format: uuid }, description: "Delivery location, transfer source or destination, or correction line location" }
+        - { name: vendorId, in: query, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Both sections
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockMovementList" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createStockMovement
+      summary: Start a draft
+      description: |
+        Permission `stockMovements.edit`. Sent on the first choice in an entry screen (research R4) with the
+        document so far. The reason of deliveries and transfers is set by the server; `reasonId` is only
+        read for corrections.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockMovementCreate" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockMovement" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/StockValidationProblem" }
+        "413": { description: Body larger than 512 KB }
+  /api/stock-movements/open-count:
+    get:
+      operationId: getOpenStockMovementCount
+      description: Permission `stockMovements.view`. Number of drafts, for the start tile.
+      responses:
+        "200":
+          description: The count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties: { count: { type: integer, minimum: 0 } }
+  /api/stock-movements/{id}:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getStockMovement
+      description: Permission `stockMovements.view`. Lines in editor order; `available` per line is current stock.
+      responses:
+        "200":
+          description: The movement
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockMovement" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MovementNotFound" }
+    put:
+      operationId: saveStockMovement
+      summary: Autosave the whole draft
+      description: |
+        Permission `stockMovements.edit`. Replaces header and lines with the document; the server writes only
+        the differences (by line id) and records them in the history, merged into the caller's open entry
+        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StockMovementDocument" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockMovement" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/MovementNotFound" }
+        "409": { $ref: "#/components/responses/MovementConflict" }
+        "412": { $ref: "#/components/responses/MovementPreconditionFailed" }
+        "413": { description: Body larger than 512 KB }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: discardStockMovement
+      summary: Discard a draft
+      description: Permission `stockMovements.edit`. Not a draft → 409 `notDraft`. History is kept.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Discarded }
+        "404": { $ref: "#/components/responses/MovementNotFound" }
+        "409": { $ref: "#/components/responses/MovementConflict" }
+        "412": { $ref: "#/components/responses/MovementPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/stock-movements/{id}/finalize:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: finalizeStockMovement
+      summary: Book the draft into stock
+      description: |
+        Permission `stockMovements.edit`. One locked transaction (research R6): all of it or nothing. Exactly
+        once: a repeated request gets 412 or `notDraft`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "200":
+          description: Finalized
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockMovement" }
+        "404": { $ref: "#/components/responses/MovementNotFound" }
+        "409": { $ref: "#/components/responses/MovementConflict" }
+        "412": { $ref: "#/components/responses/MovementPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/stock-movements/{id}/revert:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: revertStockMovement
+      summary: Create the "Storno" correction draft
+      description: |
+        Permission `stockMovements.edit`. The original must be finalized (`notFinalized`) and not already
+        have a revert draft or revert (`alreadyReverted`). Returns the new draft.
+      responses:
+        "201":
+          description: Revert draft created
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockMovement" }
+        "404": { $ref: "#/components/responses/MovementNotFound" }
+        "409": { $ref: "#/components/responses/MovementConflict" }
+  /api/stock-movements/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getStockMovementHistory
+      description: Permission `stockMovements.view`. Newest first; also for discarded drafts (404 only if never existed).
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "404": { $ref: "#/components/responses/MovementNotFound" }
+
+  # ------------------------------------------------------------------ lookup
+  /api/articles/lookup:
+    get:
+      operationId: lookupArticle
+      summary: Scanner and search lookup for the movement editors
+      description: |
+        Permission `stockMovements.view` (research R10). A valid EAN (8, 12 or 13 digits with check digit,
+        spaces and hyphens removed) is matched exactly; anything else by article number (exact, listed
+        first) and name (contains). `vendorId` restricts matches to that vendor (deliveries); an EAN on
+        another vendor's article is reported as `otherVendor`. Deactivated articles are included.
+      parameters:
+        - { name: input, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: vendorId, in: query, schema: { type: string, format: uuid } }
+        - { name: locationId, in: query, schema: { type: string, format: uuid }, description: Adds `stockAtLocation` to every article }
+      responses:
+        "200":
+          description: The result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleLookupResult" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+components:
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    StockValidationProblem:
+      description: |
+        Invalid input; nothing saved. `errors` maps fields to codes (data-model "Validation codes"). 409 is
+        used for errors caused by stored state (`duplicate` name, `notFound`, `inactive`, `notAllowed`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    MovementNotFound:
+      description: No movement with this id (or the draft was discarded)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    MovementPreconditionFailed:
+      description: The movement changed since the given ETag; the body is the current movement so the client can show it
+      headers: { ETag: { $ref: "#/components/headers/ETag" } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/StockMovement" }
+    MovementConflict:
+      description: Refused because of stored state; nothing written
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ValidationProblemDetails"
+              - $ref: "#/components/schemas/MovementRefusal"
+  schemas:
+    Permission:
+      type: string
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+
+    NameInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100, example: Lager Keller }
+    StockLocation:
+      type: object
+      required: [id, name, isActive, etag]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isActive: { type: boolean }
+        etag: { type: string }
+    StockLocationDetails:
+      allOf:
+        - $ref: "#/components/schemas/StockLocation"
+        - type: object
+          required: [created, lastChanged]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+    LocationRef:
+      type: object
+      required: [id, name, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isActive: { type: boolean }
+    FixedKind:
+      type: [string, "null"]
+      enum: [purchase, sale, transfer, reversal, null]
+    MovementReason:
+      type: object
+      required: [id, name, isActive, fixedKind, etag]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isActive: { type: boolean }
+        fixedKind: { $ref: "#/components/schemas/FixedKind" }
+        etag: { type: string }
+    MovementReasonDetails:
+      allOf:
+        - $ref: "#/components/schemas/MovementReason"
+        - type: object
+          required: [created, lastChanged]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+    ReasonRef:
+      type: object
+      required: [id, name, fixedKind]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        fixedKind: { $ref: "#/components/schemas/FixedKind" }
+
+    MovementType: { type: string, enum: [delivery, transfer, correction] }
+    MovementStatus: { type: string, enum: [draft, finalized] }
+    Quantity:
+      type: number
+      description: At most three decimals, absolute value ≤ 99999.999; sent and returned as a JSON number
+      example: 2.5
+    MovementRef:
+      type: object
+      required: [id, number, status]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+    LineArticle:
+      type: object
+      required: [id, articleNumber, name, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        articleNumber: { type: integer }
+        name: { type: string }
+        isActive: { type: boolean }
+    StockMovementLine:
+      type: object
+      required: [id, article, articleName]
+      properties:
+        id: { type: string, format: uuid }
+        article:
+          description: "`null` when the article was deleted after it was added (draft only)"
+          oneOf:
+            - $ref: "#/components/schemas/LineArticle"
+            - type: "null"
+        articleName: { type: string, description: Name at the last save }
+        location: { $ref: "#/components/schemas/LocationRef", description: Correction only }
+        quantity: { $ref: "#/components/schemas/Quantity", description: "Transfer: count; correction: signed change" }
+        counts:
+          type: array
+          description: Delivery only; one entry per location with a count
+          items:
+            type: object
+            required: [locationId, quantity]
+            properties:
+              locationId: { type: string, format: uuid }
+              quantity: { $ref: "#/components/schemas/Quantity" }
+        enteredAs: { type: string, enum: [change, newCount], description: Correction only }
+        baseStock: { $ref: "#/components/schemas/Quantity", description: "Correction only: stock the line was entered against" }
+        available: { $ref: "#/components/schemas/Quantity", description: "Current stock at the transfer source or correction location (drafts only)" }
+    MovementStamp:
+      type: object
+      required: [at, by]
+      properties:
+        at: { type: string, format: date-time }
+        by: { type: string }
+    StockMovement:
+      type: object
+      required: [id, number, type, status, reason, lines, created, lastChanged, etag]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, example: 1042 }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonRef"
+            - type: "null"
+        vendor: { $ref: "#/components/schemas/VendorRef", description: Delivery only }
+        locations:
+          type: array
+          description: Delivery only; in column order
+          items: { $ref: "#/components/schemas/LocationRef" }
+        sourceLocation: { $ref: "#/components/schemas/LocationRef", description: Transfer only }
+        destinationLocation: { $ref: "#/components/schemas/LocationRef", description: Transfer only }
+        lines:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/StockMovementLine" }
+        reverts: { $ref: "#/components/schemas/MovementRef", description: The movement this correction reverts }
+        revertedBy: { $ref: "#/components/schemas/MovementRef", description: The revert draft or revert of this movement }
+        created: { $ref: "#/components/schemas/MovementStamp" }
+        lastChanged: { $ref: "#/components/schemas/MovementStamp" }
+        finalized: { $ref: "#/components/schemas/MovementStamp" }
+        etag: { type: string }
+    StockMovementDocument:
+      type: object
+      description: The complete draft after the change. Fields not used by the movement's type are ignored.
+      required: [lines]
+      properties:
+        reasonId: { type: [string, "null"], format: uuid, description: Corrections not created by revert }
+        vendorId: { type: [string, "null"], format: uuid }
+        locationIds:
+          type: array
+          maxItems: 10
+          items: { type: string, format: uuid }
+        sourceLocationId: { type: [string, "null"], format: uuid }
+        destinationLocationId: { type: [string, "null"], format: uuid }
+        lines:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, articleId]
+            properties:
+              id: { type: string, format: uuid, description: Created by the client; stable }
+              articleId: { type: string, format: uuid }
+              locationId: { type: string, format: uuid }
+              quantity: { type: [number, "null"] }
+              counts:
+                type: array
+                items:
+                  type: object
+                  required: [locationId, quantity]
+                  properties:
+                    locationId: { type: string, format: uuid }
+                    quantity: { type: number, minimum: 0 }
+              enteredAs: { type: string, enum: [change, newCount] }
+              baseStock: { type: number }
+    StockMovementCreate:
+      allOf:
+        - type: object
+          required: [type]
+          properties:
+            type: { $ref: "#/components/schemas/MovementType" }
+        - $ref: "#/components/schemas/StockMovementDocument"
+    StockMovementListItem:
+      type: object
+      required: [id, number, type, status, date, reason, sources, destinations, totalQuantity]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        date: { type: string, format: date-time, description: Finalized at; for drafts last changed at }
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonRef"
+            - type: "null"
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        sources:
+          type: array
+          description: Transfer source, or correction locations that decrease (deliveries use `vendor`)
+          items: { $ref: "#/components/schemas/LocationRef" }
+        destinations:
+          type: array
+          description: Delivery locations, transfer destination, or correction locations that increase
+          items: { $ref: "#/components/schemas/LocationRef" }
+        totalQuantity: { $ref: "#/components/schemas/Quantity", description: Sum of counts; corrections sum absolute changes }
+        createdBy: { type: string, description: Drafts only }
+        lastChangedBy: { type: string, description: Drafts only }
+        etag: { type: string }
+    StockMovementList:
+      type: object
+      required: [open, finalized]
+      properties:
+        open:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/StockMovementListItem" }
+        finalized:
+          type: object
+          required: [items, page, pageSize, pageCount, matchCount]
+          properties:
+            items:
+              type: array
+              maxItems: 50
+              items: { $ref: "#/components/schemas/StockMovementListItem" }
+            page: { type: integer, minimum: 1 }
+            pageSize: { type: integer, const: 50 }
+            pageCount: { type: integer, minimum: 1 }
+            matchCount: { type: integer }
+    MovementRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum: [notDraft, notFinalized, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock]
+            fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields" }
+            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`" }
+            locationIds: { type: array, items: { type: string, format: uuid }, description: "`locationInactive`" }
+            movement: { $ref: "#/components/schemas/MovementRef", description: "`alreadyReverted`: the existing revert" }
+            lines:
+              type: array
+              description: "`stockChanged` and `insufficientStock`"
+              items:
+                type: object
+                required: [lineId]
+                properties:
+                  lineId: { type: string, format: uuid }
+                  articleId: { type: string, format: uuid }
+                  locationId: { type: string, format: uuid }
+                  baseStock: { $ref: "#/components/schemas/Quantity" }
+                  currentStock: { $ref: "#/components/schemas/Quantity" }
+                  available: { $ref: "#/components/schemas/Quantity" }
+
+    LookupArticle:
+      type: object
+      required: [id, articleNumber, name, vendor, isActive, eans, stockTotal]
+      properties:
+        id: { type: string, format: uuid }
+        articleNumber: { type: integer }
+        name: { type: string }
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        categoryDisplayName: { type: string }
+        isActive: { type: boolean }
+        eans: { type: array, items: { type: string } }
+        stockTotal: { $ref: "#/components/schemas/Quantity" }
+        stockAtLocation: { $ref: "#/components/schemas/Quantity" }
+    ArticleLookupResult:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [ean, text] }
+        match: { $ref: "#/components/schemas/LookupArticle", description: "`ean`: the article with this EAN (of the vendor, if given)" }
+        otherVendor: { $ref: "#/components/schemas/LookupArticle", description: "`ean`: the EAN belongs to an article of another vendor" }
+        matches:
+          type: array
+          maxItems: 50
+          description: "`text`: exact article number first, then by name"
+          items: { $ref: "#/components/schemas/LookupArticle" }
+        matchCount: { type: integer, description: "`text`: all matches, also beyond 50" }
+
+    # ---------------------------------------------------- redefined from 002 / 004
+    Article:
+      type: object
+      required: [id, articleNumber, name, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, etag]
+      properties:
+        id: { type: string, format: uuid }
+        articleNumber: { type: integer, example: 1042 }
+        name: { type: string }
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        category: { $ref: "#/components/schemas/CategoryRef" }
+        buyingPrice: { type: number }
+        sellingPrice: { type: number }
+        isActive: { type: boolean }
+        stockTotal: { $ref: "#/components/schemas/Quantity", description: Sum over all locations }
+        stockAtLocation: { $ref: "#/components/schemas/Quantity", description: "Only with `stockLocationId`" }
+        etag: { type: string, description: Send as `If-Match` for actions from the list }
+    ArticleDetails:
+      allOf:
+        - $ref: "#/components/schemas/Article"
+        - type: object
+          required: [eans, created, lastChanged, stock]
+          properties:
+            eans:
+              type: array
+              items: { $ref: "#/components/schemas/ArticleEan" }
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            stock:
+              type: object
+              required: [total, locations]
+              properties:
+                total: { $ref: "#/components/schemas/Quantity" }
+                locations:
+                  type: array
+                  description: Locations with stock other than 0, by name
+                  items:
+                    type: object
+                    required: [location, quantity]
+                    properties:
+                      location: { $ref: "#/components/schemas/LocationRef" }
+                      quantity: { $ref: "#/components/schemas/Quantity" }
+    ArticleRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [eanAssigned, customRangeExhausted, hasStockMovements] }
+            count: { type: integer, description: "`hasStockMovements`: finalized movements of the article" }
+            ean: { type: string }
+            article:
+              type: object
+              required: [id, articleNumber, name]
+              properties:
+                id: { type: string, format: uuid }
+                articleNumber: { type: integer }
+                name: { type: string }
+    MasterDataRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements] }
+            count:
+              type: integer
+              description: |
+                As in 004, plus: `inUse` for locations and reasons = movements referring to it; `hasStock` =
+                articles with stock at the location; `hasStockMovements` = deliveries of the vendor.
+            blockedBy:
+              type: object
+              required: [type, id]
+              properties:
+                type: { type: string, enum: [taxRate, proceedsAccount] }
+                id: { type: string, format: uuid }
+                percentage: { type: number }
+                accountNumber: { type: integer }
+                name: { type: string }
+    HistoryEvent:
+      type: string
+      enum: [created, changed, deactivated, reactivated, deleted, finalized]
+      description: For movements, `deleted` means the draft was discarded.
+    HistoryChange:
+      type: object
+      required: [field, old, new]
+      properties:
+        field:
+          type: string
+          enum:
+            - name
+            - calculationFactor
+            - isActive
+            - percentage
+            - accountNumber
+            - taxRate
+            - parent
+            - proceedsAccount
+            - vendor
+            - category
+            - buyingPrice
+            - sellingPrice
+            - ean
+            - locations
+            - sourceLocation
+            - destinationLocation
+            - reason
+            - reverts
+            - line
+            - lineCount
+            - totalQuantity
+        old:
+          description: Value before; `null` for `Created` and for an added line or EAN. Shapes in data-model "History".
+          type: [string, number, boolean, object, array, "null"]
+        new:
+          description: Value after; `null` for `Deleted` and for a removed line or EAN.
+          type: [string, number, boolean, object, array, "null"]
