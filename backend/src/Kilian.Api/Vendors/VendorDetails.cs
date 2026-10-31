@@ -8,10 +8,11 @@ public sealed record VendorDetails(
     string Name,
     decimal CalculationFactor,
     bool IsActive,
+    int ActiveArticleCount,
     string Etag,
     ChangeStamp Created,
     ChangeStamp LastChanged)
 {
     public static VendorDetails From(VendorResponse vendor, ChangeStamp created, ChangeStamp lastChanged) =>
-        new(vendor.Id, vendor.Name, vendor.CalculationFactor, vendor.IsActive, vendor.Etag, created, lastChanged);
+        new(vendor.Id, vendor.Name, vendor.CalculationFactor, vendor.IsActive, vendor.ActiveArticleCount, vendor.Etag, created, lastChanged);
 }

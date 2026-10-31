@@ -41,6 +41,7 @@ interface Vendor {
   calculationFactor: number;
   isActive: boolean;
   etag: string;
+  activeArticleCount: number;
 }
 
 const fetchMock = vi.fn();
@@ -54,12 +55,13 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
-const vendor = (id: string, name: string, isActive: boolean): Vendor => ({
+const vendor = (id: string, name: string, isActive: boolean, activeArticleCount = 0): Vendor => ({
   id,
   name,
   calculationFactor: 2.5,
   isActive,
   etag: `"${id}-v1"`,
+  activeArticleCount,
 });
 
 function puts() {
@@ -155,7 +157,26 @@ describe("VendorsPage: deactivate and reactivate (US3)", () => {
     }
   });
 
-  it("has the toggle off by default and lists only active vendors with three columns", async () => {
+  it("shows the Aktive Artikel column between Kalkulation and Aktionen, right-aligned", async () => {
+    vendors[0] = vendor("1", "Aktiv GmbH", true, 12);
+    renderPage();
+
+    const row = await screen.findByRole("row", { name: /Aktiv GmbH/ });
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      t("vendors.column.name"),
+      t("vendors.column.factor"),
+      t("vendors.column.activeArticles"),
+      t("vendors.column.actions"),
+    ]);
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[0]!.textContent).toBe("2,50");
+    expect(cells[0]!.className).toMatch(/numeric/);
+    expect(cells[1]!.textContent).toBe("12");
+    expect(cells[1]!.className).toMatch(/numeric/);
+    expect(cells[1]!.getAttribute("data-label")).toBe(t("vendors.column.activeArticles"));
+  });
+
+  it("has the toggle off by default and lists only active vendors with four columns", async () => {
     renderPage();
 
     expect(((await toggle()) as HTMLInputElement).checked).toBe(false);
@@ -163,7 +184,7 @@ describe("VendorsPage: deactivate and reactivate (US3)", () => {
     expect(screen.getByRole("row", { name: /Bunt AG/ })).toBeTruthy();
     expect(screen.queryByText("Alt KG")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
-    expect(screen.getAllByRole("columnheader")).toHaveLength(3);
+    expect(screen.getAllByRole("columnheader")).toHaveLength(4);
     expect(screen.queryByText(t("vendors.status.inactive"))).toBeNull();
   });
 
@@ -173,18 +194,18 @@ describe("VendorsPage: deactivate and reactivate (US3)", () => {
     await screen.findByRole("table");
     const before = gets().length;
     const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers()).toEqual(["Name", "Kalkulation", "Aktionen"]);
+    expect(headers()).toEqual(["Name", "Kalkulation", "Aktive Artikel", "Aktionen"]);
 
     await userEvent.click(box);
     const row = await screen.findByRole("row", { name: /Alt KG/ });
     expect(within(row).getByText(t("vendors.status.inactive"))).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull();
-    expect(headers()).toEqual(["Name", "Kalkulation", "Aktionen"]);
-    expect(row.querySelectorAll("th, td")).toHaveLength(3);
+    expect(headers()).toEqual(["Name", "Kalkulation", "Aktive Artikel", "Aktionen"]);
+    expect(row.querySelectorAll("th, td")).toHaveLength(4);
 
     await userEvent.click(box);
     expect(screen.queryByText("Alt KG")).toBeNull();
-    expect(headers()).toEqual(["Name", "Kalkulation", "Aktionen"]);
+    expect(headers()).toEqual(["Name", "Kalkulation", "Aktive Artikel", "Aktionen"]);
     expect(gets()).toHaveLength(before);
   });
 

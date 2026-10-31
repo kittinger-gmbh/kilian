@@ -7,9 +7,15 @@ import { de, t } from "../../src/i18n/de";
 // project (phone 360x740, desktop 1280x800; see playwright.config.ts). Texts come from src/i18n/de.ts.
 const ADMIN_NAME = "Test Admin";
 const SECTIONS = [
-  { path: "/start", label: t("nav.start") },
-  { path: "/artikelverwaltung", label: t("nav.articles") },
-  { path: "/admin", label: t("nav.admin") },
+  { path: "/start", label: t("nav.start"), title: t("nav.start") },
+  // The tab says "Artikelverwaltung"; the section opens on the article list, whose title the
+  // document title and the phone header show (ui-routes "Routes").
+  {
+    path: "/artikelverwaltung/artikel",
+    label: t("nav.articles"),
+    title: t("articles.list.title"),
+  },
+  { path: "/admin", label: t("nav.admin"), title: t("nav.admin") },
 ] as const;
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
@@ -48,9 +54,10 @@ async function goToSection(page: Page, label: string) {
   }
 }
 
-async function expectActiveSection(page: Page, label: string) {
+/** `label` is the tab, `title` the page title (the same unless the section opens on a sub page). */
+async function expectActiveSection(page: Page, label: string, title = label) {
   if (isPhone(page)) {
-    await expect(header(page).locator(":scope > span")).toHaveText(label);
+    await expect(header(page).locator(":scope > span")).toHaveText(title);
   } else {
     await expect(mainNav(page).locator('[aria-current="page"]')).toHaveCount(1);
     await expect(mainNav(page).getByRole("link", { name: label })).toHaveAttribute(
@@ -58,7 +65,7 @@ async function expectActiveSection(page: Page, label: string) {
       "page",
     );
   }
-  await expect(page).toHaveTitle(`${label} – KILIAN`);
+  await expect(page).toHaveTitle(`${title} – KILIAN`);
 }
 
 async function expectNoHorizontalScroll(page: Page) {
@@ -111,10 +118,10 @@ test.describe("US2 shell", () => {
     await expect(burger(page)).toHaveCount(0);
     await expectActiveSection(page, t("nav.start"));
 
-    for (const { path, label } of SECTIONS) {
+    for (const { path, label, title } of SECTIONS) {
       await goToSection(page, label);
       await expectPath(page, path);
-      await expectActiveSection(page, label);
+      await expectActiveSection(page, label, title);
     }
   });
 
@@ -138,10 +145,10 @@ test.describe("US2 shell", () => {
     await expect(menu(page)).toBeHidden();
     await expect(burger(page)).toBeFocused();
 
-    for (const { path, label } of SECTIONS) {
+    for (const { path, label, title } of SECTIONS) {
       await goToSection(page, label);
       await expectPath(page, path);
-      await expectActiveSection(page, label);
+      await expectActiveSection(page, label, title);
     }
   });
 
@@ -164,9 +171,9 @@ test.describe("US2 shell", () => {
   test("sign-out is reachable in every section without horizontal scrolling", async ({ page }) => {
     await signInAs(page, "/start");
 
-    for (const { label } of SECTIONS) {
+    for (const { label, title } of SECTIONS) {
       await goToSection(page, label);
-      await expectActiveSection(page, label);
+      await expectActiveSection(page, label, title);
       await expectNoHorizontalScroll(page);
 
       await openMenu(page);
@@ -183,29 +190,29 @@ test.describe("US2 shell", () => {
     await signInAs(page, "/start");
 
     await goToSection(page, t("nav.articles"));
-    await expectPath(page, "/artikelverwaltung");
+    await expectPath(page, "/artikelverwaltung/artikel");
     await goToSection(page, t("nav.admin"));
     await expectPath(page, "/admin");
 
     await page.goBack();
-    await expectPath(page, "/artikelverwaltung");
-    await expectActiveSection(page, t("nav.articles"));
+    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
 
     await page.goBack();
     await expectPath(page, "/start");
     await expectActiveSection(page, t("nav.start"));
 
     await page.goForward();
-    await expectPath(page, "/artikelverwaltung");
-    await expectActiveSection(page, t("nav.articles"));
+    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
 
     await page.reload();
     await expect(isPhone(page) ? burger(page) : mainNav(page)).toBeVisible();
-    await expectPath(page, "/artikelverwaltung");
-    await expectActiveSection(page, t("nav.articles"));
+    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
   });
 
-  test("switching sections makes no network request and is fast", async ({ page }) => {
+  test("switching sections makes no shell network request and is fast", async ({ page }) => {
     await signInAs(page, "/start");
 
     const requests: string[] = [];
@@ -213,12 +220,15 @@ test.describe("US2 shell", () => {
 
     const started = Date.now();
     await goToSection(page, t("nav.articles"));
-    await expectActiveSection(page, t("nav.articles"));
+    await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
     await goToSection(page, t("nav.start"));
     await expectActiveSection(page, t("nav.start"));
     // Admin is left out on purpose: its index tiles load their counts.
     expect(Date.now() - started).toBeLessThan(2000);
-    expect(requests).toEqual([]);
+    // Switching itself loads nothing; only the article list fetches its own data (the list, the
+    // vendor and category filters) and the test-auth adapter its tokens for those calls.
+    const ownData = /\/api\/(articles|vendors|categories)(\?|$)|\/test-auth\/token\?/;
+    expect(requests.filter((url) => !ownData.test(url))).toEqual([]);
   });
 
   test("an unknown path shows the not-found page with a link to Start", async ({ page }) => {
@@ -233,9 +243,9 @@ test.describe("US2 shell", () => {
   test("all visible text is from the German list", async ({ page }) => {
     await signInAs(page, "/start");
 
-    for (const { label } of SECTIONS) {
+    for (const { label, title } of SECTIONS) {
       await goToSection(page, label);
-      await expectActiveSection(page, label);
+      await expectActiveSection(page, label, title);
       await expectOnlyGermanTexts(page);
     }
     // The open phone menu (links, user menu, close button) shows German texts only, too.
@@ -253,9 +263,9 @@ test.describe("US2 shell", () => {
   test("every screen has zero WCAG 2.1 AA violations", async ({ page }) => {
     await signInAs(page, "/start");
 
-    for (const { label } of SECTIONS) {
+    for (const { label, title } of SECTIONS) {
       await goToSection(page, label);
-      await expectActiveSection(page, label);
+      await expectActiveSection(page, label, title);
       await expectNoAxeViolations(page);
     }
 

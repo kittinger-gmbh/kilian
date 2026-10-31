@@ -90,6 +90,7 @@ public static class VendorEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .WithMetadata(new IfMatchDocumentation())
@@ -124,7 +125,8 @@ public static class VendorEndpoints
         var showActor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()).Permissions.Contains(Permissions.VendorsManage);
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Vendor, id, showActor, cancellationToken);
 
-        var body = VendorDetails.From(VendorResponse.From(vendor), created, lastChanged);
+        var activeArticles = await CountActiveArticles(db, id, cancellationToken);
+        var body = VendorDetails.From(VendorResponse.From(vendor, activeArticles), created, lastChanged);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -176,7 +178,7 @@ public static class VendorEndpoints
         {
             // Nothing happened: no write, no history entry, same ETag.
             context.Response.Headers.ETag = ETags.Format(vendor.RowVersion);
-            return Results.Ok(VendorResponse.From(vendor));
+            return Results.Ok(VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken)));
         }
 
         if (await db.Vendors.AnyAsync(v => v.Id != id && v.Name == name, cancellationToken))
@@ -213,7 +215,7 @@ public static class VendorEndpoints
 
         loggers.CreateLogger("Kilian.Api.Vendors").LogInformation("Vendor {VendorId} {Event}", vendor.Id, HistoryEvent.Changed);
 
-        var body = VendorResponse.From(vendor);
+        var body = VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken));
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -253,7 +255,7 @@ public static class VendorEndpoints
         {
             // Nothing happened: no write, no history entry, same ETag.
             context.Response.Headers.ETag = ETags.Format(vendor.RowVersion);
-            return Results.Ok(VendorResponse.From(vendor));
+            return Results.Ok(VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken)));
         }
 
         var before = new Vendor { Id = vendor.Id, Name = vendor.Name, CalculationFactor = vendor.CalculationFactor, IsActive = vendor.IsActive };
@@ -286,7 +288,7 @@ public static class VendorEndpoints
 
         loggers.CreateLogger("Kilian.Api.Vendors").LogInformation("Vendor {VendorId} {Event}", vendor.Id, vendorEvent);
 
-        var body = VendorResponse.From(vendor);
+        var body = VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken));
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -311,8 +313,14 @@ public static class VendorEndpoints
             return refusal;
         }
 
-        // Research R8: further deletion rules (for example articles that reference the vendor) are checked here,
-        // before the vendor is removed, and share the transaction of the SaveChanges below.
+        // Research R8, R9: a vendor with articles of any status is refused before it is removed. The foreign key of the
+        // articles is the backstop (see the catch below).
+        var logger = loggers.CreateLogger("Kilian.Api.Vendors");
+        var articles = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, cancellationToken);
+        if (articles > 0)
+        {
+            return HasArticles(logger, id, articles);
+        }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.HistoryEntries.Add(new HistoryEntry
@@ -337,17 +345,33 @@ public static class VendorEndpoints
             db.ChangeTracker.Clear();
             return await db.Vendors.AsNoTracking().AnyAsync(v => v.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
         }
+        catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
+        {
+            // An article was created between the count and the delete: the foreign key refuses the delete and nothing is written.
+            db.ChangeTracker.Clear();
+            var count = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, cancellationToken);
+            if (count == 0)
+            {
+                throw;
+            }
 
-        loggers.CreateLogger("Kilian.Api.Vendors").LogInformation("Vendor {VendorId} {Event}", id, HistoryEvent.Deleted);
+            return HasArticles(logger, id, count);
+        }
+
+        logger.LogInformation("Vendor {VendorId} {Event}", id, HistoryEvent.Deleted);
 
         return Results.NoContent();
     }
 
     private static async Task<IResult> ListVendors(KilianDbContext db, CancellationToken cancellationToken)
     {
-        // Sorted in the database: the column collation is case-insensitive.
-        var vendors = await db.Vendors.AsNoTracking().OrderBy(v => v.Name).ToListAsync(cancellationToken);
-        return Results.Ok(vendors.Select(VendorResponse.From));
+        // Sorted in the database: the column collation is case-insensitive. The active article counts come with the same
+        // statement (research R9): one count per vendor, served by the (VendorId, IsActive) index, no request per vendor.
+        var rows = await db.Vendors.AsNoTracking()
+            .OrderBy(v => v.Name)
+            .Select(v => new { Vendor = v, ActiveArticles = db.Articles.Count(a => a.VendorId == v.Id && a.IsActive) })
+            .ToListAsync(cancellationToken);
+        return Results.Ok(rows.Select(row => VendorResponse.From(row.Vendor, row.ActiveArticles)));
     }
 
     private static async Task<IResult> CreateVendor(
@@ -407,10 +431,23 @@ public static class VendorEndpoints
 
         loggers.CreateLogger("Kilian.Api.Vendors").LogInformation("Vendor {VendorId} {Event}", vendor.Id, HistoryEvent.Created);
 
-        var body = VendorResponse.From(vendor);
+        // A new vendor has no articles yet.
+        var body = VendorResponse.From(vendor, 0);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/vendors/{vendor.Id}", body);
     }
+
+    private static IResult HasArticles(ILogger logger, Guid id, int count)
+    {
+        logger.LogInformation("Vendor {VendorId} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasArticles");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasArticles", ["count"] = count });
+    }
+
+    /// <summary>Active articles of one vendor (research R9); the list counts them in one grouped query instead.</summary>
+    private static Task<int> CountActiveArticles(KilianDbContext db, Guid vendorId, CancellationToken cancellationToken) =>
+        db.Articles.AsNoTracking().CountAsync(a => a.VendorId == vendorId && a.IsActive, cancellationToken);
 
     private static IResult DuplicateName() =>
         Results.ValidationProblem(

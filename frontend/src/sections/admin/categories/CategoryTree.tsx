@@ -29,6 +29,15 @@ function AccountCell({ category }: { category: CategoryListItem }) {
   );
 }
 
+/** Active articles of one category (the parents show the sum of their subcategories). */
+function CountCell({ category }: { category: CategoryListItem }) {
+  return (
+    <td className={styles.numeric} data-label={t("categories.column.activeArticles")}>
+      {category.activeArticleCount.toLocaleString("de-DE")}
+    </td>
+  );
+}
+
 /** One semantic table; subcategory rows follow their parent. Below 768 px it is laid out as cards. */
 export function CategoryTree({ groups, onToggle, renderActions }: CategoryTreeProps) {
   return (
@@ -39,6 +48,9 @@ export function CategoryTree({ groups, onToggle, renderActions }: CategoryTreePr
           <th scope="col">{t("categories.column.name")}</th>
           <th scope="col" className={`${styles.secondary} ${tree.account}`}>
             {t("categories.column.account")}
+          </th>
+          <th scope="col" className={styles.numeric}>
+            {t("categories.column.activeArticles")}
           </th>
           <th scope="col" className={`${styles.actionsHeader} ${tree.actions}`}>
             {t("common.column.actions")}
@@ -112,6 +124,7 @@ function GroupRows({
           </span>
         </th>
         <AccountCell category={category} />
+        <CountCell category={category} />
         <td className={styles.actions}>{renderActions?.(category, true)}</td>
       </tr>
       {expanded &&
@@ -131,6 +144,7 @@ function GroupRows({
               </span>
             </th>
             <AccountCell category={child} />
+            <CountCell category={child} />
             <td className={styles.actions}>{renderActions?.(child, false)}</td>
           </tr>
         ))}

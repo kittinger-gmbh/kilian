@@ -60,20 +60,60 @@ function toBlockedBy(blocked: BlockedByWire | null | undefined): BlockedBy | und
   return label === undefined ? undefined : { type: blocked.type, id: blocked.id, label };
 }
 
-/** 409 without `errors`: a business conflict identified by `code` (`inUse`, `reactivationBlocked`). */
+/** The article that already carries an EAN (409 `eanAssigned`). */
+export interface ArticleRef {
+  id: string;
+  articleNumber: number;
+  name: string;
+}
+
+function toArticleRef(value: unknown): ArticleRef | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const article = value as Partial<Record<keyof ArticleRef, unknown>>;
+  if (
+    typeof article.id !== "string" ||
+    typeof article.articleNumber !== "number" ||
+    typeof article.name !== "string"
+  ) {
+    return undefined;
+  }
+  return { id: article.id, articleNumber: article.articleNumber, name: article.name };
+}
+
+/**
+ * 409 without `errors`: a business conflict identified by `code` (`inUse`, `reactivationBlocked`,
+ * `hasArticles`, `eanAssigned`, `customRangeExhausted`).
+ */
 export class ConflictError extends ApiError {
   readonly code?: string;
-  /** For `inUse`: how many items use the resource. */
+  /** For `inUse`: how many items use the resource. For `hasArticles`: how many articles. */
   readonly count?: number;
   /** For `reactivationBlocked`: the deactivated item that blocks it. */
   readonly blockedBy?: BlockedBy;
+  /** For `eanAssigned`: the normalised EAN that is already taken. */
+  readonly ean?: string;
+  /** For `eanAssigned`: the article that carries the EAN. */
+  readonly article?: ArticleRef;
 
-  constructor(detail: { code?: string; count?: number; blockedBy?: BlockedBy }, traceId?: string) {
+  constructor(
+    detail: {
+      code?: string;
+      count?: number;
+      blockedBy?: BlockedBy;
+      ean?: string;
+      article?: ArticleRef;
+    },
+    traceId?: string,
+  ) {
     super(409, traceId);
     this.name = "ConflictError";
     this.code = detail.code;
     this.count = detail.count;
     this.blockedBy = detail.blockedBy;
+    this.ean = detail.ean;
+    this.article = detail.article;
   }
 }
 
@@ -121,6 +161,8 @@ export interface SendOptions {
   body?: unknown;
   /** Sent unchanged as `If-Match`. */
   etag?: string;
+  /** Aborts the request. */
+  signal?: AbortSignal;
 }
 
 export interface SendResult<T> {
@@ -129,9 +171,10 @@ export interface SendResult<T> {
 }
 
 export interface ApiClient {
-  getJson<T>(path: string): Promise<T>;
+  /** With `signal`, aborting rejects with the fetch's `AbortError` (not a `NetworkError`). */
+  getJson<T>(path: string, options?: { signal?: AbortSignal }): Promise<T>;
   send<T = void>(
-    method: "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     options?: SendOptions,
   ): Promise<SendResult<T>>;
@@ -192,6 +235,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       traceparent: createTraceparent(),
     };
     const init: RequestInit = { headers };
+    if (options.signal) {
+      init.signal = options.signal;
+    }
     if (method !== "GET") {
       init.method = method;
     }
@@ -206,7 +252,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     let response: Response;
     try {
       response = await fetch(path, init);
-    } catch {
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error;
+      }
       throw new NetworkError();
     }
 
@@ -220,6 +269,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         code?: unknown;
         count?: unknown;
         blockedBy?: unknown;
+        ean?: unknown;
+        article?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -234,6 +285,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             code: typeof problem.code === "string" ? problem.code : undefined,
             count: typeof problem.count === "number" ? problem.count : undefined,
             blockedBy: toBlockedBy(blocked),
+            ean: typeof problem.ean === "string" ? problem.ean : undefined,
+            article: toArticleRef(problem.article),
           },
           traceId,
         );
@@ -252,13 +305,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     return response;
   }
 
-  async function getJson<T>(path: string): Promise<T> {
-    const response = await request("GET", path);
+  async function getJson<T>(path: string, options?: { signal?: AbortSignal }): Promise<T> {
+    const response = await request("GET", path, { signal: options?.signal });
     return (await response.json()) as T;
   }
 
   async function send<T = void>(
-    method: "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     options?: SendOptions,
   ): Promise<SendResult<T>> {

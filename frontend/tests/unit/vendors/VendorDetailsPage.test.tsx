@@ -30,7 +30,14 @@ const admin: CurrentUser = {
 const id = "00000000-0000-0000-0000-0000000000a1";
 const at = (day: number, hour: number, minute: number) =>
   new Date(2026, 2, day, hour, minute).toISOString();
-const vendor = { id, name: "PapierHaus", calculationFactor: 2.8, isActive: true, etag: '"2"' };
+const vendor = {
+  id,
+  name: "PapierHaus",
+  calculationFactor: 2.8,
+  isActive: true,
+  etag: '"2"',
+  activeArticleCount: 4,
+};
 const withStamps = {
   ...vendor,
   created: { at: at(1, 9, 0), by: "Erika Muster" },
@@ -115,12 +122,14 @@ describe("Vendor details page (US5)", () => {
     expect(screen.queryByText(t("vendors.status.inactive"), { selector: "span" })).toBeNull();
     expect(screen.getAllByRole("term").map(text)).toEqual([
       t("vendors.column.factor"),
+      t("vendors.column.activeArticles"),
       t("vendors.details.status"),
       t("vendors.details.created"),
       t("vendors.details.lastChanged"),
     ]);
     expect(screen.getAllByRole("definition").map(text)).toEqual([
       "2,80",
+      "4",
       "Aktiv",
       "01.03.2026, 09:00 von Erika Muster",
       "04.03.2026, 14:05 von Max Beispiel",
@@ -164,13 +173,39 @@ describe("Vendor details page (US5)", () => {
     );
   });
 
+  it("refuses the deletion while articles exist and names their count", async () => {
+    serve();
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? Promise.resolve(json(409, { status: 409, traceId: "t", code: "hasArticles", count: 4 }))
+        : base(url, init),
+    );
+    renderAt(`/admin/lieferanten/${id}`);
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: t("vendors.action.delete.label", { name: "PapierHaus" }),
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog", { name: t("vendors.delete.title") });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: t("vendors.delete.confirm") }),
+    );
+
+    expect(
+      await screen.findByText(t("vendors.hasArticles", { name: "PapierHaus", count: 4 })),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "PapierHaus" })).toBeTruthy();
+  });
+
   it("marks a deactivated vendor with text", async () => {
     serve({ detail: () => json(200, { ...withStamps, isActive: false }, { ETag: '"2"' }) });
     renderAt(`/admin/lieferanten/${id}`);
 
     const h1 = await screen.findByRole("heading", { level: 1, name: /PapierHaus/ });
     expect(text(h1)).toBe(`PapierHaus ${t("vendors.status.inactive")}`);
-    expect(screen.getAllByRole("definition").map(text)[1]).toBe(t("vendors.status.inactive"));
+    expect(screen.getAllByRole("definition").map(text)[2]).toBe(t("vendors.status.inactive"));
   });
 
   it("shows the loading text first", async () => {
@@ -328,7 +363,7 @@ describe("Vendor details page (US5)", () => {
       const [, init] = calls("PUT")[0] as [string, RequestInit];
       expect((init.headers as Record<string, string>)["If-Match"]).toBe('"2"');
       expect(await button("vendors.action.reactivate.label")).toBeTruthy();
-      expect(screen.getAllByRole("definition").map(text)[1]).toBe(t("vendors.status.inactive"));
+      expect(screen.getAllByRole("definition").map(text)[2]).toBe(t("vendors.status.inactive"));
     });
 
     it("offers reactivate for a deactivated vendor", async () => {

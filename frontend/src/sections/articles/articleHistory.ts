@@ -1,0 +1,55 @@
+import type {
+  HistoryChange,
+  HistoryEntry,
+  HistoryFormat,
+  HistoryValue,
+} from "../../components/HistoryList";
+import { t } from "../../i18n/de";
+import { formatEuro } from "./formatEuro";
+
+/** The EAN snapshot in an `ean` change: `old` or `new` of a Created, Changed or Deleted entry. */
+interface EanSnapshot {
+  ean: string;
+  isCustom: boolean;
+}
+
+/** Field labels and value formatting of the article history (vendor and category are snapshots). */
+export const articleHistoryFormat: HistoryFormat = {
+  fieldLabels: {
+    name: t("articles.form.name"),
+    vendor: t("articles.form.vendor"),
+    category: t("articles.form.category"),
+    buyingPrice: t("articles.form.buyingPrice"),
+    sellingPrice: t("articles.form.sellingPrice"),
+    isActive: t("common.status"),
+  },
+  formatValue: (field: string, value: HistoryValue): string => {
+    if (value === null) return "";
+    if (field === "isActive") {
+      return t(value === true ? "common.status.active" : "common.status.inactive");
+    }
+    if (field === "buyingPrice" || field === "sellingPrice") {
+      return formatEuro(Number(value));
+    }
+    if (field === "vendor") {
+      return (value as { name: string }).name;
+    }
+    if (field === "category") {
+      return (value as { displayName: string }).displayName;
+    }
+    return String(value);
+  },
+  // An EAN added or removed reads as a sentence, not as "EAN: …".
+  formatLine: (_entry: HistoryEntry, change: HistoryChange): string | undefined => {
+    if (change.field !== "ean") return undefined;
+    const added = change.new !== null;
+    const snapshot = (added ? change.new : change.old) as EanSnapshot;
+    const line = t(
+      added ? "articles.details.history.eanAdded" : "articles.details.history.eanRemoved",
+      {
+        ean: snapshot.ean,
+      },
+    );
+    return snapshot.isCustom ? `${line}${t("articles.details.history.customEan")}` : line;
+  },
+};

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  ConflictError,
   NetworkError,
   NotFoundError,
   PreconditionFailedError,
@@ -25,6 +26,9 @@ export type UpdateResult = SubmitResult | { kind: "conflict" } | { kind: "gone" 
 
 export type ActiveResult = { kind: "saved" | "conflict" | "gone" | "failed" };
 
+/** Outcome of a delete: `hasArticles` (409) carries how many articles still reference the vendor. */
+export type DeleteResult = ActiveResult | { kind: "hasArticles"; count: number };
+
 export interface VendorDetails {
   vendor: VendorListItem;
   etag: string;
@@ -35,7 +39,11 @@ export interface VendorDetails {
 export type CreateResult = SubmitResult & { vendor?: VendorListItem };
 
 function toItem(vendor: VendorDto): VendorListItem {
-  return { ...vendor, calculationFactor: Number(vendor.calculationFactor) };
+  return {
+    ...vendor,
+    calculationFactor: Number(vendor.calculationFactor),
+    activeArticleCount: Number(vendor.activeArticleCount),
+  };
 }
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -104,14 +112,17 @@ async function writeActive(
   }
 }
 
-/** DELETE with If-Match. 412 -> "conflict", 404 -> "gone". Does not touch any list. */
-async function deleteVendor(api: ApiClient, id: string, etag: string): Promise<ActiveResult> {
+/** DELETE with If-Match. 412 -> "conflict", 404 -> "gone", 409 hasArticles. Does not touch any list. */
+async function deleteVendor(api: ApiClient, id: string, etag: string): Promise<DeleteResult> {
   try {
     await api.send<void>("DELETE", `/api/vendors/${encodeURIComponent(id)}`, { etag });
     return { kind: "saved" };
   } catch (error) {
     if (error instanceof PreconditionFailedError) return { kind: "conflict" };
     if (error instanceof NotFoundError) return { kind: "gone" };
+    if (error instanceof ConflictError && error.code === "hasArticles") {
+      return { kind: "hasArticles", count: error.count ?? 0 };
+    }
     return { kind: "failed" };
   }
 }
@@ -237,7 +248,7 @@ export function useVendors() {
 
   /** Deletes with If-Match. Every outcome except "failed" refreshes the list. */
   const remove = useCallback(
-    async (id: string, etag: string): Promise<ActiveResult> => {
+    async (id: string, etag: string): Promise<DeleteResult> => {
       const result = await deleteVendor(api, id, etag);
       if (result.kind !== "failed") {
         await fetchList(false);

@@ -118,8 +118,8 @@ paths:
       summary: Permanently delete a vendor without associated articles
       description: |
         Permission `vendors.manage` (Admin). Writes a `Deleted` history entry; the history is kept. The name becomes free again.
-        Added by the article feature (not implemented yet): `409` with `code: vendorHasArticles` and
-        `articleCount` when articles reference the vendor (research R8).
+        Added by the article feature (004): `409` with a `MasterDataRefusal` of `code: hasArticles` and `count` (all
+        articles of the vendor, any status) when articles reference the vendor; nothing is deleted (research R8, R9).
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -127,6 +127,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/VendorNotFound" }
+        "409":
+          description: The vendor has articles (any status); nothing deleted. `code` is `hasArticles`, `count` the number of articles.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
         "412": { $ref: "#/components/responses/PreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /api/vendors/{id}/history:

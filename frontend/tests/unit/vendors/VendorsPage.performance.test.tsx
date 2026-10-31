@@ -32,6 +32,7 @@ function makeVendors() {
     id: `id-${i}`,
     name: `Lieferant ${String(i).padStart(3, "0")}`,
     calculationFactor: 2.5,
+    activeArticleCount: 0,
     isActive: i >= INACTIVE,
     etag: `"id-${i}-v1"`,
   }));

@@ -17,6 +17,7 @@ function top(id: string, name: string, isActive = true, subs = 0): CategoryListI
     isActive,
     isLeaf: subs === 0,
     subcategoryCount: subs,
+    activeArticleCount: 0,
     etag: `"${id}"`,
   };
 }
@@ -36,6 +37,7 @@ function sub(
     isActive,
     isLeaf: true,
     subcategoryCount: 0,
+    activeArticleCount: 0,
     etag: `"${id}"`,
   };
 }

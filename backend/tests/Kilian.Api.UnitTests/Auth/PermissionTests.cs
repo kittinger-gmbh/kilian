@@ -16,6 +16,9 @@ public sealed class PermissionTests
     [InlineData("proceedsAccounts.manage")]
     [InlineData("categories.view")]
     [InlineData("categories.manage")]
+    [InlineData("articles.view")]
+    [InlineData("articles.edit")]
+    [InlineData("articles.delete")]
     [InlineData("sections.future.view")]
     public void Admin_HasEveryPermission(string permission) =>
         Assert.True(Permissions.Has(Roles.Admin, permission));
@@ -24,7 +27,7 @@ public sealed class PermissionTests
     public void User_HasOnlyTheGrantedPermission()
     {
         Assert.True(Permissions.Has(Roles.User, Permissions.StartView));
-        Assert.False(Permissions.Has(Roles.User, Permissions.ArticlesView));
+        Assert.True(Permissions.Has(Roles.User, "sections.articles.view"));
         Assert.False(Permissions.Has(Roles.User, Permissions.AdminView));
         Assert.False(Permissions.Has(Roles.User, "sections.future.view"));
     }
@@ -47,8 +50,34 @@ public sealed class PermissionTests
     [InlineData("proceedsAccounts.manage")]
     [InlineData("categories.view")]
     [InlineData("categories.manage")]
+    [InlineData("sections.articles.view")]
+    [InlineData("articles.view")]
+    [InlineData("articles.edit")]
+    [InlineData("articles.delete")]
     public void NoRole_HasNothing(string permission) =>
         Assert.False(Permissions.Has(null, permission));
+
+    [Theory]
+    [InlineData("sections.articles.view")]
+    [InlineData("articles.view")]
+    [InlineData("articles.edit")]
+    public void User_CanMaintainArticles(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Fact]
+    public void User_CannotDeleteArticles()
+    {
+        Assert.False(Permissions.Has(Roles.User, "articles.delete"));
+        Assert.True(Permissions.Has(Roles.Admin, "articles.delete"));
+    }
+
+    [Fact]
+    public void ArticlePermissions_AreInAll()
+    {
+        Assert.Contains("articles.view", Permissions.All);
+        Assert.Contains("articles.edit", Permissions.All);
+        Assert.Contains("articles.delete", Permissions.All);
+    }
 
     [Theory]
     [InlineData("taxRates.view")]
@@ -76,6 +105,15 @@ public sealed class PermissionTests
     }
 
     [Fact]
+    public void ArticlePermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("sections.articles.view", Permissions.ArticlesSectionView);
+        Assert.Equal("articles.view", Permissions.ArticlesView);
+        Assert.Equal("articles.edit", Permissions.ArticlesEdit);
+        Assert.Equal("articles.delete", Permissions.ArticlesDelete);
+    }
+
+    [Fact]
     public void VendorPermissionConstants_HaveTheDocumentedValues()
     {
         Assert.Equal("vendors.view", Permissions.VendorsView);
@@ -86,10 +124,22 @@ public sealed class PermissionTests
     public void EffectivePermissions_PerRole()
     {
         Assert.Equal(
-            ["categories.view", "proceedsAccounts.view", "sections.start.view", "taxRates.view", "vendors.view"],
+            [
+                "articles.edit",
+                "articles.view",
+                "categories.view",
+                "proceedsAccounts.view",
+                "sections.articles.view",
+                "sections.start.view",
+                "taxRates.view",
+                "vendors.view",
+            ],
             Permissions.For(Roles.User).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(
             [
+                "articles.delete",
+                "articles.edit",
+                "articles.view",
                 "categories.manage",
                 "categories.view",
                 "proceedsAccounts.manage",

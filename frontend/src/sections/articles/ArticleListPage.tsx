@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { useResourceApi } from "../../api/useResourceApi";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { ListToolbar } from "../../components/ListToolbar";
+import listStyles from "../../components/ListPage.module.css";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import { t } from "../../i18n/de";
+import { useSession } from "../../session/sessionContext";
+import { useIsPhone } from "../../shell/useIsPhone";
+import { ArticleActionButtons } from "./ArticleActionButtons";
+import { handedOver } from "./handedOver";
+import { ArticleFilters, useReferenceLists } from "./ArticleFilters";
+import { ArticleTable } from "./ArticleTable";
+import {
+  articleConfirmTexts,
+  articleDoneText,
+  closedArticleTexts,
+  type ArticleConfirmKind,
+} from "./articleConfirmTexts";
+import { Pagination } from "./Pagination";
+import { useArticleList } from "./useArticleList";
+import type { Article } from "./types";
+import styles from "./ArticleListPage.module.css";
+
+const NEW_ARTICLE = "/artikelverwaltung/artikel/neu";
+
+/** "38 von 120 Artikeln", "120 Artikel", "1 Artikel", with "Seite x von y" when there are several pages. */
+function countText(match: number, total: number, page: number, pageCount: number): string {
+  let text: string;
+  if (match !== total) {
+    text = t("articles.count.some", { match, total });
+  } else {
+    text = total === 1 ? t("articles.count.one") : t("articles.count.all", { total });
+  }
+  return pageCount > 1 ? `${text} · ${t("articles.count.page", { page, pageCount })}` : text;
+}
+
+/** The article list (`/artikelverwaltung/artikel`): search, quick filters, a server-paged table. */
+export function ArticleListPage() {
+  const list = useArticleList();
+  const lists = useReferenceLists();
+  const { hasPermission } = useSession();
+  const phone = useIsPhone();
+  const headingId = useId();
+  const countRef = useRef<HTMLParagraphElement>(null);
+  // Set when the person changes the page; the count line takes focus once that page is shown.
+  const focusCount = useRef(false);
+  const { setActive, remove } = useResourceApi("/api/articles");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
+  const dismissMessage = useCallback(() => setMessage(null), []);
+  const [pending, setPending] = useState<{ kind: ArticleConfirmKind; article: Article } | null>(
+    null,
+  );
+
+  // The handed-over message is shown once: the address is replaced without it.
+  useEffect(() => {
+    if (handedOver(location.state)) {
+      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location, navigate]);
+
+  const { data, loading, error, criteria } = list;
+  useEffect(() => {
+    if (focusCount.current && !loading && data) {
+      focusCount.current = false;
+      countRef.current?.focus();
+      countRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [data, loading]);
+
+  const canEdit = hasPermission("articles.edit");
+  const canDelete = hasPermission("articles.delete");
+
+  /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
+  const confirmPending = async (): Promise<boolean> => {
+    if (!pending) return false;
+    const { kind, article } = pending;
+    const result =
+      kind === "delete"
+        ? await remove(article.id, article.etag)
+        : await setActive(article.id, kind === "reactivate", article.etag);
+    if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {
+      return true;
+    }
+    setPending(null);
+    if (result.kind === "saved") {
+      setMessage({ tone: "success", text: articleDoneText(kind, article.name) });
+    } else if (result.kind === "conflict") {
+      setMessage({ tone: "warning", text: t("articles.conflict") });
+    } else {
+      setMessage({ tone: "error", text: t("articles.gone") });
+    }
+    // The list is read again: the row is gone when it was deleted or deactivated.
+    list.retry();
+    return false;
+  };
+  const ready = lists.settled && data !== null;
+  const noArticles = ready && data.totalCount === 0;
+  const noMatches = ready && !noArticles && data.matchCount === 0;
+  // Without matches among the active articles the person is told whether deactivated ones match.
+  const onlyInactive = noMatches && !criteria.inactive && list.onlyInactiveMatch === true;
+  const noMatchesText = noMatches && (criteria.inactive || list.onlyInactiveMatch === false);
+
+  const resetButton = (
+    <button type="button" className={styles.reset} onClick={list.reset}>
+      {t("articles.filter.reset")}
+    </button>
+  );
+  const showReset = list.hasCriteria && !noMatchesText;
+
+  const changePage = (page: number) => {
+    focusCount.current = true;
+    list.setPage(page);
+  };
+
+  return (
+    <section className={listStyles.page} aria-labelledby={headingId}>
+      <h1 id={headingId}>{t("articles.list.title")}</h1>
+      <ListToolbar
+        searchLabel={t("articles.list.search.label")}
+        searchPlaceholder={t("articles.list.search.placeholder")}
+        search={list.drafts.q}
+        onSearchChange={(value) => list.setDraft("q", value)}
+        showInactive={criteria.inactive === true}
+        onShowInactiveChange={(value) => list.apply({ inactive: value || undefined })}
+        addLabel={canEdit ? t("articles.add") : undefined}
+        addHref={NEW_ARTICLE}
+        filters={
+          <ArticleFilters
+            drafts={list.drafts}
+            criteria={criteria}
+            vendors={lists.vendors}
+            categories={lists.categories}
+            onDraftChange={list.setDraft}
+            onApply={list.apply}
+            phone={phone}
+            filterCount={list.filterCount}
+            phoneExtra={phone && showReset ? resetButton : undefined}
+          />
+        }
+        extraButtons={!phone && showReset ? resetButton : undefined}
+      />
+      {error ? (
+        <div className={listStyles.error}>
+          <p>
+            {error.network
+              ? t("error.network.body")
+              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })}
+          </p>
+          <button type="button" onClick={list.retry}>
+            {t("error.retry")}
+          </button>
+        </div>
+      ) : !ready ? (
+        <p>{t("loading")}</p>
+      ) : noArticles ? (
+        <>
+          <p>{t("articles.empty")}</p>
+          {canEdit && (
+            <p>
+              <Link to={NEW_ARTICLE} className={styles.link}>
+                {t("articles.empty.add")}
+              </Link>
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>
+            {countText(data.matchCount, data.totalCount, data.page, data.pageCount)}
+          </p>
+          {onlyInactive ? (
+            <div className={styles.state}>
+              <p>{t("articles.onlyInactive")}</p>
+              <button
+                type="button"
+                className={styles.reset}
+                onClick={() => list.apply({ inactive: true })}
+              >
+                {t("common.showInactive")}
+              </button>
+            </div>
+          ) : noMatchesText ? (
+            <div className={styles.state}>
+              <p>{t("articles.noMatches")}</p>
+              {resetButton}
+            </div>
+          ) : noMatches ? (
+            <p>{t("loading")}</p>
+          ) : (
+            <>
+              <ArticleTable
+                articles={data.items}
+                mode="list"
+                withDelete={canDelete}
+                busy={loading}
+                renderActions={
+                  canEdit
+                    ? (article) => (
+                        <ArticleActionButtons
+                          article={article}
+                          canDelete={canDelete}
+                          onAction={(kind) => setPending({ kind, article })}
+                        />
+                      )
+                    : undefined
+                }
+              />
+              <Pagination page={data.page} pageCount={data.pageCount} onPageChange={changePage} />
+            </>
+          )}
+        </>
+      )}
+      <ConfirmDialog
+        open={pending !== null}
+        {...(pending
+          ? articleConfirmTexts(pending.kind, pending.article.name)
+          : closedArticleTexts)}
+        onCancel={() => setPending(null)}
+        onConfirm={confirmPending}
+      />
+      <StatusBar message={message} onDismiss={dismissMessage} />
+    </section>
+  );
+}

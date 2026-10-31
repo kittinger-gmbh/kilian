@@ -11,6 +11,8 @@ export interface VendorListItem {
   calculationFactor: number;
   isActive: boolean;
   etag: string;
+  /** Articles of this vendor that are active (the backend counts them). */
+  activeArticleCount: number;
 }
 
 /**
@@ -37,6 +39,9 @@ export function VendorList({ vendors, renderActions }: VendorListProps) {
           <th scope="col" className={styles.numeric}>
             {t("vendors.column.factor")}
           </th>
+          <th scope="col" className={styles.numeric}>
+            {t("vendors.column.activeArticles")}
+          </th>
           <th scope="col" className={styles.actionsHeader}>
             {t("vendors.column.actions")}
           </th>
@@ -57,6 +62,9 @@ export function VendorList({ vendors, renderActions }: VendorListProps) {
             </th>
             <td className={styles.numeric} data-label={t("vendors.column.factor")}>
               {formatCalculationFactor(vendor.calculationFactor)}
+            </td>
+            <td className={styles.numeric} data-label={t("vendors.column.activeArticles")}>
+              {vendor.activeArticleCount.toLocaleString("de-DE")}
             </td>
             <td className={styles.actions}>{renderActions?.(vendor)}</td>
           </tr>

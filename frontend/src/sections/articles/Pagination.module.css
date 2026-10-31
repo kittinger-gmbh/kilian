@@ -1,0 +1,64 @@
+/* Page bar below the article table: 44 x 44 px targets, wraps on narrow screens. */
+.nav {
+  display: flex;
+  justify-content: center;
+  margin-block-start: 1rem;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step,
+.page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-brand);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.step:hover:not(:disabled),
+.page:hover:not(:disabled) {
+  background: var(--color-brand-bg);
+}
+
+.step:disabled {
+  border-color: currentColor;
+  color: var(--color-text-muted);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.page[aria-current="page"] {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-weight: 600;
+}
+
+.step:focus-visible,
+.page:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.gap {
+  min-width: 2.75rem;
+  color: var(--color-text-muted);
+  text-align: center;
+}

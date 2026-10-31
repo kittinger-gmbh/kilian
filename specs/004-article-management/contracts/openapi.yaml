@@ -1,0 +1,450 @@
+openapi: 3.1.0
+info:
+  title: kilian API – articles
+  version: 0.4.0
+  description: |
+    Endpoints added by feature 004. Extends the contracts of 001, 002 and 003; the contract test merges
+    `paths` and `components` of all features in folder order, and a later feature wins for a schema defined
+    twice. Redefined here: `Vendor`, `VendorDetails`, `Category`, `CategoryDetails` (+ `activeArticleCount`),
+    `MasterDataRefusal` (+ `hasArticles`), `HistoryEntry` (`by` is any person), `HistoryChange` (+ article
+    fields), `Permission` (+ article permissions). Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`,
+    `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`,
+    `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`, `CategoryRef`,
+    `ProceedsAccountRef`.
+
+    Changed operations of earlier features: `deleteVendor` gains `409` (`MasterDataRefusal`, code
+    `hasArticles`); this is added to 002's contract file in the implementing PR, since paths are not
+    redefined here. `deleteCategory` and `createCategory` already document `409 MasterDataConflict` (003);
+    their refusal now also carries `hasArticles`.
+
+    Permissions (FR-001, FR-003): list, read and history require `articles.view`; create, update and
+    status change `articles.edit` (both User and Admin); delete `articles.delete` (Admin). No token → 401,
+    missing permission → 403. `created.by` / `lastChanged.by` are always present for articles.
+
+    Concurrency (constitution): reads return `ETag`; every `PUT` and `DELETE` requires `If-Match`. Unknown
+    id → 404 (checked first), missing or `*` → 428, stale → 412. The ETag changes on every change of the
+    article, including changes of its EANs only.
+
+    Bodies: `application/json` (else 415), at most 16 KB (else 413). Validation errors are codes
+    ([data-model.md](../data-model.md#validation-codes)). Unknown body properties are ignored.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  /api/articles:
+    get:
+      operationId: listArticles
+      summary: One page (50) of matching articles, with match and total counts
+      description: |
+        Permission `articles.view`. Serves the article list and the advanced search (research R4). All
+        criteria are optional and combined with AND. Sorted by name (ignoring capitalisation), then article
+        number. Invalid criteria → 400 with field codes; a `page` beyond the last page returns the last page.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "Name contains `q`, or an EAN contains the digits of `q` (spaces and hyphens removed). 13 digits → exact EAN match." }
+        - { name: name, in: query, schema: { type: string, maxLength: 200 }, description: "Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation." }
+        - { name: vendorId, in: query, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid }, description: A parent category includes its subcategories. }
+        - { name: sellingPriceFrom, in: query, schema: { type: number } }
+        - { name: sellingPriceTo, in: query, schema: { type: number } }
+        - { name: buyingPriceFrom, in: query, schema: { type: number } }
+        - { name: buyingPriceTo, in: query, schema: { type: number } }
+        - { name: ean, in: query, schema: { type: string, pattern: "^[0-9?]{1,13}$" }, description: "Contained in an EAN; each `?` is exactly one unknown digit." }
+        - { name: status, in: query, schema: { type: string, enum: [active, inactive, all], default: active } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: The page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticlePage" }
+        "400": { $ref: "#/components/responses/ArticleValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createArticle
+      summary: Add an article (active)
+      description: |
+        Permission `articles.edit`. Vendor must be active, category active and a leaf (read with an update
+        lock). `generateCustomEan: true` assigns the next custom EAN in the same transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ArticleInput" }
+      responses:
+        "201":
+          description: Created. Writes a `Created` history entry.
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleDetails" }
+        "400": { $ref: "#/components/responses/ArticleValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ArticleConflict" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+  /api/articles/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ArticleId"
+    get:
+      operationId: getArticle
+      summary: One article with its EANs and created/last changed
+      description: Permission `articles.view`.
+      responses:
+        "200":
+          description: The article
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateArticle
+      summary: Replace name, vendor, category, prices and the EAN list (status unchanged)
+      description: |
+        Permission `articles.edit`. A vendor or category that is unchanged is kept even if deactivated; a
+        changed one must be active (category: active leaf). EANs not in the list are removed. No change →
+        200 without a history entry and with the same ETag.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ArticleInput" }
+      responses:
+        "200":
+          description: Saved. Writes a `Changed` history entry when something changed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleDetails" }
+        "400": { $ref: "#/components/responses/ArticleValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/ArticleConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteArticle
+      summary: Permanently delete an article (Admin); its EANs become free, its history is kept
+      description: Permission `articles.delete`. Writes a `Deleted` history entry.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/articles/{id}/active:
+    parameters:
+      - $ref: "#/components/parameters/ArticleId"
+    put:
+      operationId: setArticleActive
+      summary: Deactivate (`false`) or reactivate (`true`) an article
+      description: Permission `articles.edit`. Same status → 200, no history entry.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Saved. Writes a `Deactivated` or `Reactivated` history entry.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleDetails" }
+        "400": { $ref: "#/components/responses/ArticleValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/articles/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/ArticleId"
+    get:
+      operationId: getArticleHistory
+      summary: All history entries of an article (also a deleted one), newest first
+      description: Permission `articles.view`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+components:
+  parameters:
+    ArticleId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    ArticleValidationProblem:
+      description: |
+        Invalid input or query; nothing saved. `errors` maps fields to codes: `name`: required | tooLong |
+        invalidCharacters; `vendorId`, `categoryId`: required; `buyingPrice`, `sellingPrice`: required |
+        outOfRange | tooManyDecimals; `eans`: tooMany | customLimit; `eans[i]`: invalidFormat | invalidLength |
+        invalidCheckDigit | duplicateInList; `isActive`: required; query fields: invalidNumber | outOfRange |
+        rangeReversed | invalidPattern | tooManyWords | invalidValue; `""`: invalidBody.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    ArticleConflict:
+      description: |
+        Refused because of stored state; nothing saved. Either a field error (`ValidationProblemDetails`:
+        `vendorId` / `categoryId`: notFound | inactive | notLeaf) or an `ArticleRefusal`
+        (`eanAssigned`, `customRangeExhausted`).
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ValidationProblemDetails"
+              - $ref: "#/components/schemas/ArticleRefusal"
+  schemas:
+    Permission:
+      type: string
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - articles.view
+        - articles.edit
+        - articles.delete
+
+    ArticleInput:
+      type: object
+      required: [name, vendorId, categoryId, buyingPrice, sellingPrice, eans]
+      properties:
+        name: { type: string, maxLength: 200, example: Stumpenkerze rot }
+        vendorId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
+        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        eans:
+          type: array
+          maxItems: 20
+          description: The complete EAN list after the save. 8, 12 (UPC-A) or 13 digits; spaces and hyphens allowed.
+          items: { type: string, example: "4006381333931" }
+        generateCustomEan:
+          type: boolean
+          default: false
+          description: Assign the next custom EAN (2100000…) in addition; refused if `eans` already holds a custom EAN.
+    VendorRef:
+      type: object
+      required: [id, name, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isActive: { type: boolean }
+    ArticleEan:
+      type: object
+      required: [ean, isCustom]
+      properties:
+        ean: { type: string, example: "4006381333931", description: Normalised, 8 or 13 digits }
+        isCustom: { type: boolean }
+    Article:
+      type: object
+      required: [id, articleNumber, name, vendor, category, buyingPrice, sellingPrice, isActive, etag]
+      properties:
+        id: { type: string, format: uuid }
+        articleNumber: { type: integer, example: 1042 }
+        name: { type: string }
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        category: { $ref: "#/components/schemas/CategoryRef" }
+        buyingPrice: { type: number }
+        sellingPrice: { type: number }
+        isActive: { type: boolean }
+        etag: { type: string, description: Send as `If-Match` for actions from the list }
+    ArticleDetails:
+      allOf:
+        - $ref: "#/components/schemas/Article"
+        - type: object
+          required: [eans, created, lastChanged]
+          properties:
+            eans:
+              type: array
+              description: Custom EAN first, then the others ascending
+              items: { $ref: "#/components/schemas/ArticleEan" }
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+    ArticlePage:
+      type: object
+      required: [items, page, pageSize, pageCount, matchCount, totalCount]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/Article" }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, const: 50 }
+        pageCount: { type: integer, minimum: 1, description: At least 1, also for no matches }
+        matchCount: { type: integer, description: Articles matching all criteria, over all pages }
+        totalCount: { type: integer, description: All articles, any status }
+    ArticleRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [eanAssigned, customRangeExhausted] }
+            ean: { type: string, description: "`eanAssigned`: the normalised EAN" }
+            article:
+              type: object
+              description: "`eanAssigned`: the article that carries it"
+              required: [id, articleNumber, name]
+              properties:
+                id: { type: string, format: uuid }
+                articleNumber: { type: integer }
+                name: { type: string }
+
+    # ---------------------------------------------------- redefined from 002 / 003
+    Vendor:
+      type: object
+      required: [id, name, calculationFactor, isActive, activeArticleCount, etag]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        calculationFactor: { type: number, example: 2.5 }
+        isActive: { type: boolean }
+        activeArticleCount: { type: integer, description: Active articles of this vendor }
+        etag:
+          type: string
+          description: Same value as the `ETag` header of `getVendor`; send it as `If-Match` for actions from the list.
+    VendorDetails:
+      allOf:
+        - $ref: "#/components/schemas/Vendor"
+        - type: object
+          required: [created, lastChanged]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+    Category:
+      type: object
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, etag]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Kerzen }
+        displayName:
+          type: string
+          description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
+          example: "Weihnachten | Kerzen"
+        parentId: { type: [string, "null"], format: uuid }
+        proceedsAccount: { $ref: "#/components/schemas/ProceedsAccountRef" }
+        isActive: { type: boolean }
+        isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles }
+        subcategoryCount: { type: integer }
+        activeArticleCount: { type: integer, description: Active articles; for a parent the sum over its subcategories }
+        etag: { type: string, description: Changes whenever any category of the family changes }
+    CategoryDetails:
+      allOf:
+        - $ref: "#/components/schemas/Category"
+        - type: object
+          required: [created, lastChanged, parent, subcategories]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            parent:
+              oneOf:
+                - $ref: "#/components/schemas/CategoryRef"
+                - type: "null"
+            subcategories:
+              type: array
+              description: Empty for subcategories and leaves; by name
+              items: { $ref: "#/components/schemas/CategoryRef" }
+    MasterDataRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles] }
+            count:
+              type: integer
+              description: |
+                `inUse`: number of accounts using the tax rate, categories using the account, or subcategories of
+                the category. `hasArticles`: number of articles (any status) of the vendor or category; returned by
+                vendor delete, category delete and adding a subcategory beneath a leaf with articles.
+            blockedBy:
+              type: object
+              description: "`reactivationBlocked`: the deactivated item that must be reactivated first"
+              required: [type, id]
+              properties:
+                type: { type: string, enum: [taxRate, proceedsAccount] }
+                id: { type: string, format: uuid }
+                percentage: { type: number }
+                accountNumber: { type: integer }
+                name: { type: string }
+    HistoryEntry:
+      type: object
+      required: [id, event, occurredAt, by, changes]
+      properties:
+        id: { type: integer, format: int64 }
+        event: { $ref: "#/components/schemas/HistoryEvent" }
+        occurredAt: { type: string, format: date-time }
+        by: { type: string, description: Display name of the person who acted, at that time }
+        causedBy:
+          type: object
+          description: Present on cascaded category status changes; the category the Admin acted on, as named at that time
+          required: [id, displayName]
+          properties:
+            id: { type: string, format: uuid }
+            displayName: { type: string }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/HistoryChange" }
+    HistoryChange:
+      type: object
+      required: [field, old, new]
+      properties:
+        field:
+          type: string
+          enum:
+            - name
+            - calculationFactor
+            - isActive
+            - percentage
+            - accountNumber
+            - taxRate
+            - parent
+            - proceedsAccount
+            - vendor
+            - category
+            - buyingPrice
+            - sellingPrice
+            - ean
+        old:
+          description: |
+            Value before; `null` for `Created` and for an added EAN. References are snapshots (`{id, percentage}`,
+            `{id, accountNumber, name}`, `{id, name}`, `{id, displayName}`); `ean` is `{ean, isCustom}`.
+          type: [string, number, boolean, object, "null"]
+        new:
+          description: Value after; `null` for `Deleted` and for a removed EAN.
+          type: [string, number, boolean, object, "null"]

@@ -39,6 +39,7 @@ interface Vendor {
   calculationFactor: number;
   isActive: boolean;
   etag: string;
+  activeArticleCount: number;
 }
 
 const id = "00000000-0000-0000-0000-0000000000a1";
@@ -137,14 +138,29 @@ describe("VendorsPage: edit dialog (US2)", () => {
       id,
       name: "Papierhaus",
       calculationFactor: 2.5,
+      activeArticleCount: 0,
       isActive: true,
       etag: '"2"',
       created,
       lastChanged,
     };
     vendors = [
-      { id, name: "Papierhaus", calculationFactor: 2.5, isActive: true, etag: '"2"' },
-      { id: other, name: "Dekowelt GmbH", calculationFactor: 3, isActive: true, etag: '"1"' },
+      {
+        id,
+        name: "Papierhaus",
+        calculationFactor: 2.5,
+        isActive: true,
+        activeArticleCount: 0,
+        etag: '"2"',
+      },
+      {
+        id: other,
+        name: "Dekowelt GmbH",
+        calculationFactor: 3,
+        isActive: true,
+        activeArticleCount: 0,
+        etag: '"1"',
+      },
     ];
     vi.stubGlobal("fetch", fetchMock);
     serve();
@@ -256,6 +272,7 @@ describe("VendorsPage: edit dialog (US2)", () => {
       ...details,
       name: "PapierHaus",
       calculationFactor: 4,
+      activeArticleCount: 0,
       etag: '"9"',
       lastChanged: { at: new Date(2026, 2, 6, 10, 30).toISOString(), by: "Dritte Person" },
     };

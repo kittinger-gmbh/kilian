@@ -53,7 +53,9 @@ export type CategorySubmitResult =
   /** Edit only: 412, the category changed since it was read. */
   | { kind: "conflict" }
   /** Edit only: 404, the category no longer exists. */
-  | { kind: "gone" };
+  | { kind: "gone" }
+  /** Add only: 409, the parent is a leaf with articles; the page shows the message (dialog closes). */
+  | { kind: "hasArticles"; count: number };
 
 export interface CategoryFormDialogProps {
   open: boolean;
@@ -364,6 +366,7 @@ interface CategoryFormProps {
   parent?: ParentCategory;
   onCancel: () => void;
   onSubmit: (values: CategoryFormValues) => Promise<CategorySubmitResult>;
+  /** Closes the dialog after a save and after a refusal because of articles (`hasArticles`). */
   onSaved: () => void;
   loadAccounts: () => Promise<AccountOption[]>;
   onParentUnavailable?: () => void;
@@ -526,7 +529,8 @@ function CategoryForm({
       return;
     }
     setSaving(false);
-    if (result.kind === "saved") {
+    // A refusal with articles closes too: the page shows its message in the status bar.
+    if (result.kind === "saved" || result.kind === "hasArticles") {
       onSaved();
       return;
     }

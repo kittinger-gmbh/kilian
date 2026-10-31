@@ -46,6 +46,7 @@ function makeCategories() {
       isActive,
       isLeaf: false,
       subcategoryCount: CHILDREN,
+      activeArticleCount: 0,
       etag: `"p-${p}-v1"`,
     });
     for (let c = 0; c < CHILDREN; c++) {
@@ -59,6 +60,7 @@ function makeCategories() {
         isActive,
         isLeaf: true,
         subcategoryCount: 0,
+        activeArticleCount: 0,
         etag: `"c-${p}-${c}-v1"`,
       });
     }

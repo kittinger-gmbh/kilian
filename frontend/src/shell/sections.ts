@@ -22,6 +22,23 @@ export const sections: readonly Section[] = [
     path: "/artikelverwaltung",
     label: "nav.articles",
     requiredPermission: "sections.articles.view",
+    links: [
+      {
+        path: "/artikelverwaltung/artikel",
+        label: "nav.articles.list",
+        requiredPermission: "articles.view",
+      },
+      {
+        path: "/artikelverwaltung/artikel/neu",
+        label: "nav.articles.new",
+        requiredPermission: "articles.edit",
+      },
+      {
+        path: "/artikelverwaltung/suche",
+        label: "nav.articles.search",
+        requiredPermission: "articles.view",
+      },
+    ],
   },
   {
     path: "/admin",

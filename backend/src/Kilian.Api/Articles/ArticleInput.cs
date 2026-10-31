@@ -1,0 +1,152 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kilian.Api.Hosting;
+
+namespace Kilian.Api.Articles;
+
+/// <summary>
+/// Request body for creating an article. Validation returns error codes, not prose. The EAN list is normalised and checked entry by entry
+/// (<c>eans[i]</c>) and as a whole (<c>eans</c>).
+/// </summary>
+public sealed record ArticleInput(
+    string? Name,
+    Guid? VendorId,
+    Guid? CategoryId,
+    decimal? BuyingPrice,
+    decimal? SellingPrice,
+    IReadOnlyList<string> Eans,
+    bool GenerateCustomEan)
+{
+    /// <summary>Most EANs one article can carry.</summary>
+    public const int MaxEans = 20;
+
+    /// <summary>Largest price the column <c>decimal(7,2)</c> holds.</summary>
+    public const decimal MaxPrice = 99999.99m;
+
+    [JsonIgnore]
+    public string? TrimmedName => Name?.Trim();
+
+    /// <summary>
+    /// Reads the body leniently: missing, <c>null</c> or a value of the wrong JSON type counts as absent (a price beyond the range of
+    /// <see cref="decimal"/> counts as out of range). Missing <c>eans</c> means no EANs; <c>generateCustomEan</c> defaults to false.
+    /// </summary>
+    public static ArticleInput From(JsonElement root) =>
+        new(
+            JsonBody.GetString(root, "name"),
+            Guid.TryParse(JsonBody.GetString(root, "vendorId"), out var vendorId) ? vendorId : null,
+            Guid.TryParse(JsonBody.GetString(root, "categoryId"), out var categoryId) ? categoryId : null,
+            JsonBody.GetDecimal(root, "buyingPrice"),
+            JsonBody.GetDecimal(root, "sellingPrice"),
+            ReadEans(root),
+            JsonBody.GetBoolean(root, "generateCustomEan") ?? false);
+
+    /// <summary>Field name to error codes; empty when valid. At most one code per field.</summary>
+    public IReadOnlyDictionary<string, string[]> Validate()
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (ValidateName(TrimmedName) is { } nameError)
+        {
+            errors["name"] = [nameError];
+        }
+
+        if (VendorId is null)
+        {
+            errors["vendorId"] = ["required"];
+        }
+
+        if (CategoryId is null)
+        {
+            errors["categoryId"] = ["required"];
+        }
+
+        if (ValidatePrice(BuyingPrice) is { } buyingError)
+        {
+            errors["buyingPrice"] = [buyingError];
+        }
+
+        if (ValidatePrice(SellingPrice) is { } sellingError)
+        {
+            errors["sellingPrice"] = [sellingError];
+        }
+
+        ValidateEans(errors);
+        return errors;
+    }
+
+    /// <summary>The normalised EANs in the order given; call after <see cref="Validate"/> found no error.</summary>
+    public IReadOnlyList<string> NormalisedEans() => Eans.Select(e => Ean.Normalise(e).Ean!).ToList();
+
+    /// <summary>Per entry: the normalisation error, or <c>duplicateInList</c> on the later of two equal EANs. For the list: <c>tooMany</c>, <c>customLimit</c>.</summary>
+    private void ValidateEans(Dictionary<string, string[]> errors)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < Eans.Count; i++)
+        {
+            var result = Ean.Normalise(Eans[i]);
+            if (result.Error is { } error)
+            {
+                errors[$"eans[{i}]"] = [error];
+            }
+            else if (!seen.Add(result.Ean!))
+            {
+                errors[$"eans[{i}]"] = ["duplicateInList"];
+            }
+        }
+
+        if (Eans.Count > MaxEans)
+        {
+            errors["eans"] = ["tooMany"];
+        }
+        else if (seen.Count(Ean.IsCustom) + (GenerateCustomEan ? 1 : 0) > 1)
+        {
+            errors["eans"] = ["customLimit"];
+        }
+    }
+
+    private static string? ValidateName(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return "required";
+        }
+
+        if (name.Length > Article.NameMaxLength)
+        {
+            return "tooLong";
+        }
+
+        return name.Any(char.IsControl) ? "invalidCharacters" : null;
+    }
+
+    /// <summary>Greater than 0 and at most <see cref="MaxPrice"/>, at most two decimal places. The range is checked first, so a value beyond the column is never written.</summary>
+    private static string? ValidatePrice(decimal? price)
+    {
+        if (price is not { } value)
+        {
+            return "required";
+        }
+
+        if (value is <= 0 or > MaxPrice)
+        {
+            return "outOfRange";
+        }
+
+        return value * 100 % 1 != 0 ? "tooManyDecimals" : null;
+    }
+
+    /// <summary>The string entries of <c>eans</c>; anything else in the array is ignored.</summary>
+    private static IReadOnlyList<string> ReadEans(JsonElement root)
+    {
+        var eans = new List<string>();
+        foreach (var property in root.EnumerateObject())
+        {
+            if (property.NameEquals("eans") && property.Value.ValueKind == JsonValueKind.Array)
+            {
+                eans.AddRange(property.Value.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!));
+            }
+        }
+
+        return eans;
+    }
+}

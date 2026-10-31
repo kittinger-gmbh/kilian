@@ -22,6 +22,109 @@ namespace Kilian.Api.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence<int>("CustomEanNumbers")
+                .StartsAt(0L)
+                .HasMin(0L)
+                .HasMax(99999L);
+
+            modelBuilder.Entity("Kilian.Api.Articles.Article", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ArticleNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ArticleNumber"));
+
+                    b.Property<decimal>("BuyingPrice")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("SellingPrice")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CategoryId", "IsActive");
+
+                    b.HasIndex("Name", "ArticleNumber");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Name", "ArticleNumber"), new[] { "VendorId", "CategoryId", "BuyingPrice", "SellingPrice", "IsActive" });
+
+                    b.HasIndex("VendorId", "IsActive");
+
+                    b.ToTable("Articles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Articles_BuyingPrice", "[BuyingPrice] > 0 AND [BuyingPrice] <= 99999.99");
+
+                            t.HasCheckConstraint("CK_Articles_SellingPrice", "[SellingPrice] > 0 AND [SellingPrice] <= 99999.99");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Articles.ArticleEan", b =>
+                {
+                    b.Property<string>("Ean")
+                        .HasMaxLength(13)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(13)");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CustomSlot")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(13)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(13)")
+                        .HasComputedColumnSql("CASE WHEN LEN([Ean]) = 13 AND LEFT([Ean], 7) = '2100000' THEN CAST('' AS varchar(13)) ELSE [Ean] END", true);
+
+                    b.Property<bool>("IsCustom")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bit")
+                        .HasComputedColumnSql("CASE WHEN LEN([Ean]) = 13 AND LEFT([Ean], 7) = '2100000' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END", true);
+
+                    b.HasKey("Ean");
+
+                    b.HasIndex("ArticleId");
+
+                    b.HasIndex("ArticleId", "CustomSlot")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ArticleEans_OneCustom");
+
+                    b.ToTable("ArticleEans", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ArticleEans_Ean", "[Ean] NOT LIKE '%[^0-9]%' AND LEN([Ean]) IN (8, 13)");
+                        });
+                });
+
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -209,6 +312,36 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("Vendors", (string)null);
                 });
 
+            modelBuilder.Entity("Kilian.Api.Articles.Article", b =>
+                {
+                    b.HasOne("Kilian.Api.Categories.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.Vendors.Vendor", "Vendor")
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Vendor");
+                });
+
+            modelBuilder.Entity("Kilian.Api.Articles.ArticleEan", b =>
+                {
+                    b.HasOne("Kilian.Api.Articles.Article", "Article")
+                        .WithMany("Eans")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Article");
+                });
+
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>
                 {
                     b.HasOne("Kilian.Api.Categories.Category", "Parent")
@@ -236,6 +369,11 @@ namespace Kilian.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("TaxRate");
+                });
+
+            modelBuilder.Entity("Kilian.Api.Articles.Article", b =>
+                {
+                    b.Navigation("Eans");
                 });
 
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Kilian.Api.IntegrationTests.Articles;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 
@@ -14,8 +15,13 @@ public sealed class DeleteVendorTests : IClassFixture<KilianFactory>
     private const byte DeletedEvent = 4; // VendorEvent.Deleted
 
     private readonly KilianFactory _factory;
+    private readonly ArticleApi _articles;
 
-    public DeleteVendorTests(KilianFactory factory) => _factory = factory;
+    public DeleteVendorTests(KilianFactory factory)
+    {
+        _factory = factory;
+        _articles = new ArticleApi(factory);
+    }
 
     private sealed record Created(Guid Id, string Name, string ETag);
 
@@ -351,5 +357,46 @@ public sealed class DeleteVendorTests : IClassFixture<KilianFactory>
         var deleted = expected == HttpStatusCode.NoContent;
         Assert.Equal(deleted ? 0 : 1, await RowCount(vendor.Id));
         Assert.Equal(deleted ? 2 : 1, await HistoryCount(vendor.Id));
+    }
+
+    // ---- Articles (US6; research R9): a vendor with articles of any status is refused with hasArticles ----
+
+    [Fact]
+    public async Task Delete_VendorWithArticles_Is409HasArticlesWithTheCount_AndNothingChanges()
+    {
+        using var client = Admin();
+        var seed = await _articles.SeedMasterData(client);
+        await _articles.CreateArticle(client, seed);
+        var inactive = await _articles.CreateArticle(client, seed);
+        var off = await client.SendAsync(ArticleApi.Request(HttpMethod.Put, $"{ArticleApi.Url}/{inactive.Id}/active", inactive.ETag, "{\"isActive\":false}"));
+        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        var history = await HistoryCount(seed.VendorId);
+
+        var response = await Delete(client, seed.VendorId, seed.VendorETag);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasArticles", problem.GetProperty("code").GetString());
+        Assert.Equal(2, problem.GetProperty("count").GetInt32());
+        Assert.Equal(1, await RowCount(seed.VendorId));
+        Assert.Equal(history, await HistoryCount(seed.VendorId));
+        Assert.True(await InList(client, seed.VendorId));
+    }
+
+    [Fact]
+    public async Task Delete_VendorWhoseArticlesAreAllDeleted_Succeeds()
+    {
+        using var client = Admin();
+        var seed = await _articles.SeedMasterData(client);
+        var article = await _articles.CreateArticle(client, seed);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(client, seed.VendorId, seed.VendorETag)).StatusCode);
+
+        var removed = await client.SendAsync(ArticleApi.Request(HttpMethod.Delete, $"{ArticleApi.Url}/{article.Id}", article.ETag));
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+
+        var response = await Delete(client, seed.VendorId, seed.VendorETag);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(0, await RowCount(seed.VendorId));
     }
 }

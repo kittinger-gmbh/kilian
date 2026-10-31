@@ -45,7 +45,7 @@ test.describe("US3 roles", () => {
     await signInAs(page, "admin", "/start");
     await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.admin")]);
 
-    for (const path of ["/artikelverwaltung", "/admin"]) {
+    for (const path of ["/artikelverwaltung/artikel", "/admin"]) {
       await page.goto(path);
       await expect(page.getByText(t("loading"))).toHaveCount(0);
       await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toHaveCount(0);
@@ -53,19 +53,37 @@ test.describe("US3 roles", () => {
     }
   });
 
-  test("user sees only the Start tab and the greeting", async ({ page }) => {
+  test("user sees the Start and Artikelverwaltung tabs and the greeting", async ({ page }) => {
     await signInAs(page, "user", "/start");
-    await expectTabs(page, [t("nav.start")]);
+    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
     await expect(page.getByText(t("start.welcome", { name: "Test User" }))).toBeVisible();
   });
 
-  for (const path of ["/admin", "/artikelverwaltung"]) {
-    test(`user gets "Kein Zugriff" on ${path} inside the shell`, async ({ page }) => {
-      await signInAs(page, "user", path);
-      await expectForbidden(page);
-      await expectTabs(page, [t("nav.start")]);
-    });
-  }
+  test('user gets "Kein Zugriff" on /admin inside the shell', async ({ page }) => {
+    await signInAs(page, "user", "/admin");
+    await expectForbidden(page);
+    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
+  });
+
+  test("user sees the article list on /artikelverwaltung", async ({ page }) => {
+    await signInAs(page, "user", "/artikelverwaltung");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung/artikel");
+    await expect(page.getByRole("heading", { name: t("articles.list.title") })).toBeVisible();
+    await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toHaveCount(0);
+    // On the phone the burger menu lists the sub-entries of the current section below its tab.
+    await expectTabs(
+      page,
+      isPhone(page)
+        ? [
+            t("nav.start"),
+            t("nav.articles"),
+            t("nav.articles.list"),
+            t("nav.articles.new"),
+            t("nav.articles.search"),
+          ]
+        : [t("nav.start"), t("nav.articles")],
+    );
+  });
 
   test("an account without a role sees only 'Konto nicht freigeschaltet'", async ({ page }) => {
     await signInAs(page, "norole", "/start");
@@ -121,12 +139,18 @@ test.describe("US3 roles", () => {
           "proceedsAccounts.manage",
           "categories.view",
           "categories.manage",
+          "articles.view",
+          "articles.edit",
+          "articles.delete",
         ],
       },
       user: {
         role: "User",
         permissions: [
           "sections.start.view",
+          "sections.articles.view",
+          "articles.view",
+          "articles.edit",
           "vendors.view",
           "taxRates.view",
           "proceedsAccounts.view",

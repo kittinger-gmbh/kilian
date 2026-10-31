@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Kilian.Api.IntegrationTests.Articles;
 using Kilian.Api.IntegrationTests.Support;
 using static Kilian.Api.IntegrationTests.Categories.CategoryApi;
 
@@ -9,8 +10,13 @@ namespace Kilian.Api.IntegrationTests.Categories;
 public sealed class CategoryTests : IClassFixture<KilianFactory>
 {
     private readonly CategoryApi _api;
+    private readonly ArticleApi _articles;
 
-    public CategoryTests(KilianFactory factory) => _api = new CategoryApi(factory);
+    public CategoryTests(KilianFactory factory)
+    {
+        _api = new CategoryApi(factory);
+        _articles = new ArticleApi(factory);
+    }
 
     // ---- POST ----
 
@@ -506,5 +512,89 @@ public sealed class CategoryTests : IClassFixture<KilianFactory>
         Assert.Equal(["name", "parent", "proceedsAccount", "isActive"], created.Select(c => c.GetProperty("field").GetString()!).ToArray());
         Assert.Equal(parent.Name, created[1].GetProperty("new").GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{Url}/{Guid.NewGuid()}/history")).StatusCode);
+    }
+
+    // ---- Articles (US6; research R9): a category with articles of any status is refused with hasArticles ----
+
+    private static async Task<string> DeactivateArticle(HttpClient client, Guid id, string etag)
+    {
+        var response = await client.SendAsync(ArticleApi.Request(HttpMethod.Put, $"{ArticleApi.Url}/{id}/active", etag, "{\"isActive\":false}"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return response.Headers.ETag!.Tag;
+    }
+
+    [Fact]
+    public async Task Delete_LeafWithArticles_Is409HasArticlesWithTheCount_AndNothingChanges()
+    {
+        using var client = _api.Admin();
+        var seed = await _articles.SeedMasterData(client);
+        await _articles.CreateArticle(client, seed);
+        var inactive = await _articles.CreateArticle(client, seed);
+        await DeactivateArticle(client, inactive.Id, inactive.ETag);
+        var history = await _api.HistoryCount(seed.CategoryId);
+
+        var response = await Delete(client, seed.CategoryId, await ListETag(client, seed.CategoryId));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasArticles", problem.GetProperty("code").GetString());
+        Assert.Equal(2, problem.GetProperty("count").GetInt32());
+        Assert.Equal(1, await _api.CategoryCount(seed.CategoryId));
+        Assert.Equal(history, await _api.HistoryCount(seed.CategoryId));
+    }
+
+    [Fact]
+    public async Task Delete_LeafWhoseArticlesAreAllDeleted_Succeeds()
+    {
+        using var client = _api.Admin();
+        var seed = await _articles.SeedMasterData(client);
+        var article = await _articles.CreateArticle(client, seed);
+        Assert.Equal(HttpStatusCode.Conflict, (await Delete(client, seed.CategoryId, await ListETag(client, seed.CategoryId))).StatusCode);
+
+        var removed = await client.SendAsync(ArticleApi.Request(HttpMethod.Delete, $"{ArticleApi.Url}/{article.Id}", article.ETag));
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+
+        var response = await Delete(client, seed.CategoryId, await ListETag(client, seed.CategoryId));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(0, await _api.CategoryCount(seed.CategoryId));
+    }
+
+    [Fact]
+    public async Task Create_SubcategoryBeneathATopLevelLeafWithArticles_Is409HasArticlesWithTheCount_AndWritesNothing()
+    {
+        using var client = _api.Admin();
+        var seed = await _articles.SeedMasterData(client);
+        var leaf = await _api.CreateCategory(client, seed.AccountId);
+        var leafSeed = seed with { CategoryId = leaf.Id };
+        await _articles.CreateArticle(client, leafSeed);
+        await _articles.CreateArticle(client, leafSeed);
+        var history = await _api.HistoryCount(leaf.Id);
+
+        var response = await Post(client, UniqueName(), seed.AccountId, leaf.Id);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasArticles", problem.GetProperty("code").GetString());
+        Assert.Equal(2, problem.GetProperty("count").GetInt32());
+        Assert.Equal(0, await _api.Scalar<int>("SELECT COUNT(*) FROM Categories WHERE ParentId = @id", ("@id", leaf.Id)));
+        Assert.Equal(history, await _api.HistoryCount(leaf.Id));
+    }
+
+    [Fact]
+    public async Task Create_SubcategoryBeneathALeafWhoseArticlesAreAllDeleted_Succeeds()
+    {
+        using var client = _api.Admin();
+        var seed = await _articles.SeedMasterData(client);
+        var leaf = await _api.CreateCategory(client, seed.AccountId);
+        var article = await _articles.CreateArticle(client, seed with { CategoryId = leaf.Id });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(client, UniqueName(), seed.AccountId, leaf.Id)).StatusCode);
+
+        var removed = await client.SendAsync(ArticleApi.Request(HttpMethod.Delete, $"{ArticleApi.Url}/{article.Id}", article.ETag));
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+
+        var response = await Post(client, UniqueName(), seed.AccountId, leaf.Id);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 }

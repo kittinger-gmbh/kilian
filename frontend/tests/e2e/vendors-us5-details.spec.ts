@@ -154,9 +154,12 @@ test.describe("Vendors US5: details page", () => {
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toContainText(name);
     await expect(h1).toContainText(t("vendors.status.inactive"));
-    await expect(page.getByRole("main").locator("dd").nth(1)).toHaveText(
-      t("vendors.status.inactive"),
-    );
+    await expect(
+      page
+        .locator("dl > div")
+        .filter({ has: page.getByText(t("vendors.details.status"), { exact: true }) })
+        .locator("dd"),
+    ).toHaveText(t("vendors.status.inactive"));
     const entries = page.getByRole("main").locator("ol > li");
     await expect(entries.first().locator("> *")).toHaveText([
       /· Deaktiviert von /,

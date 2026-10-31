@@ -1,0 +1,862 @@
+using System.Text.Json;
+using Kilian.Api.Auth;
+using Kilian.Api.Categories;
+using Kilian.Api.Data;
+using Kilian.Api.History;
+using Kilian.Api.Hosting;
+using Kilian.Api.Vendors;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
+
+namespace Kilian.Api.Articles;
+
+/// <summary>
+/// Article endpoints (data-model.md, contracts/openapi.yaml, research R3 and R8). A write reads the vendor and the category it
+/// references with update locks (see <see cref="RowLocks"/>) in the same transaction as the article, so a concurrent deactivation,
+/// deletion or new subcategory is serialised with it. Lock order: vendor, then category.
+/// </summary>
+public static class ArticleEndpoints
+{
+    private const string ProblemJson = "application/problem+json";
+    private const string LogCategory = "Kilian.Api.Articles";
+
+    public static IEndpointRouteBuilder MapArticles(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/articles");
+
+        group.MapGet("/", ListArticles)
+            .WithName("listArticles")
+            .WithSummary("One page (50) of matching articles, with match and total counts")
+            .Produces<ArticlePage>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithMetadata(new QueryDocumentation(ListParameters))
+            .RequireAuthorization(Permissions.ArticlesView);
+
+        group.MapPost("/", CreateArticle)
+            .WithName("createArticle")
+            .WithSummary("Add an article (active)")
+            .Produces<ArticleDetails>(StatusCodes.Status201Created)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ArticleInput)))
+            .RequireAuthorization(Permissions.ArticlesEdit);
+
+        group.MapGet("/{id:guid}", GetArticle)
+            .WithName("getArticle")
+            .WithSummary("One article with its EANs and created/last changed")
+            .Produces<ArticleDetails>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization(Permissions.ArticlesView);
+
+        group.MapPut("/{id:guid}", UpdateArticle)
+            .WithName("updateArticle")
+            .WithSummary("Replace name, vendor, category, prices and EAN list of an article")
+            .Produces<ArticleDetails>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ArticleInput)), new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.ArticlesEdit);
+
+        group.MapPut("/{id:guid}/active", SetArticleActive)
+            .WithName("setArticleActive")
+            .WithSummary("Deactivate or reactivate an article")
+            .Produces<ArticleDetails>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ActiveInput)), new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.ArticlesEdit);
+
+        group.MapDelete("/{id:guid}", DeleteArticle)
+            .WithName("deleteArticle")
+            .WithSummary("Permanently delete an article with its EANs")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.ArticlesDelete);
+
+        group.MapGet("/{id:guid}/history", (Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
+                HistoryEndpoints.GetHistory(HistoryEntityType.Article, id, db, cancellationToken))
+            .WithName("getArticleHistory")
+            .WithSummary("All history entries of an article, newest first")
+            .Produces<HistoryEntryResponse[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization(Permissions.ArticlesView);
+
+        return endpoints;
+    }
+
+    /// <summary>The query parameters of <c>listArticles</c> (contracts/openapi.yaml), documented through <see cref="QueryDocumentation"/>.</summary>
+    private static readonly IReadOnlyList<QueryParameter> ListParameters =
+    [
+        new("q", JsonSchemaType.String, "Name contains `q`, or an EAN contains the digits of `q` (spaces and hyphens removed). 13 digits → exact EAN match."),
+        new("name", JsonSchemaType.String, "Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation."),
+        new("vendorId", JsonSchemaType.String, "Vendor (GUID)."),
+        new("categoryId", JsonSchemaType.String, "Category (GUID); a parent category includes its subcategories."),
+        new("sellingPriceFrom", JsonSchemaType.Number, "Inclusive lower bound of the selling price."),
+        new("sellingPriceTo", JsonSchemaType.Number, "Inclusive upper bound of the selling price."),
+        new("buyingPriceFrom", JsonSchemaType.Number, "Inclusive lower bound of the buying price."),
+        new("buyingPriceTo", JsonSchemaType.Number, "Inclusive upper bound of the buying price."),
+        new("ean", JsonSchemaType.String, "Contained in an EAN; each `?` is exactly one unknown digit. 1 to 13 digits or `?`."),
+        new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
+        new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
+    ];
+
+    private sealed record CreateOutcome(Article? Article, Dictionary<string, string[]>? Conflicts, IResult? Refusal = null);
+
+    private static async Task<IResult> ListArticles(HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var query = ArticleQuery.Parse(context.Request.Query);
+        if (!query.IsValid)
+        {
+            return Results.ValidationProblem(query.Errors);
+        }
+
+        var matches = Filter(db.Articles.AsNoTracking(), query.Criteria);
+        var matchCount = await matches.CountAsync(cancellationToken);
+        var totalCount = await db.Articles.CountAsync(cancellationToken);
+        var page = Math.Min(query.Criteria.Page, ArticlePage.PageCountOf(matchCount));
+
+        // Vendor and category (with the parent for the display name) come in the same query; no second request per row.
+        var articles = await matches
+            .Include(a => a.Vendor)
+            .Include(a => a.Category!).ThenInclude(c => c.Parent)
+            .OrderBy(a => a.Name).ThenBy(a => a.ArticleNumber)
+            .Skip((page - 1) * ArticlePage.Size)
+            .Take(ArticlePage.Size)
+            .ToListAsync(cancellationToken);
+
+        return Results.Ok(ArticlePage.Of(articles.Select(ArticleResponse.From).ToList(), page, matchCount, totalCount));
+    }
+
+    /// <summary>The criteria as one AND-combined filter that translates to SQL (research R4); EAN conditions are EXISTS subqueries.</summary>
+    private static IQueryable<Article> Filter(IQueryable<Article> articles, ArticleCriteria criteria)
+    {
+        if (criteria.Search is { } search)
+        {
+            // Spaces and hyphens are typing aids in a scanned or copied EAN; only a pure digit string can match an EAN.
+            var digits = search.Replace(" ", "").Replace("-", "");
+            if (digits.Length == 13 && digits.All(char.IsAsciiDigit))
+            {
+                // A complete EAN is one seek on the primary key. A name holding the same 13 digits is not worth the name scan (SC-003).
+                articles = articles.Where(a => a.Eans.Any(e => e.Ean == digits));
+            }
+            else if (digits.Length > 0 && digits.All(char.IsAsciiDigit))
+            {
+                articles = articles.Where(a => a.Name.Contains(search) || a.Eans.Any(e => e.Ean.Contains(digits)));
+            }
+            else
+            {
+                articles = articles.Where(a => a.Name.Contains(search));
+            }
+        }
+
+        foreach (var word in criteria.NameWords)
+        {
+            var part = word;
+            articles = articles.Where(a => a.Name.Contains(part));
+        }
+
+        if (criteria.VendorId is { } vendorId)
+        {
+            articles = articles.Where(a => a.VendorId == vendorId);
+        }
+
+        if (criteria.CategoryId is { } categoryId)
+        {
+            // A parent category includes its subcategories.
+            articles = articles.Where(a => a.CategoryId == categoryId || a.Category!.ParentId == categoryId);
+        }
+
+        if (criteria.SellingPriceFrom is { } from)
+        {
+            articles = articles.Where(a => a.SellingPrice >= from);
+        }
+
+        if (criteria.SellingPriceTo is { } to)
+        {
+            articles = articles.Where(a => a.SellingPrice <= to);
+        }
+
+        if (criteria.BuyingPriceFrom is { } buyingFrom)
+        {
+            articles = articles.Where(a => a.BuyingPrice >= buyingFrom);
+        }
+
+        if (criteria.BuyingPriceTo is { } buyingTo)
+        {
+            articles = articles.Where(a => a.BuyingPrice <= buyingTo);
+        }
+
+        if (criteria.Ean is { } ean)
+        {
+            // Validated to digits and "?" only, so the pattern carries no LIKE wildcard of its own; each "?" is one digit (LIKE "_").
+            var like = "%" + ean.Replace('?', '_') + "%";
+            articles = articles.Where(a => a.Eans.Any(e => EF.Functions.Like(e.Ean, like)));
+        }
+
+        return criteria.Status switch
+        {
+            ArticleStatusFilter.Active => articles.Where(a => a.IsActive),
+            ArticleStatusFilter.Inactive => articles.Where(a => !a.IsActive),
+            _ => articles,
+        };
+    }
+
+    private static async Task<IResult> GetArticle(Guid id, HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var article = await db.Articles.AsNoTracking()
+            .Include(a => a.Vendor)
+            .Include(a => a.Category!).ThenInclude(c => c.Parent)
+            .Include(a => a.Eans)
+            .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+        if (article is null)
+        {
+            return Preconditions.NotFound();
+        }
+
+        // Articles are maintained by Users and Admins alike, so both see who changed them (spec assumption).
+        var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, id, showActor: true, cancellationToken);
+        var body = ArticleDetails.From(ArticleResponse.From(article), article.Eans.Select(ArticleEanResponse.From), created, lastChanged);
+        context.Response.Headers.ETag = body.Etag;
+        return Results.Ok(body);
+    }
+
+    private static async Task<IResult> CreateArticle(
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        var input = ArticleInput.From(root);
+        var errors = input.Validate();
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var vendorId = input.VendorId!.Value;
+        var categoryId = input.CategoryId!.Value;
+        var eans = input.NormalisedEans();
+        var logger = loggers.CreateLogger(LogCategory);
+
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            // Lock order: vendor, then category. Neither can be deleted, deactivated or given subcategories before this transaction ends.
+            var vendor = await db.LockAsync<Vendor>(vendorId, cancellationToken);
+            var category = await db.LockAsync<Category>(categoryId, cancellationToken);
+
+            var conflicts = new Dictionary<string, string[]>();
+            if (vendor is null)
+            {
+                conflicts["vendorId"] = ["notFound"];
+            }
+            else if (!vendor.IsActive)
+            {
+                conflicts["vendorId"] = ["inactive"];
+            }
+
+            if (category is null)
+            {
+                conflicts["categoryId"] = ["notFound"];
+            }
+            else if (!category.IsActive)
+            {
+                conflicts["categoryId"] = ["inactive"];
+            }
+            else if (await db.Categories.AsNoTracking().AnyAsync(c => c.ParentId == categoryId, cancellationToken))
+            {
+                conflicts["categoryId"] = ["notLeaf"];
+            }
+
+            if (conflicts.Count > 0)
+            {
+                return new CreateOutcome(null, conflicts);
+            }
+
+            await db.Entry(category!).Reference(c => c.Parent).LoadAsync(cancellationToken);
+            var article = new Article
+            {
+                Name = input.TrimmedName!,
+                VendorId = vendorId,
+                Vendor = vendor,
+                CategoryId = categoryId,
+                Category = category,
+                BuyingPrice = input.BuyingPrice!.Value,
+                SellingPrice = input.SellingPrice!.Value,
+            };
+
+            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
+            {
+                return new CreateOutcome(null, null, eanRefusal);
+            }
+
+            db.Articles.Add(article);
+            db.HistoryEntries.Add(NewEntry(context, loggers, time, article.Id, HistoryEvent.Created, ArticleHistory.Created(article)));
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
+            {
+                // Another request committed one of the EANs between the check and the insert.
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                if (await FindOwnerAsync(db, eans, article.Id, cancellationToken) is not { } winner)
+                {
+                    throw;
+                }
+
+                return new CreateOutcome(null, null, EanAssigned(logger, HistoryEvent.Created, winner));
+            }
+
+            return new CreateOutcome(article, null);
+        });
+
+        if (outcome.Refusal is not null)
+        {
+            return outcome.Refusal;
+        }
+
+        if (outcome.Article is not { } created)
+        {
+            var conflicts = outcome.Conflicts!;
+            logger.LogInformation("Article {Event} refused, {Code}", HistoryEvent.Created, string.Join(",", conflicts.Select(e => $"{e.Key}:{e.Value[0]}")));
+            return Results.ValidationProblem(conflicts, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        logger.LogInformation("Article {Id} {Event}, {EanCount} EANs", created.Id, HistoryEvent.Created, created.Eans.Count);
+
+        var (createdStamp, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, created.Id, showActor: true, cancellationToken);
+        var body = ArticleDetails.From(ArticleResponse.From(created), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged);
+        context.Response.Headers.ETag = body.Etag;
+        return Results.Created($"/api/articles/{created.Id}", body);
+    }
+
+    private sealed record EanOwner(string Ean, Guid Id, int ArticleNumber, string Name);
+
+    /// <summary>
+    /// Makes the EANs of <paramref name="article"/> exactly <paramref name="eans"/> (in list order) plus, when asked, a new custom EAN: stored EANs
+    /// that are not listed are removed, listed ones that are new are added. Returns the refusal (<c>eanAssigned</c>, <c>customRangeExhausted</c>), or
+    /// <c>null</c>. The EAN of another article is refused before anything is written; a concurrent write that wins the race is caught at the save.
+    /// </summary>
+    private static async Task<IResult?> ReplaceEansAsync(
+        KilianDbContext db,
+        Article article,
+        IReadOnlyList<string> eans,
+        bool generateCustomEan,
+        ILogger logger,
+        HistoryEvent historyEvent,
+        CancellationToken cancellationToken)
+    {
+        if (await FindOwnerAsync(db, eans, article.Id, cancellationToken) is { } owner)
+        {
+            return EanAssigned(logger, historyEvent, owner);
+        }
+
+        var wanted = eans.ToHashSet(StringComparer.Ordinal);
+        foreach (var removed in article.Eans.Where(e => !wanted.Contains(e.Ean)).ToList())
+        {
+            article.Eans.Remove(removed);
+            db.ArticleEans.Remove(removed);
+        }
+
+        var stored = article.Eans.Select(e => e.Ean).ToHashSet(StringComparer.Ordinal);
+        foreach (var ean in eans.Where(e => !stored.Contains(e)))
+        {
+            article.Eans.Add(new ArticleEan { Ean = ean });
+        }
+
+        if (generateCustomEan)
+        {
+            if (await CustomEans.NextAsync(db, cancellationToken) is not { } custom)
+            {
+                logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "customRangeExhausted");
+                return Results.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "customRangeExhausted" });
+            }
+
+            article.Eans.Add(new ArticleEan { Ean = custom });
+        }
+
+        return null;
+    }
+
+    /// <summary>The first of <paramref name="eans"/> (in list order) that an article other than <paramref name="ownId"/> already carries, with that article.</summary>
+    private static async Task<EanOwner?> FindOwnerAsync(KilianDbContext db, IReadOnlyList<string> eans, Guid ownId, CancellationToken cancellationToken)
+    {
+        if (eans.Count == 0)
+        {
+            return null;
+        }
+
+        var owners = await db.ArticleEans.AsNoTracking()
+            .Where(e => eans.Contains(e.Ean) && e.ArticleId != ownId)
+            .Select(e => new EanOwner(e.Ean, e.Article!.Id, e.Article.ArticleNumber, e.Article.Name))
+            .ToListAsync(cancellationToken);
+        return eans.Select(ean => owners.FirstOrDefault(o => o.Ean == ean)).FirstOrDefault(o => o is not null);
+    }
+
+    private static IResult EanAssigned(ILogger logger, HistoryEvent historyEvent, EanOwner owner)
+    {
+        logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "eanAssigned");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = "eanAssigned",
+                ["ean"] = owner.Ean,
+                ["article"] = new Dictionary<string, object?> { ["id"] = owner.Id, ["articleNumber"] = owner.ArticleNumber, ["name"] = owner.Name },
+            });
+    }
+
+    private static async Task<IResult> Gone(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
+        await db.Articles.AsNoTracking().AnyAsync(a => a.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+
+    /// <summary>A detached copy for the history diff; the tracked entity is changed afterwards. Vendor, category (with parent) and EANs must be loaded.</summary>
+    private static Article Copy(Article article) => new()
+    {
+        Id = article.Id,
+        ArticleNumber = article.ArticleNumber,
+        Name = article.Name,
+        VendorId = article.VendorId,
+        Vendor = article.Vendor,
+        CategoryId = article.CategoryId,
+        Category = article.Category,
+        BuyingPrice = article.BuyingPrice,
+        SellingPrice = article.SellingPrice,
+        IsActive = article.IsActive,
+        RowVersion = article.RowVersion,
+        Eans = article.Eans.Select(e => new ArticleEan { Ean = e.Ean, ArticleId = e.ArticleId }).ToList(),
+    };
+
+    /// <summary>Locks the article, rechecks the precondition against the locked row and loads vendor, category (with parent) and EANs; <c>null</c> article with a refusal otherwise.</summary>
+    private static async Task<(Article? Article, IResult? Refusal)> LockArticleAsync(
+        KilianDbContext db,
+        HttpRequest request,
+        Guid id,
+        bool loadVendor,
+        bool loadCategory,
+        CancellationToken cancellationToken)
+    {
+        var article = await db.LockAsync<Article>(id, cancellationToken);
+        if (article is null)
+        {
+            return (null, Preconditions.NotFound());
+        }
+
+        if (Preconditions.Check(request, article.RowVersion) is { } stale)
+        {
+            return (null, stale);
+        }
+
+        if (loadVendor)
+        {
+            await db.Entry(article).Reference(a => a.Vendor).LoadAsync(cancellationToken);
+        }
+
+        if (loadCategory)
+        {
+            await db.Entry(article).Reference(a => a.Category).LoadAsync(cancellationToken);
+            await db.Entry(article.Category!).Reference(c => c.Parent).LoadAsync(cancellationToken);
+        }
+
+        await db.Entry(article).Collection(a => a.Eans).LoadAsync(cancellationToken);
+        return (article, null);
+    }
+
+    private sealed record WriteOutcome(Article? Article, Dictionary<string, string[]>? Conflicts, IResult? Refusal, bool Changed);
+
+    private static async Task<IResult> OkWithDetails(HttpContext context, KilianDbContext db, Article article, CancellationToken cancellationToken)
+    {
+        var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, article.Id, showActor: true, cancellationToken);
+        var body = ArticleDetails.From(ArticleResponse.From(article), article.Eans.Select(ArticleEanResponse.From), created, lastChanged);
+        context.Response.Headers.ETag = body.Etag;
+        return Results.Ok(body);
+    }
+
+    /// <summary>The 404, 428 and 412 refusals, in this order (research R7), from a fresh read of the article; <c>null</c> when the request may go on.</summary>
+    private static async Task<IResult?> CheckPreconditions(HttpContext context, KilianDbContext db, Guid id, CancellationToken cancellationToken)
+    {
+        var rowVersion = await db.Articles.AsNoTracking().Where(a => a.Id == id).Select(a => a.RowVersion).FirstOrDefaultAsync(cancellationToken);
+        return Preconditions.Check(context.Request, rowVersion);
+    }
+
+    private static async Task<IResult> UpdateArticle(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        // Order (research R7): existence, If-Match presence, If-Match value, then the body.
+        if (await CheckPreconditions(context, db, id, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        var input = ArticleInput.From(root);
+        var errors = input.Validate();
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var vendorId = input.VendorId!.Value;
+        var categoryId = input.CategoryId!.Value;
+        var eans = input.NormalisedEans();
+        var logger = loggers.CreateLogger(LogCategory);
+
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            // Only a vendor or category that changes is checked and locked (FR-006); lock order: vendor, category, then the article.
+            var current = await db.Articles.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.VendorId, a.CategoryId }).FirstOrDefaultAsync(cancellationToken);
+            if (current is null)
+            {
+                return new WriteOutcome(null, null, Preconditions.NotFound(), false);
+            }
+
+            var vendorChanges = vendorId != current.VendorId;
+            var categoryChanges = categoryId != current.CategoryId;
+            var newVendor = vendorChanges ? await db.LockAsync<Vendor>(vendorId, cancellationToken) : null;
+            var newCategory = categoryChanges ? await db.LockAsync<Category>(categoryId, cancellationToken) : null;
+
+            var (article, stale) = await LockArticleAsync(db, request, id, loadVendor: !vendorChanges, loadCategory: !categoryChanges, cancellationToken);
+            if (article is null)
+            {
+                return new WriteOutcome(null, null, stale, false);
+            }
+
+            var conflicts = new Dictionary<string, string[]>();
+            if (vendorChanges)
+            {
+                if (newVendor is null)
+                {
+                    conflicts["vendorId"] = ["notFound"];
+                }
+                else if (!newVendor.IsActive)
+                {
+                    conflicts["vendorId"] = ["inactive"];
+                }
+            }
+
+            if (categoryChanges)
+            {
+                if (newCategory is null)
+                {
+                    conflicts["categoryId"] = ["notFound"];
+                }
+                else if (!newCategory.IsActive)
+                {
+                    conflicts["categoryId"] = ["inactive"];
+                }
+                else if (await db.Categories.AsNoTracking().AnyAsync(c => c.ParentId == categoryId, cancellationToken))
+                {
+                    conflicts["categoryId"] = ["notLeaf"];
+                }
+            }
+
+            if (conflicts.Count > 0)
+            {
+                return new WriteOutcome(null, conflicts, null, false);
+            }
+
+            if (vendorChanges)
+            {
+                await db.Entry(article).Reference(a => a.Vendor).LoadAsync(cancellationToken);
+            }
+
+            if (categoryChanges)
+            {
+                await db.Entry(article).Reference(a => a.Category).LoadAsync(cancellationToken);
+                await db.Entry(article.Category!).Reference(c => c.Parent).LoadAsync(cancellationToken);
+            }
+
+            var before = Copy(article);
+            if (vendorChanges)
+            {
+                article.VendorId = vendorId;
+                article.Vendor = newVendor;
+            }
+
+            if (categoryChanges)
+            {
+                await db.Entry(newCategory!).Reference(c => c.Parent).LoadAsync(cancellationToken);
+                article.CategoryId = categoryId;
+                article.Category = newCategory;
+            }
+
+            article.Name = input.TrimmedName!;
+            article.BuyingPrice = input.BuyingPrice!.Value;
+            article.SellingPrice = input.SellingPrice!.Value;
+            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
+            {
+                return new WriteOutcome(null, null, eanRefusal, false);
+            }
+
+            var changes = ArticleHistory.Changed(before, article);
+            if (changes.Count == 0)
+            {
+                // Nothing happened: no write, no history entry, same ETag. Discard the tracked edits (a skipped custom number stays skipped).
+                return new WriteOutcome(null, null, null, false);
+            }
+
+            // The entity is written even when only the EANs changed, so the rowversion (and with it the ETag) covers them.
+            db.Entry(article).Property(a => a.Name).IsModified = true;
+            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken), false);
+            }
+            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
+            {
+                // Another request committed one of the EANs between the check and the write.
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                if (await FindOwnerAsync(db, eans, id, cancellationToken) is not { } winner)
+                {
+                    throw;
+                }
+
+                return new WriteOutcome(null, null, EanAssigned(logger, HistoryEvent.Changed, winner), false);
+            }
+
+            return new WriteOutcome(article, null, null, true);
+        });
+
+        if (outcome.Refusal is not null)
+        {
+            return outcome.Refusal;
+        }
+
+        if (outcome.Conflicts is { } refused)
+        {
+            logger.LogInformation("Article {Event} refused, {Code}", HistoryEvent.Changed, string.Join(",", refused.Select(e => $"{e.Key}:{e.Value[0]}")));
+            return Results.ValidationProblem(refused, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        db.ChangeTracker.Clear();
+        if (outcome.Changed)
+        {
+            logger.LogInformation("Article {Id} {Event}, {EanCount} EANs", id, HistoryEvent.Changed, outcome.Article!.Eans.Count);
+            return await OkWithDetails(context, db, outcome.Article!, cancellationToken);
+        }
+
+        return await ReadCurrent(context, db, id, cancellationToken);
+    }
+
+    /// <summary>The article as stored, for a request that changed nothing.</summary>
+    private static async Task<IResult> ReadCurrent(HttpContext context, KilianDbContext db, Guid id, CancellationToken cancellationToken)
+    {
+        var article = await db.Articles.AsNoTracking()
+            .Include(a => a.Vendor)
+            .Include(a => a.Category!).ThenInclude(c => c.Parent)
+            .Include(a => a.Eans)
+            .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+        return article is null ? Preconditions.NotFound() : await OkWithDetails(context, db, article, cancellationToken);
+    }
+
+    private static async Task<IResult> SetArticleActive(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        if (await CheckPreconditions(context, db, id, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root || JsonBody.GetBoolean(root, "isActive") is not { } isActive)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["isActive"] = ["required"] });
+        }
+
+        var logger = loggers.CreateLogger(LogCategory);
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            var (article, stale) = await LockArticleAsync(db, request, id, loadVendor: true, loadCategory: true, cancellationToken);
+            if (article is null)
+            {
+                return new WriteOutcome(null, null, stale, false);
+            }
+
+            if (article.IsActive == isActive)
+            {
+                // Nothing happened: no write, no history entry, same ETag.
+                return new WriteOutcome(article, null, null, false);
+            }
+
+            var before = Copy(article);
+            article.IsActive = isActive;
+            var changes = isActive ? ArticleHistory.Reactivated(before, article) : ArticleHistory.Deactivated(before, article);
+            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated, changes));
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken), false);
+            }
+
+            return new WriteOutcome(article, null, null, true);
+        });
+
+        if (outcome.Refusal is not null)
+        {
+            return outcome.Refusal;
+        }
+
+        if (outcome.Changed)
+        {
+            logger.LogInformation("Article {Id} {Event}", id, isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated);
+        }
+
+        return await OkWithDetails(context, db, outcome.Article!, cancellationToken);
+    }
+
+    private static async Task<IResult> DeleteArticle(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        if (await CheckPreconditions(context, db, id, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var logger = loggers.CreateLogger(LogCategory);
+        var result = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            var (article, stale) = await LockArticleAsync(db, context.Request, id, loadVendor: true, loadCategory: true, cancellationToken);
+            if (article is null)
+            {
+                return stale!;
+            }
+
+            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ArticleHistory.Deleted(article)));
+            db.Articles.Remove(article);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return await Gone(db, id, cancellationToken);
+            }
+
+            logger.LogInformation("Article {Id} {Event}", id, HistoryEvent.Deleted);
+            return Results.NoContent();
+        });
+
+        return result;
+    }
+
+    private static HistoryEntry NewEntry(
+        HttpContext context,
+        ILoggerFactory loggers,
+        TimeProvider time,
+        Guid id,
+        HistoryEvent historyEvent,
+        IReadOnlyList<HistoryChange> changes)
+    {
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        return new HistoryEntry
+        {
+            EntityType = HistoryEntityType.Article,
+            EntityId = id,
+            Event = historyEvent,
+            OccurredAt = time.GetUtcNow(),
+            ActorId = actor.Id,
+            ActorName = actor.DisplayName,
+            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
+        };
+    }
+}

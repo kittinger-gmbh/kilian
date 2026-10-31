@@ -125,6 +125,10 @@ export default function CategoriesPage() {
           ? t("categories.inUse.one")
           : t("categories.inUse.other", { count: result.count }),
       );
+    } else if (result.kind === "hasArticles") {
+      failure(
+        t("categories.hasArticles.delete", { name: target.displayName, count: result.count }),
+      );
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("categories.conflict") });
     } else {
@@ -208,6 +212,9 @@ export default function CategoriesPage() {
           name: parentName ? `${parentName} | ${values.name}` : values.name,
         }),
       );
+    } else if (result.kind === "hasArticles") {
+      const parentName = categories.find((c) => c.id === values.parentId)?.name ?? "";
+      failure(t("categories.hasArticles.addSub", { name: parentName, count: result.count }));
     }
     return result;
   };

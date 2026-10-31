@@ -8,6 +8,8 @@ export interface CategoryListItem {
   isActive: boolean;
   isLeaf: boolean;
   subcategoryCount: number;
+  /** Active articles of the category; a parent shows the sum of its subcategories (backend). */
+  activeArticleCount: number;
   etag: string;
 }
 

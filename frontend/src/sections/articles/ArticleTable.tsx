@@ -1,0 +1,126 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { t } from "../../i18n/de";
+import tableStyles from "../../components/ListTable.module.css";
+import { formatEuro } from "./formatEuro";
+import type { Article } from "./types";
+import styles from "./ArticleTable.module.css";
+
+interface ArticleTableProps {
+  articles: readonly Article[];
+  /** `list`: the article list with row actions; `search`: the advanced search result. */
+  mode: "list" | "search";
+  /** List mode: the content of the "Aktionen" cell of a row. */
+  renderActions?: (article: Article) => ReactNode;
+  /** List mode: the "Aktionen" column is 13 rem with the delete action and 9.5 rem without. */
+  withDelete?: boolean;
+  /** The next page is on its way. */
+  busy?: boolean;
+}
+
+/** A vendor or category name; a deactivated one is followed by the muted text "(deaktiviert)". */
+function Reference({ name, isActive }: { name: string; isActive: boolean }) {
+  return (
+    <>
+      {name}
+      {!isActive && (
+        <>
+          {" "}
+          <span className={styles.muted}>{t("articles.details.inactiveReference")}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * One semantic table; below 768 px the same markup is laid out as cards (data-labels). The name is a
+ * link to the details page.
+ */
+export function ArticleTable({
+  articles,
+  mode,
+  renderActions,
+  withDelete = false,
+  busy = false,
+}: ArticleTableProps) {
+  const list = mode === "list";
+  return (
+    <table className={tableStyles.table} aria-busy={busy || undefined}>
+      <caption className={tableStyles.visuallyHidden}>
+        {list ? t("articles.list.title") : t("articles.search.caption")}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">{t("articles.column.name")}</th>
+          <th scope="col" className={tableStyles.secondary}>
+            {t("articles.column.vendor")}
+          </th>
+          <th scope="col" className={styles.category}>
+            {t("articles.column.category")}
+          </th>
+          {!list && (
+            <th scope="col" className={tableStyles.numeric}>
+              {t("articles.column.buyingPrice")}
+            </th>
+          )}
+          <th scope="col" className={tableStyles.numeric}>
+            {t("articles.column.sellingPrice")}
+          </th>
+          {list ? (
+            <th
+              scope="col"
+              className={withDelete ? tableStyles.actionsHeader : styles.actionsNarrow}
+            >
+              {t("common.column.actions")}
+            </th>
+          ) : (
+            <th scope="col" className={styles.status}>
+              {t("articles.column.status")}
+            </th>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {articles.map((article) => (
+          <tr key={article.id}>
+            <td className={tableStyles.name}>
+              <span className={tableStyles.nameText}>
+                <Link
+                  className={tableStyles.nameLink}
+                  to={`/artikelverwaltung/artikel/${article.id}`}
+                >
+                  {article.name}
+                </Link>
+              </span>
+              {list && !article.isActive && (
+                <span className={tableStyles.badge}>{t("common.status.inactive")}</span>
+              )}
+            </td>
+            <td className={tableStyles.labelled} data-label={t("articles.column.vendor")}>
+              <Reference name={article.vendor.name} isActive={article.vendor.isActive} />
+            </td>
+            <td className={tableStyles.labelled} data-label={t("articles.column.category")}>
+              <Reference name={article.category.displayName} isActive={article.category.isActive} />
+            </td>
+            {!list && (
+              <td className={tableStyles.numeric} data-label={t("articles.column.buyingPrice")}>
+                {formatEuro(article.buyingPrice)}
+              </td>
+            )}
+            <td className={tableStyles.numeric} data-label={t("articles.column.sellingPrice")}>
+              {formatEuro(article.sellingPrice)}
+            </td>
+            {list ? (
+              <td className={tableStyles.actions}>{renderActions?.(article) /* US4 */}</td>
+            ) : (
+              <td className={tableStyles.labelled} data-label={t("articles.column.status")}>
+                {article.isActive ? t("common.status.active") : t("common.status.inactive")}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

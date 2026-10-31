@@ -12,7 +12,10 @@ public static class CategoryDisplayName
 /// <summary>The <c>CategoryRef</c> schema: a category as shown inside another item.</summary>
 public sealed record CategoryRef(Guid Id, string DisplayName, bool IsActive);
 
-/// <summary>The <c>Category</c> schema of the API contract; <see cref="Etag"/> changes whenever any category of the family changes.</summary>
+/// <summary>
+/// The <c>Category</c> schema of the API contract; <see cref="Etag"/> changes whenever any category of the family changes.
+/// <see cref="ActiveArticleCount"/> counts the active articles of the category, for a parent those of its subcategories (research R9).
+/// </summary>
 public sealed record CategoryResponse(
     Guid Id,
     string Name,
@@ -22,10 +25,11 @@ public sealed record CategoryResponse(
     bool IsActive,
     bool IsLeaf,
     int SubcategoryCount,
+    int ActiveArticleCount,
     string Etag)
 {
     /// <summary><paramref name="category"/> must have its <see cref="Category.ProceedsAccount"/> loaded; <paramref name="parentName"/> is <c>null</c> for top-level categories.</summary>
-    public static CategoryResponse From(Category category, string? parentName, int subcategoryCount) =>
+    public static CategoryResponse From(Category category, string? parentName, int subcategoryCount, int activeArticleCount) =>
         new(
             category.Id,
             category.Name,
@@ -35,6 +39,7 @@ public sealed record CategoryResponse(
             category.IsActive,
             subcategoryCount == 0,
             subcategoryCount,
+            activeArticleCount,
             Hosting.ETags.Format(category.RowVersion));
 }
 
@@ -51,6 +56,7 @@ public sealed record CategoryDetails(
     bool IsActive,
     bool IsLeaf,
     int SubcategoryCount,
+    int ActiveArticleCount,
     string Etag,
     ChangeStamp Created,
     ChangeStamp LastChanged,
@@ -67,6 +73,7 @@ public sealed record CategoryDetails(
             category.IsActive,
             category.IsLeaf,
             category.SubcategoryCount,
+            category.ActiveArticleCount,
             category.Etag,
             created,
             lastChanged,

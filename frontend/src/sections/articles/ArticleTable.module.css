@@ -1,0 +1,24 @@
+/* Column widths of the desktop table (ui-routes "Artikelliste"); on phones the rows are cards. */
+.muted {
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 768px) {
+  th.category {
+    width: 14rem;
+  }
+
+  th.status {
+    width: 8rem;
+  }
+
+  /* Without the delete action (Users) the column needs less room. */
+  th.actionsNarrow {
+    width: 9.5rem;
+    text-align: right;
+  }
+}
+
+th.actionsNarrow {
+  text-align: right;
+}

@@ -26,11 +26,11 @@ describe("AppShell", () => {
     expect(screen.queryByRole("button", { name: "Menü öffnen" })).toBeNull();
   });
 
-  it("shows the current section name and a burger instead of the tabs on the phone", () => {
+  it("shows the current page name and a burger instead of the tabs on the phone", () => {
     setViewport(true);
     renderApp("/artikelverwaltung");
     const header = screen.getByRole("banner");
-    expect(header.textContent).toContain("Artikelverwaltung");
+    expect(header.textContent).toContain("Artikelliste");
     expect(screen.queryByRole("navigation", { name: "Hauptmenü" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Benutzermenü" })).toBeNull();
     expect(screen.getByRole("button", { name: "Menü öffnen" })).toBeTruthy();
@@ -44,7 +44,7 @@ describe("AppShell", () => {
 
   it.each([
     ["/start", "Start"],
-    ["/artikelverwaltung", "Artikelverwaltung"],
+    ["/artikelverwaltung", "Artikelliste"],
     ["/admin", "Admin"],
     ["/gibt-es-nicht", "Seite nicht gefunden"],
   ])("sets the document title for %s", (path, section) => {
@@ -64,7 +64,7 @@ describe("AppShell", () => {
     const router = renderApp("/start");
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     await userEvent.click(nav.querySelector("a[href='/artikelverwaltung']")!);
-    expect(router.state.location.pathname).toBe("/artikelverwaltung");
+    expect(router.state.location.pathname).toBe("/artikelverwaltung/artikel");
     await userEvent.click(nav.querySelector("a[href='/start']")!);
     expect(router.state.location.pathname).toBe("/start");
     // /admin is left out on purpose: its index tiles load their counts.

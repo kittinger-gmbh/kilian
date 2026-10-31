@@ -38,6 +38,16 @@ public static class OpenApiExtensions
                     return "Category";
                 }
 
+                if (type.Type == typeof(Articles.ArticleEanResponse))
+                {
+                    return "ArticleEan";
+                }
+
+                if (type.Type == typeof(Articles.ArticleResponse))
+                {
+                    return "Article";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -157,7 +167,7 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked"]),
+                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles"]),
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["blockedBy"] = new OpenApiSchema
                                     {
@@ -180,12 +190,70 @@ public static class OpenApiExtensions
                     // Delete and active operations refuse with a MasterDataRefusal on 409.
                     foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                     {
-                        if (operation.OperationId is "deleteTaxRate" or "deleteProceedsAccount" or "setProceedsAccountActive" or "deleteCategory"
+                        if (operation.OperationId is "deleteTaxRate" or "deleteProceedsAccount" or "setProceedsAccountActive" or "deleteCategory" or "deleteVendor"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
                             {
                                 ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("MasterDataRefusal", document) },
+                            };
+                        }
+                    }
+                }
+
+                // A missing generateCustomEan means false (the C# record has no default, the contract does).
+                if (schemas.TryGetValue("ArticleInput", out var articleInput) && articleInput is OpenApiSchema { Required: { } articleRequired })
+                {
+                    articleRequired.Remove("generateCustomEan");
+                }
+
+                // Refusals of an article write that are not field errors (contract: ArticleRefusal).
+                if (schemas.ContainsKey("ProblemDetails"))
+                {
+                    schemas["ArticleRefusal"] = new OpenApiSchema
+                    {
+                        AllOf =
+                        [
+                            new OpenApiSchemaReference("ProblemDetails", document),
+                            new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.Object,
+                                Required = new HashSet<string> { "code" },
+                                Properties = new Dictionary<string, IOpenApiSchema>
+                                {
+                                    ["code"] = EnumSchema(["eanAssigned", "customRangeExhausted"]),
+                                    ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                    ["article"] = new OpenApiSchema
+                                    {
+                                        Type = JsonSchemaType.Object,
+                                        Required = new HashSet<string> { "id", "articleNumber", "name" },
+                                        Properties = new Dictionary<string, IOpenApiSchema>
+                                        {
+                                            ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                            ["articleNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                                            ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                    };
+
+                    // Creating an article is refused with a field error or an ArticleRefusal on 409.
+                    foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                    {
+                        if (operation.OperationId is "createArticle"
+                            && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+                        {
+                            conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                            {
+                                ["application/problem+json"] = new()
+                                {
+                                    Schema = new OpenApiSchema
+                                    {
+                                        OneOf = [new OpenApiSchemaReference("ValidationProblemDetails", document), new OpenApiSchemaReference("ArticleRefusal", document)],
+                                    },
+                                },
                             };
                         }
                     }
@@ -305,6 +373,22 @@ public static class OpenApiExtensions
                         Description = "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
                         Schema = new OpenApiSchema { Type = JsonSchemaType.String },
                     });
+                }
+
+                foreach (var query in context.Description.ActionDescriptor.EndpointMetadata.OfType<QueryDocumentation>())
+                {
+                    operation.Parameters ??= [];
+                    foreach (var parameter in query.Parameters)
+                    {
+                        operation.Parameters.Add(new OpenApiParameter
+                        {
+                            Name = parameter.Name,
+                            In = ParameterLocation.Query,
+                            Required = false,
+                            Description = parameter.Description,
+                            Schema = new OpenApiSchema { Type = parameter.Type },
+                        });
+                    }
                 }
 
                 var anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();

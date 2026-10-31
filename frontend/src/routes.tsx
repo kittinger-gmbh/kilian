@@ -10,7 +10,10 @@ import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
 import TaxRatesPage from "./sections/admin/taxRates/TaxRatesPage";
 import VendorDetailsPage from "./sections/admin/vendors/VendorDetailsPage";
 import VendorsPage from "./sections/admin/vendors/VendorsPage";
-import { ArticlesPage } from "./sections/articles/ArticlesPage";
+import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
+import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
+import { ArticleListPage } from "./sections/articles/ArticleListPage";
+import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
 import { StartPage } from "./sections/start/StartPage";
 import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
@@ -34,10 +37,57 @@ export const routes: RouteObject[] = [
         path: "/artikelverwaltung",
         element: (
           <RequirePermission permission="sections.articles.view">
-            <ArticlesPage />
+            <Navigate to="/artikelverwaltung/artikel" replace />
           </RequirePermission>
         ),
         handle: { title: t("nav.articles") },
+      },
+      {
+        path: "/artikelverwaltung/artikel",
+        element: (
+          <RequirePermission permission="articles.view">
+            <ArticleListPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("articles.list.title") },
+      },
+      {
+        path: "/artikelverwaltung/artikel/neu",
+        element: (
+          <RequirePermission permission="articles.edit">
+            <ArticleFormPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("articles.new.title") },
+      },
+      {
+        path: "/artikelverwaltung/artikel/:id",
+        element: (
+          <RequirePermission permission="articles.view">
+            <ArticleDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{name} – KILIAN" once the article is loaded.
+        handle: { title: t("articles.details.title") },
+      },
+      {
+        path: "/artikelverwaltung/artikel/:id/bearbeiten",
+        element: (
+          <RequirePermission permission="articles.edit">
+            <ArticleFormPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{name} bearbeiten" once the article is loaded.
+        handle: { title: t("articles.edit.title") },
+      },
+      {
+        path: "/artikelverwaltung/suche",
+        element: (
+          <RequirePermission permission="articles.view">
+            <ArticleSearchPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("articles.search.title") },
       },
       {
         path: "/admin",

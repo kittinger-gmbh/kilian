@@ -42,6 +42,7 @@ interface Vendor {
   calculationFactor: number;
   isActive: boolean;
   etag: string;
+  activeArticleCount: number;
 }
 
 const fetchMock = vi.fn();
@@ -54,12 +55,13 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
-const vendor = (id: string, name: string, isActive: boolean): Vendor => ({
+const vendor = (id: string, name: string, isActive: boolean, activeArticleCount = 0): Vendor => ({
   id,
   name,
   calculationFactor: 2.5,
   isActive,
   etag: `"${id}-v1"`,
+  activeArticleCount,
 });
 
 const deletes = () =>
@@ -75,6 +77,16 @@ function serve() {
     if (match && init?.method === "DELETE") {
       const target = vendors.find((v) => v.id === match[1]);
       if (!target) return Promise.resolve(json(404, { status: 404, traceId: "t" }));
+      if (target.activeArticleCount > 0) {
+        return Promise.resolve(
+          json(409, {
+            status: 409,
+            traceId: "t",
+            code: "hasArticles",
+            count: target.activeArticleCount,
+          }),
+        );
+      }
       const ifMatch = (init.headers as Record<string, string>)["If-Match"];
       if (ifMatch !== target.etag) return Promise.resolve(json(412, { status: 412, traceId: "t" }));
       vendors = vendors.filter((v) => v.id !== target.id);
@@ -278,6 +290,41 @@ describe("VendorsPage: delete confirmation (US4)", () => {
     await waitFor(() => expect(gets().length).toBeGreaterThan(before));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await waitFor(() => expect(screen.queryByRole("row", { name: /Bunt AG/ })).toBeNull());
+  });
+
+  it("refuses a vendor with articles: 409 hasArticles closes the dialog, names the count and keeps the row", async () => {
+    vendors[1] = vendor("2", "Bunt AG", true, 3);
+    renderPage();
+    const dialog = await openFor("Bunt AG");
+
+    await userEvent.click(confirmIn(dialog));
+
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(
+        t("vendors.hasArticles", { name: "Bunt AG", count: 3 }),
+      ),
+    );
+    expect(alertRegion().textContent).toContain(
+      "Der Lieferant „Bunt AG“ hat noch 3 Artikel und kann nicht gelöscht werden. Sie können ihn stattdessen deaktivieren oder zuerst seine Artikel löschen.",
+    );
+    expect(deletes()).toHaveLength(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("row", { name: /Bunt AG/ })).toBeTruthy();
+    expect(statusRegion().textContent).toBe("");
+  });
+
+  it("uses the same sentence for one article", async () => {
+    vendors[1] = vendor("2", "Bunt AG", true, 1);
+    renderPage();
+    const dialog = await openFor("Bunt AG");
+
+    await userEvent.click(confirmIn(dialog));
+
+    await waitFor(() =>
+      expect(alertRegion().textContent).toContain(
+        "Der Lieferant „Bunt AG“ hat noch 1 Artikel und kann nicht gelöscht werden.",
+      ),
+    );
   });
 
   it("keeps the dialog open and shows saveFailed after a network failure, then allows a retry", async () => {

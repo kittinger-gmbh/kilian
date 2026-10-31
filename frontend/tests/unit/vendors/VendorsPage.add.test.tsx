@@ -37,6 +37,7 @@ interface Vendor {
   calculationFactor: number;
   isActive: boolean;
   etag: string;
+  activeArticleCount: number;
 }
 
 const fetchMock = vi.fn();
@@ -64,6 +65,7 @@ function serve() {
         id: `00000000-0000-0000-0000-00000000000${vendors.length + 1}`,
         name: body.name.trim(),
         calculationFactor: body.calculationFactor,
+        activeArticleCount: 0,
         isActive: true,
         etag: '"0000000000000001"',
       };
@@ -144,8 +146,22 @@ describe("VendorsPage: add and list (US1)", () => {
 
   it("lists name and factor formatted with a decimal comma", async () => {
     vendors = [
-      { id: "1", name: "Dekowelt GmbH", calculationFactor: 2.5, isActive: true, etag: '"1"' },
-      { id: "2", name: "Papierhaus", calculationFactor: 1, isActive: true, etag: '"2"' },
+      {
+        id: "1",
+        name: "Dekowelt GmbH",
+        calculationFactor: 2.5,
+        isActive: true,
+        activeArticleCount: 0,
+        etag: '"1"',
+      },
+      {
+        id: "2",
+        name: "Papierhaus",
+        calculationFactor: 1,
+        isActive: true,
+        activeArticleCount: 0,
+        etag: '"2"',
+      },
     ];
     renderPage();
 
@@ -259,7 +275,14 @@ describe("VendorsPage: add and list (US1)", () => {
 
   it("shows a server 409 duplicate at the name field and keeps the values", async () => {
     vendors = [
-      { id: "1", name: "Dekowelt GmbH", calculationFactor: 2.5, isActive: true, etag: '"1"' },
+      {
+        id: "1",
+        name: "Dekowelt GmbH",
+        calculationFactor: 2.5,
+        isActive: true,
+        activeArticleCount: 0,
+        etag: '"1"',
+      },
     ];
     renderPage();
     await screen.findByRole("table");
@@ -385,7 +408,14 @@ describe("VendorsPage: add and list (US1)", () => {
 
   it("has no axe violations on the page, with a list and with the dialog open", async () => {
     vendors = [
-      { id: "1", name: "Dekowelt GmbH", calculationFactor: 2.5, isActive: true, etag: '"1"' },
+      {
+        id: "1",
+        name: "Dekowelt GmbH",
+        calculationFactor: 2.5,
+        isActive: true,
+        activeArticleCount: 0,
+        etag: '"1"',
+      },
     ];
     const { container } = renderPage();
     await screen.findByRole("table");

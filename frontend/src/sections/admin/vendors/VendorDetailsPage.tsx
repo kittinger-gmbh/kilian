@@ -106,7 +106,12 @@ export default function VendorDetailsPage() {
     if (result.kind === "failed") return true;
     const kind = pending;
     setPending(null);
-    if (result.kind === "gone") {
+    if (result.kind === "hasArticles") {
+      setMessage({
+        tone: "error",
+        text: t("vendors.hasArticles", { name: vendor.name, count: result.count }),
+      });
+    } else if (result.kind === "gone") {
       leave({ tone: "error", text: t("vendors.gone") });
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("vendors.conflict") });
@@ -205,6 +210,10 @@ export default function VendorDetailsPage() {
         <div>
           <dt>{t("vendors.column.factor")}</dt>
           <dd className={styles.number}>{formatCalculationFactor(vendor.calculationFactor)}</dd>
+        </div>
+        <div>
+          <dt>{t("vendors.column.activeArticles")}</dt>
+          <dd className={styles.number}>{vendor.activeArticleCount.toLocaleString("de-DE")}</dd>
         </div>
         <div>
           <dt>{t("vendors.details.status")}</dt>

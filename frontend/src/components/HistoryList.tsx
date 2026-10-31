@@ -33,6 +33,8 @@ export interface HistoryFormat {
   fieldLabels: Readonly<Record<string, string>>;
   /** Formats one value of `field`; the default shows primitives as text and `isActive` as status. */
   formatValue?: (field: string, value: HistoryValue) => string;
+  /** Whole text of one change line when it does not read as "label: value" (e.g. "EAN hinzugefügt: …"). */
+  formatLine?: (entry: HistoryEntry, change: HistoryChange) => string | undefined;
 }
 
 export interface HistorySectionProps extends HistoryFormat {
@@ -109,6 +111,10 @@ function FieldLine({
   format: HistoryFormat;
 }) {
   const show = format.formatValue ?? defaultFormatValue;
+  const whole = format.formatLine?.(entry, change);
+  if (whole !== undefined) {
+    return <div className={styles.line}>{whole}</div>;
+  }
   const field = t("common.history.field.label", {
     field: format.fieldLabels[change.field] ?? change.field,
   });
