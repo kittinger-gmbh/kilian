@@ -52,6 +52,16 @@ Other rules:
 - If the Podman machine is not running, `podman machine start` is acceptable; anything beyond that, ask first.
 - Do not commit build output or caches that a container run created (`bin/`, `obj/`, `dist/`, `node_modules/`); check `git status` afterwards.
 
+## Model choice for tasks
+
+When `/speckit-tasks` assigns models, or when implementation tasks are delegated to subagents:
+
+- Assign each task the most cost-effective of Haiku and Sonnet. Haiku is the default, including for running the test suites; assign Sonnet only where Haiku is likely to fail and a retry costs more (transactions and locking, race tests, migrations, a new UI pattern, complex state handling).
+- Never use Opus.
+- If a task fails twice on Haiku (tests stay red, or the result contradicts the design documents), escalate it to Sonnet.
+- If a task fails twice on Sonnet, stop work on it and ask the maintainer, with what was tried, which tests fail and the suspected cause. Independent tasks may continue.
+- Record every escalation in the PR description.
+
 ## Before submitting a PR
 
 All tests must pass locally first, including the Playwright e2e tests: frontend unit tests, lint, typecheck, backend tests and the e2e suite against the locally built image (`podman build -t kilian:ci .`, then the container setup from the CI `image-e2e` job). Run them in Podman as described above. Do not open or update a PR on the hope that CI will sort it out; if a suite cannot run locally, say so explicitly in the PR description.
