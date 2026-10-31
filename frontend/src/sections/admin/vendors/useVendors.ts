@@ -15,8 +15,7 @@ import type { VendorListItem } from "./VendorList";
 import type { SubmitResult, VendorInput } from "./VendorFormDialog";
 import type { HistoryEntry, Stamp } from "../../../components/HistoryList";
 
-// `activeArticleCount` is added by the backend in feature 004 (US6); until the schema is regenerated it is typed here.
-type VendorDto = components["schemas"]["Vendor"] & { activeArticleCount: number };
+type VendorDto = components["schemas"]["Vendor"];
 
 export type VendorsState =
   | { status: "loading" }
@@ -40,16 +39,20 @@ export interface VendorDetails {
 export type CreateResult = SubmitResult & { vendor?: VendorListItem };
 
 function toItem(vendor: VendorDto): VendorListItem {
-  return { ...vendor, calculationFactor: Number(vendor.calculationFactor) };
+  return {
+    ...vendor,
+    calculationFactor: Number(vendor.calculationFactor),
+    activeArticleCount: Number(vendor.activeArticleCount),
+  };
 }
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
 /** Reads one vendor with its ETag and change stamps. Rejects (NotFoundError on 404). */
 async function readVendor(api: ApiClient, id: string): Promise<VendorDetails> {
-  const dto = await api.getJson<
-    components["schemas"]["VendorDetails"] & { activeArticleCount: number }
-  >(`/api/vendors/${encodeURIComponent(id)}`);
+  const dto = await api.getJson<components["schemas"]["VendorDetails"]>(
+    `/api/vendors/${encodeURIComponent(id)}`,
+  );
   const stamp = (s: components["schemas"]["ChangeStamp"]): Stamp => ({
     at: s.at,
     by: s.by ?? undefined,

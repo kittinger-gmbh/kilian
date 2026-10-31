@@ -54,6 +54,7 @@ function toItem(category: CategoryListItem): CategoryListItem {
   return {
     ...category,
     subcategoryCount: Number(category.subcategoryCount),
+    activeArticleCount: Number(category.activeArticleCount),
     proceedsAccount: {
       ...category.proceedsAccount,
       accountNumber: Number(category.proceedsAccount.accountNumber),

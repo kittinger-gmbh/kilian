@@ -363,7 +363,26 @@ export interface paths {
         };
         /** One article with its EANs and created/last changed */
         get: operations["getArticle"];
-        put?: never;
+        /** Replace name, vendor, category, prices and EAN list of an article */
+        put: operations["updateArticle"];
+        post?: never;
+        /** Permanently delete an article with its EANs */
+        delete: operations["deleteArticle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/articles/{id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Deactivate or reactivate an article */
+        put: operations["setArticleActive"];
         post?: never;
         delete?: never;
         options?: never;
@@ -523,6 +542,8 @@ export interface components {
             isLeaf: boolean;
             /** Format: int32 */
             subcategoryCount: number | string;
+            /** Format: int32 */
+            activeArticleCount: number | string;
             etag: string;
         };
         CategoryDetails: {
@@ -537,6 +558,8 @@ export interface components {
             isLeaf: boolean;
             /** Format: int32 */
             subcategoryCount: number | string;
+            /** Format: int32 */
+            activeArticleCount: number | string;
             etag: string;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
@@ -611,7 +634,7 @@ export interface components {
         HistoryEvent: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted";
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "inUse" | "reactivationBlocked";
+            code: "inUse" | "reactivationBlocked" | "hasArticles";
             count?: number;
             blockedBy?: {
                 /** @enum {string} */
@@ -733,6 +756,8 @@ export interface components {
             /** Format: double */
             calculationFactor: number | string;
             isActive: boolean;
+            /** Format: int32 */
+            activeArticleCount: number | string;
             etag: string;
         };
         VendorActiveInput: {
@@ -1194,6 +1219,15 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["MasterDataRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -2746,7 +2780,30 @@ export interface operations {
     };
     listArticles: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Name contains `q`, or an EAN contains the digits of `q` (spaces and hyphens removed). 13 digits → exact EAN match. */
+                q?: string;
+                /** @description Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation. */
+                name?: string;
+                /** @description Vendor (GUID). */
+                vendorId?: string;
+                /** @description Category (GUID); a parent category includes its subcategories. */
+                categoryId?: string;
+                /** @description Inclusive lower bound of the selling price. */
+                sellingPriceFrom?: number;
+                /** @description Inclusive upper bound of the selling price. */
+                sellingPriceTo?: number;
+                /** @description Inclusive lower bound of the buying price. */
+                buyingPriceFrom?: number;
+                /** @description Inclusive upper bound of the buying price. */
+                buyingPriceTo?: number;
+                /** @description Contained in an EAN; each `?` is exactly one unknown digit. 1 to 13 digits or `?`. */
+                ean?: string;
+                /** @description `active` (default), `inactive` or `all`. */
+                status?: string;
+                /** @description 1-based page; beyond the last page the last page is returned. */
+                page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2905,6 +2962,277 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateArticle: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteArticle: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setArticleActive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Precondition Required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

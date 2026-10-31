@@ -484,6 +484,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDataRefusal"
+                }
+              }
+            }
+          },
           "412": {
             "description": "Precondition Failed",
             "content": {
@@ -3395,6 +3405,7 @@
           "isActive",
           "isLeaf",
           "subcategoryCount",
+          "activeArticleCount",
           "etag"
         ],
         "type": "object",
@@ -3433,6 +3444,14 @@
             ],
             "format": "int32"
           },
+          "activeArticleCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
           "etag": {
             "type": "string"
           }
@@ -3448,6 +3467,7 @@
           "isActive",
           "isLeaf",
           "subcategoryCount",
+          "activeArticleCount",
           "etag",
           "created",
           "lastChanged",
@@ -3483,6 +3503,14 @@
             "type": "boolean"
           },
           "subcategoryCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "activeArticleCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -3810,7 +3838,8 @@
               "code": {
                 "enum": [
                   "inUse",
-                  "reactivationBlocked"
+                  "reactivationBlocked",
+                  "hasArticles"
                 ],
                 "type": "string"
               },
@@ -4286,6 +4315,7 @@
           "name",
           "calculationFactor",
           "isActive",
+          "activeArticleCount",
           "etag"
         ],
         "type": "object",
@@ -4307,6 +4337,14 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "activeArticleCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "etag": {
             "type": "string"

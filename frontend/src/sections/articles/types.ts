@@ -7,24 +7,24 @@ export type ChangeStamp = components["schemas"]["ChangeStamp"];
 export type ArticleDetails = components["schemas"]["ArticleDetails"];
 export type ArticleEan = components["schemas"]["ArticleEan"];
 
-// Article and ArticlePage until the backend publishes them (contracts/openapi.yaml).
-export interface Article {
-  id: string;
+// The generated schemas type 32-bit and double numbers as `number | string`; the API sends numbers, so the list types narrow them.
+type GeneratedArticle = components["schemas"]["Article"];
+type GeneratedArticlePage = components["schemas"]["ArticlePage"];
+
+export type Article = Omit<GeneratedArticle, "articleNumber" | "buyingPrice" | "sellingPrice"> & {
   articleNumber: number;
-  name: string;
-  vendor: components["schemas"]["VendorRef"];
-  category: components["schemas"]["CategoryRef"];
   buyingPrice: number;
   sellingPrice: number;
-  isActive: boolean;
-  etag: string;
-}
+};
 
-export interface ArticlePage {
+export type ArticlePage = Omit<
+  GeneratedArticlePage,
+  "items" | "page" | "pageSize" | "pageCount" | "matchCount" | "totalCount"
+> & {
   items: Article[];
   page: number;
   pageSize: number;
   pageCount: number;
   matchCount: number;
   totalCount: number;
-}
+};

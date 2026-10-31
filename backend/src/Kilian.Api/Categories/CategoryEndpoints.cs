@@ -111,34 +111,34 @@ public static class CategoryEndpoints
         return endpoints;
     }
 
-    private sealed record Row(Category Category, ProceedsAccount Account, string? ParentName, int SubcategoryCount)
+    private sealed record Row(Category Category, ProceedsAccount Account, string? ParentName, int SubcategoryCount, int ActiveArticleCount)
     {
         public CategoryResponse ToResponse()
         {
             Category.ProceedsAccount = Account;
-            return CategoryResponse.From(Category, ParentName, SubcategoryCount);
+            return CategoryResponse.From(Category, ParentName, SubcategoryCount, ActiveArticleCount);
         }
     }
 
     private static async Task<IResult> ListCategories(KilianDbContext db, CancellationToken cancellationToken)
     {
-        // One query: account by join, parent name by left join, subcategory count as a correlated subquery; tree order in the database.
+        // One query: account by join, parent name by left join, subcategory and active article counts as correlated subqueries (research R9); tree order in the database.
         var rows = await db.Categories.AsNoTracking()
             .OrderBy(c => c.ParentId == null ? c.Name : c.Parent!.Name)
             .ThenBy(c => c.ParentId == null ? 0 : 1)
             .ThenBy(c => c.Name)
-            .Select(c => new { Category = c, Account = c.ProceedsAccount!, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id) })
+            .Select(c => new { Category = c, Account = c.ProceedsAccount!, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id), ArticleCount = db.Articles.Count(a => a.IsActive && (a.CategoryId == c.Id || a.Category!.ParentId == c.Id)) })
             .ToListAsync(cancellationToken);
-        return Results.Ok(rows.Select(row => new Row(row.Category, row.Account, row.ParentName, row.Count).ToResponse()));
+        return Results.Ok(rows.Select(row => new Row(row.Category, row.Account, row.ParentName, row.Count, row.ArticleCount).ToResponse()));
     }
 
     private static async Task<Row?> LoadRow(KilianDbContext db, Guid id, CancellationToken cancellationToken)
     {
         var row = await db.Categories.AsNoTracking()
             .Where(c => c.Id == id)
-            .Select(c => new { Category = c, Account = c.ProceedsAccount!, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id) })
+            .Select(c => new { Category = c, Account = c.ProceedsAccount!, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id), ArticleCount = db.Articles.Count(a => a.IsActive && (a.CategoryId == c.Id || a.Category!.ParentId == c.Id)) })
             .FirstOrDefaultAsync(cancellationToken);
-        return row is null ? null : new Row(row.Category, row.Account, row.ParentName, row.Count);
+        return row is null ? null : new Row(row.Category, row.Account, row.ParentName, row.Count, row.ArticleCount);
     }
 
     private static async Task<IResult> GetCategory(Guid id, HttpContext context, KilianDbContext db, ILoggerFactory loggers, CancellationToken cancellationToken)
@@ -200,7 +200,6 @@ public static class CategoryEndpoints
         var parentId = input.ParentId;
         var logger = loggers.CreateLogger(LogCategory);
 
-        // Article feature (research R12): refuse here when the parent is a leaf that already has articles.
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
@@ -239,7 +238,14 @@ public static class CategoryEndpoints
             await AddDuplicateError(db, conflicts, null, parentId, name, cancellationToken);
             if (conflicts.Count > 0)
             {
-                return new CreateOutcome(null, null, conflicts);
+                return new CreateOutcome(null, null, conflicts, 0);
+            }
+
+            // Research R12: a leaf with articles cannot become a parent. The parent row is locked above and an article takes a
+            // shared lock on its category, so the count cannot change before this transaction ends.
+            if (parent is not null && await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == parent.Id, cancellationToken) is var parentArticles and > 0)
+            {
+                return new CreateOutcome(null, null, null, parentArticles);
             }
 
             var category = new Category
@@ -261,11 +267,16 @@ public static class CategoryEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
-                return new CreateOutcome(null, null, null);
+                return new CreateOutcome(null, null, null, 0);
             }
 
-            return new CreateOutcome(category, parent?.Name, null);
+            return new CreateOutcome(category, parent?.Name, null, 0);
         });
+
+        if (outcome.HasArticles > 0)
+        {
+            return HasArticles(logger, HistoryEvent.Created, parentId!.Value, outcome.HasArticles);
+        }
 
         if (outcome.Category is null)
         {
@@ -287,7 +298,7 @@ public static class CategoryEndpoints
         var category = outcome.Category;
         logger.LogInformation("Category {Id} {Event}", category.Id, HistoryEvent.Created);
 
-        var body = CategoryResponse.From(category, outcome.ParentName, 0);
+        var body = CategoryResponse.From(category, outcome.ParentName, 0, 0);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/categories/{category.Id}", body);
     }
@@ -426,7 +437,7 @@ public static class CategoryEndpoints
         }
 
         var count = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, cancellationToken);
-        var body = CategoryResponse.From(saved, outcome.ParentName, count);
+        var body = CategoryResponse.From(saved, outcome.ParentName, count, await CountActiveArticles(db, id, cancellationToken));
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -581,7 +592,7 @@ public static class CategoryEndpoints
             logger.LogInformation("Category {Id} {Event}, {CascadeCount} cascaded", id, historyEvent, result.Changed.Count - 1);
         }
 
-        var body = new CategoryStatusChange(CategoryResponse.From(result.Target, result.ParentName, result.SubcategoryCount), result.Changed);
+        var body = new CategoryStatusChange(CategoryResponse.From(result.Target, result.ParentName, result.SubcategoryCount, await CountActiveArticles(db, id, cancellationToken)), result.Changed);
         context.Response.Headers.ETag = body.Category.Etag;
         return Results.Ok(body);
     }
@@ -633,7 +644,13 @@ public static class CategoryEndpoints
                 return InUse(logger, id, subcategories);
             }
 
-            // Article feature (research R12): refuse here when the category has articles.
+            // Research R12: articles of any status block the delete. The foreign key of the articles is the backstop (see the catch below).
+            var articles = await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == id, cancellationToken);
+            if (articles > 0)
+            {
+                return HasArticles(logger, HistoryEvent.Deleted, id, articles);
+            }
+
             category.Parent = parent;
             category.ProceedsAccount = await db.ProceedsAccounts.FirstAsync(a => a.Id == category.ProceedsAccountId, cancellationToken);
             db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, CategoryHistory.Deleted(category)));
@@ -651,15 +668,21 @@ public static class CategoryEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
-                // Backstop: a subcategory was added although the parent is locked.
+                // Backstop: a subcategory or an article was added although the parent is locked.
                 db.ChangeTracker.Clear();
                 var count = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, cancellationToken);
-                if (count == 0)
+                if (count > 0)
+                {
+                    return InUse(logger, id, count);
+                }
+
+                var late = await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == id, cancellationToken);
+                if (late == 0)
                 {
                     throw;
                 }
 
-                return InUse(logger, id, count);
+                return HasArticles(logger, HistoryEvent.Deleted, id, late);
             }
 
             logger.LogInformation("Category {Id} {Event}", id, HistoryEvent.Deleted);
@@ -673,7 +696,7 @@ public static class CategoryEndpoints
 
     private sealed record StatusOutcome(StatusResult? Result, IResult? Refusal);
 
-    private sealed record CreateOutcome(Category? Category, string? ParentName, Dictionary<string, string[]>? Conflicts);
+    private sealed record CreateOutcome(Category? Category, string? ParentName, Dictionary<string, string[]>? Conflicts, int HasArticles);
 
     private sealed record UpdateOutcome(Category? View, string? ParentName, IResult? Refusal, bool Changed);
 
@@ -752,6 +775,18 @@ public static class CategoryEndpoints
                 },
             });
     }
+
+    private static IResult HasArticles(ILogger logger, HistoryEvent historyEvent, Guid id, int count)
+    {
+        logger.LogInformation("Category {Id} {Event} refused, {Code}", id, historyEvent, "hasArticles");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasArticles", ["count"] = count });
+    }
+
+    /// <summary>Active articles of one category, for a parent those of its subcategories (research R9); the list counts them in the list query.</summary>
+    private static Task<int> CountActiveArticles(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
+        db.Articles.AsNoTracking().CountAsync(a => a.IsActive && (a.CategoryId == id || a.Category!.ParentId == id), cancellationToken);
 
     private static IResult InUse(ILogger logger, Guid id, int count)
     {

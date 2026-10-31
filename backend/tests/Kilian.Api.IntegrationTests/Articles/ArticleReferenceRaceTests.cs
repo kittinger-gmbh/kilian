@@ -107,8 +107,11 @@ public sealed class ArticleReferenceRaceTests : IClassFixture<KilianFactory>
             if (create.StatusCode == HttpStatusCode.Created)
             {
                 Assert.Equal(1, stored);
-                // US6 (hasArticles) tightens this: the subcategory is refused (409) when the article committed first.
-                Assert.Contains(subcategory.StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict });
+                // The article committed first: the subcategory is refused with hasArticles (US6).
+                Assert.Equal(HttpStatusCode.Conflict, subcategory.StatusCode);
+                var problem = await ReadJson(subcategory);
+                Assert.Equal("hasArticles", problem.GetProperty("code").GetString());
+                Assert.Equal(1, problem.GetProperty("count").GetInt32());
             }
             else
             {
@@ -137,8 +140,11 @@ public sealed class ArticleReferenceRaceTests : IClassFixture<KilianFactory>
             var (create, delete) = (responses[0], responses[1]);
             if (create.StatusCode == HttpStatusCode.Created)
             {
-                // The foreign key keeps the vendor. US6 turns the refusal into 409 hasArticles; until then the database error surfaces.
-                Assert.NotEqual(HttpStatusCode.NoContent, delete.StatusCode);
+                // The article committed first: the vendor is refused with hasArticles (US6) and stays.
+                Assert.Equal(HttpStatusCode.Conflict, delete.StatusCode);
+                var problem = await ReadJson(delete);
+                Assert.Equal("hasArticles", problem.GetProperty("code").GetString());
+                Assert.Equal(1, problem.GetProperty("count").GetInt32());
                 Assert.Equal(1, await _api.ArticleCount(seed.VendorId));
             }
             else

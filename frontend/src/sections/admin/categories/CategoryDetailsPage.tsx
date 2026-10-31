@@ -30,8 +30,7 @@ import {
 } from "./CategoryFormDialog";
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
 
-// `activeArticleCount` is added by the backend in feature 004 (US6); until the schema is regenerated it is typed here.
-type Dto = components["schemas"]["CategoryDetails"] & { activeArticleCount: number };
+type Dto = components["schemas"]["CategoryDetails"];
 type AccountDto = components["schemas"]["ProceedsAccountRef"];
 
 const LIST = "/admin/kategorien";
@@ -48,7 +47,7 @@ const toListItem = (dto: Dto): CategoryListItem => ({
   isActive: dto.isActive,
   isLeaf: dto.isLeaf,
   subcategoryCount: Number(dto.subcategoryCount),
-  activeArticleCount: dto.activeArticleCount,
+  activeArticleCount: Number(dto.activeArticleCount),
   etag: dto.etag,
 });
 
