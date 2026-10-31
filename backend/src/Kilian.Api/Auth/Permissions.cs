@@ -7,7 +7,10 @@ namespace Kilian.Api.Auth;
 public static class Permissions
 {
     public const string StartView = "sections.start.view";
-    public const string ArticlesView = "sections.articles.view";
+    public const string ArticlesSectionView = "sections.articles.view";
+    public const string ArticlesView = "articles.view";
+    public const string ArticlesEdit = "articles.edit";
+    public const string ArticlesDelete = "articles.delete";
     public const string AdminView = "sections.admin.view";
     public const string VendorsView = "vendors.view";
     public const string VendorsManage = "vendors.manage";
@@ -21,11 +24,12 @@ public static class Permissions
 
     public static readonly IReadOnlyList<string> All =
     [
-        StartView, ArticlesView, AdminView, VendorsView, VendorsManage,
+        StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, ArticlesDelete, AdminView, VendorsView, VendorsManage,
         TaxRatesView, TaxRatesManage, ProceedsAccountsView, ProceedsAccountsManage, CategoriesView, CategoriesManage,
     ];
 
-    public static readonly IReadOnlyList<string> UserGrants = [StartView, VendorsView, TaxRatesView, ProceedsAccountsView, CategoriesView];
+    public static readonly IReadOnlyList<string> UserGrants =
+        [StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, VendorsView, TaxRatesView, ProceedsAccountsView, CategoriesView];
 
     /// <summary><c>has(user, p) = role == Admin || (role == User &amp;&amp; p ∈ UserGrants)</c>.</summary>
     public static bool Has(string? role, string permission) =>

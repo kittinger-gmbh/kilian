@@ -40,7 +40,7 @@ test.describe("US1 sign-in", () => {
 
     expect((await me).status()).toBe(200);
     await expect(page.getByText(LOADING)).toHaveCount(0);
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung/artikel");
   });
 
   test("shows the signed-in user and signs out again", async ({ page }) => {

@@ -2868,6 +2868,9 @@
         "enum": [
           "sections.start.view",
           "sections.articles.view",
+          "articles.view",
+          "articles.edit",
+          "articles.delete",
           "sections.admin.view",
           "vendors.view",
           "vendors.manage",

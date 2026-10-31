@@ -8,7 +8,7 @@ import { de, t } from "../../src/i18n/de";
 const ADMIN_NAME = "Test Admin";
 const SECTIONS = [
   { path: "/start", label: t("nav.start") },
-  { path: "/artikelverwaltung", label: t("nav.articles") },
+  { path: "/artikelverwaltung/artikel", label: t("nav.articles") },
   { path: "/admin", label: t("nav.admin") },
 ] as const;
 
@@ -183,12 +183,12 @@ test.describe("US2 shell", () => {
     await signInAs(page, "/start");
 
     await goToSection(page, t("nav.articles"));
-    await expectPath(page, "/artikelverwaltung");
+    await expectPath(page, "/artikelverwaltung/artikel");
     await goToSection(page, t("nav.admin"));
     await expectPath(page, "/admin");
 
     await page.goBack();
-    await expectPath(page, "/artikelverwaltung");
+    await expectPath(page, "/artikelverwaltung/artikel");
     await expectActiveSection(page, t("nav.articles"));
 
     await page.goBack();
@@ -196,12 +196,12 @@ test.describe("US2 shell", () => {
     await expectActiveSection(page, t("nav.start"));
 
     await page.goForward();
-    await expectPath(page, "/artikelverwaltung");
+    await expectPath(page, "/artikelverwaltung/artikel");
     await expectActiveSection(page, t("nav.articles"));
 
     await page.reload();
     await expect(isPhone(page) ? burger(page) : mainNav(page)).toBeVisible();
-    await expectPath(page, "/artikelverwaltung");
+    await expectPath(page, "/artikelverwaltung/artikel");
     await expectActiveSection(page, t("nav.articles"));
   });
 

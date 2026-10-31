@@ -7,6 +7,7 @@ public enum HistoryEntityType : byte
     TaxRate = 1,
     ProceedsAccount = 2,
     Category = 3,
+    Article = 4,
 }
 
 /// <summary>The <c>HistoryEvent</c> schema.</summary>
@@ -40,10 +41,10 @@ public sealed class HistoryEntry
     /// <summary>UTC, from the injected <see cref="TimeProvider"/>; the same value for all entries of one action.</summary>
     public DateTimeOffset OccurredAt { get; set; }
 
-    /// <summary>Entra <c>oid</c> of the acting Admin. Personal data, never exposed.</summary>
+    /// <summary>Entra <c>oid</c> of the person who acted. Personal data, never exposed.</summary>
     public string ActorId { get; set; } = "";
 
-    /// <summary>Display name of the acting Admin at that time. Personal data, Admins only.</summary>
+    /// <summary>Display name of the person who acted at that time. Personal data, Admins only.</summary>
     public string ActorName { get; set; } = "";
 
     /// <summary>Set on cascaded category status changes: the category the Admin acted on.</summary>

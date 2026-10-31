@@ -1,3 +1,4 @@
+using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
@@ -48,6 +49,7 @@ app.MapVendors();
 app.MapTaxRates();
 app.MapProceedsAccounts();
 app.MapCategories();
+app.MapArticles();
 app.MapClientErrors();
 if (testAuthEnabled)
 {

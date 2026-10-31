@@ -113,3 +113,61 @@ describe("api client: 409 and 405", () => {
     expect((error as ApiError).status).toBe(405);
   });
 });
+
+describe("api client: article 409 refusals", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/artikelverwaltung/artikel/neu");
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("exposes the EAN and the assigned article for eanAssigned", async () => {
+    fetchMock.mockResolvedValue(
+      problem(409, {
+        code: "eanAssigned",
+        ean: "4006381333931",
+        article: {
+          id: "0195f6a0-0000-7000-8000-000000000002",
+          articleNumber: 17,
+          name: "Kerzenhalter",
+        },
+      }),
+    );
+    const error = (await setup()
+      .send("POST", "/api/articles", { body: {} })
+      .catch((e: unknown) => e)) as ConflictError;
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error.code).toBe("eanAssigned");
+    expect(error.ean).toBe("4006381333931");
+    expect(error.article).toEqual({
+      id: "0195f6a0-0000-7000-8000-000000000002",
+      articleNumber: 17,
+      name: "Kerzenhalter",
+    });
+    expect(error.count).toBeUndefined();
+  });
+
+  it("keeps customRangeExhausted without article details", async () => {
+    fetchMock.mockResolvedValue(problem(409, { code: "customRangeExhausted" }));
+    const error = (await setup()
+      .send("POST", "/api/articles", { body: {} })
+      .catch((e: unknown) => e)) as ConflictError;
+    expect(error.code).toBe("customRangeExhausted");
+    expect(error.ean).toBeUndefined();
+    expect(error.article).toBeUndefined();
+  });
+
+  it("exposes the count for hasArticles", async () => {
+    fetchMock.mockResolvedValue(problem(409, { code: "hasArticles", count: 4 }));
+    const error = (await setup()
+      .send("DELETE", "/api/vendors/v1", { etag: '"1"' })
+      .catch((e: unknown) => e)) as ConflictError;
+    expect(error.code).toBe("hasArticles");
+    expect(error.count).toBe(4);
+  });
+});

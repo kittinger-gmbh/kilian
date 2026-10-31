@@ -32,9 +32,9 @@ IsActive)`.
 | `Ean` | `varchar(13)`, **PK** | Normalised: 8 or 13 digits (UPC-A stored with leading `0`); valid GS1 check digit; CHECK `Ean NOT LIKE '%[^0-9]%' AND LEN(Ean) IN (8, 13)`. Unique across all articles (FR-016) |
 | `ArticleId` | `uniqueidentifier`, FK → `Articles.Id`, `ON DELETE CASCADE` | The article carrying the EAN; deleting the article frees its EANs (FR-003) |
 | `IsCustom` | computed, persisted `bit` | `LEN(Ean) = 13 AND LEFT(Ean, 7) = '2100000'` (FR-017) |
+| `CustomSlot` | computed, persisted `varchar(13)` | `''` for a custom EAN, else the EAN itself; only exists for the one-custom-EAN index (SQL Server allows no computed column in an index filter) |
 
-Indexes: PK `(Ean)` (complete-EAN lookup, SC-003); `(ArticleId)`; filtered unique `(ArticleId) WHERE
-IsCustom = 1` (at most one custom EAN per article).
+Indexes: PK `(Ean)` (complete-EAN lookup, SC-003); `(ArticleId)`; unique `(ArticleId, CustomSlot)` named `UX_ArticleEans_OneCustom` (at most one custom EAN per article; other EANs are unique by the PK anyway).
 
 Per article: 0–20 EANs (`tooMany` above).
 
