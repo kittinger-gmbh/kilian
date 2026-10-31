@@ -149,7 +149,15 @@ export function EanListField({
           }}
           onKeyDown={onKeyDown}
         />
-        <button type="button" className={styles.outline} onClick={add}>
+        <button
+          type="button"
+          className={styles.outline}
+          onClick={() => {
+            add();
+            // Focus stays in the field for the next EAN (contracts/ui-routes.md, "Accessibility").
+            input.current?.focus();
+          }}
+        >
           {t("articles.ean.add")}
         </button>
       </div>

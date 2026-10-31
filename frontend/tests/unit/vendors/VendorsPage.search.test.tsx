@@ -31,12 +31,14 @@ interface Vendor {
   calculationFactor: number;
   isActive: boolean;
   etag: string;
+  activeArticleCount: number;
 }
 
 const vendor = (id: string, name: string, isActive: boolean, factor = 2.5): Vendor => ({
   id,
   name,
   calculationFactor: factor,
+  activeArticleCount: 0,
   isActive,
   etag: `"${id}-v1"`,
 });

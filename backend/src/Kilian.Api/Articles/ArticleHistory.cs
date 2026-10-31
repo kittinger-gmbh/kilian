@@ -19,13 +19,41 @@ public static class ArticleHistory
         return changes;
     }
 
-    /// <summary>Completed by US4 (name, vendor, category, prices, EAN additions and removals).</summary>
-    public static IReadOnlyList<HistoryChange> Changed(Article before, Article after) =>
-        throw new NotImplementedException("Article changes are recorded by US4 (T045).");
+    /// <summary>
+    /// Name, vendor, category, prices and EAN additions and removals in one list; <c>isActive</c> is never listed (see <see cref="Deactivated"/>).
+    /// EANs follow the attributes: each removed EAN (old value, new null) first, then each added one (old null, new value). Empty when nothing changed.
+    /// </summary>
+    public static IReadOnlyList<HistoryChange> Changed(Article before, Article after)
+    {
+        var changes = HistoryChange.Changed(Snapshot(before), Snapshot(after)).Where(change => change.Field != "isActive").ToList();
 
-    /// <summary>Completed by US4 (all attributes and EANs as old values with New = null).</summary>
-    public static IReadOnlyList<HistoryChange> Deleted(Article article) =>
-        throw new NotImplementedException("Article deletion is recorded by US4 (T045).");
+        var keptEans = after.Eans.Select(ean => ean.Ean).ToHashSet(StringComparer.Ordinal);
+        var previousEans = before.Eans.Select(ean => ean.Ean).ToHashSet(StringComparer.Ordinal);
+        changes.AddRange(before.Eans
+            .Where(ean => !keptEans.Contains(ean.Ean))
+            .Select(ean => new HistoryChange("ean", EanValue(ean), null)));
+        changes.AddRange(after.Eans
+            .Where(ean => !previousEans.Contains(ean.Ean))
+            .Select(ean => new HistoryChange("ean", null, EanValue(ean))));
+        return changes;
+    }
+
+    /// <summary>The single <c>isActive</c> change true to false; empty when the flag did not change.</summary>
+    public static IReadOnlyList<HistoryChange> Deactivated(Article before, Article after) => IsActiveChange(before, after);
+
+    /// <summary>The single <c>isActive</c> change false to true; empty when the flag did not change.</summary>
+    public static IReadOnlyList<HistoryChange> Reactivated(Article before, Article after) => IsActiveChange(before, after);
+
+    /// <summary>Every tracked attribute of the deleted article as old value with New = null, its EANs included.</summary>
+    public static IReadOnlyList<HistoryChange> Deleted(Article article)
+    {
+        var changes = HistoryChange.Deleted(Snapshot(article)).ToList();
+        changes.AddRange(article.Eans.Select(ean => new HistoryChange("ean", EanValue(ean), null)));
+        return changes;
+    }
+
+    private static IReadOnlyList<HistoryChange> IsActiveChange(Article before, Article after) =>
+        HistoryChange.Changed(Snapshot(before), Snapshot(after)).Where(change => change.Field == "isActive").ToList();
 
     /// <summary>Tracked attributes in display order, as JSON values of their natural type.</summary>
     private static (string Field, JsonNode? Value)[] Snapshot(Article article) =>

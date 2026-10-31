@@ -343,7 +343,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** One page (50) of matching articles, with match and total counts */
+        get: operations["listArticles"];
         put?: never;
         /** Add an article (active) */
         post: operations["createArticle"];
@@ -436,6 +437,21 @@ export interface components {
             /** @enum {string} */
             authMode: "msal" | "test";
         };
+        Article: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            articleNumber: number | string;
+            name: string;
+            vendor: components["schemas"]["VendorRef"];
+            category: components["schemas"]["CategoryRef"];
+            /** Format: double */
+            buyingPrice: number | string;
+            /** Format: double */
+            sellingPrice: number | string;
+            isActive: boolean;
+            etag: string;
+        };
         ArticleDetails: {
             /** Format: uuid */
             id: string;
@@ -450,11 +466,11 @@ export interface components {
             sellingPrice: number | string;
             isActive: boolean;
             etag: string;
-            eans: components["schemas"]["ArticleEanResponse"][];
+            eans: components["schemas"]["ArticleEan"][];
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
         };
-        ArticleEanResponse: {
+        ArticleEan: {
             ean: string;
             isCustom: boolean;
         };
@@ -469,7 +485,31 @@ export interface components {
             /** Format: double */
             sellingPrice: null | number | string;
             eans: string[];
-            generateCustomEan: boolean;
+            generateCustomEan?: boolean;
+        };
+        ArticlePage: {
+            items: components["schemas"]["Article"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            pageCount: number | string;
+            /** Format: int32 */
+            matchCount: number | string;
+            /** Format: int32 */
+            totalCount: number | string;
+        };
+        ArticleRefusal: components["schemas"]["ProblemDetails"] & {
+            /** @enum {string} */
+            code: "eanAssigned" | "customRangeExhausted";
+            ean?: string;
+            article?: {
+                /** Format: uuid */
+                id: string;
+                articleNumber: number;
+                name: string;
+            };
         };
         Category: {
             /** Format: uuid */
@@ -2704,6 +2744,53 @@ export interface operations {
             };
         };
     };
+    listArticles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticlePage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     createArticle: {
         parameters: {
             query?: never;
@@ -2759,7 +2846,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"] | components["schemas"]["ArticleRefusal"];
                 };
             };
             /** @description Payload Too Large */

@@ -9,7 +9,8 @@ namespace Kilian.Api.UnitTests.Articles;
 //   public static ArticleQuery ArticleQuery.Parse(IQueryCollection query)   -> never throws; invalid values become field errors
 //   ArticleQuery: ArticleCriteria Criteria; IReadOnlyDictionary<string, string[]> Errors; bool IsValid
 //   ArticleCriteria: string? Search; IReadOnlyList<string> NameWords; Guid? VendorId; Guid? CategoryId;
-//       decimal? SellingPriceFrom; decimal? SellingPriceTo; ArticleStatusFilter Status (Active | Inactive | All); int Page
+//       decimal? SellingPriceFrom; decimal? SellingPriceTo; decimal? BuyingPriceFrom; decimal? BuyingPriceTo; string? Ean;
+//       ArticleStatusFilter Status (Active | Inactive | All); int Page
 //   An absent or empty parameter counts as absent. A repeated parameter uses its first value.
 public sealed class ArticleQueryTests
 {
@@ -39,6 +40,9 @@ public sealed class ArticleQueryTests
         Assert.Null(query.Criteria.CategoryId);
         Assert.Null(query.Criteria.SellingPriceFrom);
         Assert.Null(query.Criteria.SellingPriceTo);
+        Assert.Null(query.Criteria.BuyingPriceFrom);
+        Assert.Null(query.Criteria.BuyingPriceTo);
+        Assert.Null(query.Criteria.Ean);
         Assert.Equal(ArticleStatusFilter.Active, query.Criteria.Status);
         Assert.Equal(1, query.Criteria.Page);
     }
@@ -213,7 +217,8 @@ public sealed class ArticleQueryTests
     [InlineData("-0.01", "outOfRange")]
     [InlineData("-5", "outOfRange")]
     [InlineData("100000", "outOfRange")]
-    [InlineData("99999.991", "invalidNumber")]
+    [InlineData("99999.001", "invalidNumber")]
+    [InlineData("99999.991", "outOfRange")]
     public void Parse_SellingPrice_InvalidValues(string value, string code)
     {
         var query = Parse("sellingPriceTo", value);
@@ -297,5 +302,91 @@ public sealed class ArticleQueryTests
         Assert.Equal(["tooManyWords"], query.Errors["name"]);
         Assert.Equal(["invalidValue"], query.Errors["status"]);
         Assert.Equal(["outOfRange"], query.Errors["page"]);
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("1.5", 1.5)]
+    [InlineData("99999.99", 99999.99)]
+    public void Parse_BuyingPriceFrom_InRange_IsParsed(string value, double expected)
+    {
+        var query = Parse("buyingPriceFrom", value);
+
+        Assert.True(query.IsValid);
+        Assert.Equal((decimal)expected, query.Criteria.BuyingPriceFrom);
+    }
+
+    [Theory]
+    [InlineData("abc", "invalidNumber")]
+    [InlineData("12.345", "invalidNumber")]
+    [InlineData("-0.01", "outOfRange")]
+    [InlineData("100000", "outOfRange")]
+    public void Parse_BuyingPrice_InvalidValues(string value, string code)
+    {
+        var query = Parse("buyingPriceTo", value);
+
+        Assert.Equal([code], query.Errors["buyingPriceTo"]);
+        Assert.Null(query.Criteria.BuyingPriceTo);
+    }
+
+    [Fact]
+    public void Parse_BuyingPriceRange_FromAboveTo_IsRangeReversed_OnTheFromField()
+    {
+        var query = Parse(("buyingPriceFrom", "10"), ("buyingPriceTo", "5"));
+
+        Assert.Equal(["rangeReversed"], query.Errors["buyingPriceFrom"]);
+        Assert.False(query.Errors.ContainsKey("buyingPriceTo"));
+        Assert.False(query.IsValid);
+    }
+
+    [Fact]
+    public void Parse_BuyingAndSellingRanges_AreCheckedSeparately()
+    {
+        // Buying 10 to 20 and selling 1 to 5 are both valid ranges; they do not need to fit into each other.
+        var query = Parse(("buyingPriceFrom", "10"), ("buyingPriceTo", "20"), ("sellingPriceFrom", "1"), ("sellingPriceTo", "5"));
+
+        Assert.True(query.IsValid);
+        Assert.Equal(10m, query.Criteria.BuyingPriceFrom);
+        Assert.Equal(20m, query.Criteria.BuyingPriceTo);
+        Assert.Equal(1m, query.Criteria.SellingPriceFrom);
+        Assert.Equal(5m, query.Criteria.SellingPriceTo);
+    }
+
+    [Theory]
+    [InlineData("4")]
+    [InlineData("400638?33393?")]
+    [InlineData("4006381333931")]
+    [InlineData("?????????????")]
+    [InlineData("0?")]
+    public void Parse_Ean_DigitsAndQuestionMarks_UpToThirteen_AreKept(string value)
+    {
+        var query = Parse("ean", value);
+
+        Assert.True(query.IsValid);
+        Assert.Equal(value, query.Criteria.Ean);
+    }
+
+    [Theory]
+    [InlineData("40063a")]
+    [InlineData("400 638")]
+    [InlineData("400-638")]
+    [InlineData("4006381333931?")]
+    [InlineData("abc")]
+    [InlineData("?x")]
+    public void Parse_Ean_OtherCharactersOrMoreThanThirteen_IsInvalidPattern(string value)
+    {
+        var query = Parse("ean", value);
+
+        Assert.Equal(["invalidPattern"], query.Errors["ean"]);
+        Assert.Null(query.Criteria.Ean);
+    }
+
+    [Fact]
+    public void Parse_Ean_Blank_IsAbsent()
+    {
+        var query = Parse("ean", "   ");
+
+        Assert.True(query.IsValid);
+        Assert.Null(query.Criteria.Ean);
     }
 }

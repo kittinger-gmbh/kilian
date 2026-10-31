@@ -20,6 +20,7 @@ function cat(
     isActive: opts.isActive ?? true,
     isLeaf: (opts.subs ?? 0) === 0,
     subcategoryCount: opts.subs ?? 0,
+    activeArticleCount: 0,
     etag: `"${id}"`,
   };
 }

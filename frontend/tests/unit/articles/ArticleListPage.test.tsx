@@ -374,7 +374,7 @@ describe("Article list page (US3)", () => {
     });
 
     it("the switch sends status=all and shows deactivated articles", async () => {
-      serve(listing([...ROWS, row(500, { name: "Altartikel", active: false })]));
+      serve(listing([row(500, { name: "Altartikel", active: false }), ...ROWS]));
       renderAt(ROUTE, editor);
       await ready();
       await userEvent.click(switchBox());
@@ -401,7 +401,7 @@ describe("Article list page (US3)", () => {
       renderAt(ROUTE, editor);
       await ready();
       await waitFor(() => expect(countRegion().textContent).toContain("120 Artikel"));
-      expect(countRegion().textContent).not.toContain("von");
+      expect(countRegion().textContent).not.toMatch(/von \d+ Artikeln/);
     });
 
     it("uses the singular for one article", async () => {

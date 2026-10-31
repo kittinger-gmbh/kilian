@@ -11,8 +11,8 @@ public enum ArticleStatusFilter
 }
 
 /// <summary>
-/// The typed criteria of <c>GET /api/articles</c>. All criteria are combined with AND. The <c>buyingPrice</c> range and <c>ean</c> are
-/// added in US5 with the same pattern as the selling price range.
+/// The typed criteria of <c>GET /api/articles</c>. All criteria are combined with AND. <see cref="Ean"/> is the typed pattern (digits and
+/// <c>?</c>, each <c>?</c> one digit), not yet translated to SQL wildcards.
 /// </summary>
 public sealed record ArticleCriteria(
     string? Search,
@@ -21,6 +21,9 @@ public sealed record ArticleCriteria(
     Guid? CategoryId,
     decimal? SellingPriceFrom,
     decimal? SellingPriceTo,
+    decimal? BuyingPriceFrom,
+    decimal? BuyingPriceTo,
+    string? Ean,
     ArticleStatusFilter Status,
     int Page);
 
@@ -34,6 +37,7 @@ public sealed record ArticleCriteria(
 /// <c>vendorId</c> and <c>categoryId</c> <c>invalidValue</c> (not a GUID), <c>status</c> <c>invalidValue</c>, <c>page</c> and the price
 /// bounds <c>invalidNumber</c> (not a decimal, more than two decimals, or not a whole number for <c>page</c>) and <c>outOfRange</c>
 /// (price below 0 or above 99999.99; page below 1), and <c>rangeReversed</c> on the <c>…From</c> field when it is above the <c>…To</c>.
+/// <c>ean</c> <c>invalidPattern</c> (more than 13 characters, or anything but digits and <c>?</c>).
 /// Price filters accept 0 (article prices may not be 0; a filter may still ask for "from 0"). The field names are the JSON names.
 /// </remarks>
 public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<string, string[]> Errors)
@@ -46,6 +50,9 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
 
     /// <summary>Largest price bound: the column holds <c>decimal(7,2)</c>.</summary>
     public const decimal MaxPrice = ArticleInput.MaxPrice;
+
+    /// <summary>Longest <c>ean</c> pattern: a full EAN.</summary>
+    public const int MaxEanLength = ArticleEan.EanMaxLength;
 
     public bool IsValid => Errors.Count == 0;
 
@@ -74,6 +81,8 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
         var vendorId = ParseGuid(query, "vendorId", errors);
         var categoryId = ParseGuid(query, "categoryId", errors);
         var (sellingFrom, sellingTo) = ParseRange(query, "sellingPriceFrom", "sellingPriceTo", errors);
+        var (buyingFrom, buyingTo) = ParseRange(query, "buyingPriceFrom", "buyingPriceTo", errors);
+        var ean = ParseEan(query, errors);
 
         var status = ArticleStatusFilter.Active;
         switch (Text(query, "status"))
@@ -106,7 +115,7 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
             }
         }
 
-        var criteria = new ArticleCriteria(search, nameWords, vendorId, categoryId, sellingFrom, sellingTo, status, page);
+        var criteria = new ArticleCriteria(search, nameWords, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, page);
         return new ArticleQuery(criteria, errors);
     }
 
@@ -145,6 +154,23 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
         }
 
         return (from, to);
+    }
+
+    /// <summary>The EAN pattern: 1 to 13 characters, each a digit or <c>?</c>; anything else is <c>invalidPattern</c>.</summary>
+    private static string? ParseEan(IQueryCollection query, Dictionary<string, string[]> errors)
+    {
+        if (Text(query, "ean") is not { } pattern)
+        {
+            return null;
+        }
+
+        if (pattern.Length > MaxEanLength || !pattern.All(c => char.IsAsciiDigit(c) || c == '?'))
+        {
+            errors["ean"] = ["invalidPattern"];
+            return null;
+        }
+
+        return pattern;
     }
 
     /// <summary>0 to 99999.99 with at most two decimal places, or a field error.</summary>

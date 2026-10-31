@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  ConflictError,
   NetworkError,
   NotFoundError,
   PreconditionFailedError,
@@ -14,7 +15,8 @@ import type { VendorListItem } from "./VendorList";
 import type { SubmitResult, VendorInput } from "./VendorFormDialog";
 import type { HistoryEntry, Stamp } from "../../../components/HistoryList";
 
-type VendorDto = components["schemas"]["Vendor"];
+// `activeArticleCount` is added by the backend in feature 004 (US6); until the schema is regenerated it is typed here.
+type VendorDto = components["schemas"]["Vendor"] & { activeArticleCount: number };
 
 export type VendorsState =
   | { status: "loading" }
@@ -24,6 +26,9 @@ export type VendorsState =
 export type UpdateResult = SubmitResult | { kind: "conflict" } | { kind: "gone" };
 
 export type ActiveResult = { kind: "saved" | "conflict" | "gone" | "failed" };
+
+/** Outcome of a delete: `hasArticles` (409) carries how many articles still reference the vendor. */
+export type DeleteResult = ActiveResult | { kind: "hasArticles"; count: number };
 
 export interface VendorDetails {
   vendor: VendorListItem;
@@ -42,9 +47,9 @@ type ApiClient = ReturnType<typeof createApiClient>;
 
 /** Reads one vendor with its ETag and change stamps. Rejects (NotFoundError on 404). */
 async function readVendor(api: ApiClient, id: string): Promise<VendorDetails> {
-  const dto = await api.getJson<components["schemas"]["VendorDetails"]>(
-    `/api/vendors/${encodeURIComponent(id)}`,
-  );
+  const dto = await api.getJson<
+    components["schemas"]["VendorDetails"] & { activeArticleCount: number }
+  >(`/api/vendors/${encodeURIComponent(id)}`);
   const stamp = (s: components["schemas"]["ChangeStamp"]): Stamp => ({
     at: s.at,
     by: s.by ?? undefined,
@@ -104,14 +109,17 @@ async function writeActive(
   }
 }
 
-/** DELETE with If-Match. 412 -> "conflict", 404 -> "gone". Does not touch any list. */
-async function deleteVendor(api: ApiClient, id: string, etag: string): Promise<ActiveResult> {
+/** DELETE with If-Match. 412 -> "conflict", 404 -> "gone", 409 hasArticles. Does not touch any list. */
+async function deleteVendor(api: ApiClient, id: string, etag: string): Promise<DeleteResult> {
   try {
     await api.send<void>("DELETE", `/api/vendors/${encodeURIComponent(id)}`, { etag });
     return { kind: "saved" };
   } catch (error) {
     if (error instanceof PreconditionFailedError) return { kind: "conflict" };
     if (error instanceof NotFoundError) return { kind: "gone" };
+    if (error instanceof ConflictError && error.code === "hasArticles") {
+      return { kind: "hasArticles", count: error.count ?? 0 };
+    }
     return { kind: "failed" };
   }
 }
@@ -237,7 +245,7 @@ export function useVendors() {
 
   /** Deletes with If-Match. Every outcome except "failed" refreshes the list. */
   const remove = useCallback(
-    async (id: string, etag: string): Promise<ActiveResult> => {
+    async (id: string, etag: string): Promise<DeleteResult> => {
       const result = await deleteVendor(api, id, etag);
       if (result.kind !== "failed") {
         await fetchList(false);

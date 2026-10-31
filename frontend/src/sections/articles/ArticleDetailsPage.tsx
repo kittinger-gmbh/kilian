@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useResourceApi } from "../../api/useResourceApi";
 import { BackLink } from "../../components/BackLink";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import {
   DetailsHeader,
   DetailsPlaceholder,
@@ -10,13 +11,22 @@ import {
 } from "../../components/DetailsParts";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { HistorySection, type Stamp } from "../../components/HistoryList";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { useDetails } from "../../components/useDetails";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { ArticleActionButtons } from "./ArticleActionButtons";
+import {
+  articleConfirmTexts,
+  articleDoneText,
+  closedArticleTexts,
+  type ArticleConfirmKind,
+} from "./articleConfirmTexts";
 import { articleHistoryFormat } from "./articleHistory";
 import { formatForDisplay } from "./ean";
 import { formatEuro } from "./formatEuro";
-import type { ArticleDetails } from "./types";
+import { handedOver } from "./handedOver";
+import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
 
 const LIST = "/artikelverwaltung/artikel";
@@ -44,17 +54,57 @@ function reference(name: string, isActive: boolean, link: string | null): ReactN
 /** Read-only details of one article (`/artikelverwaltung/artikel/:id`) with the full history below. */
 export function ArticleDetailsPage() {
   const { id = "" } = useParams();
-  const { get, history } = useResourceApi("/api/articles");
+  const { api, history, setActive, remove } = useResourceApi("/api/articles");
   const { hasPermission } = useSession();
-  const load = useCallback((articleId: string) => get<ArticleDetails>(articleId), [get]);
-  const { state, version, retry } = useDetails(load, id);
+  const load = useCallback((articleId: string) => readArticle(api, articleId), [api]);
+  const { state, version, refresh, retry } = useDetails(load, id);
   const headingId = useId();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
+  const dismissMessage = useCallback(() => setMessage(null), []);
+  const [pending, setPending] = useState<ArticleConfirmKind | null>(null);
 
-  const article = state.status === "ready" ? state.details : null;
+  // A message handed over by the edit page is shown once: the address is replaced without it.
+  useEffect(() => {
+    if (handedOver(location.state)) {
+      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location, navigate]);
+
+  const article = state.status === "ready" ? state.details.article : null;
+  const etag = state.status === "ready" ? state.details.etag : "";
   const name = article?.name ?? null;
   useEffect(() => {
     document.title = `${name ?? t("articles.details.title")} – KILIAN`;
   }, [name]);
+
+  /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
+  const confirmPending = async (): Promise<boolean> => {
+    if (!article || pending === null) return false;
+    const kind = pending;
+    const result =
+      kind === "delete" ? await remove(id, etag) : await setActive(id, kind === "reactivate", etag);
+    if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {
+      return true;
+    }
+    setPending(null);
+    if (result.kind === "gone") {
+      void navigate(LIST, {
+        state: { statusMessage: { tone: "error", text: t("articles.gone") } },
+      });
+    } else if (result.kind === "conflict") {
+      setMessage({ tone: "warning", text: t("articles.conflict") });
+      refresh();
+    } else if (kind === "delete") {
+      const text = articleDoneText(kind, article.name);
+      void navigate(LIST, { state: { statusMessage: { tone: "success", text } } });
+    } else {
+      setMessage({ tone: "success", text: articleDoneText(kind, article.name) });
+      refresh();
+    }
+    return false;
+  };
 
   if (!article || name === null) {
     return (
@@ -69,12 +119,20 @@ export function ArticleDetailsPage() {
   }
 
   const { vendor, category } = article;
+  const canEdit = hasPermission("articles.edit");
+  const canDelete = hasPermission("articles.delete");
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
       <BackLink fallback={LIST} />
       <DetailsHeader headingId={headingId} title={article.name} isActive={article.isActive}>
-        {null}
+        {canEdit && (
+          <ArticleActionButtons
+            article={{ id, name: article.name, isActive: article.isActive }}
+            canDelete={canDelete}
+            onAction={setPending}
+          />
+        )}
       </DetailsHeader>
       <Fields
         items={[
@@ -136,6 +194,13 @@ export function ArticleDetailsPage() {
         refreshKey={`${id}:${version}`}
         {...articleHistoryFormat}
       />
+      <ConfirmDialog
+        open={pending !== null}
+        {...(pending ? articleConfirmTexts(pending, article.name) : closedArticleTexts)}
+        onCancel={() => setPending(null)}
+        onConfirm={confirmPending}
+      />
+      <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );
 }

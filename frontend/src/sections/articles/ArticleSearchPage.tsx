@@ -1,5 +1,277 @@
-import { t } from "../../i18n/de";
+import { useEffect, useId, useRef, type FormEvent, type InputHTMLAttributes } from "react";
+import { t, type MessageKey } from "../../i18n/de";
+import listStyles from "../../components/ListPage.module.css";
+import { useReferenceLists } from "./ArticleFilters";
+import { ArticleTable } from "./ArticleTable";
+import { Pagination } from "./Pagination";
+import {
+  SEARCH_FIELD_ORDER,
+  useArticleSearch,
+  type SearchField,
+  type SearchStatus,
+} from "./useArticleSearch";
+import styles from "./ArticleSearchPage.module.css";
 
+const STATUSES: [SearchStatus, MessageKey][] = [
+  ["all", "articles.search.status.all"],
+  ["active", "common.status.active"],
+  ["inactive", "common.status.inactive"],
+];
+
+const withInactiveMark = (name: string, isActive: boolean) =>
+  isActive ? name : t("articles.form.option.inactive", { name });
+
+/** "3 Artikel gefunden", "1 Artikel gefunden", "Kein Artikel gefunden.", with the page when there are several. */
+function countText(match: number, page: number, pageCount: number): string {
+  let text: string;
+  if (match === 0) {
+    text = t("articles.search.count.none");
+  } else if (match === 1) {
+    text = t("articles.search.count.one");
+  } else {
+    text = t("articles.search.count", { count: match });
+  }
+  return pageCount > 1 ? `${text} · ${t("articles.count.page", { page, pageCount })}` : text;
+}
+
+interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+  id: string;
+  label: string;
+  hint?: string;
+  error?: MessageKey;
+  wide?: boolean;
+}
+
+/** A text field with its label, an optional hint and an optional message, both referenced by the input. */
+function TextField({ id, label, hint, error, wide, ...input }: TextFieldProps) {
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  return (
+    <div className={`${styles.field} ${wide ? styles.wide : ""}`}>
+      <label htmlFor={id}>{label}</label>
+      {hint && (
+        <p id={hintId} className={styles.hint}>
+          {hint}
+        </p>
+      )}
+      <input
+        id={id}
+        type="text"
+        autoComplete="off"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
+        {...input}
+      />
+      {error && (
+        <p id={errorId} className={styles.error}>
+          {t(error)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The advanced search (`/artikelverwaltung/suche`): a form on top, the result below it. */
 export function ArticleSearchPage() {
-  return <h1>{t("articles.search.title")}</h1>;
+  const search = useArticleSearch();
+  const lists = useReferenceLists();
+  const ids = useId();
+  const headingId = useId();
+  const resultId = useId();
+  const resultRef = useRef<HTMLHeadingElement>(null);
+  const countRef = useRef<HTMLParagraphElement>(null);
+  // Set by "Suchen": the result heading takes focus once the answer is shown.
+  const focusResult = useRef(false);
+  // Set when the person changes the page: the count line takes focus once that page is shown.
+  const focusCount = useRef(false);
+
+  const { data, loading, error, ran, drafts, errors, submitCount } = search;
+  useEffect(() => {
+    if (focusResult.current && ran && !loading) {
+      focusResult.current = false;
+      resultRef.current?.focus();
+    }
+  }, [ran, loading, submitCount, data, error]);
+  useEffect(() => {
+    if (focusCount.current && !loading && data) {
+      focusCount.current = false;
+      countRef.current?.focus();
+      countRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [data, loading]);
+
+  const field = (name: string) => `${ids}-${name}`;
+  const fieldError = (name: SearchField) => errors[name];
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    focusResult.current = true;
+    const found = search.submit();
+    const first = SEARCH_FIELD_ORDER.find((name) => found[name] !== undefined);
+    if (first) {
+      focusResult.current = false;
+      document.getElementById(field(first))?.focus();
+    }
+  };
+
+  const changePage = (page: number) => {
+    focusCount.current = true;
+    search.setPage(page);
+  };
+
+  return (
+    <section className={styles.page} aria-labelledby={headingId}>
+      <h1 id={headingId}>{t("articles.search.title")}</h1>
+      <form className={styles.form} onSubmit={onSubmit} noValidate>
+        <div className={styles.grid}>
+          <TextField
+            id={field("name")}
+            label={t("articles.search.name")}
+            hint={t("articles.search.name.hint")}
+            error={fieldError("name")}
+            value={drafts.name}
+            onChange={(e) => search.changeDrafts({ name: e.target.value })}
+            wide
+          />
+          <div className={styles.field}>
+            <label htmlFor={field("vendor")}>{t("articles.filter.vendor")}</label>
+            <select
+              id={field("vendor")}
+              value={drafts.vendorId}
+              onChange={(e) => search.changeDrafts({ vendorId: e.target.value })}
+            >
+              <option value="">{t("articles.filter.vendor.all")}</option>
+              {lists.vendors.map((vendor) => (
+                <option key={vendor.id} value={vendor.id}>
+                  {withInactiveMark(vendor.name, vendor.isActive)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor={field("category")}>{t("articles.filter.category")}</label>
+            <select
+              id={field("category")}
+              value={drafts.categoryId}
+              onChange={(e) => search.changeDrafts({ categoryId: e.target.value })}
+            >
+              <option value="">{t("articles.filter.category.all")}</option>
+              {lists.categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {withInactiveMark(category.displayName, category.isActive)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <TextField
+            id={field("sellingPriceFrom")}
+            label={t("articles.filter.sellingPriceFrom")}
+            error={fieldError("sellingPriceFrom")}
+            inputMode="decimal"
+            value={drafts.sellingPriceFrom}
+            onChange={(e) => search.changeDrafts({ sellingPriceFrom: e.target.value })}
+          />
+          <TextField
+            id={field("sellingPriceTo")}
+            label={t("articles.filter.sellingPriceTo")}
+            inputMode="decimal"
+            value={drafts.sellingPriceTo}
+            onChange={(e) => search.changeDrafts({ sellingPriceTo: e.target.value })}
+          />
+          <TextField
+            id={field("buyingPriceFrom")}
+            label={t("articles.search.buyingPriceFrom")}
+            error={fieldError("buyingPriceFrom")}
+            inputMode="decimal"
+            value={drafts.buyingPriceFrom}
+            onChange={(e) => search.changeDrafts({ buyingPriceFrom: e.target.value })}
+          />
+          <TextField
+            id={field("buyingPriceTo")}
+            label={t("articles.search.buyingPriceTo")}
+            inputMode="decimal"
+            value={drafts.buyingPriceTo}
+            onChange={(e) => search.changeDrafts({ buyingPriceTo: e.target.value })}
+          />
+          <TextField
+            id={field("ean")}
+            label={t("articles.search.ean")}
+            hint={t("articles.search.ean.hint")}
+            error={fieldError("ean")}
+            inputMode="numeric"
+            value={drafts.ean}
+            onChange={(e) => search.changeDrafts({ ean: e.target.value })}
+            wide
+          />
+          <div className={`${styles.field} ${styles.wide}`}>
+            <span id={field("status")} className={styles.label}>
+              {t("common.status")}
+            </span>
+            <div role="radiogroup" aria-labelledby={field("status")} className={styles.radios}>
+              {STATUSES.map(([value, label]) => (
+                <label key={value} className={styles.radio}>
+                  <input
+                    type="radio"
+                    name={field("status")}
+                    value={value}
+                    checked={drafts.status === value}
+                    onChange={() => search.changeDrafts({ status: value })}
+                  />
+                  {t(label)}
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className={styles.actions}>
+          <button type="submit" className={styles.submit}>
+            {t("articles.search.submit")}
+          </button>
+          <button type="button" className={styles.reset} onClick={search.reset}>
+            {t("articles.search.reset")}
+          </button>
+        </div>
+      </form>
+
+      {ran && (
+        <section className={styles.result} aria-labelledby={resultId}>
+          <h2 id={resultId} ref={resultRef} tabIndex={-1} className={styles.resultHeading}>
+            {t("articles.search.result")}
+          </h2>
+          {error ? (
+            <div className={listStyles.error}>
+              <p>
+                {error.network
+                  ? t("error.network.body")
+                  : t("error.unexpected.body", {
+                      traceId: error.traceId ?? "-",
+                    })}
+              </p>
+              <button type="button" onClick={search.retry}>
+                {t("error.retry")}
+              </button>
+            </div>
+          ) : data === null ? (
+            <p>{t("loading")}</p>
+          ) : (
+            <>
+              <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>
+                {countText(data.matchCount, data.page, data.pageCount)}
+              </p>
+              {data.matchCount > 0 && (
+                <>
+                  <ArticleTable articles={data.items} mode="search" busy={loading} />
+                  <Pagination
+                    page={data.page}
+                    pageCount={data.pageCount}
+                    onPageChange={changePage}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+    </section>
+  );
 }

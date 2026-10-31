@@ -28,6 +28,7 @@ const parent = {
   isActive: true,
   isLeaf: false,
   subcategoryCount: 2,
+  activeArticleCount: 3,
   etag: '"p2"',
   ...stamps,
   parent: null,
@@ -45,6 +46,7 @@ const child = {
   isActive: true,
   isLeaf: true,
   subcategoryCount: 0,
+  activeArticleCount: 2,
   etag: '"c2"',
   ...stamps,
   parent: { id: parentId, displayName: "Weihnachten", isActive: true },
@@ -125,6 +127,7 @@ describe("Category details page (US5)", () => {
       t("categories.details.account"),
       t("categories.details.parent"),
       t("categories.details.selectable"),
+      t("categories.column.activeArticles"),
       t("common.details.created"),
       t("common.details.lastChanged"),
     ]);
@@ -137,6 +140,7 @@ describe("Category details page (US5)", () => {
       `/admin/kategorien/${parentId}`,
     );
     expect(text(definitions[3]!)).toBe(t("categories.details.selectable.yes"));
+    expect(text(definitions[4]!)).toBe("2");
     expect(
       screen.queryByRole("heading", { level: 2, name: t("categories.related.heading") }),
     ).toBeNull();
@@ -285,6 +289,33 @@ describe("Category details page (US5)", () => {
       await screen.findByText(t("categories.deleted", { name: "Weihnachten | Kerzen" })),
     ).toBeTruthy();
     await waitFor(() => expect(router.state.location.state).toBeNull());
+  });
+
+  it("refuses the deletion while articles exist and names their count", async () => {
+    serve(
+      { [childId]: child, [parentId]: parent },
+      {
+        [`DELETE /api/categories/${childId}`]: () =>
+          json(409, { status: 409, traceId: "t", code: "hasArticles", count: 1 }),
+      },
+    );
+    renderAt(`/admin/kategorien/${childId}`);
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: t("categories.action.delete.label", { name: "Weihnachten | Kerzen" }),
+      }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: t("categories.delete.confirm"),
+      }),
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Die Kategorie „Weihnachten | Kerzen“ hat noch 1 Artikel und kann nicht gelöscht werden.",
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Weihnachten | Kerzen" })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("shows the gone message with the back link on 404", async () => {

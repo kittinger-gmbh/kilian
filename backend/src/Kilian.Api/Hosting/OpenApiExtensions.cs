@@ -43,6 +43,11 @@ public static class OpenApiExtensions
                     return "ArticleEan";
                 }
 
+                if (type.Type == typeof(Articles.ArticleResponse))
+                {
+                    return "Article";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -194,6 +199,12 @@ public static class OpenApiExtensions
                             };
                         }
                     }
+                }
+
+                // A missing generateCustomEan means false (the C# record has no default, the contract does).
+                if (schemas.TryGetValue("ArticleInput", out var articleInput) && articleInput is OpenApiSchema { Required: { } articleRequired })
+                {
+                    articleRequired.Remove("generateCustomEan");
                 }
 
                 // Refusals of an article write that are not field errors (contract: ArticleRefusal).
@@ -362,6 +373,22 @@ public static class OpenApiExtensions
                         Description = "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
                         Schema = new OpenApiSchema { Type = JsonSchemaType.String },
                     });
+                }
+
+                foreach (var query in context.Description.ActionDescriptor.EndpointMetadata.OfType<QueryDocumentation>())
+                {
+                    operation.Parameters ??= [];
+                    foreach (var parameter in query.Parameters)
+                    {
+                        operation.Parameters.Add(new OpenApiParameter
+                        {
+                            Name = parameter.Name,
+                            In = ParameterLocation.Query,
+                            Required = false,
+                            Description = parameter.Description,
+                            Schema = new OpenApiSchema { Type = parameter.Type },
+                        });
+                    }
                 }
 
                 var anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();

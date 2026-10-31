@@ -16,6 +16,23 @@ internal sealed class ArticleApi(KilianFactory factory)
     public const byte ArticleType = 4; // HistoryEntityType.Article
 
     private static int _name;
+    private static int _ean;
+
+    /// <summary>
+    /// A new valid EAN-13 in the test range <c>45…</c> with its GS1 check digit. An EAN is the primary key of <c>ArticleEans</c>, so it is unique
+    /// across all articles of the database: every test takes its own.
+    /// </summary>
+    public static string NewEan()
+    {
+        var body = "45" + Interlocked.Increment(ref _ean).ToString("D10");
+        var sum = 0;
+        for (var i = 0; i < body.Length; i++)
+        {
+            sum += (body[i] - '0') * (i % 2 == 0 ? 1 : 3);
+        }
+
+        return body + ((10 - sum % 10) % 10).ToString();
+    }
 
     /// <summary>A vendor, a leaf category beneath a parent, and an account, all active.</summary>
     public sealed record Seed(Guid VendorId, string VendorETag, Guid AccountId, Guid ParentId, Guid CategoryId, string CategoryETag);

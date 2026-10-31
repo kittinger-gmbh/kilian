@@ -30,7 +30,8 @@ import {
 } from "./CategoryFormDialog";
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
 
-type Dto = components["schemas"]["CategoryDetails"];
+// `activeArticleCount` is added by the backend in feature 004 (US6); until the schema is regenerated it is typed here.
+type Dto = components["schemas"]["CategoryDetails"] & { activeArticleCount: number };
 type AccountDto = components["schemas"]["ProceedsAccountRef"];
 
 const LIST = "/admin/kategorien";
@@ -47,6 +48,7 @@ const toListItem = (dto: Dto): CategoryListItem => ({
   isActive: dto.isActive,
   isLeaf: dto.isLeaf,
   subcategoryCount: Number(dto.subcategoryCount),
+  activeArticleCount: dto.activeArticleCount,
   etag: dto.etag,
 });
 
@@ -167,6 +169,14 @@ export default function CategoryDetailsPage() {
             ? t("categories.inUse.one")
             : t("categories.inUse.other", { count: result.count }),
       });
+    } else if (result.kind === "hasArticles") {
+      setMessage({
+        tone: "error",
+        text: t("categories.hasArticles.delete", {
+          name: category.displayName,
+          count: result.count,
+        }),
+      });
     } else {
       leave({ tone: "success", text: t("categories.deleted", { name: category.displayName }) });
     }
@@ -247,6 +257,10 @@ export default function CategoryDetailsPage() {
   extra.push([
     t("categories.details.selectable"),
     t(category.isLeaf ? "categories.details.selectable.yes" : "categories.details.selectable.no"),
+  ]);
+  extra.push([
+    t("categories.column.activeArticles"),
+    category.activeArticleCount.toLocaleString("de-DE"),
   ]);
 
   return (

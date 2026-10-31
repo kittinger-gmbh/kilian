@@ -6,9 +6,9 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.4.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-29
+**Version**: 1.5.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-31
 
-**Changelog**: 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
+**Changelog**: 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
 **Reference implementation**: the "Lieferanten" page, `frontend/src/sections/admin/vendors/`.
 **Source of truth for colours**: `frontend/src/styles/tokens.css` (the only place hex/rgb values for
@@ -69,12 +69,13 @@ Rules:
 | Add / create (primary page action)                  | green `--color-success`, filled | Add icon button in the toolbar                                           |
 | Success feedback                                    | green                           | Status bar                                                               |
 | Delete, errors                                      | red `--color-danger`            | Row delete button, delete confirm button, error messages, invalid fields |
-| Warning, conflict ("changed in the meantime")       | amber `--color-warning`         | Warning status bar only; never on an action button                       |
+| Warning, conflict ("changed in the meantime")       | amber `--color-warning`         | Warning status bar; inline price warning of the article form (3e); never on an action button                       |
 | Navigation state, focus, links, switch on           | rust `--color-brand`            | Active tab/link, focus ring, switch                                      |
 | Dialog primary action "Speichern"                   | filled rust                     | Form dialog                                                              |
 
 Amber is kept for the status bar tone: it reads as a warning, and since deactivate is rust, a
-second amber control would again sit next to the accent and look like a near miss.
+second amber control would again sit next to the accent and look like a near miss. The one other amber text is the inline price warning of the article form (3e): it is
+information with an icon and text, never an error, and it never sets `aria-invalid`.
 
 ### 1.3 Contrast and colour use
 
@@ -95,10 +96,17 @@ second amber control would again sit next to the accent and look like a near mis
 - Sizes: body 1rem (browser default); page title `h1` browser default; dialog titles `h2` at
   1.25rem; hints, errors, badges and metadata 0.875rem; table header weight 600; vendor name weight
   600; numbers use `font-variant-numeric: tabular-nums`.
+- Euro amounts use `formatEuro` (`frontend/src/sections/articles/formatEuro.ts`):
+  `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`, so 9.9 is shown as "9,90 €" with
+  a no-break space before the €. In tables the amount is right-aligned with `tabular-nums`; the same
+  format is used in hints (the price suggestion), the history (section 5a) and the details page. Price
+  inputs take a comma or a point as decimal separator, at most two decimals (`parseDecimal`,
+  `components/decimal.ts`); no thousands separator is accepted in input.
 - Spacing is in rem on a 0.25 rem grid: page padding 1rem (`.main`), gaps 0.5/0.75/1rem, table
   cells 0.625rem x 0.75rem, dialog padding 1.25rem, form field gap 0.25rem.
-- Radii: 0.5rem for icon buttons, inputs, status bar and dialogs; 0.25rem for text buttons in
-  dialogs; 6px for phone cards; 999px for badges and the switch.
+- Radii: 0.5rem for icon buttons, list toolbar and filter inputs, pagination buttons, status bar and
+  dialogs; 0.25rem for dialog and form-page fields and their buttons, the EAN field and its buttons, and
+  text buttons in dialogs; 6px for phone cards; 999px for badges and the switch.
 - Touch targets: interactive controls on list pages are at least 44 x 44 px (2.75rem).
 - Text wraps rather than overflows (`overflow-wrap: anywhere` in table cells); page and `html`
   never scroll horizontally (360 px minimum width).
@@ -113,8 +121,13 @@ Structure of `VendorsPage`:
    `flex: 1 1 14rem`, max 24rem, min-height 2.75rem), then the switch, then the add button.
    The row has `padding-inline-end: 0.75rem` (1px more on phones) so the add button's right edge is
    level with the row action buttons below it.
+   `ListToolbar` (1.5.0) has two optional extensions. `filters` is a slot rendered between the search
+   field and the switch (the quick filters of section 3d). `addHref` turns the add button into a link to
+   a page (same look, `aria-label` = `title`); the article list uses it, because its add opens the form
+   page (3e), not a dialog, so no focus has to return to the button. Without `addHref` the add button is
+   a button as described above. `extraButtons` (between switch and add) carries the reset button of 3d.
 3. Table (`VendorList`), then a visually hidden polite live region announcing the result count while
-   a search term is set.
+   a search term is set. A server-paged list (3d) shows its count as a visible status line instead.
 4. Status bar fixed at the bottom (section 4); the page has `padding-bottom: 6rem` so the bar never
    hides the last row.
 
@@ -148,7 +161,8 @@ white thumb); keyboard Space; always off on every visit, component state only, n
 
 Search: client-side name filtering (case-insensitive, `toLocaleLowerCase("de")`, substring) while
 the data set is small (the full list is loaded once); it works together with the switch and is not
-remembered. For large data sets this MUST be revisited (server-side) in the plan.
+remembered. For large data sets this MUST be revisited (server-side) in the plan; the article list is server-paged
+(section 3d).
 
 States (each is a plain paragraph, German text):
 
@@ -245,6 +259,153 @@ responsive cards as section 3. The tree is a table with disclosure buttons, not 
   indented below it as sub-entries (`SectionLinks` with `nested`). The desktop sidebar is unchanged and
   absent on the phone.
 
+## 3d. Server-paged list (reference: "Artikelliste", `ArticleListPage`)
+
+Used when the data set is too large to load once. The article list (`/artikelverwaltung/artikel`,
+feature 004) keeps the structure of section 3 (`h1`, toolbar, table, status bar, banding, fixed columns,
+cards below 768 px) and adds the following. Its code is `useArticleList.ts` (state, requests), `articleQuery.ts`
+(address and API parameters), `ArticleFilters.tsx`, `Pagination.tsx`, `ArticleTable.tsx` and `ArticleListPage.tsx`.
+
+- **Address state.** The criteria and the page live in the query string: `q`, `name`, `vendorId`,
+  `categoryId`, `sellingPriceFrom`, `sellingPriceTo`, `inactive=1` (switch on) and `page` (left out on page 1).
+  Unknown or invalid values are dropped when the address is read; a reversed price range is dropped as a
+  whole. Every change of the address replaces the current history entry, including typing and paging, so
+  Back leaves the list instead of walking through its states. A change of a criterion or of the switch
+  returns to page 1. A details page opened from the list comes back to the list with its criteria.
+- **Typing.** The text fields (search, Name, VK von, VK bis) are drafts in component state. The address is
+  written 300 ms after the last change (debounce). The quick filter selects and the switch apply at once
+  and carry the pending text with them. An address change the page did not write (back, forward, a link)
+  replaces the drafts. Text that does not parse as a price counts as not set.
+- **Requests.** Each new query starts one request. A request that is replaced is aborted
+  (`AbortController`), and a late answer for it is ignored. While the next answer is on its way the previous
+  rows stay, the table is `aria-busy="true"`, and no spinner is shown.
+- **Count line.** A `p role="status"` (polite, visible, `tabIndex="-1"`) above the table, texts
+  `articles.count.*`: "38 von 120 Artikeln" when the criteria limit the list, "120 Artikel" when they do
+  not, "1 Artikel" for one. With more than one page " · Seite 2 von 5" is appended. The line is absent when
+  no article exists (the empty state replaces it). It replaces the hidden live region of section 3.
+- **Pagination.** `Pagination` is a `nav` labelled "Seitennavigation" with the buttons "Zurück" and
+  "Weiter", disabled on the first and the last page (muted outline at 0.5 opacity). Page numbers show the
+  first page, the last page, the current page and its neighbours; a gap is "…" (a plain item, not
+  focusable), and a gap that would hide exactly one page shows that page instead. The current page has
+  `aria-current="page"` and is filled rust. All buttons are 44 × 44 px; the bar wraps on narrow widths; it is
+  hidden when there is one page.
+- **Focus on paging.** A page change sets a flag; when the new page has arrived the count line takes focus
+  and is scrolled to the top of the viewport (`block: "start"`). The new count and "Seite x von y" are read
+  out, and focus is not left on a button that may no longer exist.
+- **Filter toolbar.** The quick filters are the `filters` slot of `ListToolbar` (section 3), between the
+  search field and the switch: Name (text), Lieferant (select "Alle Lieferanten"), Kategorie (select "Alle
+  Kategorien", every category by display name, parents included, sorted with the `de` collation), VK von
+  and VK bis (decimal, 6 rem wide). Each field has a visible label above it (0.875 rem, bold). Vendors and
+  categories, deactivated ones included, are read once (`useReferenceLists`); a deactivated entry reads
+  "{name} (deaktiviert)". If they cannot be read, the selects offer only "Alle ...".
+- **Reset.** "Filter zurücksetzen" (outline rust, 44 px high) clears the text fields, the selects, the
+  prices, the search term and the switch, and goes back to page 1. It is shown while a criterion is set:
+  in the toolbar on desktop, as the last item of the phone panel, and, in the no-match state, inside the
+  state block instead of the toolbar.
+- **Phone (below 768 px).** The search takes the first line. The quick filters sit behind a full-width
+  button "Filter" with `aria-expanded` and `aria-controls` for the panel; with n quick filters set it reads
+  "Filter (n)". The count covers Name, Lieferant, Kategorie, VK von and VK bis, not the search term or the
+  switch. The panel is hidden while closed; its state is component state only, so it is closed on every
+  visit.
+- **Deactivated matches.** When the switch is off, no active article matches, and articles exist, a second
+  request asks for all articles with the same criteria (page 1) and only reports whether any match. If so,
+  the state reads "Nur deaktivierte Artikel entsprechen den Filtern." with the button "Deaktivierte anzeigen"
+  (it sets the switch). Until that answer arrives the no-match text is replaced by "Wird geladen …"; if the
+  request fails, the plain no-match state is shown. With the switch on, the no-match state is "Keine Artikel
+  entsprechen den Filtern." with the reset button.
+- **States.** Plain paragraphs as in section 3: loading "Wird geladen …"; error with "Erneut versuchen" (the
+  network text, or the unexpected-error text with the trace id); no articles "Es gibt noch keine Artikel."
+  with the link "Neuen Artikel anlegen" (only with `articles.edit`).
+- **Table** (`ArticleTable`, mode `list`). Columns with `table-layout: fixed`: Name (flexible; link to the
+  details page, bold rust, inline badge "Deaktiviert"), Lieferant (12 rem), Kategorie (14 rem from 768 px),
+  VK brutto (8 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2), Aktionen (13 rem with the delete
+  action, 9.5 rem for Users without it). A deactivated vendor or category is followed by the muted text
+  "(deaktiviert)". Below 768 px the rows are cards with `data-label` for Lieferant, Kategorie and VK brutto.
+- **Row actions** (`ArticleActionButtons`, section 3 pattern): edit is a link to the edit page with
+  `data-tone="info"`; deactivate and reactivate are accent and success buttons; delete is a danger button for
+  Admins. Each opens a `ConfirmDialog` (section 5). The list is read again after a change, so the row leaves
+  the list when it was deleted or deactivated.
+- **Add button**: `ListToolbar` with `addHref` to `/artikelverwaltung/artikel/neu`, only with `articles.edit`.
+- **Advanced search** (`/artikelverwaltung/suche`) uses the same table (mode `search`: adds the EK netto and
+  Status columns, no row actions), the same count pattern ("Kein Artikel gefunden." for 0, "1 Artikel
+  gefunden", "{n} Artikel gefunden") and `Pagination`. After "Suchen" the result heading takes focus.
+
+## 3e. Form page (reference: "Neuer Artikel", `ArticleFormPage`)
+
+A form is a page instead of a dialog (section 5) when it needs its own address (`…/neu`, `…/:id/bearbeiten`,
+bookmarkable and reloadable) or a variable-length list (the EAN list, 3f). The vendor and category forms stay
+dialogs.
+
+- Create and edit share `ArticleFormPage`. The `h1` is "Neuer Artikel" or "{name} bearbeiten". Edit starts
+  with the back link "Zurück" (`BackLink`, fallback: the details page). Create has no back link. "Abbrechen"
+  goes one step back when the page was reached inside the app, otherwise to the list.
+- Layout: the section is a column with 1 rem gaps and 6 rem bottom space for the status bar; the form has
+  `max-width: 40rem` and is full width below that.
+- Fields: the same rules as the form dialog (section 5): visible bold label above each field, 0.25 rem gap,
+  1 rem below each field, `noValidate` with own validation and German messages, errors as red 0.875 rem text
+  below the input, `aria-invalid="true"` with a red border, `aria-describedby` pointing at the hint and the
+  error, the first invalid field focused after submit. Inputs and selects: 1 px `--color-border`, 0.25 rem
+  radius, `0.5rem 0.625rem` padding; disabled fields at 0.7 opacity.
+- Field order: Lieferant (select, "Bitte wählen", active vendors; a deactivated vendor is offered only as the
+  current value, "(deaktiviert)"), Kategorie (select, active leaf categories sorted by display name, same
+  rule), Name (text, 200 characters), EK netto, VK brutto, EANs (3f).
+- EK netto and VK brutto are decimal text. Both are disabled until a vendor is chosen, with the hint "Bitte
+  zuerst einen Lieferanten wählen." referenced by `aria-describedby`. The VK brutto field shows the price
+  suggestion (EK × calculation factor) until the person types into it; the hint reads "Vorschlag: {price}
+  (EK × Kalkulation {factor})" and a text button "Vorschlag übernehmen" appears when the field differs from
+  the suggestion. A suggestion above the maximum price (99.999,99 €) is explained in a hint. A selling price
+  below the buying price shows the amber warning line with an alert icon "Der VK liegt unter dem EK." (not an
+  error, see section 1.2).
+- Buttons: "Speichern" (filled rust; "Wird gespeichert …" and disabled while saving, repeated submits are
+  ignored) and "Abbrechen" (outline rust). Both are 0.25 rem radius, 0.5 rem by 1 rem padding (dialog buttons,
+  not the 44 px list controls).
+- Save: create (`POST`) shows the status bar success "Artikel „{name}“ wurde angelegt.", keeps only vendor and
+  category, and focuses "Name". Edit (`PUT` with `If-Match`) navigates to the details page with the success
+  "Artikel „{name}“ wurde gespeichert." (router state). 412 shows the warning "Der Artikel wurde inzwischen
+  geändert …" and reads the article again (the form is keyed by the ETag, so it starts with the new values).
+  404 navigates to the list with the error "Der Artikel existiert nicht mehr.". A network or server failure keeps
+  the form open with a `role="alert"` text above the buttons. Server field errors are shown at their field;
+  EAN errors at the EAN field (3f).
+- Reading the article shows the placeholder states of section 3a; a failed list of vendors or categories
+  replaces the form with a `role="alert"` network text.
+- The document title is "{name} bearbeiten – KILIAN" (edit) or "Neuer Artikel – KILIAN" (create).
+
+## 3f. EAN list field (`EanListField`, in the form page)
+
+- Label "EANs" (bold), then one row: input (`inputmode="numeric"`, placeholder "EAN eingeben oder scannen",
+  flexible, at least 12 rem) and the outline button "Hinzufügen". Enter in the input adds the EAN and is
+  prevented from submitting the form, so a scanner that ends with Enter works; the button adds the same way.
+- Input rules, checked in this order: spaces and hyphens are removed and a 12-digit UPC-A gets a leading
+  zero (`normalise`); then digits only, length 8, 12 or 13, GS1 check digit, not already in the list, at most
+  20 EANs, at most one custom EAN. The first failure is shown at the field as a red `role="alert"` text, with
+  `aria-invalid` and `aria-describedby` on the input. Any change of the list or of the typed text clears it.
+- Focus: after a remove, focus returns to the input (also after removing the placeholder). After "Hinzufügen"
+  or Enter focus stays where it was (the button or the input).
+- Grouping: a `ul`, custom EAN first, then the others in ascending order. Each EAN is printed grouped as
+  shown on the product (`formatForDisplay`): EAN-13 "4 006381 333931", EAN-8 "9638 5074", digits with
+  `tabular-nums`. The custom EAN carries the badge "Eigene EAN" (text, 1 px border, muted text on
+  `--color-row-alt`, 0.8125 rem, 0.25 rem radius).
+- Remove: a `RowActionButton` with tone danger (trash icon, 44 × 44 px) labelled "EAN {ean} entfernen" with
+  the digits, for every EAN.
+- "Eigene EAN erzeugen" (outline, under the list) is disabled while a custom EAN is listed or pending, with the
+  hint "Der Artikel hat bereits eine eigene EAN." referenced by `aria-describedby`. A click adds a placeholder
+  item "Eigene EAN wird beim Speichern vergeben" (italic, muted) with its own remove button ("Platzhalter für
+  die eigene EAN entfernen"). No number is made on the client; the server assigns it on save.
+- Empty list (and no placeholder): "Keine EANs." in muted text.
+- Server refusals for the EAN field are shown in the same place and stay until the list changes. A 409 for an
+  EAN already carried by another article shows the article name as a link to its details, inside the sentence
+  "Die EAN {ean} gehört bereits zum Artikel „{name}“ (Nr. {number}).". The details page shows the same list
+  (grouped, with the badge), or "Keine.".
+
+## 3g. Active article count (vendor and category lists)
+
+- "Aktive Artikel" is a numeric column, 8 rem, right-aligned, `tabular-nums`, with German grouping
+  (`toLocaleString("de-DE")`, for example "12.345"). On the vendor list it sits between "Kalkulation" and
+  "Aktionen"; on the category tree between "Erlöskonto" and "Aktionen".
+- The count is the number of active articles only; deactivated articles are not counted. A parent category row
+  shows the sum of its subcategories. The details pages show the same figure as the data item "Aktive Artikel".
+- Below 768 px the cell is a card row with its label from `data-label`, as for every numeric cell (section 3).
+
 ## 4. Feedback: status bar
 
 Component `StatusBar` (fixed bottom, full width with 1rem side padding, safe-area aware, z-index
@@ -266,6 +427,9 @@ All dialogs are native `<dialog>` opened with `showModal()` (focus trap with Tab
 Esc cancels, focus returns to the element that opened it, backdrop `rgb(46 29 20 / 0.4)`), width
 `min(28rem, 100vw - 2rem)`, padding 1.25rem, `--color-bg`, 1px border, 0.5rem radius, title `h2`
 referenced by `aria-labelledby`.
+
+A form that needs its own address or a variable-length list is a page, not a dialog (section 3e); the
+article form is one. Short forms with fixed fields stay dialogs.
 
 Add/edit form dialog (`VendorFormDialog`):
 
@@ -325,7 +489,9 @@ are text). Used on the details page (expanded, under an `h2`); the edit dialog s
   errors say what is wrong and what to do ("Bitte geben Sie einen Namen ein."); confirmations are
   past tense („… wurde gespeichert.“); button labels are verbs ("Speichern", "Abbrechen",
   "Deaktivieren"); icon-only controls get a full-sentence accessible name with the object.
-- Numbers and dates use German formats (decimal comma, `Intl` with `de-DE`).
+- Numbers and dates use German formats (decimal comma, `Intl` with `de-DE`). Euro amounts go through
+  `formatEuro` (section 2); the count and page texts ("38 von 120 Artikeln", "Seite 2 von 5") are in
+  `de.ts` under `articles.count.*`, the pagination labels under `pagination.*`.
 - Keep the text of the spec's contract (`contracts/ui-routes.md`) and `de.ts` identical.
 
 ## 8. Accessibility checklist and test expectations
@@ -354,7 +520,9 @@ carry meaning are covered by a contrast test.
    follows.
 2. Start with failing tests (component + axe, E2E at 360 and 1280 px).
 3. Layout: `h1`, toolbar (search left, view-filter switch, add button right), table with fixed
-   widths, banding, inline badge, right-aligned numeric and action columns, card layout < 768px.
+   widths, banding, inline badge, right-aligned numeric and action columns, card layout < 768px. A list
+   with too many rows for one load follows section 3d (count line, pagination, address state); a form that
+   needs its own address or a variable-length list is a page (3e), with its list fields as in 3f.
 4. Actions: `RowActionButton` with the semantic tone (section 1.2); confirmation dialog for every
    state change and delete; ETag/`If-Match` per the constitution.
 5. Feedback via `StatusBar`; German texts only through `de.ts`.
@@ -370,6 +538,12 @@ writes its own; a component that is needed by one page only stays in that page's
 generic component is added to `components/` when a second page needs it, and the section above that
 describes it is updated in the same change.
 
+Feature 004 (1.5.0) adds article-specific parts under `frontend/src/sections/articles/`: `Pagination`,
+`ArticleFilters` (with `useReferenceLists`), `EanListField`, `formatEuro`, `ean.ts`. They stay in that folder
+because they serve the article list, the advanced search and the form of this section only; `Pagination` is
+shared by the list and the search. A part moves to `components/` when a page outside the section needs it.
+`ListToolbar` is shared and gained the `filters` slot and `addHref` (section 3).
+
 ## Reference files
 
 - Tokens and base: `frontend/src/styles/tokens.css`, `frontend/src/styles/global.css`
@@ -383,4 +557,12 @@ describes it is updated in the same change.
 - Shell and navigation: `frontend/src/shell/` (`AppShell`, `Sidebar`, `SectionLinks`, `sections.ts`)
 - Admin index tiles: `frontend/src/sections/admin/AdminPage.tsx` / `.module.css`, `useActiveCount.ts`
 - Contract: `specs/002-vendor-management/contracts/ui-routes.md`
-- Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`
+- Server-paged list, form page and EAN field (feature 004): `frontend/src/sections/articles/ArticleListPage.tsx` /
+  `.module.css`, `useArticleList.ts`, `articleQuery.ts`, `ArticleFilters.tsx` / `.module.css`, `ArticleTable.tsx` /
+  `.module.css`, `Pagination.tsx` / `.module.css`, `ArticleFormPage.tsx` / `.module.css`, `EanListField.tsx` /
+  `.module.css`, `ean.ts`, `formatEuro.ts`, `ArticleDetailsPage.tsx`, `ArticleSearchPage.tsx`,
+  `ArticleActionButtons.tsx`; active count column: `sections/admin/vendors/VendorList.tsx`,
+  `sections/admin/categories/CategoryTree.tsx`
+- Contract: `specs/004-article-management/contracts/ui-routes.md`
+- Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`; articles:
+  `frontend/tests/unit/articles/`, `frontend/tests/e2e/articles-us*.spec.ts`

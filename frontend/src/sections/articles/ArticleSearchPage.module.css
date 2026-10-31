@@ -1,0 +1,153 @@
+/* The advanced search: the form on top, the result below it. */
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.5rem;
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+}
+
+.page h1 {
+  margin: 0;
+}
+
+.form {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 48rem;
+}
+
+/* One column on phones; two from 768 px. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.field label,
+.label {
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.submit,
+.reset {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border-radius: 0.5rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.submit {
+  border: 1px solid var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.submit:hover {
+  background: var(--color-brand-hover);
+}
+
+/* Outline button in the rust accent. */
+.reset {
+  border: 1px solid var(--color-brand);
+  background: transparent;
+  color: var(--color-brand);
+}
+
+.reset:hover {
+  background: var(--color-brand-bg);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.resultHeading {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.resultHeading:focus {
+  outline-offset: 2px;
+}
+
+.count {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.count:focus {
+  outline-offset: 2px;
+}

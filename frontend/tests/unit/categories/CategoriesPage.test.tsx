@@ -44,6 +44,7 @@ interface Cat {
   isLeaf: boolean;
   subcategoryCount: number;
   etag: string;
+  activeArticleCount: number;
 }
 
 const fetchMock = vi.fn();
@@ -70,7 +71,7 @@ function cat(
   id: string,
   name: string,
   account: Acc,
-  opts: { parent?: Cat; isActive?: boolean; subs?: number } = {},
+  opts: { parent?: Cat; isActive?: boolean; subs?: number; articles?: number } = {},
 ): Cat {
   return {
     id,
@@ -82,6 +83,7 @@ function cat(
     isLeaf: (opts.subs ?? 0) === 0,
     subcategoryCount: opts.subs ?? 0,
     etag: `"${id}-v1"`,
+    activeArticleCount: opts.articles ?? 0,
   };
 }
 
@@ -243,6 +245,7 @@ describe("CategoriesPage (US3)", () => {
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       t("categories.column.name"),
       t("categories.column.account"),
+      t("categories.column.activeArticles"),
       t("common.column.actions"),
     ]);
     // Deactivated Ostern (with its subcategory) is hidden; the order is the server's.
@@ -257,6 +260,27 @@ describe("CategoriesPage (US3)", () => {
       "/admin/kategorien/weih",
     );
     expect(within(rowOf("wk")).getAllByRole("cell")[0]!.textContent).toBe("4020 – Erlöse 20 %");
+  });
+
+  it("shows the Aktive Artikel column between Erlöskonto and Aktionen; parents show the sum", async () => {
+    const counts: Record<string, number> = { deko: 5, wk: 2, wg: 1, weih: 3 };
+    categories = categories.map((c) => ({ ...c, activeArticleCount: counts[c.id] ?? 0 }));
+    renderPage();
+    await screen.findByRole("table");
+
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      t("categories.column.name"),
+      t("categories.column.account"),
+      t("categories.column.activeArticles"),
+      t("common.column.actions"),
+    ]);
+    // Cells: account, active articles, actions (the name is the row header).
+    const countCell = (id: string) => within(rowOf(id)).getAllByRole("cell")[1]!;
+    expect(countCell("deko").textContent).toBe("5");
+    expect(countCell("weih").textContent).toBe("3");
+    expect(countCell("wk").textContent).toBe("2");
+    expect(countCell("wk").className).toMatch(/numeric/);
+    expect(countCell("wk").getAttribute("data-label")).toBe(t("categories.column.activeArticles"));
   });
 
   it("badges a deactivated account and the parents, but not leaves or subcategories", async () => {
@@ -445,6 +469,28 @@ describe("CategoriesPage (US3)", () => {
       expect(accountField(dlg).value).toBe("");
     });
 
+    it("refuses a subcategory beneath a leaf with articles: the dialog closes and the status bar names the count", async () => {
+      renderPage();
+      await screen.findByRole("table");
+      await userEvent.click(action("addSub", "Deko"));
+      const dlg = await dialogByTitle("Unterkategorie von Deko hinzufügen");
+      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(3));
+      await userEvent.type(nameField(dlg), "Neu");
+      await userEvent.selectOptions(accountField(dlg), "a20");
+      nextError = { status: 409, body: { code: "hasArticles", count: 1 } };
+      await save(dlg);
+
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "Unter „Deko“ kann keine Unterkategorie angelegt werden, weil die Kategorie 1 Artikel hat.",
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: "Unterkategorie von Deko hinzufügen" }),
+        ).toBeNull(),
+      );
+      expect(calls("POST")).toHaveLength(1);
+    });
+
     it("shows a duplicate name at the field", async () => {
       renderPage();
       await userEvent.click(await addButton());
@@ -548,6 +594,25 @@ describe("CategoriesPage (US3)", () => {
   });
 
   describe("delete", () => {
+    it("refuses a category with articles: the status bar names the count and the row stays", async () => {
+      renderPage();
+      await screen.findByRole("table");
+      nextError = { status: 409, body: { code: "hasArticles", count: 2 } };
+      await userEvent.click(action("delete", "Deko"));
+      await userEvent.click(
+        within(await alertDialog()).getByRole("button", { name: t("categories.delete.confirm") }),
+      );
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(
+        t("categories.hasArticles.delete", { name: "Deko", count: 2 }),
+      );
+      expect(alert.textContent).toContain(
+        "Die Kategorie „Deko“ hat noch 2 Artikel und kann nicht gelöscht werden.",
+      );
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(rowOf("deko")).toBeTruthy();
+    });
+
     it("names the display name in the confirmation and removes the row", async () => {
       renderPage();
       await screen.findByRole("table");

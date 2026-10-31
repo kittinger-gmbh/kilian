@@ -161,6 +161,8 @@ export interface SendOptions {
   body?: unknown;
   /** Sent unchanged as `If-Match`. */
   etag?: string;
+  /** Aborts the request. */
+  signal?: AbortSignal;
 }
 
 export interface SendResult<T> {
@@ -169,9 +171,10 @@ export interface SendResult<T> {
 }
 
 export interface ApiClient {
-  getJson<T>(path: string): Promise<T>;
+  /** With `signal`, aborting rejects with the fetch's `AbortError` (not a `NetworkError`). */
+  getJson<T>(path: string, options?: { signal?: AbortSignal }): Promise<T>;
   send<T = void>(
-    method: "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     options?: SendOptions,
   ): Promise<SendResult<T>>;
@@ -232,6 +235,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       traceparent: createTraceparent(),
     };
     const init: RequestInit = { headers };
+    if (options.signal) {
+      init.signal = options.signal;
+    }
     if (method !== "GET") {
       init.method = method;
     }
@@ -246,7 +252,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     let response: Response;
     try {
       response = await fetch(path, init);
-    } catch {
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error;
+      }
       throw new NetworkError();
     }
 
@@ -296,13 +305,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     return response;
   }
 
-  async function getJson<T>(path: string): Promise<T> {
-    const response = await request("GET", path);
+  async function getJson<T>(path: string, options?: { signal?: AbortSignal }): Promise<T> {
+    const response = await request("GET", path, { signal: options?.signal });
     return (await response.json()) as T;
   }
 
   async function send<T = void>(
-    method: "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     options?: SendOptions,
   ): Promise<SendResult<T>> {

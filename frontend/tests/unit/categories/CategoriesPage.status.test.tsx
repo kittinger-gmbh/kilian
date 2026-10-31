@@ -42,6 +42,7 @@ interface Cat {
   isActive: boolean;
   isLeaf: boolean;
   subcategoryCount: number;
+  activeArticleCount: number;
   etag: string;
 }
 
@@ -72,6 +73,7 @@ function cat(
     isActive: opts.isActive ?? true,
     isLeaf: (opts.subs ?? 0) === 0,
     subcategoryCount: opts.subs ?? 0,
+    activeArticleCount: 0,
     etag: `"${id}-v1"`,
   };
 }

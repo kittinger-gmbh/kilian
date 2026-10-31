@@ -1,4 +1,5 @@
 import { useId, type ReactNode, type Ref } from "react";
+import { Link } from "react-router";
 import { t } from "../i18n/de";
 import { PlusIcon } from "./Icons";
 import styles from "./ListToolbar.module.css";
@@ -11,15 +12,19 @@ interface ListToolbarProps {
   onSearchChange: (value: string) => void;
   showInactive: boolean;
   onShowInactiveChange: (value: boolean) => void;
-  /** Accessible name and tooltip of the add button. */
-  addLabel: string;
-  onAdd: () => void;
+  /** Accessible name and tooltip of the add button; without it there is no add button. */
+  addLabel?: string;
+  onAdd?: () => void;
+  /** The add button is a link to this address instead of a button (it needs a router). */
+  addHref?: string;
   /** Unavailable add button: `aria-disabled`, still focusable, `addDisabledReason` as tooltip. */
   addDisabled?: boolean;
   addDisabledReason?: string;
   addButtonRef?: Ref<HTMLButtonElement>;
   /** Buttons between the switch and the add button (for example expand and collapse all). */
   extraButtons?: ReactNode;
+  /** Controls between the search field and the switch (for example quick filters). */
+  filters?: ReactNode;
 }
 
 /** Search on the left; switch, extra buttons and the green add button on the right. */
@@ -32,10 +37,12 @@ export function ListToolbar({
   onShowInactiveChange,
   addLabel,
   onAdd,
+  addHref,
   addDisabled = false,
   addDisabledReason,
   addButtonRef,
   extraButtons,
+  filters,
 }: ListToolbarProps) {
   const searchId = useId();
   const reasonId = useId();
@@ -55,28 +62,37 @@ export function ListToolbar({
           onChange={(e) => onSearchChange(e.target.value)}
         />
       </div>
+      {filters}
       <label className={styles.switch}>
         <input
           type="checkbox"
           role="switch"
+          aria-checked={showInactive}
           checked={showInactive}
           onChange={(e) => onShowInactiveChange(e.target.checked)}
         />
         <span>{t("common.showInactive")}</span>
       </label>
       {extraButtons && <div className={styles.extra}>{extraButtons}</div>}
-      <button
-        ref={addButtonRef}
-        type="button"
-        className={styles.addButton}
-        aria-label={addLabel}
-        title={reason ?? addLabel}
-        aria-disabled={addDisabled ? "true" : undefined}
-        aria-describedby={reason ? reasonId : undefined}
-        onClick={addDisabled ? undefined : onAdd}
-      >
-        <PlusIcon />
-      </button>
+      {addLabel !== undefined &&
+        (addHref !== undefined ? (
+          <Link to={addHref} className={styles.addButton} aria-label={addLabel} title={addLabel}>
+            <PlusIcon />
+          </Link>
+        ) : (
+          <button
+            ref={addButtonRef}
+            type="button"
+            className={styles.addButton}
+            aria-label={addLabel}
+            title={reason ?? addLabel}
+            aria-disabled={addDisabled ? "true" : undefined}
+            aria-describedby={reason ? reasonId : undefined}
+            onClick={addDisabled ? undefined : onAdd}
+          >
+            <PlusIcon />
+          </button>
+        ))}
       {reason && (
         <span id={reasonId} className={styles.visuallyHidden}>
           {reason}

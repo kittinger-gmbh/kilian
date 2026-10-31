@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { json, renderAt } from "../detailsTestUtils";
@@ -128,6 +129,13 @@ describe("ArticleListPage: performance (US3)", () => {
     console.info(`US3 frontend: load ${loadMs.toFixed(0)} ms, page switch ${pageMs.toFixed(0)} ms`);
     expect(loadMs).toBeLessThan(BUDGET_MS);
     expect(pageMs).toBeLessThan(BUDGET_MS);
+  });
+
+  it("has no axe violations with a full page of 50 rows", async () => {
+    renderAt(ROUTE, viewer);
+    await screen.findByRole("table");
+    await waitFor(() => expect(bodyRows()).toHaveLength(PAGE_SIZE));
+    expect((await axe(document.body)).violations).toEqual([]);
   });
 
   it("sends exactly one request for a 10-character search after the debounce", async () => {

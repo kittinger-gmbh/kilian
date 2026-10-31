@@ -18,9 +18,14 @@ export type CategoriesState =
   | { status: "ready"; categories: CategoryListItem[] }
   | { status: "error"; network: boolean; traceId?: string };
 
-/** Outcome of a delete: `inUse` carries how many subcategories the category still has. */
+/**
+ * Outcome of a delete: `inUse` carries how many subcategories the category still has, `hasArticles`
+ * how many articles reference it.
+ */
 export type WriteResult =
-  { kind: "saved" | "conflict" | "gone" | "failed" } | { kind: "inUse"; count: number };
+  | { kind: "saved" | "conflict" | "gone" | "failed" }
+  | { kind: "inUse"; count: number }
+  | { kind: "hasArticles"; count: number };
 
 /** Outcome of a status change: `changed` lists every category the request changed (target first). */
 export type StatusResult =
@@ -148,6 +153,10 @@ export function useCategories() {
         if (error instanceof ValidationError) {
           return { kind: "invalid", errors: error.errors };
         }
+        if (error instanceof ConflictError && error.code === "hasArticles") {
+          // A subcategory cannot be added beneath a leaf that has articles.
+          return { kind: "hasArticles", count: error.count ?? 0 };
+        }
         return { kind: "failed" };
       }
     },
@@ -201,6 +210,8 @@ export function useCategories() {
           result = { kind: "gone" };
         } else if (error instanceof ConflictError && error.code === "inUse") {
           result = { kind: "inUse", count: error.count ?? 0 };
+        } else if (error instanceof ConflictError && error.code === "hasArticles") {
+          result = { kind: "hasArticles", count: error.count ?? 0 };
         } else {
           return { kind: "failed" };
         }

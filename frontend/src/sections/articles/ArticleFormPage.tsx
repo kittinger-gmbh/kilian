@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { ConflictError, ValidationError, createApiClient } from "../../api/client";
+import {
+  ConflictError,
+  NotFoundError,
+  PreconditionFailedError,
+  ValidationError,
+  createApiClient,
+  type ApiClient,
+} from "../../api/client";
 import { useAuth } from "../../auth/authContext";
+import { BackLink } from "../../components/BackLink";
+import { DetailsPlaceholder } from "../../components/DetailsParts";
 import { AlertTriangleIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { parseDecimal } from "../../components/decimal";
+import { useDetails } from "../../components/useDetails";
 import { t, type MessageKey } from "../../i18n/de";
 import { EanListField, type EanFieldError } from "./EanListField";
 import { formatEuro } from "./formatEuro";
+import { readArticle } from "./readArticle";
 import { suggest } from "./priceSuggestion";
 import type { ArticleDetails, ArticleInput } from "./types";
 import styles from "./ArticleFormPage.module.css";
+
+const LIST = "/artikelverwaltung/artikel";
 
 interface VendorOption {
   id: string;
@@ -133,25 +146,9 @@ type Lists =
   | { status: "ready"; vendors: VendorOption[]; categories: CategoryOption[] }
   | { status: "error" };
 
-/** Create (`/neu`) and edit (`/:id/bearbeiten`) of an article. */
-export function ArticleFormPage() {
-  const { id } = useParams();
-  if (id) {
-    // Edit mode (US4) renders the same form with the loaded article.
-    return <h1>{t("articles.edit.title")}</h1>;
-  }
-  return <CreateArticle />;
-}
-
-function CreateArticle() {
-  const { client, account, scopes, onSessionExpired } = useAuth();
-  const api = useMemo(
-    () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
-    [client, account, scopes, onSessionExpired],
-  );
+/** The vendors and categories the form offers; loaded once per mount. */
+function useFormLists(api: ApiClient): Lists {
   const [lists, setLists] = useState<Lists>({ status: "loading" });
-  const [message, setMessage] = useState<StatusMessage | null>(null);
-  const dismissMessage = useCallback(() => setMessage(null), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,7 +168,41 @@ function CreateArticle() {
     };
   }, [api]);
 
-  const create = async (input: ArticleInput) => {
+  return lists;
+}
+
+/** The form values of a stored article (the selling price is kept, never recalculated). */
+function valuesOf(article: ArticleDetails): FormValues {
+  const centsText = (price: number | string) => decimalText(Math.round(Number(price) * 100));
+  return {
+    vendorId: article.vendor.id,
+    categoryId: article.category.id,
+    name: article.name,
+    buyingText: centsText(article.buyingPrice),
+    sellingText: centsText(article.sellingPrice),
+    sellingTouched: true,
+    eans: article.eans.map((ean) => ean.ean),
+    generateCustomEan: false,
+  };
+}
+
+/** Create (`/neu`) and edit (`/:id/bearbeiten`) of an article. */
+export function ArticleFormPage() {
+  const { id } = useParams();
+  return id ? <EditArticle id={id} /> : <CreateArticle />;
+}
+
+function CreateArticle() {
+  const { client, account, scopes, onSessionExpired } = useAuth();
+  const api = useMemo(
+    () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
+    [client, account, scopes, onSessionExpired],
+  );
+  const lists = useFormLists(api);
+  const [message, setMessage] = useState<StatusMessage | null>(null);
+  const dismissMessage = useCallback(() => setMessage(null), []);
+
+  const create = async (input: ArticleInput): Promise<SubmitResult> => {
     try {
       const { data } = await api.send<ArticleDetails>("POST", "/api/articles", { body: input });
       setMessage({
@@ -212,8 +243,108 @@ function CreateArticle() {
   );
 }
 
+/** Edit (`/:id/bearbeiten`): the form filled with the article; saved with `If-Match`. */
+function EditArticle({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const { client, account, scopes, onSessionExpired } = useAuth();
+  const api = useMemo(
+    () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
+    [client, account, scopes, onSessionExpired],
+  );
+  const load = useCallback((articleId: string) => readArticle(api, articleId), [api]);
+  const { state, refresh, retry } = useDetails(load, id);
+  const lists = useFormLists(api);
+  const [message, setMessage] = useState<StatusMessage | null>(null);
+  const dismissMessage = useCallback(() => setMessage(null), []);
+  const detailsPath = `${LIST}/${encodeURIComponent(id)}`;
+  const article = state.status === "ready" ? state.details.article : null;
+  const name = article?.name ?? null;
+
+  useEffect(() => {
+    document.title = `${name === null ? t("articles.details.title") : t("articles.edit.title", { name })} – KILIAN`;
+  }, [name]);
+
+  // The article is gone: back to the list, which says so.
+  useEffect(() => {
+    if (state.status === "gone") {
+      void navigate(LIST, {
+        replace: true,
+        state: { statusMessage: { tone: "error", text: t("articles.gone") } },
+      });
+    }
+  }, [state.status, navigate]);
+
+  const submit = async (input: ArticleInput): Promise<SubmitResult> => {
+    if (state.status !== "ready") return { kind: "failed" };
+    try {
+      await api.send("PUT", `/api/articles/${encodeURIComponent(id)}`, {
+        body: input,
+        etag: state.details.etag,
+      });
+      void navigate(detailsPath, {
+        state: {
+          statusMessage: { tone: "success", text: t("articles.saved", { name: input.name ?? "" }) },
+        },
+      });
+      return { kind: "done" };
+    } catch (error) {
+      if (error instanceof ValidationError) return { kind: "invalid", errors: error.errors };
+      if (error instanceof ConflictError) return { kind: "conflict", error };
+      if (error instanceof PreconditionFailedError) {
+        // Another editor saved first: the current values are read and shown.
+        setMessage({ tone: "warning", text: t("articles.conflict") });
+        refresh();
+        return { kind: "done" };
+      }
+      if (error instanceof NotFoundError) {
+        void navigate(LIST, {
+          state: { statusMessage: { tone: "error", text: t("articles.gone") } },
+        });
+        return { kind: "done" };
+      }
+      return { kind: "failed" };
+    }
+  };
+
+  if (!article || lists.status === "loading") {
+    return (
+      <DetailsPlaceholder
+        state={state.status === "ready" ? { status: "loading" } : state}
+        fallback={LIST}
+        title={t("articles.details.title")}
+        goneText={t("articles.details.gone")}
+        onRetry={retry}
+      />
+    );
+  }
+
+  // Keyed by the ETag of the loaded article: after a conflict the form starts again with the new values.
+  return (
+    <section className={styles.page}>
+      <BackLink fallback={detailsPath} />
+      <h1>{t("articles.edit.title", { name: article.name })}</h1>
+      {lists.status === "error" ? (
+        <p role="alert" className={styles.error}>
+          {t("error.network.body")}
+        </p>
+      ) : (
+        <ArticleForm
+          key={state.status === "ready" ? state.details.etag : ""}
+          vendors={lists.vendors}
+          categories={lists.categories}
+          initial={valuesOf(article)}
+          keepAfterSave={(saved) => saved}
+          onSubmit={submit}
+        />
+      )}
+      <StatusBar message={message} onDismiss={dismissMessage} />
+    </section>
+  );
+}
+
 type SubmitResult =
   | { kind: "saved" }
+  | { kind: "done" }
   | { kind: "invalid"; errors: Record<string, string[]> }
   | { kind: "conflict"; error: ConflictError }
   | { kind: "failed" };
@@ -253,8 +384,13 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
     };
   }, []);
 
-  const activeVendors = vendors.filter((vendor) => vendor.isActive);
-  const leaves = categories.filter((category) => category.isActive && category.isLeaf);
+  // A deactivated vendor or category is offered only as the current value (marked as such).
+  const selectableVendors = vendors.filter(
+    (vendor) => vendor.isActive || vendor.id === initial.vendorId,
+  );
+  const selectableCategories = categories.filter(
+    (category) => (category.isActive && category.isLeaf) || category.id === initial.categoryId,
+  );
   const vendor = vendors.find((v) => v.id === values.vendorId);
   const hasVendor = vendor !== undefined;
 
@@ -339,6 +475,8 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
       queueMicrotask(() => nameRef.current?.focus());
       return;
     }
+    // The page took over (it navigates away or reads the article again).
+    if (result.kind === "done") return;
     const serverErrors = result.kind === "invalid" ? mapServerErrors(result.errors) : null;
     const serverEan =
       result.kind === "invalid"
@@ -386,9 +524,11 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
           onChange={(event) => update({ vendorId: event.target.value })}
         >
           <option value="">{t("articles.form.selectPlaceholder")}</option>
-          {activeVendors.map((option) => (
+          {selectableVendors.map((option) => (
             <option key={option.id} value={option.id}>
-              {option.name}
+              {option.isActive
+                ? option.name
+                : t("articles.form.option.inactive", { name: option.name })}
             </option>
           ))}
         </select>
@@ -405,11 +545,13 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
           onChange={(event) => update({ categoryId: event.target.value })}
         >
           <option value="">{t("articles.form.selectPlaceholder")}</option>
-          {[...leaves]
+          {[...selectableCategories]
             .sort((a, b) => a.displayName.localeCompare(b.displayName, "de"))
             .map((option) => (
               <option key={option.id} value={option.id}>
-                {option.displayName}
+                {option.isActive
+                  ? option.displayName
+                  : t("articles.form.option.inactive", { name: option.displayName })}
               </option>
             ))}
         </select>
@@ -486,7 +628,7 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
               <button
                 type="button"
                 className={styles.textButton}
-                onClick={() => update({ sellingTouched: false, sellingText: "" })}
+                onClick={() => update({ sellingTouched: true, sellingText: suggestedText ?? "" })}
               >
                 {t("articles.form.sellingPrice.useSuggestion")}
               </button>

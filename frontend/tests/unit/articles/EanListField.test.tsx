@@ -110,6 +110,13 @@ describe("EanListField", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("returns focus to the input after the add button, so the next EAN can be typed at once", async () => {
+    render(<Harness />);
+    await add(VALID);
+
+    expect(document.activeElement).toBe(input());
+  });
+
   it("adds on Enter (scanner input) and never submits the surrounding form", async () => {
     const onSubmit = vi.fn();
     render(<Harness onSubmit={onSubmit} />);
