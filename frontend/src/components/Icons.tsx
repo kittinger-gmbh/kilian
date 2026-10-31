@@ -174,3 +174,72 @@ export const TagIcon = (p: IconProps) => (
     <line x1="7" y1="7" x2="7.01" y2="7" />
   </Icon>
 );
+
+/** Box: "Lieferung erfassen". */
+export const PackageIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
+    <path d="M3 8l9 5 9-5" />
+    <line x1="12" y1="13" x2="12" y2="21" />
+  </Icon>
+);
+
+/** Two opposing arrows: "Umlagern". */
+export const ArrowsLeftRightIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="4" y1="8" x2="20" y2="8" />
+    <polyline points="16 4 20 8 16 12" />
+    <line x1="20" y1="16" x2="4" y2="16" />
+    <polyline points="8 12 4 16 8 20" />
+  </Icon>
+);
+
+/** Sliders: "Korrektur". */
+export const SlidersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="4" y1="21" x2="4" y2="14" />
+    <line x1="4" y1="10" x2="4" y2="3" />
+    <line x1="12" y1="21" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12" y2="3" />
+    <line x1="20" y1="21" x2="20" y2="16" />
+    <line x1="20" y1="12" x2="20" y2="3" />
+    <line x1="1" y1="14" x2="7" y2="14" />
+    <line x1="9" y1="8" x2="15" y2="8" />
+    <line x1="17" y1="16" x2="23" y2="16" />
+  </Icon>
+);
+
+/** Lines: "Lagerbewegungen". */
+export const ListIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <line x1="9" y1="6" x2="20" y2="6" />
+    <line x1="9" y1="12" x2="20" y2="12" />
+    <line x1="9" y1="18" x2="20" y2="18" />
+    <line x1="4" y1="6" x2="4.01" y2="6" />
+    <line x1="4" y1="12" x2="4.01" y2="12" />
+    <line x1="4" y1="18" x2="4.01" y2="18" />
+  </Icon>
+);
+
+/** Map pin: "Lagerorte". */
+export const MapPinIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+    <circle cx="12" cy="9.5" r="2.5" />
+  </Icon>
+);
+
+/** Bookmark: "Bewegungsgründe". */
+export const BookmarkIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6 3h12v18l-6-4-6 4z" />
+  </Icon>
+);
+
+/** Magnifying glass: the lookup of articles in movements. */
+export const SearchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </Icon>
+);

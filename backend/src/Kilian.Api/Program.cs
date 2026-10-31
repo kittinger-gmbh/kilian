@@ -4,7 +4,10 @@ using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
+using Kilian.Api.MovementReasons;
 using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.Stock;
+using Kilian.Api.StockLocations;
 using Kilian.Api.TaxRates;
 using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
@@ -50,6 +53,9 @@ app.MapTaxRates();
 app.MapProceedsAccounts();
 app.MapCategories();
 app.MapArticles();
+app.MapStockLocations();
+app.MapMovementReasons();
+app.MapStockMovements();
 app.MapClientErrors();
 if (testAuthEnabled)
 {

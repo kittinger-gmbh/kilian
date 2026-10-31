@@ -1,7 +1,10 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Categories;
 using Kilian.Api.History;
+using Kilian.Api.MovementReasons;
 using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.Stock;
+using Kilian.Api.StockLocations;
 using Kilian.Api.TaxRates;
 using Kilian.Api.Vendors;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +28,20 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
     public DbSet<Article> Articles => Set<Article>();
 
     public DbSet<ArticleEan> ArticleEans => Set<ArticleEan>();
+
+    public DbSet<StockLocation> StockLocations => Set<StockLocation>();
+
+    public DbSet<MovementReason> MovementReasons => Set<MovementReason>();
+
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    public DbSet<StockMovementLocation> StockMovementLocations => Set<StockMovementLocation>();
+
+    public DbSet<StockMovementLine> StockMovementLines => Set<StockMovementLine>();
+
+    public DbSet<StockMovementLineCount> StockMovementLineCounts => Set<StockMovementLineCount>();
+
+    public DbSet<StockEntry> StockEntries => Set<StockEntry>();
 
     public DbSet<HistoryEntry> HistoryEntries => Set<HistoryEntry>();
 
@@ -118,6 +135,116 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 .HasComputedColumnSql("CASE WHEN LEN([Ean]) = 13 AND LEFT([Ean], 7) = '2100000' THEN CAST('' AS varchar(13)) ELSE [Ean] END", stored: true);
             ean.HasIndex(e => new { e.ArticleId, e.CustomSlot }).IsUnique().HasDatabaseName("UX_ArticleEans_OneCustom");
             ean.HasOne(e => e.Article).WithMany(a => a.Eans).HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StockLocation>(location =>
+        {
+            location.ToTable("StockLocations");
+            location.HasKey(l => l.Id);
+            location.Property(l => l.Id).ValueGeneratedNever();
+            location.Property(l => l.Name).HasMaxLength(StockLocation.NameMaxLength).UseCollation(NameCollation).IsRequired();
+            location.Property(l => l.RowVersion).IsRowVersion();
+            location.HasIndex(l => l.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<MovementReason>(reason =>
+        {
+            reason.ToTable("MovementReasons");
+            reason.HasKey(r => r.Id);
+            reason.Property(r => r.Id).ValueGeneratedNever();
+            reason.Property(r => r.Name).HasMaxLength(MovementReason.NameMaxLength).UseCollation(NameCollation).IsRequired();
+            reason.Property(r => r.FixedKind).HasConversion<byte?>().HasColumnType("tinyint");
+            reason.Property(r => r.RowVersion).IsRowVersion();
+            reason.HasIndex(r => r.Name).IsUnique();
+            reason.HasIndex(r => r.FixedKind).IsUnique().HasFilter("[FixedKind] IS NOT NULL");
+            reason.HasData(
+                new { Id = MovementReason.PurchaseId, Name = "Einkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Purchase },
+                new { Id = MovementReason.SaleId, Name = "Verkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Sale },
+                new { Id = MovementReason.TransferId, Name = "Umlagerung", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Transfer },
+                new { Id = MovementReason.ReversalId, Name = "Storno", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Reversal });
+        });
+
+        modelBuilder.Entity<StockMovement>(movement =>
+        {
+            movement.ToTable("StockMovements", table =>
+            {
+                table.HasCheckConstraint("CK_StockMovements_DeliveryNoLocations", "[Type] <> 1 OR ([SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
+                table.HasCheckConstraint("CK_StockMovements_TransferNoVendor", "[Type] <> 2 OR [VendorId] IS NULL");
+                table.HasCheckConstraint("CK_StockMovements_CorrectionNoVendorNoLocations", "[Type] <> 3 OR ([VendorId] IS NULL AND [SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
+                table.HasCheckConstraint("CK_StockMovements_FinalizedHasDate", "[Status] <> 2 OR [FinalizedAt] IS NOT NULL");
+            });
+            movement.HasKey(m => m.Id);
+            movement.Property(m => m.Id).ValueGeneratedNever();
+            movement.Property(m => m.Number).UseIdentityColumn().ValueGeneratedOnAdd().Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+            movement.Property(m => m.Type).HasConversion<byte>();
+            movement.Property(m => m.Status).HasConversion<byte>();
+            movement.Property(m => m.CreatedById).HasMaxLength(HistoryEntry.ActorIdMaxLength).IsRequired();
+            movement.Property(m => m.CreatedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
+            movement.Property(m => m.LastChangedById).HasMaxLength(HistoryEntry.ActorIdMaxLength).IsRequired();
+            movement.Property(m => m.LastChangedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
+            movement.Property(m => m.FinalizedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
+            movement.Property(m => m.RowVersion).IsRowVersion();
+            movement.HasIndex(m => m.Number).IsUnique();
+            movement.HasIndex(m => m.RevertsMovementId).IsUnique().HasFilter("[RevertsMovementId] IS NOT NULL");
+            movement.HasIndex(m => new { m.Status, m.FinalizedAt, m.Number }).IsDescending(false, true, true);
+            movement.HasIndex(m => new { m.Status, m.LastChangedAt }).IsDescending(false, true);
+            movement.HasIndex(m => m.VendorId);
+            movement.HasIndex(m => m.ReasonId);
+            movement.HasIndex(m => m.SourceLocationId);
+            movement.HasIndex(m => m.DestinationLocationId);
+            movement.HasOne<MovementReason>().WithMany().HasForeignKey(m => m.ReasonId).OnDelete(DeleteBehavior.NoAction);
+            movement.HasOne<Vendor>().WithMany().HasForeignKey(m => m.VendorId).OnDelete(DeleteBehavior.NoAction);
+            movement.HasOne<StockLocation>().WithMany().HasForeignKey(m => m.SourceLocationId).OnDelete(DeleteBehavior.NoAction);
+            movement.HasOne<StockLocation>().WithMany().HasForeignKey(m => m.DestinationLocationId).OnDelete(DeleteBehavior.NoAction);
+            movement.HasOne<StockMovement>().WithMany().HasForeignKey(m => m.RevertsMovementId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<StockMovementLocation>(entry =>
+        {
+            entry.ToTable("StockMovementLocations");
+            entry.HasKey(l => new { l.MovementId, l.LocationId });
+            entry.HasOne<StockMovement>().WithMany(m => m.Locations).HasForeignKey(l => l.MovementId).OnDelete(DeleteBehavior.Cascade);
+            entry.HasOne<StockLocation>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<StockMovementLine>(line =>
+        {
+            line.ToTable("StockMovementLines");
+            line.HasKey(l => l.Id);
+            line.Property(l => l.Id).ValueGeneratedNever();
+            line.Property(l => l.ArticleName).HasMaxLength(Article.NameMaxLength).IsRequired();
+            line.Property(l => l.EnteredAs).HasConversion<byte?>().HasColumnType("tinyint");
+            line.Property(l => l.Quantity).HasPrecision(8, 3);
+            line.Property(l => l.BaseStock).HasPrecision(9, 3);
+            // NULL counts as a value (a transfer line has no location); HasFilter(null) removes EF's default "IS NOT NULL" filter.
+            line.HasIndex(l => new { l.MovementId, l.ArticleId, l.LocationId }).IsUnique().HasFilter(null);
+            line.HasIndex(l => l.ArticleId);
+            line.HasOne<StockMovement>().WithMany(m => m.Lines).HasForeignKey(l => l.MovementId).OnDelete(DeleteBehavior.Cascade);
+            line.HasOne<Article>().WithMany().HasForeignKey(l => l.ArticleId).OnDelete(DeleteBehavior.SetNull);
+            line.HasOne<StockLocation>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<StockMovementLineCount>(count =>
+        {
+            count.ToTable("StockMovementLineCounts");
+            count.HasKey(c => new { c.LineId, c.LocationId });
+            count.Property(c => c.Quantity).HasPrecision(8, 3);
+            count.HasOne<StockMovementLine>().WithMany(l => l.Counts).HasForeignKey(c => c.LineId).OnDelete(DeleteBehavior.Cascade);
+            count.HasOne<StockLocation>().WithMany().HasForeignKey(c => c.LocationId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<StockEntry>(entry =>
+        {
+            entry.ToTable("StockEntries", table => table.HasCheckConstraint("CK_StockEntries_Delta", "[Delta] <> 0"));
+            entry.HasKey(e => e.Id);
+            entry.Property(e => e.Id).UseIdentityColumn();
+            entry.Property(e => e.Delta).HasPrecision(8, 3);
+            entry.HasIndex(e => e.MovementId);
+            entry.HasIndex(e => new { e.ArticleId, e.LocationId }).IncludeProperties(e => e.Delta);
+            entry.HasIndex(e => new { e.LocationId, e.ArticleId }).IncludeProperties(e => e.Delta);
+            entry.HasOne<StockMovement>().WithMany().HasForeignKey(e => e.MovementId).OnDelete(DeleteBehavior.NoAction);
+            entry.HasOne<Article>().WithMany().HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.NoAction);
+            entry.HasOne<StockLocation>().WithMany().HasForeignKey(e => e.LocationId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<HistoryEntry>(entry =>

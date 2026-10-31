@@ -70,6 +70,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/StockValidationProblem" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/stock-locations/{id}:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
     get:
@@ -103,9 +105,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/StockLocationDetails" }
         "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409": { $ref: "#/components/responses/StockValidationProblem" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
     delete:
       operationId: deleteStockLocation
@@ -113,6 +119,8 @@ paths:
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       responses:
         "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
           description: Refused
@@ -139,6 +147,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StockLocationDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
           description: Refused
@@ -146,6 +157,8 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/MasterDataRefusal" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /api/stock-locations/{id}/history:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
@@ -154,6 +167,8 @@ paths:
       description: Permission `stockLocations.manage`. Newest first.
       responses:
         "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
 
   # ------------------------------------------------------------------ reasons
@@ -168,6 +183,8 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/MovementReason" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: createMovementReason
       description: Permission `movementReasons.manage`. Same rules as `createStockLocation`.
@@ -186,7 +203,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MovementReasonDetails" }
         "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/StockValidationProblem" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/movement-reasons/{id}:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
     get:
@@ -199,6 +220,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MovementReasonDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
     put:
       operationId: updateMovementReason
@@ -217,6 +240,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MovementReasonDetails" }
         "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
           description: Duplicate name (`ValidationProblemDetails`) or fixed reason (`MasterDataRefusal`)
@@ -227,6 +252,8 @@ paths:
                   - $ref: "#/components/schemas/ValidationProblemDetails"
                   - $ref: "#/components/schemas/MasterDataRefusal"
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
     delete:
       operationId: deleteMovementReason
@@ -234,6 +261,8 @@ paths:
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       responses:
         "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
           description: Refused
@@ -260,12 +289,18 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MovementReasonDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
           description: Refused
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/MasterDataRefusal" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /api/movement-reasons/{id}/history:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
@@ -274,6 +309,8 @@ paths:
       description: Permission `movementReasons.manage`. Newest first.
       responses:
         "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
 
   # ------------------------------------------------------------------ movements
@@ -881,7 +918,7 @@ components:
                 name: { type: string }
     HistoryEvent:
       type: string
-      enum: [created, changed, deactivated, reactivated, deleted, finalized]
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized]
       description: For movements, `deleted` means the draft was discarded.
     HistoryChange:
       type: object

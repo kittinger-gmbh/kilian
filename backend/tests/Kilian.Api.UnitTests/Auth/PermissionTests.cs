@@ -120,6 +120,62 @@ public sealed class PermissionTests
         Assert.Equal("vendors.manage", Permissions.VendorsManage);
     }
 
+    [Theory]
+    [InlineData("stockLocations.view")]
+    [InlineData("movementReasons.view")]
+    [InlineData("stockMovements.view")]
+    [InlineData("stockMovements.edit")]
+    public void User_CanViewAndEditStockmovements(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Theory]
+    [InlineData("stockLocations.manage")]
+    [InlineData("movementReasons.manage")]
+    public void User_CannotManageStockMasterData(string permission) =>
+        Assert.False(Permissions.Has(Roles.User, permission));
+
+    [Theory]
+    [InlineData("stockLocations.view")]
+    [InlineData("stockLocations.manage")]
+    [InlineData("movementReasons.view")]
+    [InlineData("movementReasons.manage")]
+    [InlineData("stockMovements.view")]
+    [InlineData("stockMovements.edit")]
+    public void NoRole_HasNoStockPermissions(string permission) =>
+        Assert.False(Permissions.Has(null, permission));
+
+    [Theory]
+    [InlineData("stockLocations.view")]
+    [InlineData("stockLocations.manage")]
+    [InlineData("movementReasons.view")]
+    [InlineData("movementReasons.manage")]
+    [InlineData("stockMovements.view")]
+    [InlineData("stockMovements.edit")]
+    public void Admin_HasStockPermissions(string permission) =>
+        Assert.True(Permissions.Has(Roles.Admin, permission));
+
+    [Fact]
+    public void StockPermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("stockLocations.view", Permissions.StockLocationsView);
+        Assert.Equal("stockLocations.manage", Permissions.StockLocationsManage);
+        Assert.Equal("movementReasons.view", Permissions.MovementReasonsView);
+        Assert.Equal("movementReasons.manage", Permissions.MovementReasonsManage);
+        Assert.Equal("stockMovements.view", Permissions.StockMovementsView);
+        Assert.Equal("stockMovements.edit", Permissions.StockMovementsEdit);
+    }
+
+    [Fact]
+    public void StockPermissions_AreInAll()
+    {
+        Assert.Contains(Permissions.StockLocationsView, Permissions.All);
+        Assert.Contains(Permissions.StockLocationsManage, Permissions.All);
+        Assert.Contains(Permissions.MovementReasonsView, Permissions.All);
+        Assert.Contains(Permissions.MovementReasonsManage, Permissions.All);
+        Assert.Contains(Permissions.StockMovementsView, Permissions.All);
+        Assert.Contains(Permissions.StockMovementsEdit, Permissions.All);
+    }
+
     [Fact]
     public void EffectivePermissions_PerRole()
     {
@@ -128,9 +184,13 @@ public sealed class PermissionTests
                 "articles.edit",
                 "articles.view",
                 "categories.view",
+                "movementReasons.view",
                 "proceedsAccounts.view",
                 "sections.articles.view",
                 "sections.start.view",
+                "stockLocations.view",
+                "stockMovements.edit",
+                "stockMovements.view",
                 "taxRates.view",
                 "vendors.view",
             ],
@@ -142,11 +202,17 @@ public sealed class PermissionTests
                 "articles.view",
                 "categories.manage",
                 "categories.view",
+                "movementReasons.manage",
+                "movementReasons.view",
                 "proceedsAccounts.manage",
                 "proceedsAccounts.view",
                 "sections.admin.view",
                 "sections.articles.view",
                 "sections.start.view",
+                "stockLocations.manage",
+                "stockLocations.view",
+                "stockMovements.edit",
+                "stockMovements.view",
                 "taxRates.manage",
                 "taxRates.view",
                 "vendors.manage",

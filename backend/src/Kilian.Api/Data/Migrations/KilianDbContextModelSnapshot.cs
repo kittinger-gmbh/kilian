@@ -209,6 +209,71 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("HistoryEntries", (string)null);
                 });
 
+            modelBuilder.Entity("Kilian.Api.MovementReasons.MovementReason", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("FixedKind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FixedKind")
+                        .IsUnique()
+                        .HasFilter("[FixedKind] IS NOT NULL");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("MovementReasons", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-000000000001"),
+                            FixedKind = (byte)1,
+                            IsActive = true,
+                            Name = "Einkauf"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-000000000002"),
+                            FixedKind = (byte)2,
+                            IsActive = true,
+                            Name = "Verkauf"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-000000000003"),
+                            FixedKind = (byte)3,
+                            IsActive = true,
+                            Name = "Umlagerung"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-000000000004"),
+                            FixedKind = (byte)4,
+                            IsActive = true,
+                            Name = "Storno"
+                        });
+                });
+
             modelBuilder.Entity("Kilian.Api.ProceedsAccounts.ProceedsAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -249,6 +314,261 @@ namespace Kilian.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_ProceedsAccounts_AccountNumber", "[AccountNumber] >= 4000 AND [AccountNumber] <= 4999");
                         });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Delta")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("decimal(8,3)");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MovementId");
+
+                    b.HasIndex("ArticleId", "LocationId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ArticleId", "LocationId"), new[] { "Delta" });
+
+                    b.HasIndex("LocationId", "ArticleId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("LocationId", "ArticleId"), new[] { "Delta" });
+
+                    b.ToTable("StockEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockEntries_Delta", "[Delta] <> 0");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedById")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("DestinationLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("FinalizedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FinalizedByName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset>("LastChangedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("LastChangedById")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("LastChangedByName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Number"));
+
+                    b.Property<Guid?>("ReasonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RevertsMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SourceLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Type")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DestinationLocationId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("ReasonId");
+
+                    b.HasIndex("RevertsMovementId")
+                        .IsUnique()
+                        .HasFilter("[RevertsMovementId] IS NOT NULL");
+
+                    b.HasIndex("SourceLocationId");
+
+                    b.HasIndex("VendorId");
+
+                    b.HasIndex("Status", "LastChangedAt")
+                        .IsDescending(false, true);
+
+                    b.HasIndex("Status", "FinalizedAt", "Number")
+                        .IsDescending(false, true, true);
+
+                    b.ToTable("StockMovements", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockMovements_CorrectionNoVendorNoLocations", "[Type] <> 3 OR ([VendorId] IS NULL AND [SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_StockMovements_DeliveryNoLocations", "[Type] <> 1 OR ([SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_StockMovements_FinalizedHasDate", "[Status] <> 2 OR [FinalizedAt] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_StockMovements_TransferNoVendor", "[Type] <> 2 OR [VendorId] IS NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ArticleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ArticleName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal?>("BaseStock")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<byte?>("EnteredAs")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short>("Position")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal?>("Quantity")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("decimal(8,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleId");
+
+                    b.HasIndex("LocationId");
+
+                    b.HasIndex("MovementId", "ArticleId", "LocationId")
+                        .IsUnique();
+
+                    b.ToTable("StockMovementLines", (string)null);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLineCount", b =>
+                {
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("decimal(8,3)");
+
+                    b.HasKey("LineId", "LocationId");
+
+                    b.HasIndex("LocationId");
+
+                    b.ToTable("StockMovementLineCounts", (string)null);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLocation", b =>
+                {
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Position")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("MovementId", "LocationId");
+
+                    b.HasIndex("LocationId");
+
+                    b.ToTable("StockMovementLocations", (string)null);
+                });
+
+            modelBuilder.Entity("Kilian.Api.StockLocations.StockLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("StockLocations", (string)null);
                 });
 
             modelBuilder.Entity("Kilian.Api.TaxRates.TaxRate", b =>
@@ -371,6 +691,104 @@ namespace Kilian.Api.Data.Migrations
                     b.Navigation("TaxRate");
                 });
 
+            modelBuilder.Entity("Kilian.Api.Stock.StockEntry", b =>
+                {
+                    b.HasOne("Kilian.Api.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.Stock.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovement", b =>
+                {
+                    b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("DestinationLocationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.MovementReasons.MovementReason", null)
+                        .WithMany()
+                        .HasForeignKey("ReasonId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Stock.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("RevertsMovementId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("SourceLocationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Vendors.Vendor", null)
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLine", b =>
+                {
+                    b.HasOne("Kilian.Api.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Stock.StockMovement", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLineCount", b =>
+                {
+                    b.HasOne("Kilian.Api.Stock.StockMovementLine", null)
+                        .WithMany("Counts")
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLocation", b =>
+                {
+                    b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.Stock.StockMovement", null)
+                        .WithMany("Locations")
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kilian.Api.Articles.Article", b =>
                 {
                     b.Navigation("Eans");
@@ -379,6 +797,18 @@ namespace Kilian.Api.Data.Migrations
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>
                 {
                     b.Navigation("Subcategories");
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovement", b =>
+                {
+                    b.Navigation("Lines");
+
+                    b.Navigation("Locations");
+                });
+
+            modelBuilder.Entity("Kilian.Api.Stock.StockMovementLine", b =>
+                {
+                    b.Navigation("Counts");
                 });
 #pragma warning restore 612, 618
         }

@@ -48,6 +48,16 @@ public static class OpenApiExtensions
                     return "Article";
                 }
 
+                if (type.Type == typeof(StockLocations.StockLocationResponse))
+                {
+                    return "StockLocation";
+                }
+
+                if (type.Type == typeof(MovementReasons.MovementReasonResponse))
+                {
+                    return "MovementReason";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -122,6 +132,31 @@ public static class OpenApiExtensions
                     vendorInputSchema.Required = new HashSet<string> { "name", "calculationFactor" };
                 }
 
+                // fixedKind is a nullable string in the record; the contract names the FixedKind enum (with null) and requires the property.
+                schemas["FixedKind"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String | JsonSchemaType.Null,
+                    Enum = [JsonValue.Create("purchase"), JsonValue.Create("sale"), JsonValue.Create("transfer"), JsonValue.Create("reversal"), null!],
+                };
+                foreach (var reasonName in new[] { "MovementReason", "MovementReasonDetails" })
+                {
+                    if (schemas.TryGetValue(reasonName, out var reasonSchema) && reasonSchema is OpenApiSchema reasonOpenApi)
+                    {
+                        reasonOpenApi.Required ??= new HashSet<string>();
+                        reasonOpenApi.Required.Add("fixedKind");
+                        if (reasonOpenApi.Properties is { } reasonProperties)
+                        {
+                            reasonProperties["fixedKind"] = new OpenApiSchemaReference("FixedKind", document);
+                        }
+                    }
+                }
+
+                // NameInput is read by hand, so its name is nullable in the record; the contract requires it.
+                if (schemas.TryGetValue("NameInput", out var nameInput) && nameInput is OpenApiSchema nameInputSchema)
+                {
+                    nameInputSchema.Required = new HashSet<string> { "name" };
+                }
+
                 if (schemas.TryGetValue("TaxRateInput", out var taxRateInput) && taxRateInput is OpenApiSchema taxRateInputSchema)
                 {
                     taxRateInputSchema.Required = new HashSet<string> { "percentage" };
@@ -167,7 +202,7 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles"]),
+                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements"]),
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["blockedBy"] = new OpenApiSchema
                                     {
@@ -191,6 +226,7 @@ public static class OpenApiExtensions
                     foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                     {
                         if (operation.OperationId is "deleteTaxRate" or "deleteProceedsAccount" or "setProceedsAccountActive" or "deleteCategory" or "deleteVendor"
+                                or "deleteStockLocation" or "setStockLocationActive" or "deleteMovementReason" or "setMovementReasonActive"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>

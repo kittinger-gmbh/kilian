@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
-import { BookIcon, PercentIcon, TagIcon, TruckIcon } from "../../components/Icons";
+import {
+  BookIcon,
+  BookmarkIcon,
+  MapPinIcon,
+  PercentIcon,
+  TagIcon,
+  TruckIcon,
+} from "../../components/Icons";
+import { IndexTile } from "../../components/IndexTile";
 import { t, type MessageKey } from "../../i18n/de";
 import { useSession } from "../../session/useSession";
 import { sections } from "../../shell/sections";
@@ -41,18 +48,29 @@ const tiles: Record<string, TileConfig> = {
     one: "adminTiles.categories.one",
     other: "adminTiles.categories.other",
   },
+  "/admin/lagerorte": {
+    icon: <MapPinIcon size={32} />,
+    api: "/api/stock-locations",
+    one: "adminTiles.stockLocations.one",
+    other: "adminTiles.stockLocations.other",
+  },
+  "/admin/bewegungsgruende": {
+    icon: <BookmarkIcon size={32} />,
+    api: "/api/movement-reasons",
+    one: "adminTiles.movementReasons.one",
+    other: "adminTiles.movementReasons.other",
+  },
 };
 
 function Tile({ path, label, config }: { path: string; label: MessageKey; config: TileConfig }) {
   const count = useActiveCount(config.api);
   return (
-    <Link to={path} className={styles.tile}>
-      <span className={styles.icon}>{config.icon}</span>
-      <span className={styles.title}>{t(label)}</span>
-      <span className={styles.count}>
-        {count === null ? "" : count === 1 ? t(config.one) : t(config.other, { count })}
-      </span>
-    </Link>
+    <IndexTile
+      to={path}
+      icon={config.icon}
+      title={t(label)}
+      countText={count === null ? null : count === 1 ? t(config.one) : t(config.other, { count })}
+    />
   );
 }
 

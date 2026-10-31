@@ -350,4 +350,283 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
         Assert.False(Scalar<bool>("SELECT is_cycling FROM sys.sequences WHERE name = 'CustomEanNumbers'"));
         Assert.False(Scalar<bool>("SELECT is_cached FROM sys.sequences WHERE name = 'CustomEanNumbers'"));
     }
+
+    // ---- Stockkeeping (feature 005, data-model.md) ----
+
+    private const int ForeignKeyViolationOnDelete = 547;
+
+    private Guid InsertLocation(string name)
+    {
+        var id = Guid.NewGuid();
+        Run("INSERT INTO StockLocations (Id, Name, IsActive) VALUES (@id, @name, 1)", ("@id", id), ("@name", name));
+        return id;
+    }
+
+    private Guid InsertReason(string name, byte? fixedKind = null)
+    {
+        var id = Guid.NewGuid();
+        Run(
+            "INSERT INTO MovementReasons (Id, Name, IsActive, FixedKind) VALUES (@id, @name, 1, @k)",
+            ("@id", id), ("@name", name), ("@k", (object?)fixedKind ?? DBNull.Value));
+        return id;
+    }
+
+    private Guid InsertMovement(
+        byte type,
+        byte status,
+        Guid? reason = null,
+        Guid? vendor = null,
+        Guid? source = null,
+        Guid? destination = null,
+        Guid? reverts = null,
+        DateTimeOffset? finalizedAt = null)
+    {
+        var id = Guid.NewGuid();
+        Run(
+            """
+            INSERT INTO StockMovements (Id, Type, Status, ReasonId, VendorId, SourceLocationId, DestinationLocationId, RevertsMovementId,
+                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName)
+            VALUES (@id, @type, @status, @reason, @vendor, @source, @destination, @reverts,
+                SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', @finalizedAt, @finalizedBy)
+            """,
+            ("@id", id), ("@type", type), ("@status", status),
+            ("@reason", (object?)reason ?? DBNull.Value),
+            ("@vendor", (object?)vendor ?? DBNull.Value),
+            ("@source", (object?)source ?? DBNull.Value),
+            ("@destination", (object?)destination ?? DBNull.Value),
+            ("@reverts", (object?)reverts ?? DBNull.Value),
+            ("@finalizedAt", (object?)finalizedAt ?? DBNull.Value),
+            ("@finalizedBy", finalizedAt is null ? DBNull.Value : "Erika Test"));
+        return id;
+    }
+
+    private Guid InsertLine(Guid movement, short position, Guid article, Guid? location = null, decimal? quantity = null)
+    {
+        var id = Guid.NewGuid();
+        Run(
+            """
+            INSERT INTO StockMovementLines (Id, MovementId, Position, ArticleId, ArticleName, LocationId, Quantity)
+            VALUES (@id, @movement, @position, @article, 'Artikel', @location, @quantity)
+            """,
+            ("@id", id), ("@movement", movement), ("@position", position), ("@article", article),
+            ("@location", (object?)location ?? DBNull.Value),
+            ("@quantity", (object?)quantity ?? DBNull.Value));
+        return id;
+    }
+
+    private void InsertEntry(Guid movement, Guid article, Guid location, string delta) =>
+        Run(
+            $"INSERT INTO StockEntries (MovementId, ArticleId, LocationId, Delta) VALUES (@m, @a, @l, {delta})",
+            ("@m", movement), ("@a", article), ("@l", location));
+
+    [Fact]
+    public void StockLocationName_IsUniqueIgnoringCapitalisation()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        InsertLocation("Laden " + suffix);
+
+        AssertUnique(Fails(() => InsertLocation("laden " + suffix)));
+    }
+
+    [Fact]
+    public void StockLocationName_IsNvarchar100()
+    {
+        var type = Scalar<string>("SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID('StockLocations') AND c.name = 'Name'");
+        var length = Scalar<short>("SELECT max_length FROM sys.columns WHERE object_id = OBJECT_ID('StockLocations') AND name = 'Name'");
+        Assert.Equal("nvarchar", type);
+        Assert.Equal(200, length);
+        Assert.Throws<SqlException>(() => InsertLocation(new string('x', 101)));
+    }
+
+    [Fact]
+    public void MovementReasonName_IsUniqueIgnoringCapitalisation()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        InsertReason("Bruch " + suffix);
+
+        AssertUnique(Fails(() => InsertReason("bruch " + suffix)));
+    }
+
+    [Fact]
+    public void MovementReasonFixedKind_IsUniqueWhereNotNull_AdminReasonsMayHaveNull()
+    {
+        // The migration seeded fixed kind 1 ("Einkauf"); a second one is refused, several NULLs are fine.
+        AssertUnique(Fails(() => InsertReason("Zweiter Einkauf " + Guid.NewGuid().ToString("N")[..8], fixedKind: 1)));
+        InsertReason("Admin A " + Guid.NewGuid().ToString("N")[..8]);
+        InsertReason("Admin B " + Guid.NewGuid().ToString("N")[..8]);
+    }
+
+    [Fact]
+    public void MigrationSeedsTheFourFixedReasons_ActiveWithCreatedHistory()
+    {
+        var expected = new (byte Kind, string Name)[] { (1, "Einkauf"), (2, "Verkauf"), (3, "Umlagerung"), (4, "Storno") };
+        foreach (var (kind, name) in expected)
+        {
+            Assert.Equal(1, Scalar<int>(
+                "SELECT COUNT(*) FROM MovementReasons WHERE FixedKind = @k AND Name = @name AND IsActive = 1",
+                ("@k", kind), ("@name", name)));
+            Assert.Equal(1, Scalar<int>(
+                """
+                SELECT COUNT(*) FROM HistoryEntries h JOIN MovementReasons r ON r.Id = h.EntityId
+                WHERE h.EntityType = 6 AND h.Event = 0 AND h.ActorId = 'system' AND h.ActorName = 'System' AND r.FixedKind = @k
+                """,
+                ("@k", kind)));
+        }
+
+        Assert.Equal(4, Scalar<int>("SELECT COUNT(*) FROM MovementReasons WHERE FixedKind IS NOT NULL"));
+    }
+
+    [Fact]
+    public void StockMovementNumber_IsIdentityAscendingAndUnique()
+    {
+        var first = InsertMovement(type: 1, status: 1);
+        var second = InsertMovement(type: 1, status: 1);
+
+        var a = Scalar<int>("SELECT Number FROM StockMovements WHERE Id = @id", ("@id", first));
+        var b = Scalar<int>("SELECT Number FROM StockMovements WHERE Id = @id", ("@id", second));
+        Assert.True(b > a);
+        Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM sys.identity_columns WHERE object_id = OBJECT_ID('StockMovements') AND name = 'Number'"));
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
+            "WHERE i.object_id = OBJECT_ID('StockMovements') AND i.is_unique = 1 AND i.is_primary_key = 0 AND c.name = 'Number'"));
+    }
+
+    [Fact]
+    public void StockMovementType_Delivery_RefusesSourceAndDestination()
+    {
+        var location = InsertLocation("Typ Delivery " + Guid.NewGuid().ToString("N")[..8]);
+
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 1, status: 1, source: location)).Number);
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 1, status: 1, destination: location)).Number);
+    }
+
+    [Fact]
+    public void StockMovementType_Transfer_RefusesVendor()
+    {
+        var (vendor, _) = InsertArticleParents();
+
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 2, status: 1, vendor: vendor)).Number);
+    }
+
+    [Fact]
+    public void StockMovementType_Correction_RefusesVendorSourceAndDestination()
+    {
+        var (vendor, _) = InsertArticleParents();
+        var location = InsertLocation("Typ Correction " + Guid.NewGuid().ToString("N")[..8]);
+
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 3, status: 1, vendor: vendor)).Number);
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 3, status: 1, source: location)).Number);
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 3, status: 1, destination: location)).Number);
+    }
+
+    [Fact]
+    public void StockMovementStatus_Finalized_RequiresFinalizedAt()
+    {
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 1, status: 2, finalizedAt: null)).Number);
+        InsertMovement(type: 1, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public void StockMovementRevertsMovementId_IsUniqueWhereNotNull()
+    {
+        var original = InsertMovement(type: 1, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+        InsertMovement(type: 3, status: 1, reverts: original);
+
+        AssertUnique(Fails(() => InsertMovement(type: 3, status: 1, reverts: original)));
+    }
+
+    [Fact]
+    public void StockMovementLines_UniqueArticleAndLocation_NullLocationCountsAsAValue()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        var movement = InsertMovement(type: 1, status: 1);
+        InsertLine(movement, 0, article);
+
+        AssertUnique(Fails(() => InsertLine(movement, 1, article)));
+    }
+
+    [Fact]
+    public void StockMovementLines_DeletingAnArticleSetsTheLineArticleToNull()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        var movement = InsertMovement(type: 1, status: 1);
+        var line = InsertLine(movement, 0, article);
+
+        Run("DELETE FROM Articles WHERE Id = @id", ("@id", article));
+
+        Assert.Equal(0, Scalar<int>("SELECT COUNT(*) FROM StockMovementLines WHERE Id = @id AND ArticleId IS NOT NULL", ("@id", line)));
+        Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM StockMovementLines WHERE Id = @id", ("@id", line)));
+    }
+
+    [Fact]
+    public void Ledger_ReferencedLocationReasonAndArticleCannotBeDeleted()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        var location = InsertLocation("Ledger " + Guid.NewGuid().ToString("N")[..8]);
+        var reason = InsertReason("Ledger Grund " + Guid.NewGuid().ToString("N")[..8]);
+        var movement = InsertMovement(type: 1, status: 2, reason: reason, finalizedAt: DateTimeOffset.UtcNow);
+        InsertEntry(movement, article, location, "1");
+
+        Assert.Equal(ForeignKeyViolationOnDelete, Fails(() => Run("DELETE FROM StockLocations WHERE Id = @id", ("@id", location))).Number);
+        Assert.Equal(ForeignKeyViolationOnDelete, Fails(() => Run("DELETE FROM Articles WHERE Id = @id", ("@id", article))).Number);
+        Assert.Equal(ForeignKeyViolationOnDelete, Fails(() => Run("DELETE FROM MovementReasons WHERE Id = @id", ("@id", reason))).Number);
+    }
+
+    [Fact]
+    public void StockMovementLocationReference_CannotDeleteLocation()
+    {
+        var location = InsertLocation("Verweis " + Guid.NewGuid().ToString("N")[..8]);
+        var movement = InsertMovement(type: 1, status: 1);
+        Run("INSERT INTO StockMovementLocations (MovementId, LocationId, Position) VALUES (@m, @l, 0)", ("@m", movement), ("@l", location));
+
+        Assert.Equal(ForeignKeyViolationOnDelete, Fails(() => Run("DELETE FROM StockLocations WHERE Id = @id", ("@id", location))).Number);
+    }
+
+    [Fact]
+    public void DeletingAMovement_CascadesToLinesLineCountsAndDeliveryLocations()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        var location = InsertLocation("Kaskade " + Guid.NewGuid().ToString("N")[..8]);
+        var movement = InsertMovement(type: 1, status: 1);
+        Run("INSERT INTO StockMovementLocations (MovementId, LocationId, Position) VALUES (@m, @l, 0)", ("@m", movement), ("@l", location));
+        var line = InsertLine(movement, 0, article);
+        Run("INSERT INTO StockMovementLineCounts (LineId, LocationId, Quantity) VALUES (@line, @l, 2)", ("@line", line), ("@l", location));
+
+        Run("DELETE FROM StockMovements WHERE Id = @id", ("@id", movement));
+
+        Assert.Equal(0, Scalar<int>("SELECT COUNT(*) FROM StockMovementLines WHERE MovementId = @id", ("@id", movement)));
+        Assert.Equal(0, Scalar<int>("SELECT COUNT(*) FROM StockMovementLineCounts WHERE LineId = @id", ("@id", line)));
+        Assert.Equal(0, Scalar<int>("SELECT COUNT(*) FROM StockMovementLocations WHERE MovementId = @id", ("@id", movement)));
+    }
+
+    [Fact]
+    public void StockEntriesDelta_CannotBeZero()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        var location = InsertLocation("Delta Null " + Guid.NewGuid().ToString("N")[..8]);
+        var movement = InsertMovement(type: 3, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+
+        Assert.Equal(CheckViolation, Fails(() => InsertEntry(movement, article, location, "0")).Number);
+        InsertEntry(movement, article, location, "-0.5");
+    }
+
+    [Fact]
+    public void Quantities_AreDecimal8Point3_UpToNinetyNineThousandNineHundredNinetyNineDotNineNineNine()
+    {
+        Assert.Equal(8, Scalar<byte>("SELECT precision FROM sys.columns WHERE object_id = OBJECT_ID('StockMovementLines') AND name = 'Quantity'"));
+        Assert.Equal(3, Scalar<byte>("SELECT scale FROM sys.columns WHERE object_id = OBJECT_ID('StockMovementLines') AND name = 'Quantity'"));
+
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        var movement = InsertMovement(type: 2, status: 1);
+        InsertLine(movement, 0, article, quantity: 99999.999m);
+
+        var second = InsertLine(movement, 1, InsertArticle(vendor, category), quantity: null);
+        Assert.Contains(Fails(() => Run("UPDATE StockMovementLines SET Quantity = 100000 WHERE Id = @id", ("@id", second))).Number, new[] { CheckViolation, ArithmeticOverflow });
+    }
 }

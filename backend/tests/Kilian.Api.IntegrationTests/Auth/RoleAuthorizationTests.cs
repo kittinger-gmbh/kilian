@@ -20,8 +20,8 @@ public sealed class RoleAuthorizationTests : IClassFixture<KilianFactory>
 
     [Theory]
     [InlineData(Caller.NoRole, null, new string[0])]
-    [InlineData(Caller.User, "User", new[] { "sections.start.view", "sections.articles.view", "articles.view", "articles.edit", "vendors.view", "taxRates.view", "proceedsAccounts.view", "categories.view" })]
-    [InlineData(Caller.Admin, "Admin", new[] { "sections.start.view", "sections.articles.view", "articles.view", "articles.edit", "articles.delete", "sections.admin.view", "vendors.view", "vendors.manage", "taxRates.view", "taxRates.manage", "proceedsAccounts.view", "proceedsAccounts.manage", "categories.view", "categories.manage" })]
+    [InlineData(Caller.User, "User", new[] { "sections.start.view", "sections.articles.view", "articles.view", "articles.edit", "vendors.view", "taxRates.view", "proceedsAccounts.view", "categories.view", "stockLocations.view", "movementReasons.view", "stockMovements.view", "stockMovements.edit" })]
+    [InlineData(Caller.Admin, "Admin", new[] { "sections.start.view", "sections.articles.view", "articles.view", "articles.edit", "articles.delete", "sections.admin.view", "vendors.view", "vendors.manage", "taxRates.view", "taxRates.manage", "proceedsAccounts.view", "proceedsAccounts.manage", "categories.view", "categories.manage", "stockLocations.view", "stockLocations.manage", "movementReasons.view", "movementReasons.manage", "stockMovements.view", "stockMovements.edit" })]
     public async Task Me_ReturnsRoleAndPermissions(Caller caller, string? role, string[] permissions)
     {
         using var client = _factory.CreateClientAs(caller);

@@ -34,6 +34,8 @@ describe("Admin index page", () => {
       "/api/tax-rates": items(1, 2),
       "/api/proceeds-accounts": items(0, 1),
       "/api/categories": items(7),
+      "/api/stock-locations": items(2, 1),
+      "/api/movement-reasons": items(4),
     });
     renderAt("/admin");
 
@@ -47,6 +49,8 @@ describe("Admin index page", () => {
       "/admin/steuersaetze",
       "/admin/erloeskonten",
       "/admin/kategorien",
+      "/admin/lagerorte",
+      "/admin/bewegungsgruende",
     ]);
     expect(
       await within(main).findByRole("link", { name: /Lieferanten.*12 aktive Lieferanten/ }),
@@ -59,6 +63,10 @@ describe("Admin index page", () => {
     ).toBeTruthy();
     expect(
       await within(main).findByRole("link", { name: /Kategorien.*7 aktive Kategorien/ }),
+    ).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Lagerorte.*2 aktiv/ })).toBeTruthy();
+    expect(
+      await within(main).findByRole("link", { name: /Bewegungsgründe.*4 aktiv/ }),
     ).toBeTruthy();
   });
 

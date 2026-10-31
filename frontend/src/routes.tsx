@@ -14,6 +14,12 @@ import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
 import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
 import { ArticleListPage } from "./sections/articles/ArticleListPage";
 import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
+import MovementReasonDetailsPage from "./sections/admin/movementReasons/MovementReasonDetailsPage";
+import MovementReasonsPage from "./sections/admin/movementReasons/MovementReasonsPage";
+import StockLocationDetailsPage from "./sections/admin/stockLocations/StockLocationDetailsPage";
+import StockLocationsPage from "./sections/admin/stockLocations/StockLocationsPage";
+import { MovementEditorPage } from "./sections/stock/MovementEditorPage";
+import { MovementListPage } from "./sections/stock/MovementListPage";
 import { StartPage } from "./sections/start/StartPage";
 import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
@@ -173,6 +179,90 @@ export const routes: RouteObject[] = [
         ),
         // The page replaces this with the item's name once it is loaded.
         handle: { title: t("categories.details.title") },
+      },
+      {
+        path: "/start/lieferung",
+        element: (
+          <RequirePermission permission="stockMovements.edit">
+            <MovementEditorPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("stock.delivery.title") },
+      },
+      {
+        path: "/start/umlagern",
+        element: (
+          <RequirePermission permission="stockMovements.edit">
+            <MovementEditorPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("stock.transfer.title") },
+      },
+      {
+        path: "/start/korrektur",
+        element: (
+          <RequirePermission permission="stockMovements.edit">
+            <MovementEditorPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("stock.correction.title") },
+      },
+      {
+        path: "/start/lagerbewegungen",
+        element: (
+          <RequirePermission permission="stockMovements.view">
+            <MovementListPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("stock.movements.title") },
+      },
+      {
+        path: "/start/lagerbewegungen/:id",
+        element: (
+          <RequirePermission permission="stockMovements.view">
+            <MovementEditorPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Typ} Nr. {number}" once the movement is loaded.
+        handle: { title: t("stock.movement.title") },
+      },
+      {
+        path: "/admin/lagerorte",
+        element: (
+          <RequirePermission permission="stockLocations.manage">
+            <StockLocationsPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("stockLocations.title") },
+      },
+      {
+        path: "/admin/lagerorte/:id",
+        element: (
+          <RequirePermission permission="stockLocations.manage">
+            <StockLocationDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with the item's name once it is loaded.
+        handle: { title: t("stockLocations.details.title") },
+      },
+      {
+        path: "/admin/bewegungsgruende",
+        element: (
+          <RequirePermission permission="movementReasons.manage">
+            <MovementReasonsPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("movementReasons.title") },
+      },
+      {
+        path: "/admin/bewegungsgruende/:id",
+        element: (
+          <RequirePermission permission="movementReasons.manage">
+            <MovementReasonDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with the item's name once it is loaded.
+        handle: { title: t("movementReasons.details.title") },
       },
       { path: "*", element: <NotFound />, handle: { title: t("error.notFound.title") } },
     ],

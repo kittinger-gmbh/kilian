@@ -19,6 +19,8 @@ export const admin: CurrentUser = {
     "taxRates.manage",
     "proceedsAccounts.manage",
     "categories.manage",
+    "stockLocations.manage",
+    "movementReasons.manage",
   ] as CurrentUser["permissions"],
 };
 

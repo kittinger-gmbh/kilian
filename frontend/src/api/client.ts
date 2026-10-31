@@ -82,9 +82,72 @@ function toArticleRef(value: unknown): ArticleRef | undefined {
   return { id: article.id, articleNumber: article.articleNumber, name: article.name };
 }
 
+/** A movement named by a refusal (409 `alreadyReverted`). */
+export interface MovementRef {
+  id: string;
+  number: number;
+  status: string;
+}
+
+/**
+ * A line named by a stock refusal: `stockChanged` gives the stored and the current base stock, `insufficientStock`
+ * the article, location and available stock.
+ */
+export interface StockConflictLine {
+  lineId: string;
+  articleId?: string;
+  locationId?: string;
+  baseStock?: number;
+  currentStock?: number;
+  available?: number;
+}
+
+function toStringArray(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+    ? [...value]
+    : undefined;
+}
+
+function toMovementRef(value: unknown): MovementRef | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const movement = value as Partial<Record<keyof MovementRef, unknown>>;
+  if (
+    typeof movement.id !== "string" ||
+    typeof movement.number !== "number" ||
+    typeof movement.status !== "string"
+  ) {
+    return undefined;
+  }
+  return { id: movement.id, number: movement.number, status: movement.status };
+}
+
+function toStockConflictLines(value: unknown): StockConflictLine[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const lines: StockConflictLine[] = [];
+  for (const item of value as Partial<Record<keyof StockConflictLine, unknown>>[]) {
+    if (typeof item !== "object" || item === null || typeof item.lineId !== "string") {
+      return undefined;
+    }
+    const line: StockConflictLine = { lineId: item.lineId };
+    if (typeof item.articleId === "string") line.articleId = item.articleId;
+    if (typeof item.locationId === "string") line.locationId = item.locationId;
+    if (typeof item.baseStock === "number") line.baseStock = item.baseStock;
+    if (typeof item.currentStock === "number") line.currentStock = item.currentStock;
+    if (typeof item.available === "number") line.available = item.available;
+    lines.push(line);
+  }
+  return lines;
+}
+
 /**
  * 409 without `errors`: a business conflict identified by `code` (`inUse`, `reactivationBlocked`,
- * `hasArticles`, `eanAssigned`, `customRangeExhausted`).
+ * `hasArticles`, `eanAssigned`, `customRangeExhausted`, and the stockkeeping refusals `hasStock`, `fixedReason`,
+ * `hasStockMovements`, `notDraft`, `notFinalized`, `alreadyReverted`, `noLines`, `incomplete`, `zeroQuantity`,
+ * `articleDeleted`, `locationInactive`, `stockChanged`, `insufficientStock`).
  */
 export class ConflictError extends ApiError {
   readonly code?: string;
@@ -96,6 +159,16 @@ export class ConflictError extends ApiError {
   readonly ean?: string;
   /** For `eanAssigned`: the article that carries the EAN. */
   readonly article?: ArticleRef;
+  /** For `incomplete`: the missing header fields (`vendorId`, `locationIds`, `sourceLocationId`, …). */
+  readonly fields?: string[];
+  /** For `zeroQuantity` and `articleDeleted`: the lines concerned. */
+  readonly lineIds?: string[];
+  /** For `locationInactive`: the inactive locations. */
+  readonly locationIds?: string[];
+  /** For `alreadyReverted`: the movement that already reverts the one refused. */
+  readonly movement?: MovementRef;
+  /** For `stockChanged` and `insufficientStock`: the lines with their stock figures. */
+  readonly lines?: StockConflictLine[];
 
   constructor(
     detail: {
@@ -104,6 +177,11 @@ export class ConflictError extends ApiError {
       blockedBy?: BlockedBy;
       ean?: string;
       article?: ArticleRef;
+      fields?: string[];
+      lineIds?: string[];
+      locationIds?: string[];
+      movement?: MovementRef;
+      lines?: StockConflictLine[];
     },
     traceId?: string,
   ) {
@@ -114,6 +192,11 @@ export class ConflictError extends ApiError {
     this.blockedBy = detail.blockedBy;
     this.ean = detail.ean;
     this.article = detail.article;
+    this.fields = detail.fields;
+    this.lineIds = detail.lineIds;
+    this.locationIds = detail.locationIds;
+    this.movement = detail.movement;
+    this.lines = detail.lines;
   }
 }
 
@@ -271,6 +354,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         blockedBy?: unknown;
         ean?: unknown;
         article?: unknown;
+        fields?: unknown;
+        lineIds?: unknown;
+        locationIds?: unknown;
+        movement?: unknown;
+        lines?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -287,6 +375,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             blockedBy: toBlockedBy(blocked),
             ean: typeof problem.ean === "string" ? problem.ean : undefined,
             article: toArticleRef(problem.article),
+            fields: toStringArray(problem.fields),
+            lineIds: toStringArray(problem.lineIds),
+            locationIds: toStringArray(problem.locationIds),
+            movement: toMovementRef(problem.movement),
+            lines: toStockConflictLines(problem.lines),
           },
           traceId,
         );

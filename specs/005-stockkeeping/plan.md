@@ -41,7 +41,7 @@ Decisions and rejected alternatives are in [research.md](./research.md).
 - **Language/Version**: C# on .NET 10 (LTS); TypeScript 5.9 (strict), Node.js 24. Unchanged.
 - **Primary Dependencies**: none new. Backend: ASP.NET Core 10 minimal APIs, EF Core 10 (SqlServer),
   OpenTelemetry. Frontend: React 19, React Router 8, the existing API client.
-- **Storage**: Azure SQL Database (existing). Eight new tables, `HistoryEntries` gains three entity types and
+- **Storage**: Azure SQL Database (existing). Seven new tables, `HistoryEntries` gains three entity types and
   the `Finalized` event ([data-model.md](./data-model.md)).
 - **Testing**: as in 004. xUnit unit and integration tests against a real SQL Server (`KILIAN_TEST_SQL`),
   including parallel finalize, deactivate and revert races; Vitest + Testing Library + `vitest-axe` (fake
@@ -120,7 +120,7 @@ backend/src/Kilian.Api/
 ├── Program.cs                         # + MapStockLocations(), MapMovementReasons(), MapStockMovements()
 ├── Auth/Permissions.cs                # + 6 permissions; view/edit of movements and view of master data in UserGrants
 ├── Data/
-│   ├── KilianDbContext.cs             # + 8 tables, indexes, CHECKs, seed of fixed reasons
+│   ├── KilianDbContext.cs             # + 7 tables, indexes, CHECKs, seed of fixed reasons
 │   └── Migrations/                    # + AddStockkeeping (generated, additive)
 ├── History/HistoryEntry.cs            # + StockLocation = 5, MovementReason = 6, StockMovement = 7; HistoryEvent.Finalized
 ├── StockLocations/                    # entity, input, response, history, endpoints (vendor shape, + hasStock)

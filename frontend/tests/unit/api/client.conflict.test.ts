@@ -171,3 +171,97 @@ describe("api client: article 409 refusals", () => {
     expect(error.count).toBe(4);
   });
 });
+
+describe("api client: stockkeeping 409 refusals", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/start/lieferung");
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  async function refusal(body: Record<string, unknown>): Promise<ConflictError> {
+    fetchMock.mockResolvedValue(problem(409, body));
+    return (await setup()
+      .send("POST", "/api/stock-movements/m1/finalize", { etag: '"1"' })
+      .catch((e: unknown) => e)) as ConflictError;
+  }
+
+  it.each([["hasStock"], ["fixedReason"], ["notDraft"], ["notFinalized"], ["noLines"]])(
+    "exposes the code %s",
+    async (code) => {
+      const error = await refusal({ code });
+      expect(error).toBeInstanceOf(ConflictError);
+      expect(error.code).toBe(code);
+    },
+  );
+
+  it.each([["hasStock"], ["inUse"], ["hasStockMovements"]])(
+    "exposes the count for %s",
+    async (code) => {
+      const error = await refusal({ code, count: 2 });
+      expect(error.code).toBe(code);
+      expect(error.count).toBe(2);
+    },
+  );
+
+  it("exposes the missing fields for incomplete", async () => {
+    const error = await refusal({ code: "incomplete", fields: ["vendorId", "locationIds"] });
+    expect(error.code).toBe("incomplete");
+    expect(error.fields).toEqual(["vendorId", "locationIds"]);
+  });
+
+  it.each([["zeroQuantity"], ["articleDeleted"]])("exposes the line ids for %s", async (code) => {
+    const error = await refusal({ code, lineIds: ["l1", "l2"] });
+    expect(error.code).toBe(code);
+    expect(error.lineIds).toEqual(["l1", "l2"]);
+  });
+
+  it("exposes the location ids for locationInactive", async () => {
+    const error = await refusal({ code: "locationInactive", locationIds: ["s1"] });
+    expect(error.code).toBe("locationInactive");
+    expect(error.locationIds).toEqual(["s1"]);
+  });
+
+  it("exposes the stored and current base stock for stockChanged", async () => {
+    const error = await refusal({
+      code: "stockChanged",
+      lines: [{ lineId: "l1", baseStock: 4, currentStock: 6.5 }],
+    });
+    expect(error.code).toBe("stockChanged");
+    expect(error.lines).toEqual([{ lineId: "l1", baseStock: 4, currentStock: 6.5 }]);
+  });
+
+  it("exposes the available stock per line for insufficientStock", async () => {
+    const error = await refusal({
+      code: "insufficientStock",
+      lines: [{ lineId: "l1", articleId: "a1", locationId: "s1", available: 5 }],
+    });
+    expect(error.code).toBe("insufficientStock");
+    expect(error.lines).toEqual([
+      { lineId: "l1", articleId: "a1", locationId: "s1", available: 5 },
+    ]);
+  });
+
+  it("exposes the movement that already reverts for alreadyReverted", async () => {
+    const error = await refusal({
+      code: "alreadyReverted",
+      movement: { id: "m2", number: 1043, status: "draft" },
+    });
+    expect(error.code).toBe("alreadyReverted");
+    expect(error.movement).toEqual({ id: "m2", number: 1043, status: "draft" });
+  });
+
+  it("leaves the stockkeeping details undefined for other conflicts", async () => {
+    const error = await refusal({ code: "inUse", count: 1 });
+    expect(error.fields).toBeUndefined();
+    expect(error.lineIds).toBeUndefined();
+    expect(error.locationIds).toBeUndefined();
+    expect(error.lines).toBeUndefined();
+    expect(error.movement).toBeUndefined();
+  });
+});
