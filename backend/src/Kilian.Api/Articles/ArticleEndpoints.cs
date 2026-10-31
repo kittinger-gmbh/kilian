@@ -59,7 +59,7 @@ public static class ArticleEndpoints
         return endpoints;
     }
 
-    private sealed record CreateOutcome(Article? Article, Dictionary<string, string[]>? Conflicts);
+    private sealed record CreateOutcome(Article? Article, Dictionary<string, string[]>? Conflicts, IResult? Refusal = null);
 
     private static async Task<IResult> GetArticle(Guid id, HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
     {
@@ -107,6 +107,7 @@ public static class ArticleEndpoints
 
         var vendorId = input.VendorId!.Value;
         var categoryId = input.CategoryId!.Value;
+        var eans = input.NormalisedEans();
         var logger = loggers.CreateLogger(LogCategory);
 
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -158,13 +159,57 @@ public static class ArticleEndpoints
                 SellingPrice = input.SellingPrice!.Value,
             };
 
-            // US2: add the given EANs (and the generated custom EAN) to article.Eans here, before the history entry is built.
+            // The EAN of another article is refused before anything is written; a concurrent create that wins the race is caught below.
+            if (await FindOwnerAsync(db, eans, cancellationToken) is { } owner)
+            {
+                return new CreateOutcome(null, null, EanAssigned(logger, owner));
+            }
+
+            foreach (var ean in eans)
+            {
+                article.Eans.Add(new ArticleEan { Ean = ean });
+            }
+
+            if (input.GenerateCustomEan)
+            {
+                if (await CustomEans.NextAsync(db, cancellationToken) is not { } custom)
+                {
+                    logger.LogInformation("Article {Event} refused, {Code}", HistoryEvent.Created, "customRangeExhausted");
+                    return new CreateOutcome(null, null, Results.Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        extensions: new Dictionary<string, object?> { ["code"] = "customRangeExhausted" }));
+                }
+
+                article.Eans.Add(new ArticleEan { Ean = custom });
+            }
+
             db.Articles.Add(article);
             db.HistoryEntries.Add(NewEntry(context, loggers, time, article.Id, HistoryEvent.Created, ArticleHistory.Created(article)));
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
+            {
+                // Another request committed one of the EANs between the check and the insert.
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                if (await FindOwnerAsync(db, eans, cancellationToken) is not { } winner)
+                {
+                    throw;
+                }
+
+                return new CreateOutcome(null, null, EanAssigned(logger, winner));
+            }
+
             return new CreateOutcome(article, null);
         });
+
+        if (outcome.Refusal is not null)
+        {
+            return outcome.Refusal;
+        }
 
         if (outcome.Article is not { } created)
         {
@@ -179,6 +224,36 @@ public static class ArticleEndpoints
         var body = ArticleDetails.From(ArticleResponse.From(created), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/articles/{created.Id}", body);
+    }
+
+    private sealed record EanOwner(string Ean, Guid Id, int ArticleNumber, string Name);
+
+    /// <summary>The first of <paramref name="eans"/> (in list order) that an article already carries, with that article.</summary>
+    private static async Task<EanOwner?> FindOwnerAsync(KilianDbContext db, IReadOnlyList<string> eans, CancellationToken cancellationToken)
+    {
+        if (eans.Count == 0)
+        {
+            return null;
+        }
+
+        var owners = await db.ArticleEans.AsNoTracking()
+            .Where(e => eans.Contains(e.Ean))
+            .Select(e => new EanOwner(e.Ean, e.Article!.Id, e.Article.ArticleNumber, e.Article.Name))
+            .ToListAsync(cancellationToken);
+        return eans.Select(ean => owners.FirstOrDefault(o => o.Ean == ean)).FirstOrDefault(o => o is not null);
+    }
+
+    private static IResult EanAssigned(ILogger logger, EanOwner owner)
+    {
+        logger.LogInformation("Article {Event} refused, {Code}", HistoryEvent.Created, "eanAssigned");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = "eanAssigned",
+                ["ean"] = owner.Ean,
+                ["article"] = new Dictionary<string, object?> { ["id"] = owner.Id, ["articleNumber"] = owner.ArticleNumber, ["name"] = owner.Name },
+            });
     }
 
     private static HistoryEntry NewEntry(

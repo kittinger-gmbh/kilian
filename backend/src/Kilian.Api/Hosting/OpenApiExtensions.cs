@@ -38,6 +38,11 @@ public static class OpenApiExtensions
                     return "Category";
                 }
 
+                if (type.Type == typeof(Articles.ArticleEanResponse))
+                {
+                    return "ArticleEan";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -186,6 +191,58 @@ public static class OpenApiExtensions
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
                             {
                                 ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("MasterDataRefusal", document) },
+                            };
+                        }
+                    }
+                }
+
+                // Refusals of an article write that are not field errors (contract: ArticleRefusal).
+                if (schemas.ContainsKey("ProblemDetails"))
+                {
+                    schemas["ArticleRefusal"] = new OpenApiSchema
+                    {
+                        AllOf =
+                        [
+                            new OpenApiSchemaReference("ProblemDetails", document),
+                            new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.Object,
+                                Required = new HashSet<string> { "code" },
+                                Properties = new Dictionary<string, IOpenApiSchema>
+                                {
+                                    ["code"] = EnumSchema(["eanAssigned", "customRangeExhausted"]),
+                                    ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                    ["article"] = new OpenApiSchema
+                                    {
+                                        Type = JsonSchemaType.Object,
+                                        Required = new HashSet<string> { "id", "articleNumber", "name" },
+                                        Properties = new Dictionary<string, IOpenApiSchema>
+                                        {
+                                            ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                            ["articleNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                                            ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                    };
+
+                    // Creating an article is refused with a field error or an ArticleRefusal on 409.
+                    foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                    {
+                        if (operation.OperationId is "createArticle"
+                            && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+                        {
+                            conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                            {
+                                ["application/problem+json"] = new()
+                                {
+                                    Schema = new OpenApiSchema
+                                    {
+                                        OneOf = [new OpenApiSchemaReference("ValidationProblemDetails", document), new OpenApiSchemaReference("ArticleRefusal", document)],
+                                    },
+                                },
                             };
                         }
                     }

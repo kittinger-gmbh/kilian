@@ -2387,7 +2387,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ArticleRefusal"
+                    }
+                  ]
                 }
               }
             }
@@ -2666,7 +2673,7 @@
           "eans": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ArticleEanResponse"
+              "$ref": "#/components/schemas/ArticleEan"
             }
           },
           "created": {
@@ -2677,7 +2684,7 @@
           }
         }
       },
-      "ArticleEanResponse": {
+      "ArticleEan": {
         "required": [
           "ean",
           "isCustom"
@@ -2752,6 +2759,51 @@
             "type": "boolean"
           }
         }
+      },
+      "ArticleRefusal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemDetails"
+          },
+          {
+            "required": [
+              "code"
+            ],
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "eanAssigned",
+                  "customRangeExhausted"
+                ],
+                "type": "string"
+              },
+              "ean": {
+                "type": "string"
+              },
+              "article": {
+                "required": [
+                  "id",
+                  "articleNumber",
+                  "name"
+                ],
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "articleNumber": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "Category": {
         "required": [

@@ -1,4 +1,9 @@
-import type { HistoryChange, HistoryEntry, HistoryFormat, HistoryValue } from "../../components/HistoryList";
+import type {
+  HistoryChange,
+  HistoryEntry,
+  HistoryFormat,
+  HistoryValue,
+} from "../../components/HistoryList";
 import { t } from "../../i18n/de";
 import { formatEuro } from "./formatEuro";
 
@@ -39,9 +44,12 @@ export const articleHistoryFormat: HistoryFormat = {
     if (change.field !== "ean") return undefined;
     const added = change.new !== null;
     const snapshot = (added ? change.new : change.old) as EanSnapshot;
-    const line = t(added ? "articles.details.history.eanAdded" : "articles.details.history.eanRemoved", {
-      ean: snapshot.ean,
-    });
+    const line = t(
+      added ? "articles.details.history.eanAdded" : "articles.details.history.eanRemoved",
+      {
+        ean: snapshot.ean,
+      },
+    );
     return snapshot.isCustom ? `${line}${t("articles.details.history.customEan")}` : line;
   },
 };

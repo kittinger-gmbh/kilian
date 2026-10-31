@@ -1,0 +1,103 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.row input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.row input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.outline {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--color-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.outline:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.error,
+.hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.code {
+  font-variant-numeric: tabular-nums;
+}
+
+.badge {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+  background: var(--color-row-alt);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.pending {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.generate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}

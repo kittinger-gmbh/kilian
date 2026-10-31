@@ -95,8 +95,8 @@ export function ArticleDetailsPage() {
               hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
             ),
           ],
-          [t("articles.form.buyingPrice"), formatEuro(article.buyingPrice)],
-          [t("articles.form.sellingPrice"), formatEuro(article.sellingPrice)],
+          [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
+          [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
           [
             t("common.status"),
             t(article.isActive ? "common.status.active" : "common.status.inactive"),

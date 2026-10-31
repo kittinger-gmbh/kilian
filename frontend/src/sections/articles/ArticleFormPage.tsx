@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { ValidationError, createApiClient } from "../../api/client";
+import { ConflictError, ValidationError, createApiClient } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import { AlertTriangleIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { parseDecimal } from "../../components/decimal";
 import { t, type MessageKey } from "../../i18n/de";
+import { EanListField, type EanFieldError } from "./EanListField";
 import { formatEuro } from "./formatEuro";
 import { suggest } from "./priceSuggestion";
 import type { ArticleDetails, ArticleInput } from "./types";
@@ -38,6 +39,7 @@ interface FormValues {
   sellingText: string;
   sellingTouched: boolean;
   eans: string[];
+  generateCustomEan: boolean;
 }
 
 const EMPTY: FormValues = {
@@ -48,6 +50,7 @@ const EMPTY: FormValues = {
   sellingText: "",
   sellingTouched: false,
   eans: [],
+  generateCustomEan: false,
 };
 
 const MAX_NAME_LENGTH = 200;
@@ -93,6 +96,36 @@ function mapServerErrors(serverErrors: Record<string, string[]>): FieldErrors | 
     }
   }
   return Object.keys(errors).length > 0 ? errors : null;
+}
+
+/** The server's EAN codes (`eans` and `eans[i]`) and the German texts they show at the field. */
+const EAN_CODES: Record<string, MessageKey> = {
+  invalidFormat: "articles.ean.error.format",
+  invalidLength: "articles.ean.error.length",
+  invalidCheckDigit: "articles.ean.error.checkDigit",
+  duplicateInList: "articles.ean.error.duplicate",
+  tooMany: "articles.ean.error.tooMany",
+  customLimit: "articles.ean.error.customLimit",
+};
+
+function mapEanErrors(serverErrors: Record<string, string[]>): EanFieldError | null {
+  for (const [name, codes] of Object.entries(serverErrors)) {
+    if (name !== "eans" && !/^eans\[\d+\]$/.test(name)) continue;
+    const key = codes.map((code) => EAN_CODES[code]).find(Boolean);
+    if (key) return { kind: "text", key };
+  }
+  return null;
+}
+
+/** A 409 for an EAN: already carried by another article, or no custom EAN left. */
+function mapEanConflict(error: ConflictError): EanFieldError | null {
+  if (error.code === "eanAssigned" && error.ean && error.article) {
+    return { kind: "assigned", ean: error.ean, article: error.article };
+  }
+  if (error.code === "customRangeExhausted") {
+    return { kind: "text", key: "articles.ean.error.exhausted" };
+  }
+  return null;
 }
 
 type Lists =
@@ -143,12 +176,13 @@ function CreateArticle() {
       const { data } = await api.send<ArticleDetails>("POST", "/api/articles", { body: input });
       setMessage({
         tone: "success",
-        text: t("articles.created", { name: data?.name ?? input.name }),
+        text: t("articles.created", { name: data?.name ?? input.name ?? "" }),
       });
       return { kind: "saved" } as const;
     } catch (error) {
       if (error instanceof ValidationError)
         return { kind: "invalid", errors: error.errors } as const;
+      if (error instanceof ConflictError) return { kind: "conflict", error } as const;
       return { kind: "failed" } as const;
     }
   };
@@ -179,7 +213,10 @@ function CreateArticle() {
 }
 
 type SubmitResult =
-  { kind: "saved" } | { kind: "invalid"; errors: Record<string, string[]> } | { kind: "failed" };
+  | { kind: "saved" }
+  | { kind: "invalid"; errors: Record<string, string[]> }
+  | { kind: "conflict"; error: ConflictError }
+  | { kind: "failed" };
 
 interface ArticleFormProps {
   vendors: VendorOption[];
@@ -195,6 +232,7 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
   const location = useLocation();
   const [values, setValues] = useState<FormValues>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [eanError, setEanError] = useState<EanFieldError | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -204,6 +242,7 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
   const nameRef = useRef<HTMLInputElement>(null);
   const buyingRef = useRef<HTMLInputElement>(null);
   const sellingRef = useRef<HTMLInputElement>(null);
+  const eansRef = useRef<HTMLInputElement>(null);
   const baseId = useId();
   const idOf = (suffix: string) => `${baseId}-${suffix}`;
 
@@ -268,6 +307,7 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
         buyingPrice: buying.value,
         sellingPrice: selling.value,
         eans: values.eans,
+        generateCustomEan: values.generateCustomEan,
       },
     };
   };
@@ -276,6 +316,7 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
     event.preventDefault();
     if (savingRef.current) return;
     setFailed(false);
+    setEanError(null);
     const { errors: found, input } = validate();
     setErrors(found);
     if (!input) {
@@ -299,9 +340,17 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
       return;
     }
     const serverErrors = result.kind === "invalid" ? mapServerErrors(result.errors) : null;
-    if (serverErrors) {
-      setErrors(serverErrors);
-      focusFirst(serverErrors);
+    const serverEan =
+      result.kind === "invalid"
+        ? mapEanErrors(result.errors)
+        : result.kind === "conflict"
+          ? mapEanConflict(result.error)
+          : null;
+    if (serverErrors || serverEan) {
+      setErrors(serverErrors ?? {});
+      setEanError(serverEan);
+      if (serverErrors) focusFirst(serverErrors);
+      else queueMicrotask(() => eansRef.current?.focus());
     } else {
       setFailed(true);
     }
@@ -457,11 +506,16 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
         )}
         {error("sellingPrice")}
       </div>
-      <div className={styles.field}>
-        {/* Placeholder until EanListField (US2) replaces it. */}
-        <label htmlFor={idOf("eans")}>{t("articles.ean.label")}</label>
-        <input id={idOf("eans")} type="text" inputMode="numeric" autoComplete="off" />
-      </div>
+      <EanListField
+        inputRef={eansRef}
+        eans={values.eans}
+        generateCustomEan={values.generateCustomEan}
+        serverError={eanError}
+        onChange={(next) => {
+          setEanError(null);
+          update(next);
+        }}
+      />
       {failed && (
         <p role="alert" className={styles.error}>
           {t("common.saveFailed")}

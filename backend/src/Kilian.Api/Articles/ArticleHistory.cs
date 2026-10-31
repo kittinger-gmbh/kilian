@@ -7,7 +7,7 @@ namespace Kilian.Api.Articles;
 /// <summary>
 /// Builds the <see cref="HistoryEntry.Changes"/> payload per article event (research R8), from the shared <see cref="HistoryChange"/> helper.
 /// The vendor and the category are snapshots (<see cref="Article.Vendor"/>, <see cref="Article.Category"/> and the category's parent must be
-/// loaded), so the history stays readable after renames and deletions. Each EAN is one change with <c>old</c> or <c>new</c> set to <c>{ean, isCustom}</c>.
+/// loaded), so the history stays readable after renames and deletions. Each EAN is one change with <c>old</c> or <c>new</c> set to <c>{ean, isCustom}</c> (isCustom by the rule of <see cref="Ean.IsCustom"/>, because the database computes the column only when it saves).
 /// </summary>
 public static class ArticleHistory
 {
@@ -42,5 +42,5 @@ public static class ArticleHistory
         ("isActive", JsonValue.Create(article.IsActive)),
     ];
 
-    private static JsonObject EanValue(ArticleEan ean) => new() { ["ean"] = ean.Ean, ["isCustom"] = ean.IsCustom };
+    private static JsonObject EanValue(ArticleEan ean) => new() { ["ean"] = ean.Ean, ["isCustom"] = Ean.IsCustom(ean.Ean) };
 }

@@ -147,7 +147,9 @@ describe("Article details page (US1)", () => {
     const history = screen.getByRole("heading", { level: 2, name: t("common.history.title") });
     // The data block (not the Created value, which lives inside the stamps group) comes first.
     const dataList = screen.getByText(t("articles.form.vendor"), { selector: "dt" }).closest("dl")!;
-    expect(dataList.compareDocumentPosition(stamps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      dataList.compareDocumentPosition(stamps) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(stamps.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     const rows = await within(history.closest("section")!).findAllByRole("listitem");

@@ -60,6 +60,7 @@ export const de = {
   "articles.ean.pending": "Eigene EAN wird beim Speichern vergeben",
   "articles.ean.custom": "Eigene EAN",
   "articles.ean.remove": "EAN {ean} entfernen",
+  "articles.ean.removePending": "Platzhalter für die eigene EAN entfernen",
   "articles.ean.empty": "Keine EANs.",
   "articles.ean.error.format": "Eine EAN besteht nur aus Ziffern.",
   "articles.ean.error.length": "Eine EAN hat 8, 12 oder 13 Ziffern.",

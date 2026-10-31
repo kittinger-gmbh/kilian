@@ -496,6 +496,43 @@ describe("Article form page: create (US1)", () => {
     expect(within(document.body).queryByRole("combobox")).toBeNull();
   });
 
+  it("sends the EANs and a generated custom EAN, and shows an EAN another article carries at the field", async () => {
+    serve(() =>
+      json(409, {
+        status: 409,
+        traceId: "t",
+        code: "eanAssigned",
+        ean: "4006381333931",
+        article: { id: ARTICLE_ID, articleNumber: 1043, name: "Stumpenkerze rot" },
+      }),
+    );
+    renderAt(ROUTE);
+    await ready();
+    await fillValid();
+    await userEvent.type(
+      screen.getByRole("textbox", { name: t("articles.ean.label") }),
+      "4006381333931{Enter}",
+    );
+    await userEvent.click(screen.getByRole("button", { name: t("articles.ean.generate") }));
+
+    await userEvent.click(saveButton());
+
+    const message = t("articles.ean.error.assigned", {
+      ean: "4006381333931",
+      name: "Stumpenkerze rot",
+      number: "1043",
+    });
+    expect(
+      await screen.findByText(
+        (_, element) => element?.tagName === "P" && element.textContent === message,
+      ),
+    ).toBeTruthy();
+    expect(JSON.parse(posts()[0]![1].body as string)).toMatchObject({
+      eans: ["4006381333931"],
+      generateCustomEan: true,
+    });
+  });
+
   it("has no axe violations, empty and with the errors shown", async () => {
     renderAt(ROUTE);
     await ready();
