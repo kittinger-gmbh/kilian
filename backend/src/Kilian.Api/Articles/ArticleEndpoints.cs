@@ -165,7 +165,8 @@ public static class ArticleEndpoints
             var digits = search.Replace(" ", "").Replace("-", "");
             if (digits.Length == 13 && digits.All(char.IsAsciiDigit))
             {
-                articles = articles.Where(a => a.Name.Contains(search) || a.Eans.Any(e => e.Ean == digits));
+                // A complete EAN is one seek on the primary key. A name holding the same 13 digits is not worth the name scan (SC-003).
+                articles = articles.Where(a => a.Eans.Any(e => e.Ean == digits));
             }
             else if (digits.Length > 0 && digits.All(char.IsAsciiDigit))
             {
