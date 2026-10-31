@@ -354,6 +354,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/articles/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scanner and search lookup for the movement editors: an EAN match or up to 50 text matches */
+        get: operations["lookupArticle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/articles/{id}": {
         parameters: {
             query?: never;
@@ -549,6 +566,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stock-movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a draft */
+        post: operations["createStockMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-movements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One movement with its lines */
+        get: operations["getStockMovement"];
+        /** Autosave the whole draft */
+        put: operations["saveStockMovement"];
+        post?: never;
+        /** Discard a draft */
+        delete: operations["discardStockMovement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-movements/{id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Book the draft into stock */
+        post: operations["finalizeStockMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-movements/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All history entries of a movement, newest first; also for discarded drafts */
+        get: operations["getStockMovementHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -647,6 +734,14 @@ export interface components {
             sellingPrice: null | number | string;
             eans: string[];
             generateCustomEan?: boolean;
+        };
+        ArticleLookupResult: {
+            kind: string;
+            match?: components["schemas"]["LookupArticle"];
+            otherVendor?: components["schemas"]["LookupArticle"];
+            matches?: null | components["schemas"]["LookupArticle"][];
+            /** Format: int32 */
+            matchCount?: null | number | string;
         };
         ArticlePage: {
             items: components["schemas"]["Article"][];
@@ -776,6 +871,39 @@ export interface components {
         };
         /** @enum {string} */
         HistoryEvent: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized";
+        LineArticle: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            articleNumber: number | string;
+            name: string;
+            isActive: boolean;
+        };
+        LineCountResponse: {
+            /** Format: uuid */
+            locationId: string;
+            /** Format: double */
+            quantity: number | string;
+        };
+        LocationRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+        };
+        LookupArticle: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            articleNumber: number | string;
+            name: string;
+            vendor: components["schemas"]["VendorRef"];
+            categoryDisplayName?: string;
+            isActive: boolean;
+            eans: string[];
+            stockTotal: components["schemas"]["Quantity"];
+            stockAtLocation?: components["schemas"]["Quantity"];
+        };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
             code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements";
@@ -808,6 +936,41 @@ export interface components {
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
         };
+        MovementRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+            status: components["schemas"]["MovementStatus"];
+        };
+        MovementRefusal: components["schemas"]["ProblemDetails"] & {
+            /** @enum {string} */
+            code: "notDraft" | "notFinalized" | "alreadyReverted" | "noLines" | "incomplete" | "zeroQuantity" | "articleDeleted" | "locationInactive" | "stockChanged" | "insufficientStock";
+            fields?: string[];
+            lineIds?: string[];
+            locationIds?: string[];
+            movement?: components["schemas"]["MovementRef"];
+            lines?: {
+                /** Format: uuid */
+                lineId: string;
+                /** Format: uuid */
+                articleId?: string;
+                /** Format: uuid */
+                locationId?: string;
+                baseStock?: components["schemas"]["Quantity"];
+                currentStock?: components["schemas"]["Quantity"];
+                available?: components["schemas"]["Quantity"];
+            }[];
+        };
+        MovementStamp: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+        };
+        /** @enum {string} */
+        MovementStatus: "draft" | "finalized";
+        /** @enum {string} */
+        MovementType: "delivery" | "transfer" | "correction";
         NameInput: {
             name: null | string;
         };
@@ -866,6 +1029,14 @@ export interface components {
         ProceedsAccountUpdateInput: {
             name: null | string;
         };
+        /** @description At most three decimals, absolute value ≤ 99999.999; sent and returned as a JSON number */
+        Quantity: number;
+        ReasonRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            fixedKind: components["schemas"]["FixedKind"];
+        };
         /** @enum {string} */
         Role: "Admin" | "User";
         StockLocation: {
@@ -883,6 +1054,99 @@ export interface components {
             etag: string;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
+        };
+        StockMovement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+            type: components["schemas"]["MovementType"];
+            status: components["schemas"]["MovementStatus"];
+            reason: null | components["schemas"]["ReasonRef"];
+            vendor?: components["schemas"]["VendorRef"];
+            locations?: null | components["schemas"]["LocationRef"][];
+            sourceLocation?: components["schemas"]["LocationRef"];
+            destinationLocation?: components["schemas"]["LocationRef"];
+            lines: components["schemas"]["StockMovementLine"][];
+            reverts?: components["schemas"]["MovementRef"];
+            revertedBy?: components["schemas"]["MovementRef"];
+            created: components["schemas"]["MovementStamp"];
+            lastChanged: components["schemas"]["MovementStamp"];
+            finalized?: components["schemas"]["MovementStamp"];
+            etag: string;
+        };
+        StockMovementCreate: {
+            type: components["schemas"]["MovementType"];
+            /** Format: uuid */
+            reasonId?: null | string;
+            /** Format: uuid */
+            vendorId?: null | string;
+            locationIds?: null | string[];
+            /** Format: uuid */
+            sourceLocationId?: null | string;
+            /** Format: uuid */
+            destinationLocationId?: null | string;
+            lines: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                articleId: string;
+                /** Format: uuid */
+                locationId: null | string;
+                /** Format: double */
+                quantity: null | number | string;
+                counts: null | {
+                    /** Format: uuid */
+                    locationId: string;
+                    /** Format: double */
+                    quantity: number | string;
+                }[];
+                enteredAs: null | string;
+                /** Format: double */
+                baseStock: null | number | string;
+            }[];
+        };
+        StockMovementDocument: {
+            /** Format: uuid */
+            reasonId?: null | string;
+            /** Format: uuid */
+            vendorId?: null | string;
+            locationIds?: null | string[];
+            /** Format: uuid */
+            sourceLocationId?: null | string;
+            /** Format: uuid */
+            destinationLocationId?: null | string;
+            lines: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                articleId: string;
+                /** Format: uuid */
+                locationId: null | string;
+                /** Format: double */
+                quantity: null | number | string;
+                counts: null | {
+                    /** Format: uuid */
+                    locationId: string;
+                    /** Format: double */
+                    quantity: number | string;
+                }[];
+                enteredAs: null | string;
+                /** Format: double */
+                baseStock: null | number | string;
+            }[];
+        };
+        StockMovementLine: {
+            /** Format: uuid */
+            id: string;
+            article: null | components["schemas"]["LineArticle"];
+            articleName: string;
+            location?: components["schemas"]["LocationRef"];
+            quantity?: components["schemas"]["Quantity"];
+            counts?: null | components["schemas"]["LineCountResponse"][];
+            enteredAs?: null | string;
+            baseStock?: components["schemas"]["Quantity"];
+            available?: components["schemas"]["Quantity"];
         };
         TaxRate: {
             /** Format: uuid */
@@ -3103,6 +3367,60 @@ export interface operations {
             };
         };
     };
+    lookupArticle: {
+        parameters: {
+            query?: {
+                /** @description Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by article number (exact first) and name (contains). */
+                input?: string;
+                /** @description Vendor (GUID): restricts the matches to its articles; an EAN of another vendor's article is reported as `otherVendor`. */
+                vendorId?: string;
+                /** @description Location (GUID): adds `stockAtLocation` to every article. */
+                locationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleLookupResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getArticle: {
         parameters: {
             query?: never;
@@ -4457,6 +4775,354 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createStockMovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockMovementCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getStockMovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    saveStockMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockMovementDocument"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"] | components["schemas"]["MovementRefusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    discardStockMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"] | components["schemas"]["MovementRefusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    finalizeStockMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"] | components["schemas"]["MovementRefusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getStockMovementHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"][];
                 };
             };
             /** @description Not Found */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   ConflictError,
   NotFoundError,
@@ -17,6 +17,7 @@ import { parseDecimal } from "../../components/decimal";
 import { useDetails } from "../../components/useDetails";
 import { t, type MessageKey } from "../../i18n/de";
 import { EanListField, type EanFieldError } from "./EanListField";
+import { normalise } from "./ean";
 import { formatEuro } from "./formatEuro";
 import { readArticle } from "./readArticle";
 import { suggest } from "./priceSuggestion";
@@ -24,6 +25,40 @@ import type { ArticleDetails, ArticleInput } from "./types";
 import styles from "./ArticleFormPage.module.css";
 
 const LIST = "/artikelverwaltung/artikel";
+/** Where a delivery returns to after an article was created from it (research R10). */
+const RETURN_PREFIX = "/start/lagerbewegungen/";
+
+/** The delivery to return to, or null: only a path inside the movement pages, never another site or page. */
+function returnPathOf(value: string | null): string | null {
+  return value !== null &&
+    value.startsWith(RETURN_PREFIX) &&
+    !value.includes("..") &&
+    !value.includes("//")
+    ? value
+    : null;
+}
+
+/** The number of the movement a delivery returns to, for the info line; null while unknown or when there is none. */
+function useMovementNumber(api: ApiClient, returnTo: string | null): number | null {
+  const [number, setNumber] = useState<number | null>(null);
+  useEffect(() => {
+    if (returnTo === null) return;
+    const id = returnTo.slice(RETURN_PREFIX.length).split(/[/?#]/)[0] ?? "";
+    let cancelled = false;
+    api.getJson<{ number: number }>(`/api/stock-movements/${encodeURIComponent(id)}`).then(
+      (movement) => {
+        if (!cancelled) setNumber(movement.number);
+      },
+      () => {
+        if (!cancelled) setNumber(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, returnTo]);
+  return number;
+}
 
 interface VendorOption {
   id: string;
@@ -198,6 +233,20 @@ function CreateArticle() {
     () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
     [client, account, scopes, onSessionExpired],
   );
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = returnPathOf(searchParams.get("returnTo"));
+  const movementNumber = useMovementNumber(api, returnTo);
+  // Presets from a delivery: the vendor is fixed, the EAN or the name is filled in (research R10).
+  const presetVendorId = searchParams.get("vendorId") ?? "";
+  const presetEan = searchParams.get("ean");
+  const presetName = searchParams.get("name");
+  const initial: FormValues = {
+    ...EMPTY,
+    vendorId: presetVendorId,
+    name: presetName ?? "",
+    eans: presetEan ? [normalise(presetEan)] : [],
+  };
   const lists = useFormLists(api);
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const dismissMessage = useCallback(() => setMessage(null), []);
@@ -205,6 +254,11 @@ function CreateArticle() {
   const create = async (input: ArticleInput): Promise<SubmitResult> => {
     try {
       const { data } = await api.send<ArticleDetails>("POST", "/api/articles", { body: input });
+      if (returnTo !== null && data) {
+        // Back to the delivery, which adds the article and focuses its count.
+        void navigate(`${returnTo}?addArticle=${encodeURIComponent(data.id)}`);
+        return { kind: "done" } as const;
+      }
       setMessage({
         tone: "success",
         text: t("articles.created", { name: data?.name ?? input.name ?? "" }),
@@ -229,7 +283,10 @@ function CreateArticle() {
         <ArticleForm
           vendors={lists.status === "ready" ? lists.vendors : []}
           categories={lists.status === "ready" ? lists.categories : []}
-          initial={EMPTY}
+          initial={initial}
+          lockedVendorId={presetVendorId || undefined}
+          returnTo={returnTo}
+          movementNumber={movementNumber}
           keepAfterSave={(values) => ({
             ...EMPTY,
             vendorId: values.vendorId,
@@ -333,6 +390,9 @@ function EditArticle({ id }: { id: string }) {
           vendors={lists.vendors}
           categories={lists.categories}
           initial={valuesOf(article)}
+          lockedVendorId={undefined}
+          returnTo={null}
+          movementNumber={null}
           keepAfterSave={(saved) => saved}
           onSubmit={submit}
         />
@@ -353,12 +413,27 @@ interface ArticleFormProps {
   vendors: VendorOption[];
   categories: CategoryOption[];
   initial: FormValues;
+  /** Set from a delivery's `vendorId`: the vendor select is fixed to it. */
+  lockedVendorId?: string;
+  /** Set from a delivery's `returnTo`: cancel and the save go back there. */
+  returnTo: string | null;
+  /** The number of the delivery in `returnTo`, for the info line. */
+  movementNumber: number | null;
   /** Create: the values the form starts over with after a save (vendor and category stay). */
   keepAfterSave: (saved: FormValues) => FormValues;
   onSubmit: (input: ArticleInput) => Promise<SubmitResult>;
 }
 
-function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: ArticleFormProps) {
+function ArticleForm({
+  vendors,
+  categories,
+  initial,
+  lockedVendorId,
+  returnTo,
+  movementNumber,
+  keepAfterSave,
+  onSubmit,
+}: ArticleFormProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [values, setValues] = useState<FormValues>(initial);
@@ -495,6 +570,10 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
   };
 
   const cancel = () => {
+    if (returnTo !== null) {
+      void navigate(returnTo);
+      return;
+    }
     // One step back when the page was reached inside the app, else the list.
     if (location.key === "default") void navigate("/artikelverwaltung/artikel");
     else void navigate(-1);
@@ -513,14 +592,23 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
 
   return (
     <form noValidate className={styles.form} onSubmit={(event) => void submit(event)}>
+      {returnTo !== null && movementNumber !== null && (
+        <p className={styles.hint}>
+          {t("articles.form.presetInfo", { n: String(movementNumber) })}
+        </p>
+      )}
       <div className={styles.field}>
         <label htmlFor={idOf("vendor")}>{t("articles.form.vendor")}</label>
         <select
           ref={vendorRef}
           id={idOf("vendor")}
           value={values.vendorId}
+          disabled={lockedVendorId !== undefined}
           aria-invalid={errors.vendor ? true : undefined}
-          aria-describedby={describedBy("vendor")}
+          aria-describedby={describedBy(
+            "vendor",
+            lockedVendorId !== undefined && idOf("vendor-hint"),
+          )}
           onChange={(event) => update({ vendorId: event.target.value })}
         >
           <option value="">{t("articles.form.selectPlaceholder")}</option>
@@ -532,6 +620,11 @@ function ArticleForm({ vendors, categories, initial, keepAfterSave, onSubmit }: 
             </option>
           ))}
         </select>
+        {lockedVendorId !== undefined && (
+          <p id={idOf("vendor-hint")} className={styles.hint}>
+            {t("articles.form.presetVendor.hint")}
+          </p>
+        )}
         {error("vendor")}
       </div>
       <div className={styles.field}>

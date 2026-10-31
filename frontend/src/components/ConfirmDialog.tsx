@@ -11,6 +11,8 @@ export interface ConfirmDialogProps {
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  /** The label of the second button; "Abbrechen" when omitted. Esc does the same. */
+  cancelLabel?: string;
   tone: ConfirmTone;
   /** Cancel or Esc. */
   onCancel: () => void;
@@ -25,6 +27,7 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel,
   tone,
   onCancel,
   onConfirm,
@@ -143,7 +146,7 @@ export function ConfirmDialog({
           )}
           <div className={styles.actions}>
             <button ref={cancelRef} type="button" onClick={cancel}>
-              {t("common.cancel")}
+              {cancelLabel ?? t("common.cancel")}
             </button>
             <button
               type="button"

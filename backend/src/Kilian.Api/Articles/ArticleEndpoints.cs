@@ -4,6 +4,7 @@ using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.Stock;
 using Kilian.Api.Vendors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +48,16 @@ public static class ArticleEndpoints
             .Produces(StatusCodes.Status415UnsupportedMediaType)
             .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ArticleInput)))
             .RequireAuthorization(Permissions.ArticlesEdit);
+
+        group.MapGet("/lookup", ArticleLookup.Lookup)
+            .WithName("lookupArticle")
+            .WithSummary("Scanner and search lookup for the movement editors: an EAN match or up to 50 text matches")
+            .Produces<ArticleLookupResult>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithMetadata(new QueryDocumentation(LookupParameters))
+            .RequireAuthorization(Permissions.StockMovementsView);
 
         group.MapGet("/{id:guid}", GetArticle)
             .WithName("getArticle")
@@ -127,6 +138,14 @@ public static class ArticleEndpoints
         new("ean", JsonSchemaType.String, "Contained in an EAN; each `?` is exactly one unknown digit. 1 to 13 digits or `?`."),
         new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
         new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
+    ];
+
+    /// <summary>The query parameters of <c>lookupArticle</c> (contracts/openapi.yaml), documented through <see cref="QueryDocumentation"/>.</summary>
+    private static readonly IReadOnlyList<QueryParameter> LookupParameters =
+    [
+        new("input", JsonSchemaType.String, "Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by article number (exact first) and name (contains)."),
+        new("vendorId", JsonSchemaType.String, "Vendor (GUID): restricts the matches to its articles; an EAN of another vendor's article is reported as `otherVendor`."),
+        new("locationId", JsonSchemaType.String, "Location (GUID): adds `stockAtLocation` to every article."),
     ];
 
     private sealed record CreateOutcome(Article? Article, Dictionary<string, string[]>? Conflicts, IResult? Refusal = null);

@@ -58,6 +58,16 @@ public static class OpenApiExtensions
                     return "MovementReason";
                 }
 
+                if (type.Type == typeof(Stock.MovementResponse))
+                {
+                    return "StockMovement";
+                }
+
+                if (type.Type == typeof(Stock.MovementLineResponse))
+                {
+                    return "StockMovementLine";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -380,6 +390,11 @@ public static class OpenApiExtensions
                     "Not ready");
                 return Task.CompletedTask;
             });
+            options.AddDocumentTransformer((document, _, _) =>
+            {
+                ShapeStockSchemas(document);
+                return Task.CompletedTask;
+            });
             options.AddOperationTransformer(async (operation, context, cancellationToken) =>
             {
                 var body = context.Description.ActionDescriptor.EndpointMetadata.OfType<JsonRequestBodyDocumentation>().FirstOrDefault();
@@ -435,6 +450,142 @@ public static class OpenApiExtensions
             });
         });
         return services;
+    }
+
+    /// <summary>
+    /// Stock movement schemas (contract: stock-movements). The generator emits plain strings and numbers for the enums and quantities,
+    /// nullable references as <c>oneOf</c>, and requires every non-nullable property; the contract names <c>MovementType</c>,
+    /// <c>MovementStatus</c> and <c>Quantity</c>, references optional objects directly and lists its own required properties.
+    /// </summary>
+    private static void ShapeStockSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        schemas["MovementType"] = EnumSchema(["delivery", "transfer", "correction"]);
+        schemas["MovementStatus"] = EnumSchema(["draft", "finalized"]);
+        schemas["Quantity"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Number,
+            Description = "At most three decimals, absolute value ≤ 99999.999; sent and returned as a JSON number",
+        };
+
+        void Shape(string name, string[] required, params (string Property, string Target)[] references)
+        {
+            if (!schemas.TryGetValue(name, out var schema) || schema is not OpenApiSchema shaped)
+            {
+                return;
+            }
+
+            shaped.Required = new HashSet<string>(required);
+            foreach (var (property, target) in references)
+            {
+                if (shaped.Properties?.ContainsKey(property) == true)
+                {
+                    shaped.Properties[property] = new OpenApiSchemaReference(target, document);
+                }
+            }
+        }
+
+        Shape("LocationRef", ["id", "name", "isActive"]);
+        Shape("ReasonRef", ["id", "name", "fixedKind"], ("fixedKind", "FixedKind"));
+        Shape("MovementRef", ["id", "number", "status"], ("status", "MovementStatus"));
+        Shape("LineArticle", ["id", "articleNumber", "name", "isActive"]);
+        Shape("MovementStamp", ["at", "by"]);
+        Shape(
+            "StockMovementLine",
+            ["id", "article", "articleName"],
+            ("location", "LocationRef"),
+            ("quantity", "Quantity"),
+            ("baseStock", "Quantity"),
+            ("available", "Quantity"));
+        Shape(
+            "StockMovement",
+            ["id", "number", "type", "status", "reason", "lines", "created", "lastChanged", "etag"],
+            ("type", "MovementType"),
+            ("status", "MovementStatus"),
+            ("vendor", "VendorRef"),
+            ("sourceLocation", "LocationRef"),
+            ("destinationLocation", "LocationRef"),
+            ("reverts", "MovementRef"),
+            ("revertedBy", "MovementRef"),
+            ("created", "MovementStamp"),
+            ("lastChanged", "MovementStamp"),
+            ("finalized", "MovementStamp"));
+        Shape("StockMovementDocument", ["lines"]);
+        Shape("StockMovementCreate", ["type", "lines"], ("type", "MovementType"));
+        Shape(
+            "LookupArticle",
+            ["id", "articleNumber", "name", "vendor", "isActive", "eans", "stockTotal"],
+            ("stockTotal", "Quantity"),
+            ("stockAtLocation", "Quantity"));
+        Shape(
+            "ArticleLookupResult",
+            ["kind"],
+            ("match", "LookupArticle"),
+            ("otherVendor", "LookupArticle"));
+
+        if (!schemas.ContainsKey("ProblemDetails"))
+        {
+            return;
+        }
+
+        // Refusals of a movement write that are not field errors (contract: MovementRefusal).
+        schemas["MovementRefusal"] = new OpenApiSchema
+        {
+            AllOf =
+            [
+                new OpenApiSchemaReference("ProblemDetails", document),
+                new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Required = new HashSet<string> { "code" },
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["code"] = EnumSchema(["notDraft", "notFinalized", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock"]),
+                        ["fields"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
+                        ["lineIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },
+                        ["locationIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },
+                        ["movement"] = new OpenApiSchemaReference("MovementRef", document),
+                        ["lines"] = new OpenApiSchema
+                        {
+                            Type = JsonSchemaType.Array,
+                            Items = new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.Object,
+                                Required = new HashSet<string> { "lineId" },
+                                Properties = new Dictionary<string, IOpenApiSchema>
+                                {
+                                    ["lineId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                    ["articleId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                    ["locationId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                    ["baseStock"] = new OpenApiSchemaReference("Quantity", document),
+                                    ["currentStock"] = new OpenApiSchemaReference("Quantity", document),
+                                    ["available"] = new OpenApiSchemaReference("Quantity", document),
+                                },
+                            },
+                        },
+                    },
+                },
+            ],
+        };
+
+        // Writes that can be refused for stored state answer 409 with a field error or a MovementRefusal.
+        foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+        {
+            if (operation.OperationId is "saveStockMovement" or "discardStockMovement" or "finalizeStockMovement"
+                && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+            {
+                conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/problem+json"] = new()
+                    {
+                        Schema = new OpenApiSchema
+                        {
+                            OneOf = [new OpenApiSchemaReference("ValidationProblemDetails", document), new OpenApiSchemaReference("MovementRefusal", document)],
+                        },
+                    },
+                };
+            }
+        }
     }
 
     private static OpenApiPathItem ProbePath(string operationId, string okDescription, string? unavailableDescription)
