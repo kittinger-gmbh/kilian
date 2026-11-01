@@ -101,6 +101,19 @@ export function useAutosave<D extends object = object>(options: AutosaveOptions)
     core.current.etag = options.etag;
   }, [options.draftId, options.etag]);
 
+  const dirty = status === "saving" || status === "error";
+
+  // Leaving the page with unsaved changes asks the browser first (the router blocker is the page's part, see the editor).
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   const show = useCallback((next: AutosaveStatus) => {
     if (mounted.current) setStatus(next);
   }, []);
@@ -233,6 +246,6 @@ export function useAutosave<D extends object = object>(options: AutosaveOptions)
     settle,
     draft,
     reset,
-    dirty: status === "saving" || status === "error",
+    dirty,
   };
 }

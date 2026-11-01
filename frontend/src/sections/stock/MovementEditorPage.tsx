@@ -7,10 +7,24 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { ConflictError, createApiClient, type ApiClient } from "../../api/client";
+import {
+  Link,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
+import {
+  ConflictError,
+  NotFoundError,
+  PreconditionFailedError,
+  createApiClient,
+  type ApiClient,
+} from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { formatDate } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
@@ -35,6 +49,7 @@ import { movementKinds } from "./movementKinds";
 import type {
   ArticleLookupResult,
   LocationRef,
+  MovementStamp,
   MovementType,
   StockMovement,
   StockMovementDocument,
@@ -89,6 +104,7 @@ function useEditorLists(api: ApiClient): Lists {
  * "Movement editor"). This component loads what is needed and chooses what to show; the editing itself is `MovementEditor`.
  */
 export function MovementEditorPage() {
+  const navigate = useNavigate();
   const { id } = useParams();
   const { pathname } = useLocation();
   const { client, account, scopes, onSessionExpired } = useAuth();
@@ -100,6 +116,36 @@ export function MovementEditorPage() {
   const lists = useEditorLists(api);
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const dismissMessage = useCallback(() => setMessage(null), []);
+
+  /**
+   * The refusals of a draft (ui-routes "Conflicts"): 412 shows the current state the server sent, 404 leaves for the list,
+   * `notDraft` shows the movement as it is now (finalized). Returns `false` for anything else, which stays with the caller.
+   */
+  const refusal = useCallback(
+    (error: unknown): boolean => {
+      if (error instanceof PreconditionFailedError) {
+        const current = error.current as StockMovement | undefined;
+        if (current) movement.replace(current);
+        else movement.reload();
+        setMessage({
+          tone: "warning",
+          text: t("stock.conflict.changed", { by: current?.lastChanged.by ?? "" }),
+        });
+        return true;
+      }
+      if (error instanceof NotFoundError) {
+        void navigate(LIST, { state: { statusMessage: { tone: "error", text: t("stock.gone") } } });
+        return true;
+      }
+      if (error instanceof ConflictError && error.code === "notDraft") {
+        movement.reload();
+        setMessage({ tone: "warning", text: t("stock.conflict.finalized") });
+        return true;
+      }
+      return false;
+    },
+    [movement, navigate, setMessage],
+  );
 
   const { state } = movement;
   let body: ReactNode;
@@ -150,6 +196,7 @@ export function MovementEditorPage() {
         setMessage={setMessage}
         onCreated={movement.markCreated}
         onFinalized={movement.replace}
+        onRefusal={refusal}
       />
     );
   }
@@ -177,6 +224,8 @@ interface MovementEditorProps {
   onCreated: (id: string) => void;
   /** The movement was booked; the page shows it as finalized. */
   onFinalized: (movement: StockMovement) => void;
+  /** Answers the refusals of a draft (412, 404, `notDraft`); `true` when the page has handled them. */
+  onRefusal: (error: unknown) => boolean;
 }
 
 /** The refusals of finalizing that point at what the user can fix on this page. */
@@ -191,11 +240,18 @@ function MovementEditor({
   setMessage,
   onCreated,
   onFinalized,
+  onRefusal,
 }: MovementEditorProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const session = useSession();
   const rootRef = useRef<HTMLDivElement>(null);
+  /** The address the editor navigates to itself (the first save moves the route to the draft); the leave guard lets it pass. */
+  const ownNavigation = useRef<string | null>(null);
+  const [stamps, setStamps] = useState<{
+    created: MovementStamp;
+    lastChanged: MovementStamp;
+  } | null>(movement ? { created: movement.created, lastChanged: movement.lastChanged } : null);
 
   const [initial] = useState(() => (movement ? toEditorState(movement) : emptyState(type)));
   const [state, setState] = useState<EditorState>(initial);
@@ -226,13 +282,26 @@ function MovementEditor({
       setCreatedId(id);
       onCreated(id);
       // The same page, now at the draft's address: no extra history entry, the focus stays where it is.
+      ownNavigation.current = `${LIST}/${id}`;
       void navigate(`${LIST}/${id}`, { replace: true });
     },
     onSaved: ({ data }) => {
       if (data?.number !== undefined) setNumber(Number(data.number));
+      if (data?.created && data.lastChanged) {
+        setStamps({ created: data.created, lastChanged: data.lastChanged });
+      }
     },
+    onError: onRefusal,
   });
-  const { change } = autosave;
+  const { change, dirty } = autosave;
+
+  // Leaving with unsaved changes: the browser asks (useAutosave) and this dialog asks for in-app navigation.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      currentLocation.pathname !== nextLocation.pathname &&
+      nextLocation.pathname !== ownNavigation.current,
+  );
   const { isConfirmed, markConfirmed } = decimals;
 
   /** Changes the state and hands the new document to autosave (research R4). */
@@ -450,6 +519,7 @@ function MovementEditor({
       ...(prefill.ean ? { ean: prefill.ean } : { name: prefill.name ?? "" }),
       returnTo: `${LIST}/${id}`,
     });
+    ownNavigation.current = "/artikelverwaltung/artikel/neu";
     void navigate(`/artikelverwaltung/artikel/neu?${query}`);
   };
 
@@ -500,7 +570,11 @@ function MovementEditor({
         setMessage({ tone: "error", text: t("stock.error.checkMarked") });
         return false;
       }
-      // 412, 404 and `notDraft` are handled with the draft lifecycle (US3); for now the dialog reports the failure.
+      // 412, 404 and `notDraft` take the draft lifecycle paths (US3); the dialog closes with them.
+      if (onRefusal(error)) {
+        setFinalizeOpen(false);
+        return false;
+      }
       return true;
     }
   };
@@ -511,10 +585,15 @@ function MovementEditor({
     if (!saved || id === null) return true;
     try {
       await api.send("DELETE", `/api/stock-movements/${id}`, { ...(etag ? { etag } : {}) });
-    } catch {
+    } catch (error) {
+      if (onRefusal(error)) {
+        setDiscardOpen(false);
+        return false;
+      }
       return true;
     }
     const text = t("stock.discarded", { type: typeName, number: number ?? "" });
+    ownNavigation.current = LIST;
     void navigate(LIST, { state: { statusMessage: { tone: "success", text } } });
     return false;
   };
@@ -525,6 +604,16 @@ function MovementEditor({
   return (
     <div ref={rootRef} className={styles.editor}>
       <h1>{title}</h1>
+      {draftId !== null && stamps && (
+        <p className={styles.stamp}>
+          {t("stock.draft.stamp", {
+            startedBy: stamps.created.by,
+            startedDate: formatDate(stamps.created.at),
+            changedBy: stamps.lastChanged.by,
+            changedDate: formatDate(stamps.lastChanged.at),
+          })}
+        </p>
+      )}
       <Header
         state={state}
         vendors={vendors}
@@ -589,6 +678,21 @@ function MovementEditor({
 
       {decimals.dialog}
       <ConfirmDialog
+        open={blocker.state === "blocked"}
+        title={t("stock.leave.title")}
+        body={t("stock.leave.body")}
+        confirmLabel={t("stock.leave.confirm")}
+        cancelLabel={t("stock.leave.cancel")}
+        tone="danger"
+        onCancel={() => {
+          if (blocker.state === "blocked") blocker.reset();
+        }}
+        onConfirm={async () => {
+          if (blocker.state === "blocked") blocker.proceed();
+          return false;
+        }}
+      />
+      <ConfirmDialog
         open={removal !== null}
         title={t("stock.location.remove.title")}
         body={
@@ -620,7 +724,7 @@ function MovementEditor({
       <ConfirmDialog
         open={discardOpen}
         title={t("stock.discard.title")}
-        body={t("stock.discard.body", {
+        body={t(state.lines.length === 1 ? "stock.discard.body.one" : "stock.discard.body.other", {
           type: typeName,
           number: number ?? "",
           lines: state.lines.length,

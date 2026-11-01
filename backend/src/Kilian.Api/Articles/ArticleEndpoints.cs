@@ -137,6 +137,8 @@ public static class ArticleEndpoints
         new("buyingPriceTo", JsonSchemaType.Number, "Inclusive upper bound of the buying price."),
         new("ean", JsonSchemaType.String, "Contained in an EAN; each `?` is exactly one unknown digit. 1 to 13 digits or `?`."),
         new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
+        new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0) or `noStock` (total stock 0)."),
+        new("stockLocationId", JsonSchemaType.String, "Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item."),
         new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
     ];
 
@@ -158,7 +160,7 @@ public static class ArticleEndpoints
             return Results.ValidationProblem(query.Errors);
         }
 
-        var matches = Filter(db.Articles.AsNoTracking(), query.Criteria);
+        var matches = Filter(db, db.Articles.AsNoTracking(), query.Criteria);
         var matchCount = await matches.CountAsync(cancellationToken);
         var totalCount = await db.Articles.CountAsync(cancellationToken);
         var page = Math.Min(query.Criteria.Page, ArticlePage.PageCountOf(matchCount));
@@ -172,11 +174,21 @@ public static class ArticleEndpoints
             .Take(ArticlePage.Size)
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(ArticlePage.Of(articles.Select(ArticleResponse.From).ToList(), page, matchCount, totalCount));
+        // The stock of the page's articles: one grouped query for the totals, one more for the chosen location.
+        var ids = articles.Select(a => a.Id).ToList();
+        var totals = await ArticleStock.TotalsAsync(db, ids, cancellationToken);
+        var atLocation = query.Criteria.StockLocationId is { } locationId
+            ? await ArticleStock.AtLocationAsync(db, ids, locationId, cancellationToken)
+            : null;
+        var items = articles
+            .Select(a => ArticleResponse.From(a, totals.GetValueOrDefault(a.Id), atLocation?.GetValueOrDefault(a.Id)))
+            .ToList();
+
+        return Results.Ok(ArticlePage.Of(items, page, matchCount, totalCount));
     }
 
-    /// <summary>The criteria as one AND-combined filter that translates to SQL (research R4); EAN conditions are EXISTS subqueries.</summary>
-    private static IQueryable<Article> Filter(IQueryable<Article> articles, ArticleCriteria criteria)
+    /// <summary>The criteria as one AND-combined filter that translates to SQL (research R4); EAN and stock conditions are subqueries.</summary>
+    private static IQueryable<Article> Filter(KilianDbContext db, IQueryable<Article> articles, ArticleCriteria criteria)
     {
         if (criteria.Search is { } search)
         {
@@ -241,6 +253,19 @@ public static class ArticleEndpoints
             articles = articles.Where(a => a.Eans.Any(e => EF.Functions.Like(e.Ean, like)));
         }
 
+        // Stock is the ledger sum (research R5): the total for the stock criterion, the sum at the location for stockLocationId.
+        articles = criteria.Stock switch
+        {
+            ArticleStockFilter.InStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) > 0),
+            ArticleStockFilter.NoStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) == 0),
+            _ => articles,
+        };
+
+        if (criteria.StockLocationId is { } location)
+        {
+            articles = articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id && e.LocationId == location).Sum(e => e.Delta) > 0);
+        }
+
         return criteria.Status switch
         {
             ArticleStatusFilter.Active => articles.Where(a => a.IsActive),
@@ -263,7 +288,8 @@ public static class ArticleEndpoints
 
         // Articles are maintained by Users and Admins alike, so both see who changed them (spec assumption).
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, id, showActor: true, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article), article.Eans.Select(ArticleEanResponse.From), created, lastChanged);
+        var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -390,7 +416,8 @@ public static class ArticleEndpoints
         logger.LogInformation("Article {Id} {Event}, {EanCount} EANs", created.Id, HistoryEvent.Created, created.Eans.Count);
 
         var (createdStamp, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, created.Id, showActor: true, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(created), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged);
+        var stock = await ArticleStock.DetailsAsync(db, created.Id, cancellationToken);
+        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/articles/{created.Id}", body);
     }
@@ -533,7 +560,8 @@ public static class ArticleEndpoints
     private static async Task<IResult> OkWithDetails(HttpContext context, KilianDbContext db, Article article, CancellationToken cancellationToken)
     {
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, article.Id, showActor: true, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article), article.Eans.Select(ArticleEanResponse.From), created, lastChanged);
+        var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }

@@ -1,0 +1,184 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+import { t } from "../../src/i18n/de";
+
+// Feature 005, US4 Independent Test: the stock of an article shows on its details page per location and in total, the
+// article list carries the column "Bestand" and the quick filter, and the advanced search filters by stock and location
+// (spec US4, ui-routes "Articles (changed)").
+// Runs against the E2E container with the test-auth adapter (research R15), once per project (phone 360x740, desktop
+// 1280x800). The persona comes from `?as=user|admin`. Every name carries a per-run suffix; the seed is removed again at the end.
+
+const tag = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+
+async function signInAs(page: Page, path: string, persona = "user") {
+  await page.goto(`${path}${path.includes("?") ? "&" : "?"}as=${persona}`);
+  await expect(page.getByText(t("loading"))).toHaveCount(0);
+}
+
+async function expectNoAxeViolations(page: Page) {
+  // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
+async function expectNoHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** Set-up and clean-up only, as Admin, through the API. */
+async function adminHeaders(request: APIRequestContext) {
+  const token = (await (await request.get("/test-auth/token?as=admin")).json()) as {
+    accessToken: string;
+  };
+  return { Authorization: `Bearer ${token.accessToken}` };
+}
+
+async function create(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  path: string,
+  data: unknown,
+) {
+  const response = await request.post(path, { headers, data });
+  expect(response.status(), path).toBe(201);
+  return (await response.json()) as { id: string; etag?: string };
+}
+
+interface Seed {
+  vendorId: string;
+  vendorName: string;
+  categoryId: string;
+  accountId: string;
+  rateId: string;
+  locationIds: string[];
+  locationNames: string[];
+  articleName: string;
+  articleId: string;
+  movementIds: string[];
+}
+
+/** A vendor, two locations and one article; then a finalized delivery of 2,5 at the first location (no UI needed). */
+async function seed(request: APIRequestContext): Promise<Seed> {
+  const headers = await adminHeaders(request);
+  const rate = await create(request, headers, "/api/tax-rates", {
+    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+  });
+  const account = await create(request, headers, "/api/proceeds-accounts", {
+    accountNumber: 4000 + Math.floor(Math.random() * 1000),
+    name: `E2E Erlöse Bestand ${tag} ${Math.random().toString(36).slice(2, 6)}`,
+    taxRateId: rate.id,
+  });
+  const vendorName = `Dekowelt Bestand ${tag}`;
+  const vendor = await create(request, headers, "/api/vendors", {
+    name: vendorName,
+    calculationFactor: 2.5,
+  });
+  const category = await create(request, headers, "/api/categories", {
+    name: `Kerzen Bestand ${tag}`,
+    proceedsAccountId: account.id,
+  });
+  const locationNames = [`Regal ${tag}`, `Keller ${tag}`];
+  const locationIds: string[] = [];
+  for (const name of locationNames) {
+    locationIds.push((await create(request, headers, "/api/stock-locations", { name })).id);
+  }
+  const articleName = `Stumpenkerze Bestand ${tag}`;
+  const article = await create(request, headers, "/api/articles", {
+    name: articleName,
+    vendorId: vendor.id,
+    categoryId: category.id,
+    buyingPrice: 3.98,
+    sellingPrice: 9.9,
+    eans: [],
+  });
+
+  // A delivery of 2,5 into the first location, written through the draft API and finalized.
+  const movement = await create(request, headers, "/api/stock-movements", {
+    type: "delivery",
+    vendorId: vendor.id,
+    locationIds: [locationIds[0]],
+    lines: [],
+  });
+  const saved = await request.put(`/api/stock-movements/${movement.id}`, {
+    headers: { ...headers, "If-Match": movement.etag ?? "" },
+    data: {
+      vendorId: vendor.id,
+      locationIds: [locationIds[0]],
+      lines: [
+        {
+          id: crypto.randomUUID(),
+          articleId: article.id,
+          counts: [{ locationId: locationIds[0], quantity: 2.5 }],
+        },
+      ],
+    },
+  });
+  expect(saved.status()).toBe(200);
+  const etag = saved.headers()["etag"] ?? "";
+  const finalized = await request.post(`/api/stock-movements/${movement.id}/finalize`, {
+    headers: { ...headers, "If-Match": etag },
+  });
+  expect(finalized.status()).toBe(200);
+
+  return {
+    vendorId: vendor.id,
+    vendorName,
+    categoryId: category.id,
+    accountId: account.id,
+    rateId: rate.id,
+    locationIds,
+    locationNames,
+    articleName,
+    articleId: article.id,
+    movementIds: [movement.id],
+  };
+}
+
+test.describe("Stock US4: stock on articles", () => {
+  test("the stock shows on the article, in the list and in the search, and the filters work", async ({
+    page,
+    request,
+  }) => {
+    const seeded = await seed(request);
+    // Details: the stock per location and the total.
+    await signInAs(page, `/artikelverwaltung/artikel/${seeded.articleId}`);
+    const section = page.getByRole("region", { name: t("articles.details.stock") });
+    await expect(section.getByRole("table")).toContainText(seeded.locationNames[0] ?? "");
+    await expect(section.getByRole("table")).toContainText("2,5");
+    await expect(section.getByText(t("articles.details.stock.total"))).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
+
+    // The list: the column and the quick filter "Mit Bestand" / "Ohne Bestand".
+    await signInAs(page, `/artikelverwaltung/artikel?q=${encodeURIComponent(seeded.articleName)}`);
+    await expect(page.getByRole("link", { name: seeded.articleName })).toBeVisible();
+    await expect(page.getByRole("table")).toContainText("2,5");
+    await page.getByRole("combobox", { name: t("articles.filter.stock") }).selectOption({
+      label: t("articles.filter.stock.noStock"),
+    });
+    await expect(page).toHaveURL(/stock=noStock/);
+    await expect(page.getByRole("link", { name: seeded.articleName })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+
+    // The advanced search: stock "Mit Bestand" at the first location shows the figure per location.
+    await signInAs(page, "/artikelverwaltung/suche");
+    await page.getByRole("radio", { name: t("articles.filter.stock.inStock") }).check();
+    await page
+      .getByRole("combobox", { name: t("articles.search.location") })
+      .selectOption({ label: seeded.locationNames[0] ?? "" });
+    await page.getByRole("button", { name: t("articles.search.submit") }).click();
+    const result = page.getByRole("table", { name: t("articles.search.caption") });
+    await expect(result).toContainText(
+      `${t("articles.column.stockAt", { location: seeded.locationNames[0] ?? "" })}`,
+    );
+    await expect(result.getByRole("link", { name: seeded.articleName })).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+});

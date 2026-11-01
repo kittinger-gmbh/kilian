@@ -198,3 +198,10 @@
     flex: 1 1 0;
   }
 }
+
+/* The draft stamp line under the heading (muted, drafts only). */
+.stamp {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

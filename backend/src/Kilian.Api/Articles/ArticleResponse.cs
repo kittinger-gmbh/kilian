@@ -1,9 +1,13 @@
+using System.Text.Json.Serialization;
 using Kilian.Api.Categories;
 using Kilian.Api.Vendors;
 
 namespace Kilian.Api.Articles;
 
-/// <summary>The <c>Article</c> schema of the API contract; <see cref="Etag"/> is what <c>If-Match</c> expects for actions from the list.</summary>
+/// <summary>
+/// The <c>Article</c> schema of the API contract; <see cref="Etag"/> is what <c>If-Match</c> expects for actions from the list.
+/// <see cref="StockTotal"/> is the stock over all locations; <see cref="StockAtLocation"/> is present only with <c>stockLocationId</c>.
+/// </summary>
 public sealed record ArticleResponse(
     Guid Id,
     int ArticleNumber,
@@ -13,10 +17,12 @@ public sealed record ArticleResponse(
     decimal BuyingPrice,
     decimal SellingPrice,
     bool IsActive,
-    string Etag)
+    decimal StockTotal,
+    string Etag,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation = null)
 {
     /// <summary><paramref name="article"/> must have its <see cref="Article.Vendor"/> and <see cref="Article.Category"/> loaded, with the category's parent for subcategories.</summary>
-    public static ArticleResponse From(Article article) =>
+    public static ArticleResponse From(Article article, decimal stockTotal, decimal? stockAtLocation = null) =>
         new(
             article.Id,
             article.ArticleNumber,
@@ -26,5 +32,7 @@ public sealed record ArticleResponse(
             article.BuyingPrice,
             article.SellingPrice,
             article.IsActive,
-            Hosting.ETags.Format(article.RowVersion));
+            stockTotal,
+            Hosting.ETags.Format(article.RowVersion),
+            stockAtLocation);
 }

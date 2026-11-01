@@ -11,8 +11,19 @@ public enum ArticleStatusFilter
 }
 
 /// <summary>
+/// Which articles the stock criterion admits (research R5): any, a total stock above 0 (<c>inStock</c>), or a total of 0 (<c>noStock</c>).
+/// </summary>
+public enum ArticleStockFilter
+{
+    All,
+    InStock,
+    NoStock,
+}
+
+/// <summary>
 /// The typed criteria of <c>GET /api/articles</c>. All criteria are combined with AND. <see cref="Ean"/> is the typed pattern (digits and
-/// <c>?</c>, each <c>?</c> one digit), not yet translated to SQL wildcards.
+/// <c>?</c>, each <c>?</c> one digit), not yet translated to SQL wildcards. <see cref="StockLocationId"/> keeps the articles with stock
+/// above 0 at that location.
 /// </summary>
 public sealed record ArticleCriteria(
     string? Search,
@@ -25,6 +36,8 @@ public sealed record ArticleCriteria(
     decimal? BuyingPriceTo,
     string? Ean,
     ArticleStatusFilter Status,
+    ArticleStockFilter Stock,
+    Guid? StockLocationId,
     int Page);
 
 /// <summary>
@@ -38,7 +51,8 @@ public sealed record ArticleCriteria(
 /// bounds <c>invalidNumber</c> (not a decimal, more than two decimals, or not a whole number for <c>page</c>) and <c>outOfRange</c>
 /// (price below 0 or above 99999.99; page below 1), and <c>rangeReversed</c> on the <c>…From</c> field when it is above the <c>…To</c>.
 /// <c>ean</c> <c>invalidPattern</c> (more than 13 characters, or anything but digits and <c>?</c>).
-/// Price filters accept 0 (article prices may not be 0; a filter may still ask for "from 0"). The field names are the JSON names.
+/// Price filters accept 0 (article prices may not be 0; a filter may still ask for "from 0"). <c>stock</c> `invalidValue` (not all, inStock or noStock)
+/// and <c>stockLocationId</c> `invalidValue` (not a GUID). The field names are the JSON names.
 /// </remarks>
 public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<string, string[]> Errors)
 {
@@ -100,6 +114,24 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
                 break;
         }
 
+        var stock = ArticleStockFilter.All;
+        switch (Text(query, "stock"))
+        {
+            case null or "all":
+                break;
+            case "inStock":
+                stock = ArticleStockFilter.InStock;
+                break;
+            case "noStock":
+                stock = ArticleStockFilter.NoStock;
+                break;
+            default:
+                errors["stock"] = ["invalidValue"];
+                break;
+        }
+
+        var stockLocationId = ParseGuid(query, "stockLocationId", errors);
+
         var page = 1;
         if (Text(query, "page") is { } pageText)
         {
@@ -115,7 +147,7 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
             }
         }
 
-        var criteria = new ArticleCriteria(search, nameWords, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, page);
+        var criteria = new ArticleCriteria(search, nameWords, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, stock, stockLocationId, page);
         return new ArticleQuery(criteria, errors);
     }
 

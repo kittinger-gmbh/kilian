@@ -100,6 +100,7 @@ interface Row {
   buyingPrice: number;
   sellingPrice: number;
   isActive: boolean;
+  stockTotal: number;
   etag: string;
 }
 
@@ -129,6 +130,7 @@ function row(
     buyingPrice: options.buyingPrice ?? 3.98,
     sellingPrice: options.sellingPrice ?? 9.9,
     isActive: options.active ?? true,
+    stockTotal: 0,
     etag: '"1"',
   };
 }
@@ -422,6 +424,7 @@ describe("Advanced article search (US5)", () => {
         "Kategorie",
         "EK netto",
         "VK brutto",
+        "Bestand",
         "Status",
       ]);
 

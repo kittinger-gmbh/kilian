@@ -30,6 +30,8 @@ const article = {
   buyingPrice: 3.98,
   sellingPrice: 10,
   isActive: true,
+  stockTotal: 0,
+  stock: { total: 0, locations: [] },
   eans: [{ ean: "4006381333931", isCustom: false }],
   etag: '"2"',
   created: { at: at(1, 9, 0), by: "Erika Muster" },
@@ -139,8 +141,9 @@ describe("Article details page (US1)", () => {
     ]);
     // The name is the heading only, not repeated in the data block.
     expect(screen.queryAllByText("Stumpenkerze rot", { selector: "dd" })).toHaveLength(0);
-    // Only the history is an h2; the stamps are a labelled group without a heading.
+    // The stock (feature 005) and the history are the h2s; the stamps are a labelled group without a heading.
     expect(screen.getAllByRole("heading", { level: 2 }).map(text)).toEqual([
+      t("articles.details.stock"),
       t("common.history.title"),
     ]);
     const stamps = screen.getByRole("group", { name: t("common.details.stamps") });

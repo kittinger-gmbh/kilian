@@ -2423,6 +2423,22 @@
             }
           },
           {
+            "name": "stock",
+            "in": "query",
+            "description": "`all` (default), `inStock` (total stock above 0) or `noStock` (total stock 0).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stockLocationId",
+            "in": "query",
+            "description": "Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "1-based page; beyond the last page the last page is returned.",
@@ -4807,6 +4823,7 @@
           "buyingPrice",
           "sellingPrice",
           "isActive",
+          "stockTotal",
           "etag"
         ],
         "type": "object",
@@ -4851,8 +4868,25 @@
           "isActive": {
             "type": "boolean"
           },
+          "stockTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
           "etag": {
             "type": "string"
+          },
+          "stockAtLocation": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -4866,10 +4900,12 @@
           "buyingPrice",
           "sellingPrice",
           "isActive",
+          "stockTotal",
           "etag",
           "eans",
           "created",
-          "lastChanged"
+          "lastChanged",
+          "stock"
         ],
         "type": "object",
         "properties": {
@@ -4913,6 +4949,14 @@
           "isActive": {
             "type": "boolean"
           },
+          "stockTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
           "etag": {
             "type": "string"
           },
@@ -4927,6 +4971,9 @@
           },
           "lastChanged": {
             "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/ArticleStockDetails"
           }
         }
       },
@@ -5143,6 +5190,49 @@
             }
           }
         ]
+      },
+      "ArticleStockDetails": {
+        "required": [
+          "total",
+          "locations"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleStockLocation"
+            }
+          }
+        }
+      },
+      "ArticleStockLocation": {
+        "required": [
+          "location",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
       },
       "Category": {
         "required": [

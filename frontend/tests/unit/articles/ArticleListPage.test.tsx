@@ -101,6 +101,7 @@ interface Row {
   buyingPrice: number;
   sellingPrice: number;
   isActive: boolean;
+  stockTotal: number;
   etag: string;
 }
 
@@ -129,6 +130,7 @@ function row(
     buyingPrice: 3.98,
     sellingPrice: options.sellingPrice ?? 9.9,
     isActive: options.active ?? true,
+    stockTotal: 0,
     etag: '"1"',
   };
 }
@@ -427,7 +429,14 @@ describe("Article list page (US3)", () => {
       const headers = within(screen.getByRole("table"))
         .getAllByRole("columnheader")
         .map((header) => text(header));
-      expect(headers).toEqual(["Name", "Lieferant", "Kategorie", "VK brutto", "Aktionen"]);
+      expect(headers).toEqual([
+        "Name",
+        "Lieferant",
+        "Kategorie",
+        "VK brutto",
+        "Bestand",
+        "Aktionen",
+      ]);
     });
 
     it("shows the name link, the price and the suffixes of deactivated references", async () => {

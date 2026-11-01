@@ -92,6 +92,8 @@ const listGets = () =>
 /** The article as GET /api/articles/{id} returns it (ArticleDetails, no EANs in these tests). */
 const details = (r: Row) => ({
   ...r,
+  stockTotal: 0,
+  stock: { total: 0, locations: [] },
   eans: [],
   created: stamp,
   lastChanged: changedStamp,

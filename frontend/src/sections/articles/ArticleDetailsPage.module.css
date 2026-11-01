@@ -10,3 +10,8 @@
 .eans li {
   font-variant-numeric: tabular-nums;
 }
+
+/* A deactivated location in the stock table ("(deaktiviert)"). */
+.muted {
+  color: var(--color-text-muted);
+}

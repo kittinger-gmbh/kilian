@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
 import { t } from "../../i18n/de";
-import type { ArticleCriteria } from "./articleQuery";
+import { stockOf, type ArticleCriteria } from "./articleQuery";
 import type { Drafts } from "./useArticleList";
 import styles from "./ArticleFilters.module.css";
 
@@ -140,6 +140,20 @@ export function ArticleFilters({
               {withInactiveMark(category.displayName, category.isActive)}
             </option>
           ))}
+        </select>
+      </div>
+      <div className={styles.field}>
+        <label htmlFor={field("stock")}>{t("articles.filter.stock")}</label>
+        <select
+          id={field("stock")}
+          value={criteria.stock ?? "all"}
+          onChange={(e) =>
+            onApply({ stock: e.target.value === "all" ? undefined : stockOf(e.target.value) })
+          }
+        >
+          <option value="all">{t("articles.filter.stock.all")}</option>
+          <option value="inStock">{t("articles.filter.stock.inStock")}</option>
+          <option value="noStock">{t("articles.filter.stock.noStock")}</option>
         </select>
       </div>
       <div className={`${styles.field} ${styles.price}`}>

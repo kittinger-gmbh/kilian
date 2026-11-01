@@ -9,6 +9,7 @@ import {
   Fields,
   detailsStyles as styles,
 } from "../../components/DetailsParts";
+import tableStyles from "../../components/ListTable.module.css";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { HistorySection, type Stamp } from "../../components/HistoryList";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
@@ -24,6 +25,8 @@ import {
 } from "./articleConfirmTexts";
 import { articleHistoryFormat } from "./articleHistory";
 import { formatForDisplay } from "./ean";
+import { formatQuantity } from "../stock/formatQuantity";
+import type { ArticleDetails } from "./types";
 import { formatEuro } from "./formatEuro";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
@@ -181,6 +184,7 @@ export function ArticleDetailsPage() {
           ],
         ]}
       />
+      <StockSection stock={article.stock} />
       <div className={styles.stamps} role="group" aria-label={t("common.details.stamps")}>
         <Fields
           items={[
@@ -201,6 +205,54 @@ export function ArticleDetailsPage() {
         onConfirm={confirmPending}
       />
       <StatusBar message={message} onDismiss={dismissMessage} />
+    </section>
+  );
+}
+
+/** The stock of the article per location with the total (feature 005, ui-routes "Article details"). */
+function StockSection({ stock }: { stock: ArticleDetails["stock"] }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId}>{t("articles.details.stock")}</h2>
+      {stock.locations.length === 0 ? (
+        <p>{t("articles.details.stock.none")}</p>
+      ) : (
+        <table className={tableStyles.table} aria-labelledby={headingId}>
+          <thead>
+            <tr>
+              <th scope="col">{t("articles.details.stock.location")}</th>
+              <th scope="col" className={tableStyles.numeric}>
+                {t("articles.details.stock.quantity")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {stock.locations.map((entry) => (
+              <tr key={entry.location.id}>
+                <td>
+                  {entry.location.name}
+                  {!entry.location.isActive && (
+                    <>
+                      {" "}
+                      <span className={articleStyles.muted}>
+                        {t("articles.details.inactiveReference")}
+                      </span>
+                    </>
+                  )}
+                </td>
+                <td className={tableStyles.numeric}>{formatQuantity(Number(entry.quantity))}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">{t("articles.details.stock.total")}</th>
+              <td className={tableStyles.numeric}>{formatQuantity(Number(stock.total))}</td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
     </section>
   );
 }

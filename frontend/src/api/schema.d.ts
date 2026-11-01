@@ -698,7 +698,11 @@ export interface components {
             /** Format: double */
             sellingPrice: number | string;
             isActive: boolean;
+            /** Format: double */
+            stockTotal: number | string;
             etag: string;
+            /** Format: double */
+            stockAtLocation?: null | number | string;
         };
         ArticleDetails: {
             /** Format: uuid */
@@ -713,10 +717,13 @@ export interface components {
             /** Format: double */
             sellingPrice: number | string;
             isActive: boolean;
+            /** Format: double */
+            stockTotal: number | string;
             etag: string;
             eans: components["schemas"]["ArticleEan"][];
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
+            stock: components["schemas"]["ArticleStockDetails"];
         };
         ArticleEan: {
             ean: string;
@@ -766,6 +773,16 @@ export interface components {
                 articleNumber: number;
                 name: string;
             };
+        };
+        ArticleStockDetails: {
+            /** Format: double */
+            total: number | string;
+            locations: components["schemas"]["ArticleStockLocation"][];
+        };
+        ArticleStockLocation: {
+            location: components["schemas"]["LocationRef"];
+            /** Format: double */
+            quantity: number | string;
         };
         Category: {
             /** Format: uuid */
@@ -3246,6 +3263,10 @@ export interface operations {
                 ean?: string;
                 /** @description `active` (default), `inactive` or `all`. */
                 status?: string;
+                /** @description `all` (default), `inStock` (total stock above 0) or `noStock` (total stock 0). */
+                stock?: string;
+                /** @description Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item. */
+                stockLocationId?: string;
                 /** @description 1-based page; beyond the last page the last page is returned. */
                 page?: number;
             };

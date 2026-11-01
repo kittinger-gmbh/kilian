@@ -714,8 +714,19 @@ export const de = {
   "stock.finalize.confirm": "Abschließen",
   "stock.finalized": "{type} Nr. {number} wurde abgeschlossen.",
   "stock.discard.title": "Lagerbewegung verwerfen?",
-  "stock.discard.body":
+  "stock.discard.body.one":
+    "{type} Nr. {number} mit 1 Artikel wird gelöscht. Der Bestand ändert sich nicht.",
+  "stock.discard.body.other":
     "{type} Nr. {number} mit {lines} Artikeln wird gelöscht. Der Bestand ändert sich nicht.",
+  "stock.draft.stamp":
+    "Begonnen von {startedBy} am {startedDate}, zuletzt geändert von {changedBy} am {changedDate}",
+  "stock.conflict.changed":
+    "Diese Lagerbewegung wurde inzwischen von {by} geändert. Der aktuelle Stand wird angezeigt.",
+  "stock.conflict.finalized": "Diese Lagerbewegung wurde inzwischen abgeschlossen.",
+  "stock.leave.title": "Änderungen noch nicht gespeichert",
+  "stock.leave.body": "Wenn Sie die Seite jetzt verlassen, gehen die letzten Änderungen verloren.",
+  "stock.leave.confirm": "Verlassen",
+  "stock.leave.cancel": "Bleiben",
   "stock.discard.confirm": "Verwerfen",
   "stock.discarded": "{type} Nr. {number} wurde verworfen.",
   "stock.articleCreated": "Artikel „{name}“ wurde angelegt und hinzugefügt.",
@@ -736,6 +747,21 @@ export const de = {
   "articles.form.presetVendor.hint": "Lieferant der Lieferung",
   "articles.form.presetInfo":
     "Der Artikel wird nach dem Speichern zur Lieferung Nr. {n} hinzugefügt.",
+  "articles.column.stock": "Bestand",
+  "articles.column.stockAt": "Bestand {location}",
+  "articles.filter.stock": "Bestand",
+  "articles.filter.stock.all": "Alle",
+  "articles.filter.stock.inStock": "Mit Bestand",
+  "articles.filter.stock.noStock": "Ohne Bestand",
+  "articles.search.stock": "Bestand",
+  "articles.search.location": "Lagerort",
+  "articles.search.location.all": "Alle Lagerorte",
+  "articles.search.location.hint": "Nur Artikel mit Bestand an diesem Lagerort.",
+  "articles.details.stock": "Bestand",
+  "articles.details.stock.location": "Lagerort",
+  "articles.details.stock.quantity": "Menge",
+  "articles.details.stock.total": "Gesamt",
+  "articles.details.stock.none": "Kein Bestand.",
   loading: "Wird geladen …",
 } as const;
 

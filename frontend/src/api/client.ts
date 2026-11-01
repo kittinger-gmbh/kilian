@@ -200,11 +200,17 @@ export class ConflictError extends ApiError {
   }
 }
 
-/** 412: the resource changed since the ETag was read. */
+/**
+ * 412: the resource changed since the ETag was read. Movement endpoints answer with the current movement (`current`), so the
+ * editor can show it without another request; other resources send no body and `current` stays `undefined`.
+ */
 export class PreconditionFailedError extends ApiError {
-  constructor(traceId?: string) {
+  readonly current?: unknown;
+
+  constructor(traceId?: string, current?: unknown) {
     super(412, traceId);
     this.name = "PreconditionFailedError";
+    this.current = current;
   }
 }
 
@@ -359,6 +365,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         locationIds?: unknown;
         movement?: unknown;
         lines?: unknown;
+        etag?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -388,7 +395,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         throw new ValidationError(response.status, toFieldErrors(problem.errors), traceId);
       }
       if (response.status === 412) {
-        throw new PreconditionFailedError(traceId);
+        throw new PreconditionFailedError(
+          traceId,
+          typeof problem.etag === "string" ? problem : undefined,
+        );
       }
       if (response.status === 404) {
         throw new NotFoundError(traceId);

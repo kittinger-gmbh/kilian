@@ -11,10 +11,17 @@ export type ArticleEan = components["schemas"]["ArticleEan"];
 type GeneratedArticle = components["schemas"]["Article"];
 type GeneratedArticlePage = components["schemas"]["ArticlePage"];
 
-export type Article = Omit<GeneratedArticle, "articleNumber" | "buyingPrice" | "sellingPrice"> & {
+export type Article = Omit<
+  GeneratedArticle,
+  "articleNumber" | "buyingPrice" | "sellingPrice" | "stockTotal" | "stockAtLocation"
+> & {
   articleNumber: number;
   buyingPrice: number;
   sellingPrice: number;
+  /** The stock over all locations (feature 005). */
+  stockTotal: number;
+  /** The stock at the location of `stockLocationId`; only in searches with a location. */
+  stockAtLocation?: number;
 };
 
 export type ArticlePage = Omit<

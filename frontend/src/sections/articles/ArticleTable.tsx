@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n/de";
 import tableStyles from "../../components/ListTable.module.css";
+import { formatQuantity } from "../stock/formatQuantity";
 import { formatEuro } from "./formatEuro";
 import type { Article } from "./types";
 import styles from "./ArticleTable.module.css";
@@ -16,6 +17,8 @@ interface ArticleTableProps {
   withDelete?: boolean;
   /** The next page is on its way. */
   busy?: boolean;
+  /** Search with a location: its name for the column "Bestand {Lagerort}" (the figure is `stockAtLocation`). */
+  stockLocation?: string;
 }
 
 /** A vendor or category name; a deactivated one is followed by the muted text "(deaktiviert)". */
@@ -43,6 +46,7 @@ export function ArticleTable({
   renderActions,
   withDelete = false,
   busy = false,
+  stockLocation,
 }: ArticleTableProps) {
   const list = mode === "list";
   return (
@@ -67,6 +71,14 @@ export function ArticleTable({
           <th scope="col" className={tableStyles.numeric}>
             {t("articles.column.sellingPrice")}
           </th>
+          <th scope="col" className={tableStyles.numeric}>
+            {t("articles.column.stock")}
+          </th>
+          {!list && stockLocation !== undefined && (
+            <th scope="col" className={tableStyles.numeric}>
+              {t("articles.column.stockAt", { location: stockLocation })}
+            </th>
+          )}
           {list ? (
             <th
               scope="col"
@@ -111,6 +123,19 @@ export function ArticleTable({
             <td className={tableStyles.numeric} data-label={t("articles.column.sellingPrice")}>
               {formatEuro(article.sellingPrice)}
             </td>
+            <td className={tableStyles.numeric} data-label={t("articles.column.stock")}>
+              {formatQuantity(article.stockTotal)}
+            </td>
+            {!list && stockLocation !== undefined && (
+              <td
+                className={tableStyles.numeric}
+                data-label={t("articles.column.stockAt", { location: stockLocation })}
+              >
+                {article.stockAtLocation !== undefined
+                  ? formatQuantity(article.stockAtLocation)
+                  : ""}
+              </td>
+            )}
             {list ? (
               <td className={tableStyles.actions}>{renderActions?.(article) /* US4 */}</td>
             ) : (

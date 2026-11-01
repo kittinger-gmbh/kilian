@@ -8,6 +8,8 @@ import { price, text, uuid } from "./articleQuery";
 import type { ArticlePage } from "./types";
 
 export type SearchStatus = "all" | "active" | "inactive";
+/** The stock radios of the search: any, total stock above 0, or 0. */
+export type SearchStock = "all" | "inStock" | "noStock";
 
 /**
  * The criteria of the advanced search. The address carries them under the API parameter names
@@ -23,6 +25,9 @@ export interface SearchCriteria {
   sellingPriceTo?: number;
   ean?: string;
   status: SearchStatus;
+  stock: SearchStock;
+  /** Stock above 0 at this location; the figure is then listed as "Bestand {Lagerort}". */
+  stockLocationId?: string;
   page: number;
 }
 
@@ -37,6 +42,8 @@ export interface SearchDrafts {
   sellingPriceTo: string;
   ean: string;
   status: SearchStatus;
+  stock: SearchStock;
+  stockLocationId: string;
 }
 
 export type SearchField = "name" | "ean" | "buyingPriceFrom" | "sellingPriceFrom";
@@ -64,6 +71,8 @@ const EMPTY_DRAFTS: SearchDrafts = {
   sellingPriceTo: "",
   ean: "",
   status: "all",
+  stock: "all",
+  stockLocationId: "",
 };
 
 const priceText = (value: number | undefined) =>
@@ -84,6 +93,7 @@ export function parseSearch(params: URLSearchParams): SearchCriteria {
   const name = text(params, "name");
   const ean = text(params, "ean");
   const status = params.get("status");
+  const stockParam = params.get("stock");
   return {
     name: name && name.split(/\s+/).length <= MAX_WORDS ? name : undefined,
     vendorId: uuid(params, "vendorId"),
@@ -94,6 +104,8 @@ export function parseSearch(params: URLSearchParams): SearchCriteria {
     sellingPriceTo,
     ean: ean && EAN_PATTERN.test(ean) ? ean : undefined,
     status: status === "active" || status === "inactive" ? status : "all",
+    stock: stockParam === "inStock" || stockParam === "noStock" ? stockParam : "all",
+    stockLocationId: uuid(params, "stockLocationId"),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
 }
@@ -111,6 +123,8 @@ export function toSearchParams(criteria: SearchCriteria): URLSearchParams {
     ["sellingPriceTo", criteria.sellingPriceTo],
     ["ean", criteria.ean],
     ["status", criteria.status],
+    ["stock", criteria.stock === "all" ? undefined : criteria.stock],
+    ["stockLocationId", criteria.stockLocationId],
     ["page", criteria.page],
   ];
   for (const [key, value] of entries) {
@@ -132,6 +146,8 @@ function toDrafts(criteria: SearchCriteria): SearchDrafts {
     sellingPriceTo: priceText(criteria.sellingPriceTo),
     ean: criteria.ean ?? "",
     status: criteria.status,
+    stock: criteria.stock,
+    stockLocationId: criteria.stockLocationId ?? "",
   };
 }
 
@@ -192,6 +208,8 @@ function criteriaOf(drafts: SearchDrafts): SearchCriteria {
     sellingPriceTo: priceOf(drafts.sellingPriceTo).value,
     ean: drafts.ean.trim() || undefined,
     status: drafts.status,
+    stock: drafts.stock,
+    stockLocationId: drafts.stockLocationId || undefined,
     page: 1,
   };
 }

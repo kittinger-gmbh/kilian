@@ -9,6 +9,8 @@ export interface ArticleCriteria {
   categoryId?: string;
   sellingPriceFrom?: number;
   sellingPriceTo?: number;
+  /** The quick filter "Bestand": total stock above 0 (`inStock`) or 0 (`noStock`); absent = all. */
+  stock?: "inStock" | "noStock";
   /** The switch "Deaktivierte anzeigen". */
   inactive?: boolean;
   page: number;
@@ -32,6 +34,11 @@ export function price(value: string | null): number | undefined {
   return value && PRICE_PATTERN.test(value) ? Number(value) : undefined;
 }
 
+/** The stock criterion of the address; anything else means all articles. */
+export function stockOf(value: string | null): "inStock" | "noStock" | undefined {
+  return value === "inStock" || value === "noStock" ? value : undefined;
+}
+
 /** Reads the criteria from the address. A reversed price range is dropped as a whole. */
 export function parseCriteria(params: URLSearchParams): ArticleCriteria {
   const page = Number(params.get("page"));
@@ -52,6 +59,7 @@ export function parseCriteria(params: URLSearchParams): ArticleCriteria {
     categoryId: uuid(params, "categoryId"),
     sellingPriceFrom,
     sellingPriceTo,
+    stock: stockOf(params.get("stock")),
     inactive: params.get("inactive") === "1" ? true : undefined,
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
@@ -67,6 +75,7 @@ export function toSearchParams(criteria: ArticleCriteria): URLSearchParams {
     ["categoryId", criteria.categoryId],
     ["sellingPriceFrom", criteria.sellingPriceFrom],
     ["sellingPriceTo", criteria.sellingPriceTo],
+    ["stock", criteria.stock],
     ["inactive", criteria.inactive ? "1" : undefined],
     ["page", criteria.page > 1 ? criteria.page : undefined],
   ];

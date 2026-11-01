@@ -207,6 +207,7 @@ export function useArticleList() {
     typed.name,
     criteria.vendorId,
     criteria.categoryId,
+    criteria.stock,
     typed.sellingPriceFrom,
     typed.sellingPriceTo,
   ].filter((value) => value !== undefined).length;

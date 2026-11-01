@@ -108,6 +108,8 @@ interface Stored {
   buyingPrice: number;
   sellingPrice: number;
   isActive: boolean;
+  stockTotal: number;
+  stock: { total: number; locations: unknown[] };
   eans: { ean: string; isCustom: boolean }[];
   created: typeof stamp;
   lastChanged: typeof stamp;
@@ -123,6 +125,8 @@ const fresh = (overrides: Partial<Stored> = {}): Stored => ({
   sellingPrice: 10,
   isActive: true,
   eans: [{ ean: "4006381333931", isCustom: false }],
+  stockTotal: 0,
+  stock: { total: 0, locations: [] },
   created: stamp,
   lastChanged: stamp,
   ...overrides,
