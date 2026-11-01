@@ -216,6 +216,7 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
         Assert.Equal(2, entries.Count);
         Assert.Contains((scenario.ArticleA, scenario.Shelf, -2m), entries);
         Assert.Contains((scenario.ArticleB, scenario.Cellar, 3m), entries);
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -238,6 +239,7 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
         Assert.Equal(10m, refused.GetProperty("available").GetDecimal());
         Assert.Equal("draft", await _api.StatusOf(draft.Id));
         Assert.Empty(await _api.Entries(draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -257,6 +259,7 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
         Assert.Equal("zeroQuantity", body.GetProperty("code").GetString());
         Assert.Equal([line], body.GetProperty("lineIds").EnumerateArray().Select(l => l.GetGuid()));
         Assert.Empty(await _api.Entries(draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -274,6 +277,7 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
 
         Assert.Equal("incomplete", body.GetProperty("code").GetString());
         Assert.Equal(["reason"], body.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -310,6 +314,7 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
 
         Assert.Equal(HttpStatusCode.OK, finalized.StatusCode);
         Assert.Contains((scenario.ArticleA, scenario.Shelf, -7m), await _api.Entries(draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -328,5 +333,6 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains((scenario.ArticleA, scenario.Shelf, -3m), await _api.Entries(draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 }

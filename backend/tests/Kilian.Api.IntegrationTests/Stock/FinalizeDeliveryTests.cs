@@ -69,6 +69,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         var response = await _api.Finalize(client, scenario.Draft.Id, scenario.Draft.ETag);
 
         Assert.Equal(expected, response.StatusCode);
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -97,6 +98,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         var totals = Changes(history[0]).ToDictionary(c => c.GetProperty("field").GetString()!, c => c.GetProperty("new"));
         Assert.Equal(2, totals["lineCount"].GetInt32());
         Assert.Equal(7.5m, totals["totalQuantity"].GetDecimal());
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -113,6 +115,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal(scenario.ArticleA, match.GetProperty("id").GetGuid());
         Assert.Equal(3.5m, match.GetProperty("stockTotal").GetDecimal());
         Assert.Equal(2.5m, match.GetProperty("stockAtLocation").GetDecimal());
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -128,6 +131,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal("noLines", body.GetProperty("code").GetString());
         Assert.Equal("draft", await _api.StatusOf(draft.Id));
         Assert.Empty(await _api.Entries(draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -142,6 +146,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal("incomplete", body.GetProperty("code").GetString());
         Assert.Equal(["locations"], body.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
         Assert.Equal("draft", await _api.StatusOf(draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -155,6 +160,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
 
         Assert.Equal("incomplete", body.GetProperty("code").GetString());
         Assert.Equal(["vendor"], body.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -180,6 +186,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal("zeroQuantity", body.GetProperty("code").GetString());
         Assert.Equal([emptyLine, zeroLine], body.GetProperty("lineIds").EnumerateArray().Select(l => l.GetGuid()));
         Assert.Empty(await _api.Entries(scenario.Draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -199,6 +206,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal("articleDeleted", body.GetProperty("code").GetString());
         Assert.Equal([scenario.LineA], body.GetProperty("lineIds").EnumerateArray().Select(l => l.GetGuid()));
         Assert.Empty(await _api.Entries(scenario.Draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -217,6 +225,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal([scenario.Cellar], body.GetProperty("locationIds").EnumerateArray().Select(l => l.GetGuid()));
         Assert.Equal("draft", await _api.StatusOf(scenario.Draft.Id));
         Assert.Empty(await _api.Entries(scenario.Draft.Id));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -234,6 +243,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         var body = await Refusal(current, HttpStatusCode.Conflict);
         Assert.Equal("notDraft", body.GetProperty("code").GetString());
         Assert.Equal(3, (await _api.Entries(scenario.Draft.Id)).Count);
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -262,5 +272,6 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         Assert.Equal("notDraft", (await Refusal(discarded, HttpStatusCode.Conflict)).GetProperty("code").GetString());
         Assert.Equal("finalized", await _api.StatusOf(scenario.Draft.Id));
         Assert.Equal(3, (await _api.Entries(scenario.Draft.Id)).Count);
+        await _api.AssertNoNegativeStock();
     }
 }

@@ -85,6 +85,7 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
         var finalView = await ArticleApi.ReadJson(await _api.Get(admin, original));
         Assert.Equal(revertId, finalView.GetProperty("revertedBy").GetProperty("id").GetGuid());
         Assert.Equal("finalized", finalView.GetProperty("revertedBy").GetProperty("status").GetString());
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -196,6 +197,7 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
 
         var refusal = await Refusal(finalize, HttpStatusCode.Conflict);
         Assert.Equal("insufficientStock", refusal.GetProperty("code").GetString());
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -228,6 +230,7 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
 
         Assert.Contains((article, source, 3m), entries);
         Assert.Contains((article, destination, -3m), entries);
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]

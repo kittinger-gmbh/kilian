@@ -136,6 +136,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
         Assert.Equal(2m, await StockAt(scenario.Article, scenario.Source));
         Assert.Equal(3m, await StockAt(scenario.Article, scenario.Destination));
         Assert.Equal(5m, await StockOf(scenario.Article));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -149,6 +150,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(0m, await StockAt(scenario.Article, scenario.Source));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -169,6 +171,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
         Assert.Equal("draft", await _api.StatusOf(id));
         Assert.Empty(await _api.Entries(id));
         Assert.Equal(5m, await StockAt(scenario.Article, scenario.Source));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -184,6 +187,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
 
         Assert.Equal("incomplete", body.GetProperty("code").GetString());
         Assert.Equal(["source", "destination"], body.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -196,6 +200,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
         var body = await Refusal(await _api.Finalize(admin, draft.Id, draft.ETag), HttpStatusCode.Conflict);
 
         Assert.Equal("noLines", body.GetProperty("code").GetString());
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -215,6 +220,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
 
         Assert.Equal("zeroQuantity", body.GetProperty("code").GetString());
         Assert.Equal([line], body.GetProperty("lineIds").EnumerateArray().Select(l => l.GetGuid()));
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -231,6 +237,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
 
         Assert.Equal("locationInactive", body.GetProperty("code").GetString());
         Assert.Equal([scenario.Destination], body.GetProperty("locationIds").EnumerateArray().Select(l => l.GetGuid()));
+        await _api.AssertNoNegativeStock();
     }
 
     // ---- races
@@ -270,6 +277,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
                 "SELECT COUNT(*) FROM StockMovements WHERE Id IN (@a, @b) AND Status = 2",
                 ("@a", first.Id), ("@b", second.Id)));
         }
+        await _api.AssertNoNegativeStock();
     }
 
     [Fact]
@@ -323,5 +331,6 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
         }
 
         Assert.Equal(6, transferFirst + deactivationFirst);
+        await _api.AssertNoNegativeStock();
     }
 }

@@ -218,6 +218,26 @@ internal sealed class StockApi(KilianFactory factory)
         return rows;
     }
 
+    /// <summary>
+    /// The ledger invariant (research R6): no (article, location) pair may sum below zero. Call it at the end of tests that finalize
+    /// movements; it checks the whole ledger, so it also catches damage done by a race.
+    /// </summary>
+    public async Task AssertNoNegativeStock()
+    {
+        var negative = new List<string>();
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ArticleId, LocationId, SUM(Delta) FROM StockEntries GROUP BY ArticleId, LocationId HAVING SUM(Delta) < 0";
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            negative.Add($"article {reader.GetGuid(0)} at {reader.GetGuid(1)}: {reader.GetDecimal(2)}");
+        }
+
+        Assert.True(negative.Count == 0, "Negative stock in the ledger: " + string.Join("; ", negative));
+    }
+
     public Task<int> LineCount(Guid movementId) =>
         Scalar<int>("SELECT COUNT(*) FROM StockMovementLines WHERE MovementId = @movement", ("@movement", movementId));
 
