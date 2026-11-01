@@ -15,11 +15,13 @@ namespace Kilian.Api.Stock;
 /// <item>Validate the document: <c>incomplete</c>, <c>noLines</c>, <c>zeroQuantity</c>, <c>articleDeleted</c> (in this order).</item>
 /// <item>Lock the articles, then the locations, with update locks in index order (so two finalizations cannot deadlock and none can
 /// read sums another is about to change); a deactivated location is <c>locationInactive</c>.</item>
+/// <item>Transfers and corrections: read the current sums of the affected (article, location) pairs in one grouped query (the locks
+/// above keep them stable until commit); <c>stockChanged</c> (corrections), then <c>insufficientStock</c> (stock below 0).</item>
 /// <item>Insert the ledger rows, set status and the finalized stamp, write the <c>Finalized</c> history entry, commit.</item>
 /// </list>
-/// What differs per type sits in four small switches (<see cref="MissingHeaderFields"/>, <see cref="LineTotals"/>,
-/// <see cref="AffectedLocationIds"/>, <see cref="LedgerFor"/>); transfers and corrections add their arms and, between locking and
-/// inserting, the stock checks (<c>stockChanged</c>, <c>insufficientStock</c>) without touching the delivery path.
+/// What differs per type sits in a few small switches (<see cref="MissingHeaderFields"/>, <see cref="LineTotals"/>,
+/// <see cref="AffectedLocationIds"/>, <see cref="LedgerFor"/>, <see cref="BookedPairs"/>); a deadlock (SQL error 1205) is retried
+/// by the context's execution strategy, which runs the whole transaction again.
 /// </summary>
 public static class MovementFinalizer
 {
@@ -91,6 +93,11 @@ public static class MovementFinalizer
                 return new Outcome(Refuse("locationInactive", "locationIds", inactive.Order()));
             }
 
+            if (await CheckStockAsync(db, movement, cancellationToken) is { } stockRefusal)
+            {
+                return new Outcome(stockRefusal);
+            }
+
             db.StockEntries.AddRange(LedgerFor(movement));
             var changes = MovementLedger.FinalizedChanges(movement);
             movement.Status = MovementStatus.Finalized;
@@ -134,7 +141,8 @@ public static class MovementFinalizer
 
         var lines = movement.Lines.OrderBy(l => l.Position).ToList();
         var totals = LineTotals(movement);
-        var zero = lines.Where(l => totals[l.Id] <= 0).Select(l => l.Id).ToList();
+        // A delivery or transfer line books a positive quantity; a correction line any change but 0.
+        var zero = lines.Where(l => movement.Type == MovementType.Correction ? totals[l.Id] == 0m : totals[l.Id] <= 0m).Select(l => l.Id).ToList();
         if (zero.Count > 0)
         {
             return Refuse("zeroQuantity", "lineIds", zero);
@@ -162,17 +170,43 @@ public static class MovementFinalizer
                 }
 
                 return missing;
+            case MovementType.Transfer:
+                var transferMissing = new List<string>();
+                if (movement.SourceLocationId is null)
+                {
+                    transferMissing.Add("source");
+                }
+
+                if (movement.DestinationLocationId is null)
+                {
+                    transferMissing.Add("destination");
+                }
+
+                return transferMissing;
+            case MovementType.Correction:
+                var correctionMissing = new List<string>();
+                if (movement.ReasonId is null)
+                {
+                    correctionMissing.Add("reason");
+                }
+
+                if (movement.Lines.Any(l => l.LocationId is null))
+                {
+                    correctionMissing.Add("lineLocations");
+                }
+
+                return correctionMissing;
             default:
-                throw new NotSupportedException($"Movements of type {movement.Type} cannot be finalized yet.");
+                throw new NotSupportedException($"Movements of type {movement.Type} cannot be finalized.");
         }
     }
 
-    /// <summary>The quantity each line books (by line id); a line must book more than 0 (<c>zeroQuantity</c>).</summary>
+    /// <summary>The quantity each line books (by line id): a count total, a transfer quantity or a signed correction change; 0 is <c>zeroQuantity</c>.</summary>
     private static Dictionary<Guid, decimal> LineTotals(StockMovement movement) =>
         movement.Type switch
         {
             MovementType.Delivery => movement.Lines.ToDictionary(l => l.Id, l => l.Counts.Sum(c => c.Quantity)),
-            _ => throw new NotSupportedException($"Movements of type {movement.Type} cannot be finalized yet."),
+            _ => movement.Lines.ToDictionary(l => l.Id, l => l.Quantity ?? 0m),
         };
 
     /// <summary>The locations the movement books at, to lock and to check for <c>locationInactive</c>.</summary>
@@ -180,15 +214,94 @@ public static class MovementFinalizer
         movement.Type switch
         {
             MovementType.Delivery => movement.Locations.Select(l => l.LocationId).Distinct().ToList(),
-            _ => throw new NotSupportedException($"Movements of type {movement.Type} cannot be finalized yet."),
+            MovementType.Transfer => new[] { movement.SourceLocationId!.Value, movement.DestinationLocationId!.Value }.Distinct().ToList(),
+            _ => movement.Lines.Select(l => l.LocationId!.Value).Distinct().ToList(),
         };
 
     private static IReadOnlyList<StockEntry> LedgerFor(StockMovement movement) =>
         movement.Type switch
         {
             MovementType.Delivery => MovementLedger.ForDelivery(movement),
-            _ => throw new NotSupportedException($"Movements of type {movement.Type} cannot be finalized yet."),
+            MovementType.Transfer => MovementLedger.ForTransfer(movement),
+            _ => MovementLedger.ForCorrection(movement),
         };
+
+    /// <summary>
+    /// What a transfer or correction line does to one (article, location) pair: a transfer line takes its quantity from the source and
+    /// adds it at the destination, a correction line adds its signed change at its location. Deliveries only add and are not checked.
+    /// </summary>
+    private static IEnumerable<(StockMovementLine Line, Guid ArticleId, Guid LocationId, decimal Delta)> BookedPairs(StockMovement movement)
+    {
+        foreach (var line in movement.Lines.OrderBy(l => l.Position))
+        {
+            var quantity = line.Quantity ?? 0m;
+            switch (movement.Type)
+            {
+                case MovementType.Transfer:
+                    yield return (line, line.ArticleId!.Value, movement.SourceLocationId!.Value, -quantity);
+                    yield return (line, line.ArticleId!.Value, movement.DestinationLocationId!.Value, quantity);
+                    break;
+                case MovementType.Correction:
+                    yield return (line, line.ArticleId!.Value, line.LocationId!.Value, quantity);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Research R6 steps 4 to 6 for transfers and corrections, after the locks: the current sums of the affected pairs in one grouped
+    /// query; <c>stockChanged</c> for correction lines entered as a new count whose base stock is no longer the stock (nothing is
+    /// written, the client recalculates), then <c>insufficientStock</c> for every pair that would end below 0. <c>null</c> when fine.
+    /// </summary>
+    private static async Task<IResult?> CheckStockAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
+    {
+        if (movement.Type == MovementType.Delivery)
+        {
+            return null;
+        }
+
+        var booked = BookedPairs(movement).ToList();
+        var articleIds = booked.Select(b => b.ArticleId).Distinct().ToList();
+        var locationIds = booked.Select(b => b.LocationId).Distinct().ToList();
+        var sums = (await db.StockEntries.AsNoTracking()
+                .Where(e => articleIds.Contains(e.ArticleId) && locationIds.Contains(e.LocationId))
+                .GroupBy(e => new { e.ArticleId, e.LocationId })
+                .Select(g => new { g.Key.ArticleId, g.Key.LocationId, Total = g.Sum(e => e.Delta) })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(s => (s.ArticleId, s.LocationId), s => s.Total);
+        decimal Current(Guid articleId, Guid locationId) => sums.GetValueOrDefault((articleId, locationId));
+
+        var changed = booked
+            .Where(b => b.Line.EnteredAs == EnteredAs.NewCount && b.Line.BaseStock != Current(b.ArticleId, b.LocationId))
+            .Select(b => new Dictionary<string, object?>
+            {
+                ["lineId"] = b.Line.Id,
+                ["articleId"] = b.ArticleId,
+                ["locationId"] = b.LocationId,
+                ["baseStock"] = b.Line.BaseStock is { } baseStock ? MovementResponse.Plain(baseStock) : null,
+                ["currentStock"] = MovementResponse.Plain(Current(b.ArticleId, b.LocationId)),
+            })
+            .ToList();
+        if (changed.Count > 0)
+        {
+            return Refuse("stockChanged", "lines", changed);
+        }
+
+        var resulting = booked
+            .GroupBy(b => (b.ArticleId, b.LocationId))
+            .ToDictionary(g => g.Key, g => Current(g.Key.ArticleId, g.Key.LocationId) + g.Sum(b => b.Delta));
+        var tooLow = booked
+            .Where(b => b.Delta < 0 && resulting[(b.ArticleId, b.LocationId)] < 0)
+            .Select(b => new Dictionary<string, object?>
+            {
+                ["lineId"] = b.Line.Id,
+                ["articleId"] = b.ArticleId,
+                ["locationId"] = b.LocationId,
+                ["available"] = MovementResponse.Plain(Current(b.ArticleId, b.LocationId)),
+            })
+            .ToList();
+        return tooLow.Count > 0 ? Refuse("insufficientStock", "lines", tooLow) : null;
+    }
 
     private static IResult Refuse<T>(string code, string member, IEnumerable<T> values) =>
         StockMovementEndpoints.Refusal(code, new Dictionary<string, object?> { [member] = values.ToList() });
