@@ -35,20 +35,25 @@ import {
   cellKey,
   countsAt,
   emptyState,
-  missingHeaderFields,
   newLine,
+  correctionChange,
+  quantityText,
   readCell,
+  signedText,
   toDocument,
   toEditorState,
   validate,
   type EditorArticle,
+  type EditorLine,
   type EditorState,
   type HeaderPatch,
 } from "./movementDocument";
-import { movementKinds } from "./movementKinds";
+import { movementKinds, type FinalizeNames } from "./movementKinds";
+import { StockRefusalDialog, type StockRefusal } from "./StockRefusalDialog";
 import type {
   ArticleLookupResult,
   LocationRef,
+  MovementReason,
   MovementStamp,
   MovementType,
   StockMovement,
@@ -74,9 +79,12 @@ function typeOfPath(pathname: string): MovementType {
 type Lists =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; vendors: VendorRef[]; locations: LocationRef[] };
+  | { status: "ready"; vendors: VendorRef[]; locations: LocationRef[]; reasons: MovementReason[] };
 
-/** The vendors and locations the headers offer (active ones; chosen deactivated ones are added by the header). */
+/**
+ * The vendors, locations and movement reasons the headers offer (active ones; chosen deactivated ones are added by the header).
+ * The reasons are only read by corrections, so their failure does not block the other types.
+ */
 function useEditorLists(api: ApiClient): Lists {
   const [lists, setLists] = useState<Lists>({ status: "loading" });
   useEffect(() => {
@@ -84,9 +92,10 @@ function useEditorLists(api: ApiClient): Lists {
     Promise.all([
       api.getJson<VendorRef[]>("/api/vendors"),
       api.getJson<LocationRef[]>("/api/stock-locations"),
+      api.getJson<MovementReason[]>("/api/movement-reasons").catch((): MovementReason[] => []),
     ]).then(
-      ([vendors, locations]) => {
-        if (!cancelled) setLists({ status: "ready", vendors, locations });
+      ([vendors, locations, reasons]) => {
+        if (!cancelled) setLists({ status: "ready", vendors, locations, reasons });
       },
       () => {
         if (!cancelled) setLists({ status: "error" });
@@ -193,6 +202,7 @@ export function MovementEditorPage() {
         movement={state.status === "ready" ? state.movement : null}
         vendors={lists.vendors}
         locations={lists.locations}
+        reasons={lists.reasons}
         setMessage={setMessage}
         onCreated={movement.markCreated}
         onFinalized={movement.replace}
@@ -219,6 +229,7 @@ interface MovementEditorProps {
   movement: StockMovement | null;
   vendors: VendorRef[];
   locations: LocationRef[];
+  reasons: MovementReason[];
   setMessage: (message: StatusMessage | null) => void;
   /** The first save created the draft (the page must not load it again). */
   onCreated: (id: string) => void;
@@ -226,6 +237,33 @@ interface MovementEditorProps {
   onFinalized: (movement: StockMovement) => void;
   /** Answers the refusals of a draft (412, 404, `notDraft`); `true` when the page has handled them. */
   onRefusal: (error: unknown) => boolean;
+}
+
+/**
+ * A typed field of a transfer or correction line. A correction keeps its two values in step: a typed new count gives the change
+ * from the stock it is entered against, a typed change gives the new count.
+ */
+function typeField(type: MovementType, line: EditorLine, column: string, text: string): EditorLine {
+  if (type === "transfer") return { ...line, quantity: text };
+  const base = line.available ?? line.baseStock;
+  if (column === "newCount") {
+    const count = readCell(text, true);
+    const change =
+      count.kind === "value" && base !== null
+        ? Math.round((count.value - base) * 1000) / 1000
+        : null;
+    return {
+      ...line,
+      newCount: text,
+      quantity: change === null ? "" : signedText(change),
+      enteredAs: "newCount",
+      baseStock: base,
+    };
+  }
+  const change = readCell(text, true);
+  const newCount =
+    change.kind === "value" && base !== null ? quantityText(base + change.value) : "";
+  return { ...line, quantity: text, newCount, enteredAs: "change", baseStock: base };
 }
 
 /** The refusals of finalizing that point at what the user can fix on this page. */
@@ -237,6 +275,7 @@ function MovementEditor({
   movement,
   vendors,
   locations,
+  reasons,
   setMessage,
   onCreated,
   onFinalized,
@@ -269,6 +308,7 @@ function MovementEditor({
   const [removal, setRemoval] = useState<{ locationId: string; count: number } | null>(null);
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [refusal, setRefusal] = useState<StockRefusal | null>(null);
 
   const kind = movementKinds[state.type];
   const draftId = movement?.id ?? createdId;
@@ -290,6 +330,7 @@ function MovementEditor({
       if (data?.created && data.lastChanged) {
         setStamps({ created: data.created, lastChanged: data.lastChanged });
       }
+      if (data) mergeAvailable(data);
     },
     onError: onRefusal,
   });
@@ -303,6 +344,25 @@ function MovementEditor({
       nextLocation.pathname !== ownNavigation.current,
   );
   const { isConfirmed, markConfirmed } = decimals;
+
+  /** The stock the server reports for the lines (their `available`) goes into the lines; the text the user typed stays. */
+  const mergeAvailable = (saved: StockMovement) => {
+    const known = new Map(
+      saved.lines.map(
+        (line) => [line.id, line.available == null ? null : Number(line.available)] as const,
+      ),
+    );
+    if (known.size === 0) return;
+    const current = stateRef.current;
+    const next = {
+      ...current,
+      lines: current.lines.map((line) =>
+        known.has(line.id) ? { ...line, available: known.get(line.id) ?? null } : line,
+      ),
+    };
+    stateRef.current = next;
+    setState(next);
+  };
 
   /** Changes the state and hands the new document to autosave (research R4). */
   const apply = useCallback(
@@ -359,8 +419,14 @@ function MovementEditor({
   }, []);
 
   const addArticle = useCallback(
-    (article: EditorArticle) => {
-      const existing = stateRef.current.lines.find((line) => line.article?.id === article.id);
+    (article: EditorArticle, available: number | null = null) => {
+      const current = stateRef.current;
+      // A correction may hold the same article once per location (FR-025); other types once.
+      const existing = current.lines.find(
+        (line) =>
+          line.article?.id === article.id &&
+          (current.type !== "correction" || line.locationId === current.correctionLocationId),
+      );
       if (existing) {
         setMessage({
           tone: "warning",
@@ -370,7 +436,10 @@ function MovementEditor({
         return;
       }
       setMessage(null);
-      const line = newLine(article);
+      const line = newLine(article, {
+        available,
+        locationId: current.type === "correction" ? current.correctionLocationId : "",
+      });
       apply((previous) => ({ ...previous, lines: [...previous.lines, line] }));
       focusLine(line.id);
     },
@@ -437,7 +506,7 @@ function MovementEditor({
     );
   }
 
-  const complete = missingHeaderFields(state).length === 0;
+  const complete = kind.isReady(state);
   const problems = showProblems ? validate(state, isConfirmed) : [];
 
   const patchHeader = (patch: HeaderPatch) => apply((previous) => ({ ...previous, ...patch }));
@@ -469,19 +538,37 @@ function MovementEditor({
     else removeLocation(locationId);
   };
 
-  const changeCell = (lineId: string, locationId: string, text: string) =>
+  /** A field of a line changed: a delivery's count, or the transfer's count and the correction's two values (kept in step). */
+  const changeCell = (lineId: string, column: string, text: string) => {
+    if (stateRef.current.type === "delivery") {
+      apply((previous) => ({
+        ...previous,
+        lines: previous.lines.map((line) =>
+          line.id === lineId ? { ...line, counts: { ...line.counts, [column]: text } } : line,
+        ),
+      }));
+      return;
+    }
     apply((previous) => ({
       ...previous,
       lines: previous.lines.map((line) =>
-        line.id === lineId ? { ...line, counts: { ...line.counts, [locationId]: text } } : line,
+        line.id === lineId ? typeField(stateRef.current.type, line, column, text) : line,
       ),
     }));
+  };
 
-  const commitCell = (lineId: string, locationId: string, input: HTMLInputElement) => {
+  const commitCell = (lineId: string, column: string, input: HTMLInputElement) => {
     const line = stateRef.current.lines.find((l) => l.id === lineId);
-    const cell = readCell(line?.counts[locationId] ?? "");
-    if (!line || cell.kind !== "value") return;
-    const key = cellKey(lineId, locationId);
+    if (!line) return;
+    const text =
+      stateRef.current.type === "delivery"
+        ? (line.counts[column] ?? "")
+        : column === "newCount"
+          ? line.newCount
+          : line.quantity;
+    const cell = readCell(text, stateRef.current.type === "correction");
+    if (cell.kind !== "value") return;
+    const key = cellKey(lineId, column);
     const heldBack = !isConfirmed(key, cell.value);
     decimals.confirm({
       key,
@@ -500,6 +587,26 @@ function MovementEditor({
 
   const removeLine = (lineId: string) =>
     apply((previous) => ({ ...previous, lines: previous.lines.filter((l) => l.id !== lineId) }));
+
+  /** Sends the recalculated lines of a `stockChanged` refusal and finalizes again (the user confirmed the new change). */
+  const recalculate = async () => {
+    const current = refusal;
+    setRefusal(null);
+    if (current) {
+      apply((previous) => ({
+        ...previous,
+        lines: previous.lines.map((line) => {
+          const hit = current.lines.find((l) => l.lineId === line.id);
+          if (!hit || hit.currentStock === undefined || line.article === null) return line;
+          const stock = Number(hit.currentStock);
+          return line.enteredAs === "newCount"
+            ? typeField("correction", { ...line, available: stock }, "newCount", line.newCount)
+            : typeField("correction", { ...line, available: stock }, "quantity", line.quantity);
+        }),
+      }));
+    }
+    await finalize();
+  };
 
   const lookup = (input: string) => {
     const query = new URLSearchParams({ input, ...kind.lookupParams(stateRef.current) });
@@ -522,6 +629,8 @@ function MovementEditor({
     ownNavigation.current = "/artikelverwaltung/artikel/neu";
     void navigate(`/artikelverwaltung/artikel/neu?${query}`);
   };
+
+  const reasonName = reasons.find((reason) => reason.id === state.reasonId)?.name ?? "";
 
   const requestFinalize = () => {
     if (validate(stateRef.current, isConfirmed).length === 0) {
@@ -561,6 +670,15 @@ function MovementEditor({
         setFinalizeOpen(false);
         const inactive = (error.locationIds ?? []).map(locationName).join(", ");
         setMessage({ tone: "error", text: t("stock.error.locationInactive", { name: inactive }) });
+        return false;
+      }
+      const code = error instanceof ConflictError ? error.code : undefined;
+      if (
+        error instanceof ConflictError &&
+        (code === "insufficientStock" || code === "stockChanged")
+      ) {
+        setFinalizeOpen(false);
+        setRefusal({ code, lines: error.lines ?? [] });
         return false;
       }
       if (error instanceof ConflictError && error.code && FIXABLE.has(error.code)) {
@@ -618,6 +736,8 @@ function MovementEditor({
         state={state}
         vendors={vendors}
         locations={locations}
+        reasons={reasons}
+        canManageReasons={session.hasPermission("movementReasons.manage")}
         disabled={false}
         problems={problems.filter((p) => p.code === "incomplete")}
         onChange={patchHeader}
@@ -626,12 +746,15 @@ function MovementEditor({
       <ArticleLookupField
         onLookup={lookup}
         onAdd={(article) =>
-          addArticle({
-            id: article.id,
-            articleNumber: Number(article.articleNumber),
-            name: article.name,
-            isActive: article.isActive,
-          })
+          addArticle(
+            {
+              id: article.id,
+              articleNumber: Number(article.articleNumber),
+              name: article.name,
+              isActive: article.isActive,
+            },
+            article.stockAtLocation ?? null,
+          )
         }
         onCreate={kind.canCreateArticle ? (prefill) => void createArticle(prefill) : undefined}
         vendorName={vendors.find((v) => v.id === state.vendorId)?.name}
@@ -714,10 +837,30 @@ function MovementEditor({
           return false;
         }}
       />
+      <StockRefusalDialog
+        refusal={refusal}
+        articleName={(lineId) =>
+          stateRef.current.lines.find((l) => l.id === lineId)?.articleName ?? ""
+        }
+        locationName={locationName}
+        recalculated={(hit) => {
+          const line = stateRef.current.lines.find((l) => l.id === hit.lineId);
+          if (!line) return null;
+          if (line.enteredAs === "newCount") {
+            const count = readCell(line.newCount, true);
+            return count.kind === "value" && hit.currentStock !== undefined
+              ? Math.round((count.value - Number(hit.currentStock)) * 1000) / 1000
+              : null;
+          }
+          return correctionChange(line);
+        }}
+        onCheck={() => setRefusal(null)}
+        onRecalculate={recalculate}
+      />
       <FinalizeDialog
         open={finalizeOpen}
         type={state.type}
-        summary={kind.finalizeSummary(state, locationName)}
+        summary={kind.finalizeSummary(state, { locationName, reasonName } satisfies FinalizeNames)}
         onCancel={() => setFinalizeOpen(false)}
         onConfirm={finalize}
       />

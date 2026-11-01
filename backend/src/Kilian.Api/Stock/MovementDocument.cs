@@ -13,7 +13,11 @@ public sealed record DocumentLine(
     decimal? Quantity,
     EnteredAs? EnteredAs,
     decimal? BaseStock,
-    IReadOnlyList<DocumentCount> Counts);
+    IReadOnlyList<DocumentCount> Counts)
+{
+    /// <summary>A correction's stock after the change: <c>BaseStock + Quantity</c> (null when either is missing).</summary>
+    public decimal? NewCount => BaseStock is { } stock && Quantity is { } change ? stock + change : null;
+}
 
 /// <summary>The parsed document and the field errors found while reading it (<see cref="MovementDocument.Parse"/>).</summary>
 public sealed record ParsedDocument(MovementDocument Document, IReadOnlyDictionary<string, string[]> Errors)
@@ -78,8 +82,8 @@ public sealed class MovementDocument
 
     public IReadOnlyList<DocumentLine> Lines { get; init; } = [];
 
-    /// <summary>Whether documents of this type can be read yet. Transfers and corrections follow with their user stories.</summary>
-    public static bool IsSupported(MovementType type) => type == MovementType.Delivery;
+    /// <summary>Whether documents of this type can be read and saved (all three types).</summary>
+    public static bool IsSupported(MovementType type) => type is MovementType.Delivery or MovementType.Transfer or MovementType.Correction;
 
     /// <summary>The <c>type</c> of a create body; <c>null</c> when absent or not one of the names.</summary>
     public static MovementType? ParseType(JsonElement root) =>
@@ -194,6 +198,17 @@ public sealed class MovementDocument
                 }
 
                 return new Header(null, vendorId, locations, null, null);
+            case MovementType.Transfer:
+                var source = ParseOptionalGuid(root, "sourceLocationId", errors);
+                var destination = ParseOptionalGuid(root, "destinationLocationId", errors);
+                if (source is not null && source == destination)
+                {
+                    errors["destinationLocationId"] = ["sameAsSource"];
+                }
+
+                return new Header(null, null, [], source, destination);
+            case MovementType.Correction:
+                return new Header(ParseOptionalGuid(root, "reasonId", errors), null, [], null, null);
             default:
                 throw new NotSupportedException($"Documents of type {type} are not supported yet.");
         }
@@ -245,8 +260,104 @@ public sealed class MovementDocument
         {
             case MovementType.Delivery:
                 return new DocumentLine(id, articleId, null, null, null, null, ParseCounts(element, path, locationIds, errors));
+            case MovementType.Transfer:
+                return new DocumentLine(id, articleId, null, ParseQuantity(element, path, QuantityRule.Positive, errors), null, null, []);
+            case MovementType.Correction:
+                return ParseCorrectionLine(element, id, articleId, path, errors);
             default:
                 throw new NotSupportedException($"Lines of type {type} are not supported yet.");
+        }
+    }
+
+    /// <summary>
+    /// A correction line: the location (required), the signed change, how it was entered and the stock it was entered against. A line
+    /// with a change must say how it was entered; a new count needs the base stock (its <c>NewCount</c> is computed from it).
+    /// </summary>
+    private static DocumentLine ParseCorrectionLine(JsonElement element, Guid id, Guid articleId, string path, Dictionary<string, string[]> errors)
+    {
+        Guid? location = null;
+        switch (Find(element, "locationId"))
+        {
+            case null or { ValueKind: JsonValueKind.Null }:
+                errors[$"{path}.locationId"] = ["required"];
+                break;
+            case { ValueKind: JsonValueKind.String } locationElement when Guid.TryParse(locationElement.GetString(), out var parsed):
+                location = parsed;
+                break;
+            default:
+                errors[$"{path}.locationId"] = ["notFound"];
+                break;
+        }
+
+        var change = ParseQuantity(element, path, QuantityRule.Signed, errors);
+        var hasChange = Find(element, "quantity") is { ValueKind: not JsonValueKind.Null };
+        var enteredAs = ParseEnteredAs(element, path, hasChange, errors);
+        var baseStock = ParseBaseStock(element, path, enteredAs == EnteredAs.NewCount, errors);
+        return new DocumentLine(id, articleId, location, change, enteredAs, baseStock, []);
+    }
+
+    /// <summary>A line's quantity: <c>null</c> (no value yet) or a number that passes the rule; a broken one is reported and read as <c>null</c>.</summary>
+    private static decimal? ParseQuantity(JsonElement line, string path, QuantityRule rule, Dictionary<string, string[]> errors)
+    {
+        if (Find(line, "quantity") is null or { ValueKind: JsonValueKind.Null })
+        {
+            return null;
+        }
+
+        var quantity = Quantity.Parse(Find(line, "quantity")!.Value, rule);
+        if (quantity.Error is { } error)
+        {
+            errors[$"{path}.quantity"] = [error];
+            return null;
+        }
+
+        return quantity.Value;
+    }
+
+    private static EnteredAs? ParseEnteredAs(JsonElement line, string path, bool hasChange, Dictionary<string, string[]> errors)
+    {
+        switch (Find(line, "enteredAs"))
+        {
+            case null or { ValueKind: JsonValueKind.Null }:
+                if (hasChange)
+                {
+                    errors[$"{path}.enteredAs"] = ["required"];
+                }
+
+                return null;
+            case { ValueKind: JsonValueKind.String } element when element.GetString() == "change":
+                return EnteredAs.Change;
+            case { ValueKind: JsonValueKind.String } element when element.GetString() == "newCount":
+                return EnteredAs.NewCount;
+            default:
+                errors[$"{path}.enteredAs"] = ["invalidValue"];
+                return null;
+        }
+    }
+
+    /// <summary>The stock a correction line was entered against: a number with at most three decimals; required for a new count.</summary>
+    private static decimal? ParseBaseStock(JsonElement line, string path, bool required, Dictionary<string, string[]> errors)
+    {
+        switch (Find(line, "baseStock"))
+        {
+            case null or { ValueKind: JsonValueKind.Null }:
+                if (required)
+                {
+                    errors[$"{path}.baseStock"] = ["required"];
+                }
+
+                return null;
+            case { ValueKind: JsonValueKind.Number } element when element.TryGetDecimal(out var value):
+                if (decimal.Round(value, 3) != value)
+                {
+                    errors[$"{path}.baseStock"] = ["tooManyDecimals"];
+                    return null;
+                }
+
+                return value;
+            default:
+                errors[$"{path}.baseStock"] = ["invalidNumber"];
+                return null;
         }
     }
 
@@ -365,6 +476,20 @@ public sealed class MovementDocument
                     Vendor: stored.VendorId != VendorId,
                     Locations: !storedLocations.SequenceEqual(LocationIds),
                     Reason: false,
+                    Source: false,
+                    Destination: false);
+            case MovementType.Transfer:
+                return new HeaderDiff(
+                    Vendor: false,
+                    Locations: false,
+                    Reason: false,
+                    Source: stored.SourceLocationId != SourceLocationId,
+                    Destination: stored.DestinationLocationId != DestinationLocationId);
+            case MovementType.Correction:
+                return new HeaderDiff(
+                    Vendor: false,
+                    Locations: false,
+                    Reason: stored.ReasonId != ReasonId,
                     Source: false,
                     Destination: false);
             default:

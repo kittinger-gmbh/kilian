@@ -5,7 +5,7 @@ namespace Kilian.Api.Stock;
 
 /// <summary>
 /// The stock ledger rows a movement books when it is finalized (research R5, data-model "StockEntry") and the history changes of
-/// the <c>Finalized</c> entry. Only the delivery rules exist yet; transfers (T071) and corrections (T078) add their own methods.
+/// the <c>Finalized</c> entry. Each type has its own method; the finalizer picks it by type (<c>MovementFinalizer.LedgerFor</c>).
 /// </summary>
 public static class MovementLedger
 {
@@ -26,14 +26,57 @@ public static class MovementLedger
                 }))
             .ToList();
 
-    /// <summary>The <c>Finalized</c> history changes: the number of lines and the sum of all counts (data-model "History").</summary>
+    /// <summary>
+    /// Per line with a count above zero: <c>−count</c> at the source and <c>+count</c> at the destination (data-model "StockEntry"). The
+    /// caller has validated the movement (source and destination set, every line has an article and a count).
+    /// </summary>
+    public static IReadOnlyList<StockEntry> ForTransfer(StockMovement movement)
+    {
+        var entries = new List<StockEntry>();
+        foreach (var line in movement.Lines.Where(l => l.Quantity is > 0))
+        {
+            var quantity = line.Quantity!.Value;
+            entries.Add(Entry(movement, line.ArticleId!.Value, movement.SourceLocationId!.Value, -quantity));
+            entries.Add(Entry(movement, line.ArticleId!.Value, movement.DestinationLocationId!.Value, quantity));
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// The signed change of each line at the line's location; a line whose change is zero books nothing (a finalized correction has no
+    /// zero change, the finalizer refuses it).
+    /// </summary>
+    public static IReadOnlyList<StockEntry> ForCorrection(StockMovement movement) =>
+        movement.Lines
+            .Where(line => line.Quantity is { } change && change != 0m)
+            .Select(line => Entry(movement, line.ArticleId!.Value, line.LocationId!.Value, line.Quantity!.Value))
+            .ToList();
+
+    /// <summary>
+    /// The <c>Finalized</c> history changes: the number of lines and the total quantity (data-model "History"). A delivery's total is the
+    /// sum of its counts, a transfer's the sum of its counts, a correction's the sum of the absolute changes.
+    /// </summary>
     public static IReadOnlyList<HistoryChange> FinalizedChanges(StockMovement movement)
     {
-        var total = movement.Lines.Sum(line => line.Counts.Sum(count => count.Quantity));
+        var total = movement.Type switch
+        {
+            MovementType.Delivery => movement.Lines.Sum(line => line.Counts.Sum(count => count.Quantity)),
+            MovementType.Transfer => movement.Lines.Sum(line => line.Quantity ?? 0m),
+            _ => movement.Lines.Sum(line => Math.Abs(line.Quantity ?? 0m)),
+        };
         return HistoryChange.Created(
         [
             ("lineCount", JsonValue.Create(movement.Lines.Count)),
             ("totalQuantity", JsonValue.Create(total)),
         ]);
     }
+
+    private static StockEntry Entry(StockMovement movement, Guid articleId, Guid locationId, decimal delta) => new()
+    {
+        MovementId = movement.Id,
+        ArticleId = articleId,
+        LocationId = locationId,
+        Delta = delta,
+    };
 }

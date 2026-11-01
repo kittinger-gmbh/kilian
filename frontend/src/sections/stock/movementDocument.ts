@@ -22,11 +22,18 @@ export interface EditorLine {
   articleName: string;
   /** Delivery: the typed count per location id. */
   counts: Record<string, string>;
-  /** Transfer and correction (US5, US6): the line's location, its quantity or change, and how a correction was entered. */
+  /** Correction: the location the line corrects (an id, `""` while none). */
   locationId: string;
+  /** Transfer: the count. Correction: the change (signed text). */
   quantity: string;
+  /** Correction: the new count (text). Derived from the change unless the user typed it. */
+  newCount: string;
+  /** Correction: how the line was entered (`change` or `newCount`); `null` until the user types. */
   enteredAs: string | null;
+  /** Correction: the stock the line was entered against. */
   baseStock: number | null;
+  /** Transfer: the stock at the source; correction: the stock at the line's location (from the lookup or the server). */
+  available: number | null;
 }
 
 /** The whole editor state: the header of every type (unused fields stay empty) and the lines. */
@@ -40,6 +47,8 @@ export interface EditorState {
   /** Transfer. */
   sourceLocationId: string;
   destinationLocationId: string;
+  /** Correction: the location the next line is added to (not part of the document). */
+  correctionLocationId: string;
   lines: EditorLine[];
 }
 
@@ -47,7 +56,12 @@ export interface EditorState {
 export type HeaderPatch = Partial<
   Pick<
     EditorState,
-    "reasonId" | "vendorId" | "locationIds" | "sourceLocationId" | "destinationLocationId"
+    | "reasonId"
+    | "vendorId"
+    | "locationIds"
+    | "sourceLocationId"
+    | "destinationLocationId"
+    | "correctionLocationId"
   >
 >;
 
@@ -59,6 +73,7 @@ export function emptyState(type: MovementType): EditorState {
     locationIds: [],
     sourceLocationId: "",
     destinationLocationId: "",
+    correctionLocationId: "",
     lines: [],
   };
 }
@@ -68,21 +83,32 @@ export function quantityText(value: number | string): string {
   return String(Number(value)).replace(".", ",");
 }
 
-/** The identity of a count field, for the decimal confirmation and for focus. */
-export function cellKey(lineId: string, locationId: string): string {
-  return `${lineId}:${locationId}`;
+/** A change as text with its sign and a plain minus: "+3", "-2" (parsed again by `readCell`). */
+export function signedText(value: number): string {
+  if (value === 0) return "0";
+  return `${value < 0 ? "−" : "+"}${quantityText(Math.abs(value))}`;
 }
 
-export function newLine(article: EditorArticle): EditorLine {
+/** The identity of a field, for the decimal confirmation and for focus: a delivery's location, or `quantity` / `newCount`. */
+export function cellKey(lineId: string, column: string): string {
+  return `${lineId}:${column}`;
+}
+
+export function newLine(
+  article: EditorArticle,
+  options: { available?: number | null; locationId?: string } = {},
+): EditorLine {
   return {
     id: crypto.randomUUID(),
     article,
     articleName: article.name,
     counts: {},
-    locationId: "",
+    locationId: options.locationId ?? "",
     quantity: "",
+    newCount: "",
     enteredAs: null,
     baseStock: null,
+    available: options.available ?? null,
   };
 }
 
@@ -95,18 +121,26 @@ export function toEditorState(movement: StockMovement): EditorState {
     locationIds: (movement.locations ?? []).map((location) => location.id),
     sourceLocationId: movement.sourceLocation?.id ?? "",
     destinationLocationId: movement.destinationLocation?.id ?? "",
-    lines: movement.lines.map((line) => ({
-      id: line.id,
-      article: line.article,
-      articleName: line.articleName,
-      counts: Object.fromEntries(
-        (line.counts ?? []).map((count) => [count.locationId, quantityText(count.quantity)]),
-      ),
-      locationId: line.location?.id ?? "",
-      quantity: line.quantity === undefined ? "" : quantityText(line.quantity),
-      enteredAs: line.enteredAs ?? null,
-      baseStock: line.baseStock === undefined ? null : Number(line.baseStock),
-    })),
+    correctionLocationId: "",
+    lines: movement.lines.map((line) => {
+      const baseStock = line.baseStock == null ? null : Number(line.baseStock);
+      const change = line.quantity == null ? null : Number(line.quantity);
+      const correction = movement.type === "correction";
+      return {
+        id: line.id,
+        article: line.article,
+        articleName: line.articleName,
+        counts: Object.fromEntries(
+          (line.counts ?? []).map((count) => [count.locationId, quantityText(count.quantity)]),
+        ),
+        locationId: line.location?.id ?? "",
+        quantity: change === null ? "" : correction ? signedText(change) : quantityText(change),
+        newCount: baseStock !== null && change !== null ? quantityText(baseStock + change) : "",
+        enteredAs: line.enteredAs ?? null,
+        baseStock,
+        available: line.available == null ? null : Number(line.available),
+      };
+    }),
   };
 }
 
@@ -116,13 +150,20 @@ export type CellValue =
   | { kind: "value"; value: number }
   | { kind: "invalid"; code: "invalidNumber" | "tooManyDecimals" | "outOfRange" };
 
-export function readCell(text: string): CellValue {
-  if (text.trim() === "") return { kind: "empty" };
-  const parsed = parseDecimal(text);
+/**
+ * Reads a typed quantity. A correction's change and new count are signed (`signed`): a true minus (U+2212) or a plus is the sign;
+ * the other fields take counts only.
+ */
+export function readCell(text: string, signed = false): CellValue {
+  const trimmed = text.trim().replace("−", "-");
+  if (trimmed === "") return { kind: "empty" };
+  const negative = signed && trimmed.startsWith("-");
+  const unsigned = signed ? trimmed.replace(/^[-+]/, "") : trimmed;
+  const parsed = parseDecimal(unsigned);
   if (parsed === null) return { kind: "invalid", code: "invalidNumber" };
   if (parsed.decimals > 3) return { kind: "invalid", code: "tooManyDecimals" };
   if (parsed.value > MAX_QUANTITY) return { kind: "invalid", code: "outOfRange" };
-  return { kind: "value", value: parsed.value };
+  return { kind: "value", value: negative ? -parsed.value : parsed.value };
 }
 
 /** Whether a value may go to autosave: whole numbers and decimals the user confirmed (research R4, R9). */
@@ -138,15 +179,65 @@ export function lineTotal(line: EditorLine, locationIds: readonly string[]): num
   return Math.round(total * 1000) / 1000;
 }
 
+/**
+ * What a line books, as the footer and the finalize summary count it: a delivery's counts, a transfer's count, a correction's
+ * absolute change (the server's `totalQuantity`).
+ */
+function bookedQuantity(state: EditorState, line: EditorLine): number {
+  switch (state.type) {
+    case "delivery":
+      return lineTotal(line, state.locationIds);
+    case "transfer": {
+      const cell = readCell(line.quantity);
+      return cell.kind === "value" ? cell.value : 0;
+    }
+    case "correction": {
+      const change = correctionChange(line);
+      return change === null ? 0 : Math.abs(change);
+    }
+  }
+}
+
 /** The sum over all lines (the footer and the finalize summary). */
 export function grandTotal(state: EditorState): number {
-  const total = state.lines.reduce((sum, line) => sum + lineTotal(line, state.locationIds), 0);
+  const total = state.lines.reduce((sum, line) => sum + bookedQuantity(state, line), 0);
   return Math.round(total * 1000) / 1000;
 }
 
 /** How many counts are typed at `locationId` (asked before the location is removed). */
 export function countsAt(state: EditorState, locationId: string): number {
   return state.lines.filter((line) => (line.counts[locationId] ?? "").trim() !== "").length;
+}
+
+/**
+ * The change of a correction line: the entered change, or the new count minus the stock it was entered against. `null` while
+ * nothing usable is typed.
+ */
+export function correctionChange(line: EditorLine): number | null {
+  if (line.enteredAs === "newCount") {
+    const count = readCell(line.newCount, true);
+    if (count.kind !== "value" || line.baseStock === null) return null;
+    return Math.round((count.value - line.baseStock) * 1000) / 1000;
+  }
+  const change = readCell(line.quantity, true);
+  return change.kind === "value" ? change.value : null;
+}
+
+/** The new count of a correction line: the typed one, or the stock plus the change. `null` when unknown. */
+export function correctionNewCount(line: EditorLine): number | null {
+  if (line.enteredAs === "newCount") {
+    const count = readCell(line.newCount, true);
+    return count.kind === "value" ? count.value : null;
+  }
+  const change = readCell(line.quantity, true);
+  const base = line.available ?? line.baseStock;
+  if (change.kind !== "value" || base === null) return null;
+  return Math.round((base + change.value) * 1000) / 1000;
+}
+
+/** The key of the field that holds what the user entered for a correction line (the one the decimal confirmation asks about). */
+function enteredColumn(line: EditorLine): "newCount" | "quantity" {
+  return line.enteredAs === "newCount" ? "newCount" : "quantity";
 }
 
 /**
@@ -165,21 +256,33 @@ export function toDocument(state: EditorState, isConfirmed: IsConfirmed): StockM
               : [];
           })
         : null;
-    const quantity = readCell(line.quantity);
+    let quantity: number | null = null;
+    if (state.type === "transfer") {
+      const cell = readCell(line.quantity);
+      if (cell.kind === "value" && isConfirmed(cellKey(line.id, "quantity"), cell.value)) {
+        quantity = cell.value;
+      }
+    } else if (state.type === "correction") {
+      const change = correctionChange(line);
+      const entered = readCell(line.enteredAs === "newCount" ? line.newCount : line.quantity, true);
+      if (
+        change !== null &&
+        entered.kind === "value" &&
+        isConfirmed(cellKey(line.id, enteredColumn(line)), entered.value)
+      ) {
+        quantity = change;
+      }
+    }
+    const correction = state.type === "correction";
     return [
       {
         id: line.id,
         articleId: line.article.id,
         locationId: line.locationId === "" ? null : line.locationId,
-        quantity:
-          state.type !== "delivery" &&
-          quantity.kind === "value" &&
-          isConfirmed(cellKey(line.id, line.locationId), quantity.value)
-            ? quantity.value
-            : null,
+        quantity,
         counts,
-        enteredAs: line.enteredAs,
-        baseStock: line.baseStock,
+        enteredAs: correction ? line.enteredAs : null,
+        baseStock: correction ? line.baseStock : null,
       },
     ];
   });
@@ -232,8 +335,9 @@ export type Problem =
   | { code: "zeroQuantity" | "articleDeleted"; lineId: string };
 
 /**
- * Everything that keeps the movement from being finalized, in screen order (header, lines top to bottom, left to right).
- * Delivery only so far; transfer and correction add their line rules to the `switch`.
+ * Everything that keeps the movement from being finalized, in screen order (header, lines top to bottom, left to right). A
+ * transfer or correction field is named by its column (`quantity`, `newCount`) in `locationId`. Stock shortages are not decided
+ * here: the server refuses them at finalize (`insufficientStock`, `stockChanged`).
  */
 export function validate(state: EditorState, isConfirmed: IsConfirmed): Problem[] {
   const problems: Problem[] = missingHeaderFields(state).map((field) => ({
@@ -247,6 +351,31 @@ export function validate(state: EditorState, isConfirmed: IsConfirmed): Problem[
   for (const line of state.lines) {
     if (line.article === null) {
       problems.push({ code: "articleDeleted", lineId: line.id });
+      continue;
+    }
+    if (state.type === "transfer") {
+      problems.push(...fieldProblems(line, "quantity", line.quantity, isConfirmed));
+      const cell = readCell(line.quantity);
+      if (cell.kind !== "value" || cell.value <= 0) {
+        problems.push({ code: "zeroQuantity", lineId: line.id });
+      }
+      continue;
+    }
+    if (state.type === "correction") {
+      const column = enteredColumn(line);
+      problems.push(
+        ...fieldProblems(
+          line,
+          column,
+          column === "newCount" ? line.newCount : line.quantity,
+          isConfirmed,
+          true,
+        ),
+      );
+      const change = correctionChange(line);
+      if (change === null || change === 0) {
+        problems.push({ code: "zeroQuantity", lineId: line.id });
+      }
       continue;
     }
     if (state.type !== "delivery") continue;
@@ -266,6 +395,22 @@ export function validate(state: EditorState, isConfirmed: IsConfirmed): Problem[
     }
   }
   return problems;
+}
+
+/** The problems of one typed field: an invalid text, or a decimal that was not confirmed. */
+function fieldProblems(
+  line: EditorLine,
+  column: string,
+  text: string,
+  isConfirmed: IsConfirmed,
+  signed = false,
+): Problem[] {
+  const cell = readCell(text, signed);
+  if (cell.kind === "invalid") return [{ code: cell.code, lineId: line.id, locationId: column }];
+  if (cell.kind === "value" && !isConfirmed(cellKey(line.id, column), cell.value)) {
+    return [{ code: "unconfirmed", lineId: line.id, locationId: column }];
+  }
+  return [];
 }
 
 const HEADER_MESSAGES: Record<HeaderField, MessageKey> = {

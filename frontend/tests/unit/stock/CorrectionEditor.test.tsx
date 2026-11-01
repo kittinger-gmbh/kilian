@@ -1,0 +1,370 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { axe } from "vitest-axe";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CurrentUser } from "../../../src/session/sessionContext";
+import { setViewport } from "../shellTestUtils";
+import { admin, json, renderAt } from "../detailsTestUtils";
+
+// Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Movement editor", "Dialogs" and "Messages"; spec US6, research R6,
+// R9, R12):
+//   - `/start/korrektur`: "Grund" lists the active Admin-created reasons only; without one: "Es gibt noch keinen
+//     Bewegungsgrund für Korrekturen." (Admins get the link "Bewegungsgründe"). "Lagerort" sits next to the lookup.
+//   - lines: "Artikel", "Lagerort", "Bestand", "Neuer Bestand", "Änderung"; typing one fills the other, the one typed last
+//     is marked "eingegeben"; below zero "Der Bestand kann nicht unter 0 fallen (aktuell {n})."; a zero change "Bitte eine
+//     Änderung eingeben."; a decimal asks "Kommazahl bestätigen".
+//   - finalize: "Korrektur abschließen?" with "{lines} Zeilen, Grund „{reason}“."; a 409 `stockChanged` opens "Bestand hat
+//     sich geändert" with the recalculated change and "Trotzdem abschließen" (saves the recalculated lines, finalizes again).
+// The texts are the German wording of the contract; the editor's keys are added with the editor (T079).
+
+const MOVEMENT = "0195f6a0-0000-7000-8000-0000000000d3";
+const REGAL = "00000000-0000-0000-0000-0000000000e1";
+const KELLER = "00000000-0000-0000-0000-0000000000e2";
+const ALTLAGER = "00000000-0000-0000-0000-0000000000e3";
+const EINKAUF = "00000000-0000-7000-8000-000000000001";
+const BRUCH = "0195f6a0-0000-7000-8000-0000000000b1";
+const ALT = "0195f6a0-0000-7000-8000-0000000000b2";
+const CANDLE = "0195f6a0-0000-7000-8000-0000000000a1";
+const LINE_CANDLE = "0195f6a0-0000-7000-8000-0000000000f1";
+
+const stamp = { at: new Date(2026, 2, 1, 9, 0).toISOString(), by: "Erika Muster" };
+
+const locations = [
+  { id: REGAL, name: "Regal", isActive: true, etag: '"l1"' },
+  { id: KELLER, name: "Keller", isActive: true, etag: '"l2"' },
+  { id: ALTLAGER, name: "Altlager", isActive: false, etag: '"l3"' },
+];
+
+const reasons = [
+  { id: EINKAUF, name: "Einkauf", isActive: true, fixedKind: "purchase", etag: '"r0"' },
+  { id: BRUCH, name: "Bruch", isActive: true, fixedKind: null, etag: '"r1"' },
+  { id: ALT, name: "Veraltet", isActive: false, fixedKind: null, etag: '"r2"' },
+];
+
+const article = { id: CANDLE, articleNumber: 1043, name: "Stumpenkerze rot", isActive: true };
+
+/** A correction line: entered against `baseStock`, the change and how it was entered (`null`: nothing typed yet). */
+const line = (
+  id: string,
+  change: number | null,
+  enteredAs: "change" | "newCount" | null,
+  baseStock: number,
+) => ({
+  id,
+  article,
+  articleName: article.name,
+  location: { id: REGAL, name: "Regal", isActive: true },
+  quantity: change,
+  enteredAs,
+  baseStock,
+  available: baseStock,
+});
+
+/** A correction draft with its reason (`null`: none chosen yet). */
+const correctionDraft = (
+  lines: unknown[],
+  reason: { id: string; name: string } | null = { id: BRUCH, name: "Bruch" },
+) => ({
+  id: MOVEMENT,
+  number: 1044,
+  type: "correction",
+  status: "draft",
+  reason: reason ? { ...reason, fixedKind: null } : null,
+  vendor: null,
+  locations: null,
+  sourceLocation: null,
+  destinationLocation: null,
+  lines,
+  reverts: null,
+  revertedBy: null,
+  created: stamp,
+  lastChanged: stamp,
+  etag: '"d1"',
+});
+
+const user: CurrentUser = {
+  ...admin,
+  role: "User",
+  permissions: [
+    "sections.start.view",
+    "sections.articles.view",
+    "articles.view",
+    "stockMovements.view",
+    "stockMovements.edit",
+    "movementReasons.view",
+  ] as CurrentUser["permissions"],
+};
+
+const manager: CurrentUser = {
+  ...user,
+  role: "Admin",
+  permissions: [...user.permissions, "movementReasons.manage"] as CurrentUser["permissions"],
+};
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+/** Fake server: lists, the reasons, a movement (`draft`), the lookup answer and the finalize answers in order (the last repeats). */
+function serve(
+  options: {
+    draft?: ReturnType<typeof correctionDraft>;
+    reasons?: unknown[];
+    lookup?: unknown;
+    finalize?: Array<{ status: number; body: unknown }>;
+  } = {},
+) {
+  const finalizeAnswers = [...(options.finalize ?? [])];
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const path = url.split("?")[0] ?? url;
+    if (method === "GET" && path === "/api/vendors") return Promise.resolve(json(200, []));
+    if (method === "GET" && path === "/api/stock-locations")
+      return Promise.resolve(json(200, locations));
+    if (method === "GET" && path === "/api/movement-reasons")
+      return Promise.resolve(json(200, options.reasons ?? reasons));
+    if (method === "GET" && path === "/api/stock-movements/open-count")
+      return Promise.resolve(json(200, { count: 0 }));
+    if (method === "GET" && path === "/api/articles/lookup")
+      return Promise.resolve(
+        json(200, options.lookup ?? { kind: "text", matches: [], matchCount: 0 }),
+      );
+    if (method === "GET" && path === `/api/stock-movements/${MOVEMENT}` && options.draft)
+      return Promise.resolve(json(200, options.draft, { ETag: '"d1"' }));
+    if (method === "POST" && path === "/api/stock-movements")
+      return Promise.resolve(
+        json(201, correctionDraft([]), {
+          ETag: '"d1"',
+          Location: `/api/stock-movements/${MOVEMENT}`,
+        }),
+      );
+    if (method === "PUT" && path === `/api/stock-movements/${MOVEMENT}`)
+      return Promise.resolve(json(200, options.draft ?? correctionDraft([]), { ETag: '"d2"' }));
+    if (method === "POST" && path === `/api/stock-movements/${MOVEMENT}/finalize`) {
+      const answer = finalizeAnswers.length > 1 ? finalizeAnswers.shift()! : finalizeAnswers[0];
+      return Promise.resolve(json(answer?.status ?? 200, answer?.body ?? {}));
+    }
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+}
+
+const reasonSelect = () => screen.getByRole("combobox", { name: "Grund" });
+const locationSelect = () => screen.getByRole("combobox", { name: "Lagerort" });
+const table = () => screen.getByRole("table", { name: "Artikel dieser Lagerbewegung" });
+const candleRow = () => within(table()).getByRole("row", { name: /Stumpenkerze rot/ });
+const newCount = () =>
+  within(candleRow()).getByRole("spinbutton", { name: /Neuer Bestand/ }) as HTMLInputElement;
+const change = () =>
+  within(candleRow()).getByRole("spinbutton", { name: /Änderung/ }) as HTMLInputElement;
+
+/** The save bodies sent so far (PUT), parsed. */
+function savedBodies(): Array<{ lines: Array<Record<string, unknown>> }> {
+  return fetchMock.mock.calls
+    .filter(
+      (call) => String(call[0]) === `/api/stock-movements/${MOVEMENT}` && call[1]?.method === "PUT",
+    )
+    .map((call) => JSON.parse(String(call[1]?.body)));
+}
+
+beforeEach(() => {
+  setViewport(false);
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("Correction editor (US6)", () => {
+  it("the reason offers the active Admin-created reasons only", async () => {
+    serve({ draft: correctionDraft([], null) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+
+    await waitFor(() =>
+      expect(
+        within(reasonSelect())
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Bitte wählen", "Bruch"]),
+    );
+  });
+
+  it("without an active reason it says so; Admins get the link to the reasons", async () => {
+    serve({
+      reasons: reasons.filter((r) => r.fixedKind !== null),
+      draft: correctionDraft([], null),
+    });
+    renderAt("/start/korrektur", manager);
+
+    expect(
+      await screen.findByText("Es gibt noch keinen Bewegungsgrund für Korrekturen."),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Bewegungsgründe" }).getAttribute("href")).toBe(
+      "/admin/bewegungsgruende",
+    );
+  });
+
+  it("the location sits next to the lookup and offers the active locations", async () => {
+    serve();
+    renderAt("/start/korrektur", user);
+
+    await waitFor(() =>
+      expect(
+        within(locationSelect())
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toContain("Regal"),
+    );
+    expect(
+      within(locationSelect())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).not.toContain("Altlager");
+  });
+
+  it("the lines show Artikel, Lagerort, Bestand, Neuer Bestand and Änderung", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, null, null, 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+
+    const headers = within(
+      await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" }),
+    )
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(headers).toEqual(
+      expect.arrayContaining(["Artikel", "Lagerort", "Bestand", "Neuer Bestand", "Änderung"]),
+    );
+    expect(within(candleRow()).getByText("10")).toBeTruthy();
+  });
+
+  it("typing a new count fills the change and marks the new count as entered", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, null, null, 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.type(newCount(), "8");
+
+    await waitFor(() => expect(change().value).toBe("−2"));
+    expect(within(candleRow()).getByText("eingegeben")).toBeTruthy();
+  });
+
+  it("typing a change fills the new count", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, null, null, 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.type(change(), "3");
+
+    await waitFor(() => expect(newCount().value).toBe("13"));
+  });
+
+  it("a new count below zero says what the stock is", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, -2, "change", 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.clear(change());
+    await userEvent.type(change(), "-11");
+    await userEvent.tab();
+
+    expect(
+      await screen.findByText("Der Bestand kann nicht unter 0 fallen (aktuell 10)."),
+    ).toBeTruthy();
+  });
+
+  it("a change of 0 asks for a change", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, -2, "change", 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.clear(newCount());
+    await userEvent.type(newCount(), "10");
+    await userEvent.tab();
+
+    expect(await screen.findByText("Bitte eine Änderung eingeben.")).toBeTruthy();
+  });
+
+  it("a decimal change asks for its confirmation", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, null, null, 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.type(change(), "2,5");
+    await userEvent.tab();
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Kommazahl bestätigen" });
+    expect(dialog.textContent ?? "").toContain(
+      "Soll für „Stumpenkerze rot“ die Menge 2,5 übernommen werden?",
+    );
+  });
+
+  it("the finalize dialog summarises the lines and the reason", async () => {
+    serve({
+      draft: correctionDraft([
+        line(LINE_CANDLE, -2, "change", 10),
+        line("0195f6a0-0000-7000-8000-0000000000f2", 3, "change", 4),
+      ]),
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Abschließen" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Korrektur abschließen?" });
+    expect(dialog.textContent ?? "").toContain("2 Zeilen, Grund „Bruch“.");
+  });
+
+  it("a stock change since the entry lists the lines and finalizes again after the confirmation", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, -2, "newCount", 10)]),
+      finalize: [
+        {
+          status: 409,
+          body: {
+            code: "stockChanged",
+            lines: [
+              {
+                lineId: LINE_CANDLE,
+                articleId: CANDLE,
+                locationId: REGAL,
+                baseStock: 10,
+                currentStock: 15,
+              },
+            ],
+          },
+        },
+        { status: 200, body: { ...correctionDraft([]), status: "finalized" } },
+      ],
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Abschließen" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Korrektur abschließen?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Abschließen" }));
+
+    const refusal = await screen.findByRole("alertdialog", { name: "Bestand hat sich geändert" });
+    expect(refusal.textContent ?? "").toContain(
+      "„Stumpenkerze rot“ in Regal: Bestand war 10, ist jetzt 15; Änderung neu berechnet auf −7.",
+    );
+
+    await userEvent.click(within(refusal).getByRole("button", { name: "Trotzdem abschließen" }));
+
+    await waitFor(() => {
+      const finalizes = fetchMock.mock.calls.filter((call) =>
+        String(call[0]).endsWith("/finalize"),
+      );
+      expect(finalizes).toHaveLength(2);
+    });
+    const recalculated = savedBodies().at(-1)!.lines[0]!;
+    expect(recalculated.quantity).toBe(-7);
+    expect(recalculated.baseStock).toBe(15);
+    expect(recalculated.enteredAs).toBe("newCount");
+  });
+
+  it("has no accessibility violations on a new correction", async () => {
+    serve();
+    renderAt("/start/korrektur", user);
+    await waitFor(() => expect((reasonSelect() as HTMLSelectElement).disabled).toBe(false));
+
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
+});

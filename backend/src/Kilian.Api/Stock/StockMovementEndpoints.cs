@@ -207,7 +207,6 @@ public static class StockMovementEndpoints
             return JsonBody.InvalidBody();
         }
 
-        // Transfers and corrections are added with their user stories; until then only deliveries can be started.
         if (MovementDocument.ParseType(root) is not { } type || !MovementDocument.IsSupported(type))
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
@@ -236,7 +235,7 @@ public static class StockMovementEndpoints
             {
                 Type = type,
                 Status = MovementStatus.Draft,
-                ReasonId = MovementReason.PurchaseId,
+                ReasonId = ServerReason(type),
                 CreatedAt = now,
                 CreatedById = actor.Id,
                 CreatedByName = actor.DisplayName,
@@ -469,7 +468,7 @@ public static class StockMovementEndpoints
             var names = await LoadNames(
                 db,
                 [movement.VendorId],
-                movement.Locations.Select(l => (Guid?)l.LocationId).Concat(movement.Lines.SelectMany(l => l.Counts.Select(c => (Guid?)c.LocationId))),
+                MovementLocationIds(movement).Concat(movement.Lines.SelectMany(l => l.Counts.Select(c => (Guid?)c.LocationId))),
                 [movement.ReasonId],
                 cancellationToken);
 
@@ -532,6 +531,64 @@ public static class StockMovementEndpoints
             }
         }
 
+        // Transfers: a source or destination that is chosen or changed exists and is active (the same rule as for a delivery's locations).
+        if (document.SourceLocationId is { } source && source != movement.SourceLocationId)
+        {
+            await CheckLocation(db, source, "sourceLocationId", conflicts, cancellationToken);
+        }
+
+        if (document.DestinationLocationId is { } destination && destination != movement.DestinationLocationId)
+        {
+            await CheckLocation(db, destination, "destinationLocationId", conflicts, cancellationToken);
+        }
+
+        // Corrections: a chosen or changed reason exists, is an Admin-created reason (not fixed) and is active.
+        if (document.Type == MovementType.Correction && document.ReasonId is { } reasonId && reasonId != movement.ReasonId)
+        {
+            var reason = await db.MovementReasons.AsNoTracking().Where(r => r.Id == reasonId)
+                .Select(r => new { r.IsActive, r.FixedKind }).FirstOrDefaultAsync(cancellationToken);
+            if (reason is null)
+            {
+                conflicts["reasonId"] = ["notFound"];
+            }
+            else if (reason.FixedKind is not null)
+            {
+                conflicts["reasonId"] = ["notAllowed"];
+            }
+            else if (!reason.IsActive)
+            {
+                conflicts["reasonId"] = ["inactive"];
+            }
+        }
+
+        // Corrections: a location that the movement does not use yet exists and is active (locked, so a deactivation waits for the save).
+        var storedLineLocations = movement.Lines.Where(l => l.LocationId is not null).Select(l => l.LocationId!.Value).ToHashSet();
+        var newLineLocations = document.Lines
+            .Where(l => l.LocationId is { } location && !storedLineLocations.Contains(location))
+            .Select(l => l.LocationId!.Value).Distinct().ToList();
+        if (newLineLocations.Count > 0)
+        {
+            await db.LockIdsAsync<StockLocation>(newLineLocations, cancellationToken);
+            var active = await db.StockLocations.AsNoTracking().Where(l => newLineLocations.Contains(l.Id))
+                .Select(l => new { l.Id, l.IsActive }).ToDictionaryAsync(l => l.Id, l => l.IsActive, cancellationToken);
+            for (var i = 0; i < document.Lines.Count; i++)
+            {
+                if (document.Lines[i].LocationId is not { } location || !newLineLocations.Contains(location))
+                {
+                    continue;
+                }
+
+                if (!active.TryGetValue(location, out var isActive))
+                {
+                    conflicts[$"lines[{i}].locationId"] = ["notFound"];
+                }
+                else if (!isActive)
+                {
+                    conflicts[$"lines[{i}].locationId"] = ["inactive"];
+                }
+            }
+        }
+
         var articleIds = document.Lines.Select(l => l.ArticleId).Distinct().ToList();
         var articleNames = await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id, a => a.Name, cancellationToken);
@@ -558,10 +615,12 @@ public static class StockMovementEndpoints
         var names = await LoadNames(
             db,
             [movement.VendorId, document.VendorId],
-            movement.Locations.Select(l => (Guid?)l.LocationId)
+            MovementLocationIds(movement)
                 .Concat(document.LocationIds.Select(l => (Guid?)l))
-                .Concat(document.Lines.SelectMany(l => l.Counts.Select(c => (Guid?)c.LocationId))),
-            [movement.ReasonId],
+                .Concat(document.Lines.Select(l => l.LocationId))
+                .Concat(document.Lines.SelectMany(l => l.Counts.Select(c => (Guid?)c.LocationId)))
+                .Concat(new Guid?[] { document.SourceLocationId, document.DestinationLocationId }),
+            [movement.ReasonId, document.ReasonId],
             cancellationToken);
         foreach (var (articleId, name) in articleNames)
         {
@@ -570,6 +629,35 @@ public static class StockMovementEndpoints
 
         return new References(conflicts, names, articleNames);
     }
+
+    /// <summary>A transfer's source or destination that is chosen or changed: it exists (<c>notFound</c>) and is active (<c>inactive</c>).</summary>
+    private static async Task CheckLocation(KilianDbContext db, Guid id, string field, Dictionary<string, string[]> conflicts, CancellationToken cancellationToken)
+    {
+        var location = await db.LockAsync<StockLocation>(id, cancellationToken);
+        if (location is null)
+        {
+            conflicts[field] = ["notFound"];
+        }
+        else if (!location.IsActive)
+        {
+            conflicts[field] = ["inactive"];
+        }
+    }
+
+    /// <summary>Every location a stored movement refers to: delivery locations, transfer source and destination, line locations.</summary>
+    private static IEnumerable<Guid?> MovementLocationIds(StockMovement movement) =>
+        movement.Locations.Select(l => (Guid?)l.LocationId)
+            .Append(movement.SourceLocationId)
+            .Append(movement.DestinationLocationId)
+            .Concat(movement.Lines.Select(l => l.LocationId));
+
+    /// <summary>The reason the server sets on a new movement; a correction's reason is chosen in the document.</summary>
+    private static Guid? ServerReason(MovementType type) => type switch
+    {
+        MovementType.Delivery => MovementReason.PurchaseId,
+        MovementType.Transfer => MovementReason.TransferId,
+        _ => null,
+    };
 
     private static async Task<MovementNames> LoadNames(
         KilianDbContext db,
@@ -650,6 +738,21 @@ public static class StockMovementEndpoints
         if (diff.Header.Vendor)
         {
             movement.VendorId = document.VendorId;
+        }
+
+        if (diff.Header.Reason)
+        {
+            movement.ReasonId = document.ReasonId;
+        }
+
+        if (diff.Header.Source)
+        {
+            movement.SourceLocationId = document.SourceLocationId;
+        }
+
+        if (diff.Header.Destination)
+        {
+            movement.DestinationLocationId = document.DestinationLocationId;
         }
 
         for (var i = 0; i < document.LocationIds.Count; i++)

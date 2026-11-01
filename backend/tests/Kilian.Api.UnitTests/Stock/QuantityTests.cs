@@ -84,6 +84,18 @@ public sealed class QuantityTests
     }
 
     [Theory]
+    [InlineData("0", 0)]
+    [InlineData("-2.5", -2.5)]
+    [InlineData("3", 3)]
+    public void Parse_CorrectionDraft_AnySignedValueIsHeld(string json, decimal expected)
+    {
+        var result = Quantity.Parse(Json(json), QuantityRule.Signed);
+
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Value);
+    }
+
+    [Theory]
     [InlineData("2.5", true)]
     [InlineData("0.001", true)]
     [InlineData("3.000", false)]

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { TrashIcon } from "../../components/Icons";
 import { t } from "../../i18n/de";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { formatQuantity } from "./formatQuantity";
 import {
   cellKey,
+  correctionChange,
+  correctionNewCount,
   grandTotal,
   lineTotal,
   problemMessage,
@@ -21,12 +23,12 @@ export interface MovementLinesProps {
   locationName: (id: string) => string;
   /** The problems to show: empty until the first attempt to finalize, then what is still wrong. */
   problems: readonly Problem[];
-  /** Focus the first count of this line; a new `nonce` asks again for the same line. */
+  /** Focus the first field of this line; a new `nonce` asks again for the same line. */
   focusRequest: { lineId: string; nonce: number } | null;
-  /** A count field changed (the text as typed). */
-  onCellChange: (lineId: string, locationId: string, text: string) => void;
-  /** A count field was left or Enter was pressed in it; the editor asks for the confirmation of a decimal value. */
-  onCellCommit: (lineId: string, locationId: string, input: HTMLInputElement) => void;
+  /** A field changed (the text as typed). `column` is the location of a delivery, or `quantity` / `newCount` (transfer, correction). */
+  onCellChange: (lineId: string, column: string, text: string) => void;
+  /** A field was left or Enter was pressed in it; the editor asks for the confirmation of a decimal value. */
+  onCellCommit: (lineId: string, column: string, input: HTMLInputElement) => void;
   onRemove: (lineId: string) => void;
 }
 
@@ -36,9 +38,9 @@ interface Message {
 }
 
 /**
- * The lines of a movement: a table with one count column per location on wider screens and cards on phones (ui-routes
- * "Movement editor" item 4). Only the delivery columns exist so far; transfer (US5) and correction (US6) add their columns
- * where `type` is switched below.
+ * The lines of a movement: a table with one row per line and on phones cards (ui-routes "Movement editor" item 4). Each type has
+ * its columns: a delivery one count column per location, a transfer the stock at the source and the count, a correction the
+ * location, the stock, the new count and the change.
  */
 export function MovementLines(props: MovementLinesProps) {
   const { state, locationName, problems, focusRequest } = props;
@@ -47,12 +49,12 @@ export function MovementLines(props: MovementLinesProps) {
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const handled = useRef(0);
 
-  // Moves the focus to the first count of the requested line, once per request.
+  // Moves the focus to the first field of the requested line, once per request.
   useEffect(() => {
     if (!focusRequest || handled.current === focusRequest.nonce) return;
     const line = state.lines.find((l) => l.id === focusRequest.lineId);
-    const first = line && firstFieldKey(state.type, line, state.locationIds);
-    const input = first ? inputs.current.get(first) : undefined;
+    const first = line && firstColumn(state.type, state.locationIds);
+    const input = line && first ? inputs.current.get(cellKey(line.id, first)) : undefined;
     if (input) {
       handled.current = focusRequest.nonce;
       input.focus();
@@ -81,6 +83,13 @@ export function MovementLines(props: MovementLinesProps) {
   const touch = (key: string) =>
     setTouched((previous) => (previous.has(key) ? previous : new Set(previous).add(key)));
 
+  /** The typed text of a field. */
+  const valueOf = (line: EditorLine, column: string): string => {
+    if (state.type === "delivery") return line.counts[column] ?? "";
+    if (state.type === "correction" && column === "newCount") return line.newCount;
+    return line.quantity;
+  };
+
   const messages = (line: EditorLine): Message[] => {
     const result: Message[] = [];
     if (line.article !== null && !line.article.isActive) {
@@ -94,36 +103,76 @@ export function MovementLines(props: MovementLinesProps) {
       }
     };
     if (line.article === null) add(t("stock.error.articleDeleted"));
-    for (const locationId of state.locationIds) {
-      const cell = readCell(line.counts[locationId] ?? "");
-      if (cell.kind === "invalid" && touched.has(cellKey(line.id, locationId))) {
-        add(
-          `${locationName(locationId)}: ${t(problemMessage({ ...cell, lineId: line.id, locationId }))}`,
-        );
+
+    if (state.type === "delivery") {
+      for (const locationId of state.locationIds) {
+        const cell = readCell(line.counts[locationId] ?? "");
+        if (cell.kind === "invalid" && touched.has(cellKey(line.id, locationId))) {
+          add(
+            `${locationName(locationId)}: ${t(problemMessage({ ...cell, lineId: line.id, locationId }))}`,
+          );
+        }
       }
     }
-    for (const problem of problems) {
-      if ("lineId" in problem && problem.lineId === line.id && problem.code !== "articleDeleted") {
-        const where =
-          "locationId" in problem && problem.locationId
-            ? `${locationName(problem.locationId)}: `
-            : "";
-        add(`${where}${t(problemMessage(problem))}`);
+
+    if (state.type === "transfer") {
+      const cell = readCell(line.quantity);
+      if (cell.kind === "invalid" && touched.has(cellKey(line.id, "quantity"))) {
+        add(t(problemMessage({ ...cell, lineId: line.id, locationId: "quantity" })));
       }
+      if (cell.kind === "value" && line.available !== null && cell.value > line.available) {
+        add(t("stock.lines.onlyAvailable", { n: formatQuantity(line.available) }));
+      }
+    }
+
+    if (state.type === "correction") {
+      for (const column of ["quantity", "newCount"] as const) {
+        const cell = readCell(valueOf(line, column), true);
+        if (cell.kind === "invalid" && touched.has(cellKey(line.id, column))) {
+          add(t(problemMessage({ ...cell, lineId: line.id, locationId: column })));
+        }
+      }
+      const change = correctionChange(line);
+      const newCount = correctionNewCount(line);
+      if (
+        change === 0 &&
+        (touched.has(cellKey(line.id, "quantity")) || touched.has(cellKey(line.id, "newCount")))
+      ) {
+        add(t("stock.lines.zeroChange"));
+      }
+      if (newCount !== null && newCount < 0 && line.available !== null) {
+        add(t("stock.lines.belowZero", { n: formatQuantity(line.available) }));
+      }
+    }
+
+    for (const problem of problems) {
+      if (!("lineId" in problem) || problem.lineId !== line.id || problem.code === "articleDeleted")
+        continue;
+      // A correction's zero change is said by its own message above.
+      if (state.type === "correction" && problem.code === "zeroQuantity") continue;
+      const where =
+        state.type === "delivery" && "locationId" in problem && problem.locationId
+          ? `${locationName(problem.locationId)}: `
+          : "";
+      add(`${where}${t(problemMessage(problem))}`);
     }
     return result;
   };
 
-  /** True for a count field that is wrong and should say so. */
-  const isInvalid = (line: EditorLine, locationId: string, first: boolean) => {
-    const cell = readCell(line.counts[locationId] ?? "");
-    if (cell.kind === "invalid" && touched.has(cellKey(line.id, locationId))) return true;
+  /** True for a field that is wrong and should say so. */
+  const isInvalid = (line: EditorLine, column: string, first: boolean) => {
+    const cell = readCell(valueOf(line, column), state.type === "correction");
+    if (cell.kind === "invalid" && touched.has(cellKey(line.id, column))) return true;
+    if (state.type === "correction" && touched.has(cellKey(line.id, column))) {
+      const change = correctionChange(line);
+      const newCount = correctionNewCount(line);
+      if (change === 0 || (newCount !== null && newCount < 0)) return true;
+    }
     return problems.some(
       (p) =>
         "lineId" in p &&
         p.lineId === line.id &&
-        (("locationId" in p && p.locationId === locationId) ||
-          (p.code === "zeroQuantity" && first)),
+        (("locationId" in p && p.locationId === column) || (p.code === "zeroQuantity" && first)),
     );
   };
 
@@ -133,13 +182,14 @@ export function MovementLines(props: MovementLinesProps) {
     total: formatQuantity(total),
   });
 
-  const countInput = (
+  /** One typed field: a count, the transfer's count, or one of the correction's two values. */
+  const field = (
     line: EditorLine,
-    locationId: string,
+    column: string,
     index: number,
     describedBy?: string,
-  ) => {
-    const key = cellKey(line.id, locationId);
+  ): ReactNode => {
+    const key = cellKey(line.id, column);
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
       if (event.key === "Enter") {
         // Enter never submits anything: it leaves the field, which asks for a decimal confirmation.
@@ -147,29 +197,34 @@ export function MovementLines(props: MovementLinesProps) {
         event.currentTarget.blur();
       }
     };
+    const label = fieldLabel(state.type, column, line.articleName, locationName);
+    const entered =
+      state.type === "correction" &&
+      valueOf(line, column) !== "" &&
+      column === (line.enteredAs === "newCount" ? "newCount" : "quantity");
     return (
-      <input
-        ref={register(key)}
-        type="text"
-        role="spinbutton"
-        inputMode="decimal"
-        autoComplete="off"
-        className={styles.count}
-        value={line.counts[locationId] ?? ""}
-        aria-label={t("stock.lines.count", {
-          location: locationName(locationId),
-          article: line.articleName,
-        })}
-        aria-invalid={isInvalid(line, locationId, index === 0) ? true : undefined}
-        aria-describedby={describedBy}
-        disabled={line.article === null}
-        onChange={(event) => props.onCellChange(line.id, locationId, event.target.value)}
-        onBlur={(event) => {
-          touch(key);
-          props.onCellCommit(line.id, locationId, event.currentTarget);
-        }}
-        onKeyDown={onKeyDown}
-      />
+      <>
+        <input
+          ref={register(key)}
+          type="text"
+          role="spinbutton"
+          inputMode="decimal"
+          autoComplete="off"
+          className={styles.count}
+          value={valueOf(line, column)}
+          aria-label={label}
+          aria-invalid={isInvalid(line, column, index === 0) ? true : undefined}
+          aria-describedby={describedBy}
+          disabled={line.article === null}
+          onChange={(event) => props.onCellChange(line.id, column, event.target.value)}
+          onBlur={(event) => {
+            touch(key);
+            props.onCellCommit(line.id, column, event.currentTarget);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {entered && <span className={styles.entered}>{t("stock.lines.entered")}</span>}
+      </>
     );
   };
 
@@ -208,7 +263,10 @@ export function MovementLines(props: MovementLinesProps) {
     );
   };
 
-  if (!hasColumns(state.type)) return null;
+  const stockText = (value: number | null) => (value === null ? "" : formatQuantity(value));
+
+  // The columns between the article and the actions, per type: the header and the table cells.
+  const headers = columnHeaders(state, locationName);
 
   if (phone) {
     return (
@@ -224,19 +282,23 @@ export function MovementLines(props: MovementLinesProps) {
                   {removeButton(line)}
                 </div>
                 <div className={styles.cardCounts}>
-                  {state.locationIds.map((locationId, index) => (
-                    <div key={locationId} className={styles.cardCount}>
-                      <span aria-hidden="true">{locationName(locationId)}</span>
-                      {countInput(line, locationId, index, list ? messageId : undefined)}
+                  {cardFields(state, line, locationName, stockText).map((item, index) => (
+                    <div key={item.key} className={styles.cardCount}>
+                      <span aria-hidden="true">{item.label}</span>
+                      {item.input
+                        ? field(line, item.key, index, list ? messageId : undefined)
+                        : item.value}
                     </div>
                   ))}
                 </div>
-                <p className={styles.cardTotal}>
-                  {t("stock.lines.column.total")}:{" "}
-                  <span className={styles.numeric}>
-                    {formatQuantity(lineTotal(line, state.locationIds))}
-                  </span>
-                </p>
+                {state.type === "delivery" && (
+                  <p className={styles.cardTotal}>
+                    {t("stock.lines.column.total")}:{" "}
+                    <span className={styles.numeric}>
+                      {formatQuantity(lineTotal(line, state.locationIds))}
+                    </span>
+                  </p>
+                )}
                 {list}
               </li>
             );
@@ -256,14 +318,15 @@ export function MovementLines(props: MovementLinesProps) {
         <thead>
           <tr>
             <th scope="col">{t("stock.lines.column.article")}</th>
-            {state.locationIds.map((locationId) => (
-              <th key={locationId} scope="col" className={styles.numeric}>
-                {locationName(locationId)}
+            {headers.map((header) => (
+              <th
+                key={header.key}
+                scope="col"
+                className={header.numeric ? styles.numeric : undefined}
+              >
+                {header.label}
               </th>
             ))}
-            <th scope="col" className={styles.numeric}>
-              {t("stock.lines.column.total")}
-            </th>
             <th scope="col" className={styles.actions}>
               <span className={styles.hidden}>{t("stock.lines.column.actions")}</span>
             </th>
@@ -273,20 +336,36 @@ export function MovementLines(props: MovementLinesProps) {
           {state.lines.map((line) => {
             const messageId = `${line.id}-messages`;
             const list = messageList(line, messageId);
+            const describedBy = list ? messageId : undefined;
             return (
               <tr key={line.id}>
                 <td className={styles.article}>
                   {articleName(line)}
                   {list}
                 </td>
-                {state.locationIds.map((locationId, index) => (
-                  <td key={locationId}>
-                    {countInput(line, locationId, index, list ? messageId : undefined)}
+                {state.type === "delivery" &&
+                  state.locationIds.map((locationId, index) => (
+                    <td key={locationId}>{field(line, locationId, index, describedBy)}</td>
+                  ))}
+                {state.type === "delivery" && (
+                  <td className={styles.numeric}>
+                    {formatQuantity(lineTotal(line, state.locationIds))}
                   </td>
-                ))}
-                <td className={styles.numeric}>
-                  {formatQuantity(lineTotal(line, state.locationIds))}
-                </td>
+                )}
+                {state.type === "transfer" && (
+                  <>
+                    <td className={styles.numeric}>{stockText(line.available)}</td>
+                    <td>{field(line, "quantity", 0, describedBy)}</td>
+                  </>
+                )}
+                {state.type === "correction" && (
+                  <>
+                    <td>{locationName(line.locationId)}</td>
+                    <td className={styles.numeric}>{stockText(line.available)}</td>
+                    <td>{field(line, "newCount", 0, describedBy)}</td>
+                    <td>{field(line, "quantity", 1, describedBy)}</td>
+                  </>
+                )}
                 <td className={styles.actions}>{removeButton(line)}</td>
               </tr>
             );
@@ -294,7 +373,7 @@ export function MovementLines(props: MovementLinesProps) {
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={state.locationIds.length + 3}>
+            <td colSpan={headers.length + 2}>
               <span role="status">{footer}</span>
             </td>
           </tr>
@@ -304,20 +383,107 @@ export function MovementLines(props: MovementLinesProps) {
   );
 }
 
-/** Whether the line list knows the columns of this type (delivery now; transfer and correction follow). */
-function hasColumns(type: MovementType): boolean {
-  return type === "delivery";
+/** The header cells between the article and the actions, per type. */
+function columnHeaders(
+  state: EditorState,
+  locationName: (id: string) => string,
+): { key: string; label: string; numeric: boolean }[] {
+  switch (state.type) {
+    case "delivery":
+      return [
+        ...state.locationIds.map((id) => ({ key: id, label: locationName(id), numeric: true })),
+        { key: "total", label: t("stock.lines.column.total"), numeric: true },
+      ];
+    case "transfer":
+      return [
+        {
+          key: "stock",
+          label: t("stock.lines.column.stockAt", {
+            location: locationName(state.sourceLocationId),
+          }),
+          numeric: true,
+        },
+        { key: "quantity", label: t("stock.lines.column.quantity"), numeric: true },
+      ];
+    case "correction":
+      return [
+        { key: "location", label: t("stock.lines.column.location"), numeric: false },
+        { key: "stock", label: t("stock.lines.column.stock"), numeric: true },
+        { key: "newCount", label: t("stock.lines.column.newCount"), numeric: true },
+        { key: "quantity", label: t("stock.lines.column.change"), numeric: true },
+      ];
+  }
 }
 
-/** The first input of a line, which the focus goes to. */
-function firstFieldKey(
-  type: MovementType,
+/** The fields of a phone card, in order: inputs with their label, or read-only values. */
+function cardFields(
+  state: EditorState,
   line: EditorLine,
-  locationIds: readonly string[],
-): string | undefined {
-  if (type === "delivery") {
-    const first = locationIds[0];
-    return first === undefined ? undefined : cellKey(line.id, first);
+  locationName: (id: string) => string,
+  stockText: (value: number | null) => string,
+): { key: string; label: string; input: boolean; value?: string }[] {
+  switch (state.type) {
+    case "delivery":
+      return state.locationIds.map((id) => ({
+        key: id,
+        label: locationName(id),
+        input: true,
+      }));
+    case "transfer":
+      return [
+        {
+          key: "stock",
+          label: t("stock.lines.column.stockAt", {
+            location: locationName(state.sourceLocationId),
+          }),
+          input: false,
+          value: stockText(line.available),
+        },
+        { key: "quantity", label: t("stock.lines.column.quantity"), input: true },
+      ];
+    case "correction":
+      return [
+        {
+          key: "location",
+          label: t("stock.lines.column.location"),
+          input: false,
+          value: locationName(line.locationId),
+        },
+        {
+          key: "stock",
+          label: t("stock.lines.column.stock"),
+          input: false,
+          value: stockText(line.available),
+        },
+        { key: "newCount", label: t("stock.lines.column.newCount"), input: true },
+        { key: "quantity", label: t("stock.lines.column.change"), input: true },
+      ];
   }
-  return undefined;
+}
+
+/** The accessible name of a field. */
+function fieldLabel(
+  type: MovementType,
+  column: string,
+  articleName: string,
+  locationName: (id: string) => string,
+): string {
+  if (type === "delivery") {
+    return t("stock.lines.count", { location: locationName(column), article: articleName });
+  }
+  if (column === "newCount") return t("stock.lines.newCount", { article: articleName });
+  if (type === "transfer") return t("stock.lines.quantity", { article: articleName });
+  return t("stock.lines.change", { article: articleName });
+}
+
+/** The first field of a line, which the focus goes to. */
+function firstColumn(type: MovementType, locationIds: readonly string[]): string | undefined {
+  switch (type) {
+    case "delivery":
+      return locationIds[0];
+    case "transfer":
+      return "quantity";
+    case "correction":
+      return "newCount";
+  }
 }

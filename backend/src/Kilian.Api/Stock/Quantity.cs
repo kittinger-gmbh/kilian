@@ -11,8 +11,14 @@ public enum QuantityRule
     /// <summary>A delivery count: zero or more (<c>notPositive</c> below zero).</summary>
     NonNegative,
 
-    /// <summary>A correction change: any non-zero signed value (<c>zero</c>).</summary>
+    /// <summary>A change that must not be zero: any non-zero signed value (<c>zero</c>).</summary>
     NonZero,
+
+    /// <summary>
+    /// A correction change in a draft: any signed value, zero included. A zero change may be saved and is refused when the movement is
+    /// finalized (<c>zeroQuantity</c>), so the editor can hold a line the user is still typing.
+    /// </summary>
+    Signed,
 }
 
 /// <summary>The parsed value, or the error code of the first rule it breaks.</summary>

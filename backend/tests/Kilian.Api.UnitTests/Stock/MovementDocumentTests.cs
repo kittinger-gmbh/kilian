@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
 
 namespace Kilian.Api.UnitTests.Stock;
@@ -191,11 +192,11 @@ public sealed class MovementDocumentTests
         Assert.Equal(["duplicate"], Errors(Parse(Body(Vendor, [Shelf], Line(LineA, Candle, (Shelf, "1"), (Shelf, "2")))), "lines[0].counts[1].locationId"));
 
     [Fact]
-    public void Parse_UnsupportedType_IsReportedByIsSupported()
+    public void IsSupported_CoversEveryType()
     {
         Assert.True(MovementDocument.IsSupported(MovementType.Delivery));
-        Assert.False(MovementDocument.IsSupported(MovementType.Transfer));
-        Assert.False(MovementDocument.IsSupported(MovementType.Correction));
+        Assert.True(MovementDocument.IsSupported(MovementType.Transfer));
+        Assert.True(MovementDocument.IsSupported(MovementType.Correction));
     }
 
     [Theory]
@@ -353,5 +354,422 @@ public sealed class MovementDocumentTests
         Assert.False(diff.HasHistoryChanges);
         Assert.Equal([LineA, LineB], diff.Moved.Select(l => l.Id).Order());
         Assert.Equal(0, diff.Positions[LineB]);
+    }
+
+    // ---- transfer (User story 5)
+
+    private static readonly Guid Umlagerung = MovementReason.TransferId;
+
+    private static ParsedDocument ParseAs(JsonObject body, MovementType type) =>
+        MovementDocument.Parse(JsonDocument.Parse(body.ToJsonString()).RootElement, type);
+
+    private static MovementDocument ValidAs(JsonObject body, MovementType type)
+    {
+        var parsed = ParseAs(body, type);
+        Assert.True(parsed.IsValid, string.Join(", ", parsed.Errors.Select(e => $"{e.Key}:{e.Value[0]}")));
+        return parsed.Document;
+    }
+
+    /// <summary>A transfer line with a count as JSON text (null: no count yet).</summary>
+    private static JsonObject TransferLine(Guid id, Guid article, string? quantity = null)
+    {
+        var line = new JsonObject { ["id"] = id.ToString(), ["articleId"] = article.ToString() };
+        if (quantity is not null)
+        {
+            line["quantity"] = JsonNode.Parse(quantity);
+        }
+
+        return line;
+    }
+
+    private static JsonObject Transfer(Guid? source, Guid? destination, params JsonObject[] lines) => new()
+    {
+        ["sourceLocationId"] = source?.ToString(),
+        ["destinationLocationId"] = destination?.ToString(),
+        ["lines"] = new JsonArray(lines.Select(l => (JsonNode)l).ToArray()),
+    };
+
+    [Fact]
+    public void Transfer_ReadsSourceDestinationAndLines()
+    {
+        var document = ValidAs(Transfer(Cellar, Shelf, TransferLine(LineA, Candle, "5"), TransferLine(LineB, Paper, "2.5")), MovementType.Transfer);
+
+        Assert.Equal(Cellar, document.SourceLocationId);
+        Assert.Equal(Shelf, document.DestinationLocationId);
+        Assert.Equal<decimal?>([5m, 2.5m], document.Lines.Select(l => l.Quantity));
+        Assert.All(document.Lines, l => Assert.Null(l.LocationId));
+    }
+
+    [Fact]
+    public void Transfer_ReasonVendorLocationsAndCountsAreIgnored()
+    {
+        var body = Transfer(Cellar, Shelf, TransferLine(LineA, Candle, "1"));
+        body["reasonId"] = Guid.NewGuid().ToString();
+        body["vendorId"] = Vendor.ToString();
+        body["locationIds"] = new JsonArray(JsonValue.Create(Shelf.ToString()));
+        ((JsonObject)((JsonArray)body["lines"]!)[0]!)["counts"] = new JsonArray(new JsonObject { ["locationId"] = Shelf.ToString(), ["quantity"] = JsonValue.Create(1) });
+
+        var document = ValidAs(body, MovementType.Transfer);
+
+        Assert.Null(document.ReasonId);
+        Assert.Null(document.VendorId);
+        Assert.Empty(document.LocationIds);
+        Assert.Empty(document.Lines[0].Counts);
+    }
+
+    [Fact]
+    public void Transfer_WithoutSourceAndDestination_IsFineInADraft()
+    {
+        var document = ValidAs(Transfer(null, null, TransferLine(LineA, Candle)), MovementType.Transfer);
+
+        Assert.Null(document.SourceLocationId);
+        Assert.Null(document.DestinationLocationId);
+    }
+
+    [Fact]
+    public void Transfer_SameSourceAndDestination_IsSameAsSource()
+    {
+        var parsed = ParseAs(Transfer(Cellar, Cellar, TransferLine(LineA, Candle, "1")), MovementType.Transfer);
+
+        Assert.Equal(["sameAsSource"], parsed.Errors["destinationLocationId"]);
+    }
+
+    [Fact]
+    public void Transfer_LocationThatIsNotAGuid_IsNotFound()
+    {
+        var body = Transfer(Cellar, Shelf, TransferLine(LineA, Candle, "1"));
+        body["sourceLocationId"] = "nope";
+
+        Assert.Equal(["notFound"], ParseAs(body, MovementType.Transfer).Errors["sourceLocationId"]);
+    }
+
+    [Fact]
+    public void Transfer_EmptyCount_IsNoQuantityYet()
+    {
+        var document = ValidAs(Transfer(Cellar, Shelf, TransferLine(LineA, Candle)), MovementType.Transfer);
+
+        Assert.Null(document.Lines[0].Quantity);
+    }
+
+    [Theory]
+    [InlineData("0", "notPositive")]
+    [InlineData("-1", "notPositive")]
+    [InlineData("1.2345", "tooManyDecimals")]
+    [InlineData("100000", "outOfRange")]
+    [InlineData("\"3\"", "invalidNumber")]
+    [InlineData("2.5", null)]
+    public void Transfer_CountRules(string quantity, string? code)
+    {
+        var parsed = ParseAs(Transfer(Cellar, Shelf, TransferLine(LineA, Candle, quantity)), MovementType.Transfer);
+
+        if (code is null)
+        {
+            Assert.True(parsed.IsValid);
+        }
+        else
+        {
+            Assert.Equal([code], parsed.Errors["lines[0].quantity"]);
+        }
+    }
+
+    [Fact]
+    public void Transfer_SameArticleTwice_IsDuplicate() =>
+        Assert.Equal(["duplicate"], ParseAs(Transfer(Cellar, Shelf, TransferLine(LineA, Candle, "1"), TransferLine(LineB, Candle, "2")), MovementType.Transfer)
+            .Errors["lines[1].articleId"]);
+
+    private static StockMovement StoredTransfer()
+    {
+        var movement = new StockMovement
+        {
+            Id = Guid.NewGuid(),
+            Type = MovementType.Transfer,
+            ReasonId = Umlagerung,
+            SourceLocationId = Cellar,
+            DestinationLocationId = Shelf,
+        };
+        movement.Lines =
+        [
+            StoredQuantityLine(movement, LineA, 0, Candle, 5m),
+            StoredQuantityLine(movement, LineB, 1, Paper, 2m),
+        ];
+        return movement;
+    }
+
+    private static StockMovementLine StoredQuantityLine(StockMovement movement, Guid id, short position, Guid article, decimal? quantity) => new()
+    {
+        Id = id,
+        MovementId = movement.Id,
+        Position = position,
+        ArticleId = article,
+        ArticleName = "x",
+        Quantity = quantity,
+    };
+
+    [Fact]
+    public void Diff_TransferOfTheSameDocument_ChangesNothing()
+    {
+        var body = Transfer(Cellar, Shelf, TransferLine(LineA, Candle, "5"), TransferLine(LineB, Paper, "2"));
+
+        var diff = ValidAs(body, MovementType.Transfer).Diff(StoredTransfer());
+
+        Assert.False(diff.HasChanges);
+    }
+
+    [Fact]
+    public void Diff_TransferSourceOrDestination_AreHeaderChanges()
+    {
+        var other = Guid.NewGuid();
+        var body = Transfer(other, Shelf, TransferLine(LineA, Candle, "5"), TransferLine(LineB, Paper, "2"));
+
+        var diff = ValidAs(body, MovementType.Transfer).Diff(StoredTransfer());
+
+        Assert.True(diff.Header.Source);
+        Assert.False(diff.Header.Destination);
+        Assert.False(diff.Header.Reason);
+        Assert.Empty(diff.Changed);
+    }
+
+    [Fact]
+    public void Diff_TransferQuantity_ChangesTheLine()
+    {
+        var body = Transfer(Cellar, Shelf, TransferLine(LineA, Candle, "3"), TransferLine(LineB, Paper, "2"));
+
+        var diff = ValidAs(body, MovementType.Transfer).Diff(StoredTransfer());
+
+        Assert.Equal([LineA], diff.Changed.Select(c => c.Stored.Id));
+        Assert.Empty(diff.Added);
+        Assert.Empty(diff.Removed);
+    }
+
+    // ---- correction (User story 6)
+
+    private static readonly Guid Bewegungsgrund = Guid.Parse("0195f6a0-0000-7000-8000-00000000f001");
+
+    private static JsonObject CorrectionLine(Guid id, Guid article, Guid? location, string? change = null, string? enteredAs = null, string? baseStock = null)
+    {
+        var line = new JsonObject { ["id"] = id.ToString(), ["articleId"] = article.ToString() };
+        if (location is { } loc)
+        {
+            line["locationId"] = loc.ToString();
+        }
+
+        if (change is not null)
+        {
+            line["quantity"] = JsonNode.Parse(change);
+        }
+
+        if (enteredAs is not null)
+        {
+            line["enteredAs"] = enteredAs;
+        }
+
+        if (baseStock is not null)
+        {
+            line["baseStock"] = JsonNode.Parse(baseStock);
+        }
+
+        return line;
+    }
+
+    private static JsonObject Correction(Guid? reason, params JsonObject[] lines) => new()
+    {
+        ["reasonId"] = reason?.ToString(),
+        ["lines"] = new JsonArray(lines.Select(l => (JsonNode)l).ToArray()),
+    };
+
+    [Fact]
+    public void Correction_ReadsReasonAndLines()
+    {
+        var document = ValidAs(
+            Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "-2", "change", "10"), CorrectionLine(LineB, Paper, Cellar, "3", "newCount", "7")),
+            MovementType.Correction);
+
+        Assert.Equal(Bewegungsgrund, document.ReasonId);
+        Assert.Equal([Shelf, Cellar], document.Lines.Select(l => l.LocationId));
+        Assert.Equal<decimal?>([-2m, 3m], document.Lines.Select(l => l.Quantity));
+        Assert.Equal<EnteredAs?>([EnteredAs.Change, EnteredAs.NewCount], document.Lines.Select(l => l.EnteredAs));
+        Assert.Equal<decimal?>([10m, 7m], document.Lines.Select(l => l.BaseStock));
+    }
+
+    [Fact]
+    public void Correction_NewCountIsBaseStockPlusChange()
+    {
+        var document = ValidAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "-12", "newCount", "10")), MovementType.Correction);
+
+        Assert.Equal(-2m, document.Lines[0].NewCount);
+    }
+
+    [Fact]
+    public void Correction_NullReasonIsFineInADraft() =>
+        Assert.Null(ValidAs(Correction(null), MovementType.Correction).ReasonId);
+
+    [Fact]
+    public void Correction_ReasonThatIsNotAGuid_IsNotFound()
+    {
+        var body = Correction(null);
+        body["reasonId"] = "nope";
+
+        Assert.Equal(["notFound"], ParseAs(body, MovementType.Correction).Errors["reasonId"]);
+    }
+
+    [Fact]
+    public void Correction_IgnoresVendorLocationsAndSources()
+    {
+        var body = Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "1", "change"));
+        body["vendorId"] = Vendor.ToString();
+        body["locationIds"] = new JsonArray(JsonValue.Create(Shelf.ToString()));
+        body["sourceLocationId"] = Cellar.ToString();
+
+        var document = ValidAs(body, MovementType.Correction);
+
+        Assert.Null(document.VendorId);
+        Assert.Empty(document.LocationIds);
+        Assert.Null(document.SourceLocationId);
+    }
+
+    [Fact]
+    public void Correction_LineNeedsLocation()
+    {
+        var parsed = ParseAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, null, "1", "change")), MovementType.Correction);
+
+        Assert.Equal(["required"], parsed.Errors["lines[0].locationId"]);
+    }
+
+    [Fact]
+    public void Correction_LineWithAChangeNeedsHowItWasEntered()
+    {
+        var parsed = ParseAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "1")), MovementType.Correction);
+
+        Assert.Equal(["required"], parsed.Errors["lines[0].enteredAs"]);
+    }
+
+    [Fact]
+    public void Correction_EnteredAsIsChangeOrNewCount()
+    {
+        var parsed = ParseAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "1", "fixed", "1")), MovementType.Correction);
+
+        Assert.Equal(["invalidValue"], parsed.Errors["lines[0].enteredAs"]);
+    }
+
+    [Fact]
+    public void Correction_NewCountNeedsTheStockItWasEnteredAgainst()
+    {
+        var parsed = ParseAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "1", "newCount")), MovementType.Correction);
+
+        Assert.Equal(["required"], parsed.Errors["lines[0].baseStock"]);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-2.5")]
+    [InlineData("3")]
+    public void Correction_ChangesOfAnySignAndZeroAreHeldInADraft(string change)
+    {
+        var document = ValidAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, change, "change")), MovementType.Correction);
+
+        Assert.Equal(JsonNode.Parse(change)!.GetValue<decimal>(), document.Lines[0].Quantity);
+    }
+
+    [Theory]
+    [InlineData("1.2345", "tooManyDecimals")]
+    [InlineData("100000", "outOfRange")]
+    [InlineData("\"3\"", "invalidNumber")]
+    public void Correction_QuantityRules(string change, string code)
+    {
+        var parsed = ParseAs(Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, change, "change")), MovementType.Correction);
+
+        Assert.Equal([code], parsed.Errors["lines[0].quantity"]);
+    }
+
+    [Fact]
+    public void Correction_SameArticleAtTheSameLocationIsDuplicate_AtAnotherLocationIsFine()
+    {
+        var duplicate = ParseAs(
+            Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "1", "change"), CorrectionLine(LineB, Candle, Shelf, "2", "change")),
+            MovementType.Correction);
+        var otherLocation = ValidAs(
+            Correction(Bewegungsgrund, CorrectionLine(LineA, Candle, Shelf, "1", "change"), CorrectionLine(LineB, Candle, Cellar, "2", "change")),
+            MovementType.Correction);
+
+        Assert.Equal(["duplicate"], duplicate.Errors["lines[1].articleId"]);
+        Assert.Equal(2, otherLocation.Lines.Count);
+    }
+
+    private static StockMovement StoredCorrection()
+    {
+        var movement = new StockMovement
+        {
+            Id = Guid.NewGuid(),
+            Type = MovementType.Correction,
+            ReasonId = Bewegungsgrund,
+        };
+        movement.Lines =
+        [
+            StoredCorrectionLine(movement, LineA, 0, Candle, Shelf, -2m, EnteredAs.Change, 10m),
+            StoredCorrectionLine(movement, LineB, 1, Paper, Cellar, 3m, EnteredAs.NewCount, 7m),
+        ];
+        return movement;
+    }
+
+    private static StockMovementLine StoredCorrectionLine(StockMovement movement, Guid id, short position, Guid article, Guid location, decimal quantity, EnteredAs entered, decimal baseStock) => new()
+    {
+        Id = id,
+        MovementId = movement.Id,
+        Position = position,
+        ArticleId = article,
+        ArticleName = "x",
+        LocationId = location,
+        Quantity = quantity,
+        EnteredAs = entered,
+        BaseStock = baseStock,
+    };
+
+    private static JsonObject SameCorrection() => Correction(
+        Bewegungsgrund,
+        CorrectionLine(LineA, Candle, Shelf, "-2", "change", "10"),
+        CorrectionLine(LineB, Paper, Cellar, "3", "newCount", "7"));
+
+    [Fact]
+    public void Diff_OfTheSameCorrection_ChangesNothing() =>
+        Assert.False(ValidAs(SameCorrection(), MovementType.Correction).Diff(StoredCorrection()).HasChanges);
+
+    [Fact]
+    public void Diff_CorrectionReason_IsAHeaderChange()
+    {
+        var body = SameCorrection();
+        body["reasonId"] = Guid.NewGuid().ToString();
+
+        var diff = ValidAs(body, MovementType.Correction).Diff(StoredCorrection());
+
+        Assert.True(diff.Header.Reason);
+        Assert.False(diff.Header.Source);
+    }
+
+    [Fact]
+    public void Diff_CorrectionLocationOfALine_IsRemovedAndAdded()
+    {
+        var body = Correction(
+            Bewegungsgrund,
+            CorrectionLine(LineA, Candle, Cellar, "-2", "change", "10"),
+            CorrectionLine(LineB, Paper, Cellar, "3", "newCount", "7"));
+
+        var diff = ValidAs(body, MovementType.Correction).Diff(StoredCorrection());
+
+        Assert.Equal([LineA], diff.Removed.Select(l => l.Id));
+        Assert.Equal([LineA], diff.Added.Select(l => l.Id));
+        Assert.Empty(diff.Changed);
+    }
+
+    [Fact]
+    public void Diff_CorrectionBaseStockOrChange_ChangesTheLine()
+    {
+        var restocked = Correction(
+            Bewegungsgrund,
+            CorrectionLine(LineA, Candle, Shelf, "-2", "change", "11"),
+            CorrectionLine(LineB, Paper, Cellar, "3", "newCount", "7"));
+
+        var diff = ValidAs(restocked, MovementType.Correction).Diff(StoredCorrection());
+
+        Assert.Equal([LineA], diff.Changed.Select(c => c.Stored.Id));
     }
 }

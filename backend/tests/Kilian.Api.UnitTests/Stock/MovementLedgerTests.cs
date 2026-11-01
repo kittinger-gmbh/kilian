@@ -85,4 +85,90 @@ public sealed class MovementLedgerTests
         Assert.Equal(3, changes[0].New!.GetValue<int>());
         Assert.Equal(5.5m, changes[1].New!.GetValue<decimal>());
     }
+
+    // ---- transfer (User story 5)
+
+    /// <summary>A transfer of candles (5) and paper (2) from the cellar to the shop, one line each.</summary>
+    private static StockMovement Transfer()
+    {
+        var candles = Line(0, Candle, "Stumpenkerze rot");
+        candles.Quantity = 5m;
+        var paper = Line(1, Paper, "Geschenkpapier");
+        paper.Quantity = 2m;
+        return new StockMovement
+        {
+            Id = Movement,
+            Number = 1043,
+            Type = MovementType.Transfer,
+            Status = MovementStatus.Draft,
+            SourceLocationId = Cellar,
+            DestinationLocationId = Shelf,
+            Lines = [candles, paper],
+        };
+    }
+
+    [Fact]
+    public void Transfer_BooksMinusAtTheSourceAndPlusAtTheDestinationPerLine()
+    {
+        var entries = MovementLedger.ForTransfer(Transfer());
+
+        Assert.Equal(4, entries.Count);
+        Assert.Contains(entries, e => e.ArticleId == Candle && e.LocationId == Cellar && e.Delta == -5m);
+        Assert.Contains(entries, e => e.ArticleId == Candle && e.LocationId == Shelf && e.Delta == 5m);
+        Assert.Contains(entries, e => e.ArticleId == Paper && e.LocationId == Cellar && e.Delta == -2m);
+        Assert.Contains(entries, e => e.ArticleId == Paper && e.LocationId == Shelf && e.Delta == 2m);
+        Assert.All(entries, e => Assert.Equal(Movement, e.MovementId));
+    }
+
+    [Fact]
+    public void Transfer_FinalizedChangesHoldLineCountAndTheMovedQuantity()
+    {
+        var changes = MovementLedger.FinalizedChanges(Transfer());
+
+        Assert.Equal(2, changes[0].New!.GetValue<int>());
+        Assert.Equal(7m, changes[1].New!.GetValue<decimal>());
+    }
+
+    // ---- correction (User story 6)
+
+    /// <summary>A correction: candles decreased by 2 in the shop, paper increased by 3 in the cellar.</summary>
+    private static StockMovement Correction()
+    {
+        var candles = Line(0, Candle, "Stumpenkerze rot");
+        candles.LocationId = Shelf;
+        candles.Quantity = -2m;
+        candles.EnteredAs = EnteredAs.Change;
+        var paper = Line(1, Paper, "Geschenkpapier");
+        paper.LocationId = Cellar;
+        paper.Quantity = 3m;
+        paper.EnteredAs = EnteredAs.NewCount;
+        paper.BaseStock = 7m;
+        return new StockMovement
+        {
+            Id = Movement,
+            Number = 1044,
+            Type = MovementType.Correction,
+            Status = MovementStatus.Draft,
+            Lines = [candles, paper],
+        };
+    }
+
+    [Fact]
+    public void Correction_BooksTheSignedChangeAtTheLinesLocation()
+    {
+        var entries = MovementLedger.ForCorrection(Correction());
+
+        Assert.Equal(2, entries.Count);
+        Assert.Contains(entries, e => e.ArticleId == Candle && e.LocationId == Shelf && e.Delta == -2m);
+        Assert.Contains(entries, e => e.ArticleId == Paper && e.LocationId == Cellar && e.Delta == 3m);
+    }
+
+    [Fact]
+    public void Correction_FinalizedChangesSumTheAbsoluteChanges()
+    {
+        var changes = MovementLedger.FinalizedChanges(Correction());
+
+        Assert.Equal(2, changes[0].New!.GetValue<int>());
+        Assert.Equal(5m, changes[1].New!.GetValue<decimal>());
+    }
 }

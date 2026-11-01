@@ -65,6 +65,54 @@ public sealed record MovementResponse(
 
     public static string StatusName(MovementStatus status) => status == MovementStatus.Draft ? "draft" : "finalized";
 
+    /// <summary>
+    /// The current stock a draft line is entered against (<c>available</c>): at the transfer source, or at the correction line's location.
+    /// Summed from the ledger, keyed by line id; empty for finalized movements and for deliveries.
+    /// </summary>
+    private static async Task<Dictionary<Guid, decimal>> AvailableAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (movement.Status != MovementStatus.Draft)
+        {
+            return result;
+        }
+
+        var wanted = new List<(Guid LineId, Guid ArticleId, Guid LocationId)>();
+        foreach (var line in movement.Lines)
+        {
+            var location = movement.Type switch
+            {
+                MovementType.Transfer => movement.SourceLocationId,
+                MovementType.Correction => line.LocationId,
+                _ => null,
+            };
+            if (line.ArticleId is { } articleId && location is { } locationId)
+            {
+                wanted.Add((line.Id, articleId, locationId));
+            }
+        }
+
+        if (wanted.Count == 0)
+        {
+            return result;
+        }
+
+        var articleIds = wanted.Select(w => w.ArticleId).Distinct().ToList();
+        var locationIds = wanted.Select(w => w.LocationId).Distinct().ToList();
+        var sums = await db.StockEntries.AsNoTracking()
+            .Where(e => articleIds.Contains(e.ArticleId) && locationIds.Contains(e.LocationId))
+            .GroupBy(e => new { e.ArticleId, e.LocationId })
+            .Select(g => new { g.Key.ArticleId, g.Key.LocationId, Total = g.Sum(e => e.Delta) })
+            .ToListAsync(cancellationToken);
+        var byPair = sums.ToDictionary(s => (s.ArticleId, s.LocationId), s => s.Total);
+        foreach (var (lineId, articleId, locationId) in wanted)
+        {
+            result[lineId] = byPair.GetValueOrDefault((articleId, locationId));
+        }
+
+        return result;
+    }
+
     /// <summary>The number without trailing zeros (the database returns 2.500 for 2.5).</summary>
     public static decimal Plain(decimal value) => value / 1.0000000000000000000000000000m;
 
@@ -121,6 +169,7 @@ public sealed record MovementResponse(
         var revert = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
             .Select(m => new { m.Id, m.Number, m.Status }).FirstOrDefaultAsync(cancellationToken);
 
+        var available = await AvailableAsync(db, movement, cancellationToken);
         var isDelivery = movement.Type == MovementType.Delivery;
         var lines = movement.Lines.OrderBy(l => l.Position).Select(line => new MovementLineResponse(
             line.Id,
@@ -134,7 +183,7 @@ public sealed record MovementResponse(
                 : null,
             line.EnteredAs is { } entered ? (entered == EnteredAs.Change ? "change" : "newCount") : null,
             line.BaseStock is { } baseStock ? Plain(baseStock) : null,
-            null)).ToList();
+            available.TryGetValue(line.Id, out var stock) ? Plain(stock) : null)).ToList();
 
         return new MovementResponse(
             movement.Id,

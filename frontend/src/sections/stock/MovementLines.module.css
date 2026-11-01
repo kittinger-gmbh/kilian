@@ -208,3 +208,11 @@
   text-align: right;
   font-weight: 600;
 }
+
+/* The marker of the field a correction line was entered in ("eingegeben"). */
+.entered {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
