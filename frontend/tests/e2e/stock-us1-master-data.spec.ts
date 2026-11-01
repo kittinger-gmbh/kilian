@@ -50,8 +50,9 @@ test.describe("Stock US1: locations and movement reasons", () => {
   test("the admin tiles and sidebar lead to Lagerorte and Bewegungsgründe", async ({ page }) => {
     await signInAs(page, "/admin");
 
-    const locations = page.getByRole("link", { name: /Lagerorte/ }).first();
-    const reasons = page.getByRole("link", { name: /Bewegungsgründe/ }).first();
+    // The tiles of the page content (the sidebar repeats the same links without counts).
+    const locations = page.getByRole("main").getByRole("link", { name: /Lagerorte/ });
+    const reasons = page.getByRole("main").getByRole("link", { name: /Bewegungsgründe/ });
     await expect(locations).toBeVisible();
     await expect(reasons).toBeVisible();
     await expect(locations).toContainText("aktiv");

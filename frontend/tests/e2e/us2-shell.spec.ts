@@ -136,7 +136,13 @@ test.describe("US2 shell", () => {
     await expectActiveSection(page, t("nav.start"));
 
     await openMenu(page);
-    await expect(mainNav(page).getByRole("link")).toHaveText(SECTIONS.map((s) => s.label));
+    // The active section's entries follow it in the menu: on the Start page the stock entries (feature 005).
+    const startEntries = ["Lieferung erfassen", "Umlagern", "Korrektur", "Lagerbewegungen"];
+    await expect(mainNav(page).getByRole("link")).toHaveText(
+      SECTIONS.flatMap((s) =>
+        s.label === t("nav.start") ? [s.label, ...startEntries] : [s.label],
+      ),
+    );
     await expect(mainNav(page).locator('[aria-current="page"]')).toHaveText(t("nav.start"));
     await expect(menu(page).getByText(t("user.signedInAs", { name: ADMIN_NAME }))).toBeVisible();
 

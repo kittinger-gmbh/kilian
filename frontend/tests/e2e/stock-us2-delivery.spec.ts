@@ -11,7 +11,16 @@ import { t } from "../../src/i18n/de";
 // The scanner is simulated with `keyboard.type(ean)` followed by Enter within 50 ms (a scanner types fast).
 
 const tag = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
-const EAN = "4006381333931";
+/** A valid EAN-13 of its own: an article of an earlier run that keeps a fixed EAN would make the lookup answer "other vendor". */
+function ean13(): string {
+  const body = `${Math.floor(Math.random() * 1e12)}`.padStart(12, "0");
+  const sum = [...body].reduce(
+    (total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3),
+    0,
+  );
+  return body + ((10 - (sum % 10)) % 10);
+}
+const EAN = ean13();
 
 async function signInAs(page: Page, path: string, persona = "user") {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}as=${persona}`);
@@ -53,6 +62,30 @@ async function create(
   return (await response.json()) as { id: string };
 }
 
+/**
+ * A proceeds account number is unique within 4000–4999, and every spec draws from that range: a number taken by an earlier
+ * run or another spec is drawn again (400), up to 20 times.
+ */
+async function createAccount(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  taxRateId: string,
+  name: string,
+) {
+  let response = await request.post("/api/proceeds-accounts", {
+    headers,
+    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+  });
+  for (let attempt = 1; response.status() === 400 && attempt < 20; attempt++) {
+    response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    });
+  }
+  expect(response.status(), "/api/proceeds-accounts").toBe(201);
+  return (await response.json()) as { id: string };
+}
+
 interface Seed {
   vendorId: string;
   vendorName: string;
@@ -69,11 +102,12 @@ async function seed(request: APIRequestContext): Promise<Seed> {
   const rate = await create(request, headers, "/api/tax-rates", {
     percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
   });
-  const account = await create(request, headers, "/api/proceeds-accounts", {
-    accountNumber: 4000 + Math.floor(Math.random() * 1000),
-    name: `E2E Erlöse Lager ${tag} ${Math.random().toString(36).slice(2, 6)}`,
-    taxRateId: rate.id,
-  });
+  const account = await createAccount(
+    request,
+    headers,
+    rate.id,
+    `E2E Erlöse Lager ${tag} ${Math.random().toString(36).slice(2, 6)}`,
+  );
   const vendorName = `Dekowelt ${tag}`;
   const vendor = await create(request, headers, "/api/vendors", {
     name: vendorName,
@@ -109,7 +143,7 @@ async function remove(request: APIRequestContext, headers: Record<string, string
   await request.delete(path, { headers: { ...headers, "If-Match": etag } });
 }
 
-/** Removes what the seed created; articles of the test first (a vendor with articles stays). */
+/** Removes what the seed created; articles of the test first. A vendor in a finalized delivery stays (the API refuses it). */
 async function cleanUp(request: APIRequestContext, seeded: Seed) {
   const headers = await adminHeaders(request);
   const articles = (await (
@@ -125,6 +159,12 @@ async function cleanUp(request: APIRequestContext, seeded: Seed) {
   await remove(request, headers, `/api/proceeds-accounts/${seeded.accountId}`);
   await remove(request, headers, `/api/tax-rates/${seeded.rateId}`);
 }
+
+/** The lines of the delivery: a table, on phones a list of cards (both labelled "Artikel dieser Lagerbewegung"). */
+const lines = (page: Page) =>
+  page
+    .getByRole("table", { name: t("stock.lines.caption") })
+    .or(page.getByRole("list", { name: t("stock.lines.caption") }));
 
 /** A scanner: the EAN as fast typing, then Enter. */
 async function scan(page: Page, ean: string) {
@@ -177,9 +217,8 @@ test.describe("Stock US2: record a delivery", () => {
       await expect
         .poll(() => new URL(page.url()).pathname)
         .toMatch(/^\/start\/lagerbewegungen\/[0-9a-f-]+$/);
-      await expect(page.getByRole("table", { name: "Artikel dieser Lagerbewegung" })).toContainText(
-        `Stumpenkerze rot ${tag}`,
-      );
+      // The lines are a table, on phones a list of cards with the same name.
+      await expect(lines(page)).toContainText(`Stumpenkerze rot ${tag}`);
 
       // A text search with one hit: the preview; choose the row with the keyboard.
       await lookup.focus();
@@ -202,7 +241,7 @@ test.describe("Stock US2: record a delivery", () => {
         })
         .press("Tab");
       await page.getByRole("alertdialog").getByRole("button", { name: "Übernehmen" }).click();
-      await expect(page.getByText(t("stock.autosave.saved"))).toBeVisible();
+      await expect(page.getByText(t("stock.autosave.saved"), { exact: true })).toBeVisible();
 
       // Reload in the middle: the draft and its counts are still there.
       await page.reload();
@@ -223,7 +262,9 @@ test.describe("Stock US2: record a delivery", () => {
       await page.goto(
         `/artikelverwaltung/artikel?q=${encodeURIComponent(`Stumpenkerze rot ${tag}`)}&as=user`,
       );
-      await expect(page.getByRole("link", { name: `Stumpenkerze rot ${tag}` })).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: `Stumpenkerze rot ${tag}`, exact: true }),
+      ).toBeVisible();
       await expectNoHorizontalScroll(page);
     } finally {
       await cleanUp(request, seeded);

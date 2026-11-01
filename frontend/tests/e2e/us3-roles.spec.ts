@@ -23,9 +23,16 @@ async function openMenu(page: Page) {
   await expect(mainNav(page)).toBeVisible();
 }
 
+/** The phone menu lists the entries of the active section below it: on the Start page the stock entries (feature 005). */
+const START_ENTRIES = ["Lieferung erfassen", "Umlagern", "Korrektur", "Lagerbewegungen"];
+
 async function expectTabs(page: Page, labels: string[]) {
   await openMenu(page);
-  await expect(mainNav(page).getByRole("link")).toHaveText(labels);
+  const onStart = isPhone(page) && new URL(page.url()).pathname === "/start";
+  const expected = onStart
+    ? labels.flatMap((label) => (label === t("nav.start") ? [label, ...START_ENTRIES] : [label]))
+    : labels;
+  await expect(mainNav(page).getByRole("link")).toHaveText(expected);
 }
 
 async function expectNoAxeViolations(page: Page) {
@@ -142,6 +149,12 @@ test.describe("US3 roles", () => {
           "articles.view",
           "articles.edit",
           "articles.delete",
+          "stockLocations.view",
+          "stockLocations.manage",
+          "movementReasons.view",
+          "movementReasons.manage",
+          "stockMovements.view",
+          "stockMovements.edit",
         ],
       },
       user: {
@@ -155,6 +168,10 @@ test.describe("US3 roles", () => {
           "taxRates.view",
           "proceedsAccounts.view",
           "categories.view",
+          "stockLocations.view",
+          "movementReasons.view",
+          "stockMovements.view",
+          "stockMovements.edit",
         ],
       },
       norole: { role: null, permissions: [] },

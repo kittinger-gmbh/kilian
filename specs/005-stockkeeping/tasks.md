@@ -104,7 +104,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 - [X] T030 [US1] Implement `backend/src/Kilian.Api/MovementReasons/` the same way (no stock rule); every change, status change and delete of a row with `FixedKind` → 409 `fixedReason` before any other check; `fixedKind` in responses as `purchase|sale|transfer|reversal|null`. Until T025 and the reason part of T027 pass, then run T023. — Model: Haiku
 - [X] T031 [P] [US1] Build `frontend/src/sections/admin/stockLocations/` (`StockLocationsPage.tsx`, `StockLocationList.tsx`, `StockLocationFormDialog.tsx`, `StockLocationDetailsPage.tsx`, `useStockLocations.ts`, `confirmTexts.ts`, `stockLocationHistory.ts`) by copying `frontend/src/sections/admin/vendors/` without the factor, with the texts of the UI contract; until the location part of T026 passes. — Model: Haiku
 - [X] T032 [P] [US1] Build `frontend/src/sections/admin/movementReasons/` the same way, plus the "Fest" badge (text, `badge` style of the guidelines), the two notes and no row/detail actions for fixed reasons; until the reason part of T026 passes. — Model: Haiku
-- [ ] T033 [US1] Make T028 pass against the locally built image (build and start the image as in T101–T102). — Model: Haiku
+- [X] T033 [US1] Make T028 pass against the locally built image (build and start the image as in T101–T102). — Model: Haiku
 
 **Checkpoint**: Master data usable; the MVP can be demonstrated in the admin section.
 
@@ -140,7 +140,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 - [X] T050 [P] [US2] Implement `frontend/src/sections/stock/ArticleLookupField.tsx`, `LookupPreviewDialog.tsx` and `CreateArticlePrompt.tsx` until T039 passes. — Model: Haiku
 - [X] T051 [US2] Implement `frontend/src/sections/stock/movementDocument.ts` (editor state ⇄ save body, client-side line ids via `crypto.randomUUID()`, client validation mirroring the server codes), `useMovement.ts` (load by id, hold state, apply server responses), `DeliveryHeader.tsx`, `MovementLines.tsx` (+ `.module.css`, delivery columns), `FinalizeDialog.tsx`, and `frontend/src/sections/stock/MovementEditorPage.tsx` (+ `.module.css`) per [contracts/ui-routes.md](./contracts/ui-routes.md#movement-editor-startlieferung-startumlagern-startkorrektur-drafts) and research R12/R13: title, header, lookup field, lines table, sticky action bar (autosave status, "Verwerfen", "Abschließen"), `?addArticle` handling, the finalize flow and the read-only redirect to the details page for finalized movements. Until T043 passes. Depends on T042, T049, T050. — Model: Sonnet
 - [X] T052 [US2] Extend `frontend/src/sections/articles/ArticleFormPage.tsx` with the presets and `returnTo` handling until T044 passes. — Model: Haiku
-- [ ] T053 [US2] Make T045 pass against the locally built image. — Model: Haiku
+- [X] T053 [US2] Make T045 pass against the locally built image. — Model: Haiku
 
 **Checkpoint**: Deliveries can be recorded and finalized; stock exists in the ledger.
 
@@ -163,7 +163,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 
 - [X] T058 [US3] Implement `DELETE /api/stock-movements/{id}` in `backend/src/Kilian.Api/Stock/StockMovementEndpoints.cs` (draft only, `If-Match`, `Deleted` history entry with the lines, cascade delete) and return the current movement as body of every 412 on movements (`MovementPreconditionFailed`), until T054 passes; then run T023. — Model: Haiku
 - [X] T059 [US3] Extend `frontend/src/sections/stock/useAutosave.ts` and `MovementEditorPage.tsx` with the 412/404/`notDraft` paths, the leave guard and the discard flow (`ConfirmDialog`), and the draft stamp line, until T055 and T056 pass. — Model: Haiku
-- [ ] T060 [US3] Make T057 pass against the locally built image. — Model: Haiku
+- [X] T060 [US3] Make T057 pass against the locally built image. — Model: Haiku
 
 **Checkpoint**: Drafts are safe for reloads, devices and simultaneous edits.
 
@@ -185,7 +185,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 
 - [X] T064 [US4] Extend `backend/src/Kilian.Api/Articles/ArticleQuery.cs`, `ArticlePage.cs`, `ArticleResponse.cs`, `ArticleDetails.cs` and `ArticleEndpoints.cs`: parse `stock` and `stockLocationId`; filters as subqueries on `StockEntries` (`SUM(Delta)` per article `> 0` / `= 0`; at the location `> 0`); `stockTotal` (and `stockAtLocation`) by one grouped query over the page's ids; `stock` block in the single read. Until T061 passes; then run T023. — Model: Haiku
 - [X] T065 [US4] Extend `frontend/src/sections/articles/ArticleTable.tsx`, `ArticleFilters.tsx`, `articleQuery.ts`, `useArticleList.ts`, `ArticleSearchPage.tsx` and `ArticleDetailsPage.tsx` with the column, filters and block, using `formatQuantity`, until T062 passes. — Model: Haiku
-- [ ] T066 [US4] Make T063 pass against the locally built image. — Model: Haiku
+- [X] T066 [US4] Make T063 pass against the locally built image. — Model: Haiku
 
 **Checkpoint**: Stock is visible and filterable.
 

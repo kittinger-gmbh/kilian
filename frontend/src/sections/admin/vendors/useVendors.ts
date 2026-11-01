@@ -26,8 +26,11 @@ export type UpdateResult = SubmitResult | { kind: "conflict" } | { kind: "gone" 
 
 export type ActiveResult = { kind: "saved" | "conflict" | "gone" | "failed" };
 
-/** Outcome of a delete: `hasArticles` (409) carries how many articles still reference the vendor. */
-export type DeleteResult = ActiveResult | { kind: "hasArticles"; count: number };
+/** Outcome of a delete: `hasArticles` and `hasStockMovements` (409) carry how many articles or deliveries still reference the vendor. */
+export type DeleteResult =
+  | ActiveResult
+  | { kind: "hasArticles"; count: number }
+  | { kind: "hasStockMovements"; count: number };
 
 export interface VendorDetails {
   vendor: VendorListItem;
@@ -112,7 +115,7 @@ async function writeActive(
   }
 }
 
-/** DELETE with If-Match. 412 -> "conflict", 404 -> "gone", 409 hasArticles. Does not touch any list. */
+/** DELETE with If-Match. 412 -> "conflict", 404 -> "gone", 409 hasArticles / hasStockMovements. Does not touch any list. */
 async function deleteVendor(api: ApiClient, id: string, etag: string): Promise<DeleteResult> {
   try {
     await api.send<void>("DELETE", `/api/vendors/${encodeURIComponent(id)}`, { etag });
@@ -122,6 +125,9 @@ async function deleteVendor(api: ApiClient, id: string, etag: string): Promise<D
     if (error instanceof NotFoundError) return { kind: "gone" };
     if (error instanceof ConflictError && error.code === "hasArticles") {
       return { kind: "hasArticles", count: error.count ?? 0 };
+    }
+    if (error instanceof ConflictError && error.code === "hasStockMovements") {
+      return { kind: "hasStockMovements", count: error.count ?? 0 };
     }
     return { kind: "failed" };
   }

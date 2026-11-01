@@ -227,6 +227,8 @@ export const de = {
   "vendors.deleted": "Lieferant „{name}“ wurde gelöscht.",
   "vendors.hasArticles":
     "Der Lieferant „{name}“ hat noch {count} Artikel und kann nicht gelöscht werden. Sie können ihn stattdessen deaktivieren oder zuerst seine Artikel löschen.",
+  "vendors.hasStockMovements":
+    "Der Lieferant „{name}“ kommt in {count} Lieferungen vor und kann nicht gelöscht werden.",
   "vendors.deactivate.title": "Lieferant deaktivieren?",
   "vendors.deactivate.body":
     "{name} wird deaktiviert. Bei neuen Artikeln kann dieser Lieferant nicht mehr ausgewählt werden. Vorhandene Artikel und Bestände bleiben unverändert, und der Lieferant kann jederzeit wieder aktiviert werden.",

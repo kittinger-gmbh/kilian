@@ -32,6 +32,14 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** On a phone the quick filters sit behind the "Filter" disclosure; opens it when it is closed. */
+async function openFilters(page: Page) {
+  const toggle = page.getByRole("button", { name: /^Filter( \(\d+\))?$/ });
+  if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false") {
+    await toggle.click();
+  }
+}
+
 /** Set-up and clean-up only, as Admin, through the API. */
 async function adminHeaders(request: APIRequestContext) {
   const token = (await (await request.get("/test-auth/token?as=admin")).json()) as {
@@ -49,6 +57,30 @@ async function create(
   const response = await request.post(path, { headers, data });
   expect(response.status(), path).toBe(201);
   return (await response.json()) as { id: string; etag?: string };
+}
+
+/**
+ * A proceeds account number is unique within 4000–4999, and every spec draws from that range: a number taken by an earlier
+ * run or another spec is drawn again (400), up to 20 times.
+ */
+async function createAccount(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  taxRateId: string,
+  name: string,
+) {
+  let response = await request.post("/api/proceeds-accounts", {
+    headers,
+    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+  });
+  for (let attempt = 1; response.status() === 400 && attempt < 20; attempt++) {
+    response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    });
+  }
+  expect(response.status(), "/api/proceeds-accounts").toBe(201);
+  return (await response.json()) as { id: string };
 }
 
 interface Seed {
@@ -70,11 +102,12 @@ async function seed(request: APIRequestContext): Promise<Seed> {
   const rate = await create(request, headers, "/api/tax-rates", {
     percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
   });
-  const account = await create(request, headers, "/api/proceeds-accounts", {
-    accountNumber: 4000 + Math.floor(Math.random() * 1000),
-    name: `E2E Erlöse Bestand ${tag} ${Math.random().toString(36).slice(2, 6)}`,
-    taxRateId: rate.id,
-  });
+  const account = await createAccount(
+    request,
+    headers,
+    rate.id,
+    `E2E Erlöse Bestand ${tag} ${Math.random().toString(36).slice(2, 6)}`,
+  );
   const vendorName = `Dekowelt Bestand ${tag}`;
   const vendor = await create(request, headers, "/api/vendors", {
     name: vendorName,
@@ -158,13 +191,14 @@ test.describe("Stock US4: stock on articles", () => {
 
     // The list: the column and the quick filter "Mit Bestand" / "Ohne Bestand".
     await signInAs(page, `/artikelverwaltung/artikel?q=${encodeURIComponent(seeded.articleName)}`);
-    await expect(page.getByRole("link", { name: seeded.articleName })).toBeVisible();
+    await expect(page.getByRole("link", { name: seeded.articleName, exact: true })).toBeVisible();
     await expect(page.getByRole("table")).toContainText("2,5");
+    await openFilters(page);
     await page.getByRole("combobox", { name: t("articles.filter.stock") }).selectOption({
       label: t("articles.filter.stock.noStock"),
     });
     await expect(page).toHaveURL(/stock=noStock/);
-    await expect(page.getByRole("link", { name: seeded.articleName })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: seeded.articleName, exact: true })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
 
     // The advanced search: stock "Mit Bestand" at the first location shows the figure per location.
@@ -178,7 +212,7 @@ test.describe("Stock US4: stock on articles", () => {
     await expect(result).toContainText(
       `${t("articles.column.stockAt", { location: seeded.locationNames[0] ?? "" })}`,
     );
-    await expect(result.getByRole("link", { name: seeded.articleName })).toBeVisible();
+    await expect(result.getByRole("link", { name: seeded.articleName, exact: true })).toBeVisible();
     await expectNoAxeViolations(page);
   });
 });

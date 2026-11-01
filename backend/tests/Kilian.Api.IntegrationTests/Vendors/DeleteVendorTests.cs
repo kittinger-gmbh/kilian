@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Kilian.Api.IntegrationTests.Articles;
+using Kilian.Api.IntegrationTests.Stock;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 
@@ -16,11 +17,13 @@ public sealed class DeleteVendorTests : IClassFixture<KilianFactory>
 
     private readonly KilianFactory _factory;
     private readonly ArticleApi _articles;
+    private readonly StockApi _stock;
 
     public DeleteVendorTests(KilianFactory factory)
     {
         _factory = factory;
         _articles = new ArticleApi(factory);
+        _stock = new StockApi(factory);
     }
 
     private sealed record Created(Guid Id, string Name, string ETag);
@@ -398,5 +401,27 @@ public sealed class DeleteVendorTests : IClassFixture<KilianFactory>
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(0, await RowCount(seed.VendorId));
+    }
+
+    // ---- Stock movements (data-model.md, contracts/ui-routes.md): a vendor in any delivery is refused with hasStockMovements ----
+
+    [Fact]
+    public async Task Delete_VendorInADelivery_Is409HasStockMovementsWithTheCount_AndNothingChanges()
+    {
+        using var client = Admin();
+        var vendor = await CreateVendor(client);
+        var location = await _stock.CreateLocation(client);
+        await _stock.CreateDraft(client, StockApi.Delivery(vendor.Id, [location.Id]));
+        var history = await HistoryCount(vendor.Id);
+
+        var response = await Delete(client, vendor.Id, vendor.ETag);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasStockMovements", problem.GetProperty("code").GetString());
+        Assert.Equal(1, problem.GetProperty("count").GetInt32());
+        Assert.Equal(1, await RowCount(vendor.Id));
+        Assert.Equal(history, await HistoryCount(vendor.Id));
+        Assert.True(await InList(client, vendor.Id));
     }
 }

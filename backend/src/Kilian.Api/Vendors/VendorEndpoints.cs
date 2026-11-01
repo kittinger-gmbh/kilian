@@ -314,12 +314,18 @@ public static class VendorEndpoints
         }
 
         // Research R8, R9: a vendor with articles of any status is refused before it is removed. The foreign key of the
-        // articles is the backstop (see the catch below).
+        // articles is the backstop (see the catch below). A vendor in any delivery (data-model.md) is refused the same way.
         var logger = loggers.CreateLogger("Kilian.Api.Vendors");
         var articles = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, cancellationToken);
         if (articles > 0)
         {
             return HasArticles(logger, id, articles);
+        }
+
+        var movements = await db.StockMovements.AsNoTracking().CountAsync(m => m.VendorId == id, cancellationToken);
+        if (movements > 0)
+        {
+            return HasStockMovements(logger, id, movements);
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
@@ -347,15 +353,22 @@ public static class VendorEndpoints
         }
         catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
         {
-            // An article was created between the count and the delete: the foreign key refuses the delete and nothing is written.
+            // An article or a delivery was created between the count and the delete: the foreign key refuses the delete and
+            // nothing is written.
             db.ChangeTracker.Clear();
             var count = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, cancellationToken);
-            if (count == 0)
+            if (count > 0)
+            {
+                return HasArticles(logger, id, count);
+            }
+
+            var deliveries = await db.StockMovements.AsNoTracking().CountAsync(m => m.VendorId == id, cancellationToken);
+            if (deliveries == 0)
             {
                 throw;
             }
 
-            return HasArticles(logger, id, count);
+            return HasStockMovements(logger, id, deliveries);
         }
 
         logger.LogInformation("Vendor {VendorId} {Event}", id, HistoryEvent.Deleted);
@@ -443,6 +456,14 @@ public static class VendorEndpoints
         return Results.Problem(
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["code"] = "hasArticles", ["count"] = count });
+    }
+
+    private static IResult HasStockMovements(ILogger logger, Guid id, int count)
+    {
+        logger.LogInformation("Vendor {VendorId} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasStockMovements");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasStockMovements", ["count"] = count });
     }
 
     /// <summary>Active articles of one vendor (research R9); the list counts them in one grouped query instead.</summary>

@@ -25,13 +25,14 @@
 /* Header fields: one row from 768 px, stacked below. */
 .header {
   display: grid;
-  grid-template-columns: 1fr;
+  /* minmax(0, …): a select as wide as its longest option must not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 @media (min-width: 768px) {
   .header {
-    grid-template-columns: minmax(12rem, 20rem) 1fr;
+    grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr);
     align-items: start;
   }
 }
@@ -40,6 +41,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
 }
 
 .field label,
@@ -48,6 +50,8 @@
 }
 
 .field select {
+  width: 100%;
+  max-width: 100%;
   min-height: 2.75rem;
   padding: 0.5rem 0.625rem;
   border: 1px solid var(--color-border);

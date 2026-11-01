@@ -82,10 +82,16 @@ export default function VendorsPage() {
         setMessage({ tone: "warning", text: t("vendors.conflict") });
       } else if (result.kind === "hasArticles") {
         failure(t("vendors.hasArticles", { name: vendor.name, count: result.count }));
+      } else if (result.kind === "hasStockMovements") {
+        failure(t("vendors.hasStockMovements", { name: vendor.name, count: result.count }));
       } else {
         failure(t("vendors.gone"));
       }
-      if (result.kind !== "conflict" && result.kind !== "hasArticles") {
+      if (
+        result.kind !== "conflict" &&
+        result.kind !== "hasArticles" &&
+        result.kind !== "hasStockMovements"
+      ) {
         focusTarget.current = { id: neighbour?.id ?? null };
       }
       setPending(null);

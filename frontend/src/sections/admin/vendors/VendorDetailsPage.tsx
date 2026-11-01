@@ -111,6 +111,11 @@ export default function VendorDetailsPage() {
         tone: "error",
         text: t("vendors.hasArticles", { name: vendor.name, count: result.count }),
       });
+    } else if (result.kind === "hasStockMovements") {
+      setMessage({
+        tone: "error",
+        text: t("vendors.hasStockMovements", { name: vendor.name, count: result.count }),
+      });
     } else if (result.kind === "gone") {
       leave({ tone: "error", text: t("vendors.gone") });
     } else if (result.kind === "conflict") {

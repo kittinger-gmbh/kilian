@@ -51,6 +51,30 @@ async function create(
   return (await response.json()) as { id: string };
 }
 
+/**
+ * A proceeds account number is unique within 4000–4999, and every spec draws from that range: a number taken by an earlier
+ * run or another spec is drawn again (400), up to 20 times.
+ */
+async function createAccount(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  taxRateId: string,
+  name: string,
+) {
+  let response = await request.post("/api/proceeds-accounts", {
+    headers,
+    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+  });
+  for (let attempt = 1; response.status() === 400 && attempt < 20; attempt++) {
+    response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    });
+  }
+  expect(response.status(), "/api/proceeds-accounts").toBe(201);
+  return (await response.json()) as { id: string };
+}
+
 interface Seed {
   vendorId: string;
   vendorName: string;
@@ -66,11 +90,12 @@ async function seed(request: APIRequestContext): Promise<Seed> {
   const rate = await create(request, headers, "/api/tax-rates", {
     percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
   });
-  const account = await create(request, headers, "/api/proceeds-accounts", {
-    accountNumber: 4000 + Math.floor(Math.random() * 1000),
-    name: `E2E Erlöse Drafts ${tag} ${Math.random().toString(36).slice(2, 6)}`,
-    taxRateId: rate.id,
-  });
+  const account = await createAccount(
+    request,
+    headers,
+    rate.id,
+    `E2E Erlöse Drafts ${tag} ${Math.random().toString(36).slice(2, 6)}`,
+  );
   const vendorName = `Dekowelt Entwurf ${tag}`;
   const vendor = await create(request, headers, "/api/vendors", {
     name: vendorName,
@@ -123,7 +148,7 @@ async function startDelivery(page: Page, seeded: Seed): Promise<string> {
   for (const name of seeded.locationNames) {
     await page.getByRole("checkbox", { name }).check();
   }
-  await expect(page.getByText(t("stock.autosave.saved"))).toBeVisible();
+  await expect(page.getByText(t("stock.autosave.saved"), { exact: true })).toBeVisible();
   await expect
     .poll(() => new URL(page.url()).pathname)
     .toMatch(/^\/start\/lagerbewegungen\/[0-9a-f-]+$/);
@@ -185,7 +210,7 @@ test.describe("Stock US3: drafts survive reloads and can be discarded", () => {
       const otherPage = await other.newPage();
       await signInAs(otherPage, address);
       await otherPage.getByRole("checkbox", { name: seeded.locationNames[1] ?? "" }).uncheck();
-      await expect(otherPage.getByText(t("stock.autosave.saved"))).toBeVisible();
+      await expect(otherPage.getByText(t("stock.autosave.saved"), { exact: true })).toBeVisible();
 
       // The first context now changes the stale draft (Regal off): the conflict warning, and the current state is shown.
       await page.getByRole("checkbox", { name: seeded.locationNames[0] ?? "" }).uncheck();
