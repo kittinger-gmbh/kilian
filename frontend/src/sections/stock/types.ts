@@ -2,7 +2,7 @@ import type { components } from "../../api/schema";
 
 /**
  * Shapes of the stockkeeping API, aliased from the generated `api/schema.d.ts` (no hand-written copies).
- * Movement shapes (StockMovement, StockMovementLine, …) are added here once the movement endpoints generate them.
+ * `StockMovementListItem` is added with the list endpoint (US7).
  */
 export type StockLocation = components["schemas"]["StockLocation"];
 export type StockLocationDetails = components["schemas"]["StockLocationDetails"];
@@ -11,3 +11,19 @@ export type MovementReasonDetails = components["schemas"]["MovementReasonDetails
 export type FixedKind = components["schemas"]["FixedKind"];
 export type LookupArticle = components["schemas"]["LookupArticle"];
 export type ArticleLookupResult = components["schemas"]["ArticleLookupResult"];
+export type MovementType = components["schemas"]["MovementType"];
+export type MovementStatus = components["schemas"]["MovementStatus"];
+export type MovementStamp = components["schemas"]["MovementStamp"];
+export type MovementRef = components["schemas"]["MovementRef"];
+export type ReasonRef = components["schemas"]["ReasonRef"];
+export type VendorRef = components["schemas"]["VendorRef"];
+export type LocationRef = components["schemas"]["LocationRef"];
+export type LineArticle = components["schemas"]["LineArticle"];
+export type LineCountResponse = components["schemas"]["LineCountResponse"];
+export type StockMovement = components["schemas"]["StockMovement"];
+export type StockMovementLine = components["schemas"]["StockMovementLine"];
+export type StockMovementCreate = components["schemas"]["StockMovementCreate"];
+export type StockMovementDocument = components["schemas"]["StockMovementDocument"];
+/** One line of a save body (`StockMovementDocument["lines"]`). */
+export type StockMovementDocumentLine = StockMovementDocument["lines"][number];
+export type MovementRefusal = components["schemas"]["MovementRefusal"];

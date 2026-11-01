@@ -1,6 +1,635 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { ConflictError, createApiClient, type ApiClient } from "../../api/client";
+import { useAuth } from "../../auth/authContext";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
+import { useSession } from "../../session/sessionContext";
+import { ArticleLookupField } from "./ArticleLookupField";
+import { FinalizeDialog } from "./FinalizeDialog";
+import { MovementLines } from "./MovementLines";
+import {
+  cellKey,
+  countsAt,
+  emptyState,
+  missingHeaderFields,
+  newLine,
+  readCell,
+  toDocument,
+  toEditorState,
+  validate,
+  type EditorArticle,
+  type EditorState,
+  type HeaderPatch,
+} from "./movementDocument";
+import { movementKinds } from "./movementKinds";
+import type {
+  ArticleLookupResult,
+  LocationRef,
+  MovementType,
+  StockMovement,
+  StockMovementDocument,
+  VendorRef,
+} from "./types";
+import { useAutosave } from "./useAutosave";
+import { useDecimalConfirm } from "./useDecimalConfirm";
+import { useMovement } from "./useMovement";
+import styles from "./MovementEditorPage.module.css";
 
-/** Placeholder until the movement editor is built (T051). */
+const LIST = "/start/lagerbewegungen";
+/** The status bar sits above the sticky action bar. */
+const STATUS_BAR_OFFSET = "4.5rem";
+
+/** Which type an entry route (`/start/lieferung`, …) starts. */
+function typeOfPath(pathname: string): MovementType {
+  if (pathname.startsWith("/start/umlagern")) return "transfer";
+  if (pathname.startsWith("/start/korrektur")) return "correction";
+  return "delivery";
+}
+
+type Lists =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; vendors: VendorRef[]; locations: LocationRef[] };
+
+/** The vendors and locations the headers offer (active ones; chosen deactivated ones are added by the header). */
+function useEditorLists(api: ApiClient): Lists {
+  const [lists, setLists] = useState<Lists>({ status: "loading" });
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      api.getJson<VendorRef[]>("/api/vendors"),
+      api.getJson<LocationRef[]>("/api/stock-locations"),
+    ]).then(
+      ([vendors, locations]) => {
+        if (!cancelled) setLists({ status: "ready", vendors, locations });
+      },
+      () => {
+        if (!cancelled) setLists({ status: "error" });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+  return lists;
+}
+
+/**
+ * The movement editor (`/start/lieferung`, `/start/umlagern`, `/start/korrektur`, `/start/lagerbewegungen/:id`; ui-routes
+ * "Movement editor"). This component loads what is needed and chooses what to show; the editing itself is `MovementEditor`.
+ */
 export function MovementEditorPage() {
-  return <h1>{t("stock.movement.title")}</h1>;
+  const { id } = useParams();
+  const { pathname } = useLocation();
+  const { client, account, scopes, onSessionExpired } = useAuth();
+  const api = useMemo(
+    () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
+    [client, account, scopes, onSessionExpired],
+  );
+  const movement = useMovement(api, id);
+  const lists = useEditorLists(api);
+  const [message, setMessage] = useState<StatusMessage | null>(null);
+  const dismissMessage = useCallback(() => setMessage(null), []);
+
+  const { state } = movement;
+  let body: ReactNode;
+  if (state.status === "gone") {
+    body = (
+      <>
+        <h1>{t("stock.movement.title")}</h1>
+        <p role="alert" className={styles.error}>
+          {t("stock.gone")}
+        </p>
+      </>
+    );
+  } else if (state.status === "error" || lists.status === "error") {
+    body = (
+      <>
+        <h1>{t("stock.movement.title")}</h1>
+        <p role="alert" className={styles.error}>
+          {t("error.network.body")}
+        </p>
+      </>
+    );
+  } else if (state.status === "loading" || lists.status === "loading") {
+    body = (
+      <>
+        <h1>{t("stock.movement.title")}</h1>
+        <p>{t("loading")}</p>
+      </>
+    );
+  } else if (state.status === "ready" && state.movement.status === "finalized") {
+    // The details page of finalized movements (US7, T089) takes over here.
+    body = (
+      <h1>
+        {t("stock.title.draft", {
+          type: t(`stock.type.${state.movement.type}`),
+          number: Number(state.movement.number),
+        })}
+      </h1>
+    );
+  } else {
+    body = (
+      <MovementEditor
+        key={movement.key}
+        api={api}
+        type={typeOfPath(pathname)}
+        movement={state.status === "ready" ? state.movement : null}
+        vendors={lists.vendors}
+        locations={lists.locations}
+        setMessage={setMessage}
+        onCreated={movement.markCreated}
+        onFinalized={movement.replace}
+      />
+    );
+  }
+
+  return (
+    <section
+      className={styles.page}
+      style={{ "--status-bar-offset": STATUS_BAR_OFFSET } as CSSProperties}
+    >
+      {body}
+      <StatusBar message={message} onDismiss={dismissMessage} />
+    </section>
+  );
+}
+
+interface MovementEditorProps {
+  api: ApiClient;
+  /** The type of a movement that was not saved yet; a stored movement brings its own. */
+  type: MovementType;
+  movement: StockMovement | null;
+  vendors: VendorRef[];
+  locations: LocationRef[];
+  setMessage: (message: StatusMessage | null) => void;
+  /** The first save created the draft (the page must not load it again). */
+  onCreated: (id: string) => void;
+  /** The movement was booked; the page shows it as finalized. */
+  onFinalized: (movement: StockMovement) => void;
+}
+
+/** The refusals of finalizing that point at what the user can fix on this page. */
+const FIXABLE = new Set(["incomplete", "noLines", "zeroQuantity", "articleDeleted"]);
+
+function MovementEditor({
+  api,
+  type,
+  movement,
+  vendors,
+  locations,
+  setMessage,
+  onCreated,
+  onFinalized,
+}: MovementEditorProps) {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const session = useSession();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const [initial] = useState(() => (movement ? toEditorState(movement) : emptyState(type)));
+  const [state, setState] = useState<EditorState>(initial);
+  const stateRef = useRef(initial);
+  /** The last document handed to autosave, so changes that do not alter it (a decimal still waiting) cost no request. */
+  const [initialJson] = useState(() => JSON.stringify(toDocument(initial, () => true)));
+  const pushed = useRef(initialJson);
+  const decimals = useDecimalConfirm();
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [number, setNumber] = useState<number | null>(movement ? Number(movement.number) : null);
+  const [showProblems, setShowProblems] = useState(false);
+  const [problemFocus, setProblemFocus] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<{ lineId: string; nonce: number } | null>(null);
+  const focusNonce = useRef(0);
+  const [removal, setRemoval] = useState<{ locationId: string; count: number } | null>(null);
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+
+  const kind = movementKinds[state.type];
+  const draftId = movement?.id ?? createdId;
+
+  const autosave = useAutosave<StockMovementDocument>({
+    type: state.type,
+    client: api,
+    draftId: movement?.id ?? null,
+    etag: movement?.etag ?? null,
+    onCreated: (id) => {
+      setCreatedId(id);
+      onCreated(id);
+      // The same page, now at the draft's address: no extra history entry, the focus stays where it is.
+      void navigate(`${LIST}/${id}`, { replace: true });
+    },
+    onSaved: ({ data }) => {
+      if (data?.number !== undefined) setNumber(Number(data.number));
+    },
+  });
+  const { change } = autosave;
+  const { isConfirmed, markConfirmed } = decimals;
+
+  /** Changes the state and hands the new document to autosave (research R4). */
+  const apply = useCallback(
+    (update: (previous: EditorState) => EditorState) => {
+      const next = update(stateRef.current);
+      stateRef.current = next;
+      setState(next);
+      const document = toDocument(next, isConfirmed);
+      const json = JSON.stringify(document);
+      if (json !== pushed.current) {
+        pushed.current = json;
+        change(document);
+      }
+    },
+    [change, isConfirmed, pushed],
+  );
+
+  // Counts the server holds count as confirmed: a reload never asks again.
+  useEffect(() => {
+    for (const line of stateRef.current.lines) {
+      for (const [locationId, text] of Object.entries(line.counts)) {
+        const cell = readCell(text);
+        if (cell.kind === "value") markConfirmed(cellKey(line.id, locationId), cell.value);
+      }
+    }
+  }, [markConfirmed]);
+
+  const names = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const location of locations) map.set(location.id, location.name);
+    for (const location of movement?.locations ?? []) map.set(location.id, location.name);
+    return map;
+  }, [locations, movement]);
+  const locationName = useCallback((locationId: string) => names.get(locationId) ?? "", [names]);
+
+  const typeName = t(`stock.type.${state.type}`);
+  const title =
+    number !== null
+      ? t("stock.title.draft", { type: typeName, number })
+      : kind
+        ? t(kind.titleKey)
+        : typeName;
+
+  // The shell sets the title from the route; the movement's number comes later and wins (effects run after the shell's).
+  useEffect(() => {
+    queueMicrotask(() => {
+      document.title = `${title} – KILIAN`;
+    });
+  }, [title]);
+
+  const focusLine = useCallback((lineId: string) => {
+    focusNonce.current += 1;
+    setFocusRequest({ lineId, nonce: focusNonce.current });
+  }, []);
+
+  const addArticle = useCallback(
+    (article: EditorArticle) => {
+      const existing = stateRef.current.lines.find((line) => line.article?.id === article.id);
+      if (existing) {
+        setMessage({
+          tone: "warning",
+          text: t("stock.lookup.alreadyListed", { name: article.name }),
+        });
+        focusLine(existing.id);
+        return;
+      }
+      setMessage(null);
+      const line = newLine(article);
+      apply((previous) => ({ ...previous, lines: [...previous.lines, line] }));
+      focusLine(line.id);
+    },
+    [apply, focusLine, setMessage],
+  );
+
+  // Back from the article form: `?addArticle={id}` adds the new article and focuses its count (research R10).
+  const addId = searchParams.get("addArticle");
+  const handledAdd = useRef<string | null>(null);
+  useEffect(() => {
+    if (addId === null || handledAdd.current === addId) return;
+    handledAdd.current = addId;
+    api
+      .getJson<{ id: string; articleNumber: number | string; name: string; isActive: boolean }>(
+        `/api/articles/${encodeURIComponent(addId)}`,
+      )
+      .then(
+        (article) => {
+          addArticle({
+            id: article.id,
+            articleNumber: Number(article.articleNumber),
+            name: article.name,
+            isActive: article.isActive,
+          });
+          setMessage({ tone: "success", text: t("stock.articleCreated", { name: article.name }) });
+        },
+        () => setMessage({ tone: "error", text: t("common.saveFailed") }),
+      );
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("addArticle");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [addId, api, addArticle, setMessage, setSearchParams]);
+
+  // After "Abschließen" found problems: the first marked field gets the focus.
+  useEffect(() => {
+    if (problemFocus === 0) return;
+    const root = rootRef.current;
+    const marked = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (marked ?? root?.querySelector<HTMLElement>('input[inputmode="search"]'))?.focus();
+  }, [problemFocus]);
+
+  if (!kind) {
+    // Transfer (US5) and correction (US6) register their kind in movementKinds.tsx.
+    return <h1>{title}</h1>;
+  }
+
+  const activeLocations = locations.filter((location) => location.isActive);
+  if (movement === null && activeLocations.length === 0) {
+    return (
+      <>
+        <h1>{title}</h1>
+        <p>{t("stock.noLocations")}</p>
+        {session.hasPermission("stockLocations.manage") && (
+          <p>
+            <Link to="/admin/lagerorte">{t("stock.noLocations.link")}</Link>
+          </p>
+        )}
+      </>
+    );
+  }
+
+  const complete = missingHeaderFields(state).length === 0;
+  const problems = showProblems ? validate(state, isConfirmed) : [];
+
+  const patchHeader = (patch: HeaderPatch) => apply((previous) => ({ ...previous, ...patch }));
+
+  const removeLocation = (locationId: string) =>
+    apply((previous) => ({
+      ...previous,
+      locationIds: previous.locationIds.filter((id) => id !== locationId),
+      lines: previous.lines.map((line) => {
+        const counts = { ...line.counts };
+        delete counts[locationId];
+        return { ...line, counts };
+      }),
+    }));
+
+  const toggleLocation = (locationId: string, checked: boolean) => {
+    if (checked) {
+      // Columns follow the order of the location list.
+      apply((previous) => {
+        const chosen = new Set([...previous.locationIds, locationId]);
+        const ordered = locations.filter((l) => chosen.has(l.id)).map((l) => l.id);
+        const rest = previous.locationIds.filter((id) => !ordered.includes(id));
+        return { ...previous, locationIds: [...ordered, ...rest] };
+      });
+      return;
+    }
+    const count = countsAt(stateRef.current, locationId);
+    if (count > 0) setRemoval({ locationId, count });
+    else removeLocation(locationId);
+  };
+
+  const changeCell = (lineId: string, locationId: string, text: string) =>
+    apply((previous) => ({
+      ...previous,
+      lines: previous.lines.map((line) =>
+        line.id === lineId ? { ...line, counts: { ...line.counts, [locationId]: text } } : line,
+      ),
+    }));
+
+  const commitCell = (lineId: string, locationId: string, input: HTMLInputElement) => {
+    const line = stateRef.current.lines.find((l) => l.id === lineId);
+    const cell = readCell(line?.counts[locationId] ?? "");
+    if (!line || cell.kind !== "value") return;
+    const key = cellKey(lineId, locationId);
+    const heldBack = !isConfirmed(key, cell.value);
+    decimals.confirm({
+      key,
+      articleName: line.articleName,
+      value: cell.value,
+      // A confirmed decimal is released to autosave; whole numbers and known values were sent when they were typed.
+      accept: () => {
+        if (heldBack) apply((previous) => previous);
+      },
+      correct: () => {
+        input.focus();
+        input.select();
+      },
+    });
+  };
+
+  const removeLine = (lineId: string) =>
+    apply((previous) => ({ ...previous, lines: previous.lines.filter((l) => l.id !== lineId) }));
+
+  const lookup = (input: string) => {
+    const query = new URLSearchParams({ input, ...kind.lookupParams(stateRef.current) });
+    return api.getJson<ArticleLookupResult>(`/api/articles/lookup?${query}`);
+  };
+
+  const createArticle = async (prefill: { ean?: string; name?: string }) => {
+    // The draft must exist: the article form returns to it.
+    const saved = await autosave.settle();
+    const id = autosave.draft().id;
+    if (!saved || id === null) {
+      setMessage({ tone: "error", text: t("common.saveFailed") });
+      return;
+    }
+    const query = new URLSearchParams({
+      vendorId: stateRef.current.vendorId,
+      ...(prefill.ean ? { ean: prefill.ean } : { name: prefill.name ?? "" }),
+      returnTo: `${LIST}/${id}`,
+    });
+    void navigate(`/artikelverwaltung/artikel/neu?${query}`);
+  };
+
+  const requestFinalize = () => {
+    if (validate(stateRef.current, isConfirmed).length === 0) {
+      setFinalizeOpen(true);
+      return;
+    }
+    setShowProblems(true);
+    setProblemFocus((n) => n + 1);
+    setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+  };
+
+  const finalize = async (): Promise<boolean> => {
+    const saved = await autosave.settle();
+    const { id, etag } = autosave.draft();
+    if (!saved || id === null) return true;
+    try {
+      const { data } = await api.send<StockMovement>(
+        "POST",
+        `/api/stock-movements/${id}/finalize`,
+        {
+          ...(etag ? { etag } : {}),
+        },
+      );
+      if (!data) return true;
+      setFinalizeOpen(false);
+      setMessage({
+        tone: "success",
+        text: t("stock.finalized", {
+          type: t(`stock.type.${data.type}`),
+          number: Number(data.number),
+        }),
+      });
+      onFinalized(data);
+      return false;
+    } catch (error) {
+      if (error instanceof ConflictError && error.code === "locationInactive") {
+        setFinalizeOpen(false);
+        const inactive = (error.locationIds ?? []).map(locationName).join(", ");
+        setMessage({ tone: "error", text: t("stock.error.locationInactive", { name: inactive }) });
+        return false;
+      }
+      if (error instanceof ConflictError && error.code && FIXABLE.has(error.code)) {
+        setFinalizeOpen(false);
+        setShowProblems(true);
+        setProblemFocus((n) => n + 1);
+        setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+        return false;
+      }
+      // 412, 404 and `notDraft` are handled with the draft lifecycle (US3); for now the dialog reports the failure.
+      return true;
+    }
+  };
+
+  const discard = async (): Promise<boolean> => {
+    const saved = await autosave.settle();
+    const { id, etag } = autosave.draft();
+    if (!saved || id === null) return true;
+    try {
+      await api.send("DELETE", `/api/stock-movements/${id}`, { ...(etag ? { etag } : {}) });
+    } catch {
+      return true;
+    }
+    const text = t("stock.discarded", { type: typeName, number: number ?? "" });
+    void navigate(LIST, { state: { statusMessage: { tone: "success", text } } });
+    return false;
+  };
+
+  const { Header } = kind;
+  const status = autosave.status;
+
+  return (
+    <div ref={rootRef} className={styles.editor}>
+      <h1>{title}</h1>
+      <Header
+        state={state}
+        vendors={vendors}
+        locations={locations}
+        disabled={false}
+        problems={problems.filter((p) => p.code === "incomplete")}
+        onChange={patchHeader}
+        onToggleLocation={toggleLocation}
+      />
+      <ArticleLookupField
+        onLookup={lookup}
+        onAdd={(article) =>
+          addArticle({
+            id: article.id,
+            articleNumber: Number(article.articleNumber),
+            name: article.name,
+            isActive: article.isActive,
+          })
+        }
+        onCreate={kind.canCreateArticle ? (prefill) => void createArticle(prefill) : undefined}
+        vendorName={vendors.find((v) => v.id === state.vendorId)?.name}
+        stockOf={kind.stockOf}
+        disabledReason={complete ? undefined : t(kind.incompleteHint)}
+        // Once the header is complete the scanner field is where the work continues.
+        // eslint-disable-next-line jsx-a11y/no-autofocus
+        autoFocus={complete}
+      />
+      <MovementLines
+        state={state}
+        locationName={locationName}
+        problems={problems.filter((p) => p.code !== "incomplete")}
+        focusRequest={focusRequest}
+        onCellChange={changeCell}
+        onCellCommit={commitCell}
+        onRemove={removeLine}
+      />
+
+      <div className={styles.actionBar}>
+        <div role="status" className={styles.autosave} data-status={status}>
+          {status === "saving" && t("stock.autosave.saving")}
+          {status === "saved" && t("stock.autosave.saved")}
+          {status === "error" && (
+            <>
+              <span>{t("stock.autosave.error")}</span>
+              <button type="button" className={styles.retry} onClick={autosave.retry}>
+                {t("stock.autosave.retry")}
+              </button>
+            </>
+          )}
+        </div>
+        <div className={styles.actions}>
+          {draftId !== null && (
+            <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
+              {t("stock.action.discard")}
+            </button>
+          )}
+          <button type="button" className={styles.finalize} onClick={requestFinalize}>
+            {t("stock.action.finalize")}
+          </button>
+        </div>
+      </div>
+
+      {decimals.dialog}
+      <ConfirmDialog
+        open={removal !== null}
+        title={t("stock.location.remove.title")}
+        body={
+          removal
+            ? t(
+                removal.count === 1
+                  ? "stock.location.remove.body.one"
+                  : "stock.location.remove.body.other",
+                { count: removal.count, name: locationName(removal.locationId) },
+              )
+            : ""
+        }
+        confirmLabel={t("stock.location.remove.confirm")}
+        tone="danger"
+        onCancel={() => setRemoval(null)}
+        onConfirm={async () => {
+          if (removal) removeLocation(removal.locationId);
+          setRemoval(null);
+          return false;
+        }}
+      />
+      <FinalizeDialog
+        open={finalizeOpen}
+        type={state.type}
+        summary={kind.finalizeSummary(state, locationName)}
+        onCancel={() => setFinalizeOpen(false)}
+        onConfirm={finalize}
+      />
+      <ConfirmDialog
+        open={discardOpen}
+        title={t("stock.discard.title")}
+        body={t("stock.discard.body", {
+          type: typeName,
+          number: number ?? "",
+          lines: state.lines.length,
+        })}
+        confirmLabel={t("stock.discard.confirm")}
+        tone="danger"
+        onCancel={() => setDiscardOpen(false)}
+        onConfirm={discard}
+      />
+    </div>
+  );
 }

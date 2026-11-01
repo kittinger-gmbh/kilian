@@ -210,7 +210,7 @@ describe("Delivery editor (US2)", () => {
           name: "Regal: Menge Stumpenkerze rot",
         }) as HTMLInputElement
       ).value,
-    ).toBe(2.5);
+    ).toBe("2,5");
     expect(within(table).getByRole("button", { name: "Stumpenkerze rot entfernen" })).toBeTruthy();
   });
 
