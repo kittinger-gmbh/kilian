@@ -45,7 +45,9 @@ When you are done, remove the container with `podman rm -f kilian-sql`.
 Prerequisites: .NET SDK (see `global.json`), Node.js LTS (see `.nvmrc`), Docker or Podman, and access to the Entra ID tenant to sign in. The one-time identity setup is in [quickstart.md](specs/001-app-foundation/quickstart.md#one-time-setup).
 
 1. Install the frontend dependencies: `npm ci --prefix frontend`
-2. Set `Auth__TenantId` and `Auth__ClientId` in `backend/src/Kilian.Api/appsettings.Development.json`, or as environment variables. These are IDs, not secrets.
+2. Set `Auth__TenantId` and `Auth__ClientId` in `backend/src/Kilian.Api/appsettings.Development.json`, or as environment variables. These are IDs, not secrets. For the `kilian-dev` app registration they are:
+   - `Auth__TenantId`: `3ea334c0-18d4-4a6a-89cf-3e4ac271aaf7`
+   - `Auth__ClientId`: `405967ee-cd65-43d1-991a-797e0d245424`
 
 Then either:
 
@@ -57,7 +59,7 @@ Then either:
 **The container image**
 
 - Build: `podman build -t kilian:local .`
-- Run: `podman run -p 8080:8080 -e Auth__TenantId=… -e Auth__ClientId=… -e ConnectionStrings__Kilian=… kilian:local` (the database is in [Database](#database))
+- Run: `podman run -p 8080:8080 -e Auth__TenantId=3ea334c0-18d4-4a6a-89cf-3e4ac271aaf7 -e Auth__ClientId=405967ee-cd65-43d1-991a-797e0d245424 -e ConnectionStrings__Kilian=… kilian:local` (the database is in [Database](#database))
 - Open http://localhost:8080
 
 ## Checks

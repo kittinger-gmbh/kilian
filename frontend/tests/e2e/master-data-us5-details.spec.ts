@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // US5: details pages of tax rates, accounts and categories.
@@ -27,8 +28,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -83,25 +88,7 @@ async function addAccount(page: Page, number: number, name: string, rate: number
   await dialog.getByRole("textbox", { name: t("proceedsAccounts.form.name") }).fill(name);
   const select = dialog.getByRole("combobox", { name: t("proceedsAccounts.form.taxRate") });
   const wanted = rateLabel(rate).replace(NBSP, " ");
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some(
-            (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-          ),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  const value = await select.evaluate(
-    (el, text) =>
-      Array.from((el as HTMLSelectElement).options).find(
-        (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-      )?.value ?? "",
-    wanted,
-  );
-  await select.selectOption(value);
+  await chooseSearchable(select, wanted);
   await dialog.getByRole("button", { name: t("proceedsAccounts.form.save") }).click();
   await expect(dialog).toBeHidden();
 }
@@ -152,16 +139,7 @@ async function openCategories(page: Page) {
 async function selectAccount(dialog: Locator, number: number, name: string) {
   const select = accountSelect(dialog);
   const wanted = accountLabel(number, name);
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label: wanted });
+  await chooseSearchable(select, wanted);
 }
 
 async function addCategory(page: Page, name: string, number: number, accountName: string) {
@@ -192,7 +170,7 @@ async function setUp(page: Page) {
     const dialog = page.getByRole("dialog", {
       name: t("categories.form.addSubTitle", { parent }),
     });
-    await expect.poll(() => accountSelect(dialog).inputValue()).not.toBe("");
+    await expect(accountSelect(dialog)).not.toHaveText(t("categories.form.accountChoose"));
     await nameField(dialog).fill(sub);
     await save(dialog).click();
     await expect(dialog).toBeHidden();

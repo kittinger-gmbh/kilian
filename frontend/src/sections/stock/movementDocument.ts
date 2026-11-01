@@ -1,7 +1,8 @@
 import { parseDecimal } from "../../components/decimal";
-import type { MessageKey } from "../../i18n/de";
+import { t, type MessageKey } from "../../i18n/de";
 import type {
   LineArticle,
+  MovementReason,
   MovementType,
   StockMovement,
   StockMovementDocument,
@@ -121,7 +122,11 @@ export function toEditorState(movement: StockMovement): EditorState {
     locationIds: (movement.locations ?? []).map((location) => location.id),
     sourceLocationId: movement.sourceLocation?.id ?? "",
     destinationLocationId: movement.destinationLocation?.id ?? "",
-    correctionLocationId: "",
+    // The location the lines are at (a correction's location is locked while it has lines).
+    correctionLocationId:
+      movement.type === "correction"
+        ? (movement.lines.find((line) => line.location != null)?.location?.id ?? "")
+        : "",
     lines: movement.lines.map((line) => {
       const baseStock = line.baseStock == null ? null : Number(line.baseStock);
       const change = line.quantity == null ? null : Number(line.quantity);
@@ -332,22 +337,41 @@ export type Problem =
   | { code: "invalidNumber" | "tooManyDecimals" | "outOfRange"; lineId: string; locationId: string }
   /** A decimal count that was not confirmed yet, so it is not part of the draft. */
   | { code: "unconfirmed"; lineId: string; locationId: string }
-  | { code: "zeroQuantity" | "articleDeleted"; lineId: string }
+  | { code: "zeroQuantity" | "articleDeleted" | "articleInactive"; lineId: string }
+  /** The line's article belongs to another vendor than the delivery's (the server's `vendorMismatch`); shown at the line. */
+  | { code: "vendorMismatch"; lineId: string; vendorName: string }
+  /** A transfer count above the stock at the source (`quantity`), or a correction whose new count is below zero (`newCount`). */
+  | { code: "exceedsStock" | "belowZero"; lineId: string; locationId: string }
   /** The server refused a quantity below or at zero (`lines[i].quantity`, `notPositive`); shown at the line. */
   | { code: "notPositive"; lineId: string; locationId: string }
   /** The server refused the reason of a correction (`reasonId`, `notAllowed`). */
-  | { code: "reasonNotAllowed" };
+  | { code: "reasonNotAllowed" }
+  /** A correction's change goes against the direction its reason allows (only `increase` or only `decrease`); shown at the entered field. */
+  | {
+      code: "directionNotAllowed";
+      lineId: string;
+      locationId: string;
+      direction: "increase" | "decrease";
+      reasonName: string;
+    };
 
 /**
  * Everything that keeps the movement from being finalized, in screen order (header, lines top to bottom, left to right). A
  * transfer or correction field is named by its column (`quantity`, `newCount`) in `locationId`. Stock shortages are not decided
- * here: the server refuses them at finalize (`insufficientStock`, `stockChanged`).
+ * here: the server refuses them at finalize (`insufficientStock`, `stockChanged`). The stock a line knows of (`available`) is
+ * checked here: a transfer above it, a correction below zero. Without a known stock these checks are left to the server.
  */
-export function validate(state: EditorState, isConfirmed: IsConfirmed): Problem[] {
+export function validate(
+  state: EditorState,
+  isConfirmed: IsConfirmed,
+  reasons: readonly Pick<MovementReason, "id" | "name" | "correctionDirection">[] = [],
+): Problem[] {
   const problems: Problem[] = missingHeaderFields(state).map((field) => ({
     code: "incomplete",
     field,
   }));
+  const reason =
+    state.type === "correction" ? reasons.find((r) => r.id === state.reasonId) : undefined;
   if (state.lines.length === 0) {
     problems.push({ code: "noLines" });
     return problems;
@@ -357,11 +381,17 @@ export function validate(state: EditorState, isConfirmed: IsConfirmed): Problem[
       problems.push({ code: "articleDeleted", lineId: line.id });
       continue;
     }
+    if (!line.article.isActive) {
+      // A deactivated article gets no new movement (C13); the server refuses it on finalize.
+      problems.push({ code: "articleInactive", lineId: line.id });
+    }
     if (state.type === "transfer") {
       problems.push(...fieldProblems(line, "quantity", line.quantity, isConfirmed));
       const cell = readCell(line.quantity);
       if (cell.kind !== "value" || cell.value <= 0) {
         problems.push({ code: "zeroQuantity", lineId: line.id });
+      } else if (line.available !== null && cell.value > line.available) {
+        problems.push({ code: "exceedsStock", lineId: line.id, locationId: "quantity" });
       }
       continue;
     }
@@ -379,6 +409,22 @@ export function validate(state: EditorState, isConfirmed: IsConfirmed): Problem[
       const change = correctionChange(line);
       if (change === null || change === 0) {
         problems.push({ code: "zeroQuantity", lineId: line.id });
+      } else if (
+        reason &&
+        reason.correctionDirection !== "both" &&
+        (reason.correctionDirection === "increase" ? change < 0 : change > 0)
+      ) {
+        problems.push({
+          code: "directionNotAllowed",
+          lineId: line.id,
+          locationId: column,
+          direction: reason.correctionDirection,
+          reasonName: reason.name,
+        });
+      }
+      const newCount = correctionNewCount(line);
+      if (newCount !== null && newCount < 0 && line.available !== null) {
+        problems.push({ code: "belowZero", lineId: line.id, locationId: "newCount" });
       }
       continue;
     }
@@ -442,13 +488,46 @@ export function problemMessage(problem: Problem): MessageKey {
       return "stock.error.unconfirmed";
     case "zeroQuantity":
       return "stock.error.zeroQuantity";
+    case "exceedsStock":
+      return "stock.error.exceedsStock";
+    case "belowZero":
+      return "stock.error.belowZero";
     case "articleDeleted":
       return "stock.error.articleDeleted";
+    case "articleInactive":
+      return "stock.error.articleInactive";
+    case "vendorMismatch":
+      return "stock.error.vendorMismatch";
     case "notPositive":
       return "stock.error.notPositive";
     case "reasonNotAllowed":
       return "stock.error.reasonNotAllowed";
+    case "directionNotAllowed":
+      return problem.direction === "increase"
+        ? "stock.error.directionNotAllowed.increase"
+        : "stock.error.directionNotAllowed.decrease";
   }
+}
+
+/** The German text of a problem with its placeholders filled in. */
+export function problemText(problem: Problem): string {
+  if (problem.code === "directionNotAllowed") {
+    return t(problemMessage(problem), { name: problem.reasonName });
+  }
+  if (problem.code === "vendorMismatch") {
+    return t(problemMessage(problem), { vendor: problem.vendorName });
+  }
+  return t(problemMessage(problem));
+}
+
+/** The lines a refused save or finalize named as having a deactivated article (`articleInactive`, `lineIds`). */
+export function articleInactiveProblems(lineIds: readonly string[]): Problem[] {
+  return lineIds.map((lineId) => ({ code: "articleInactive", lineId }));
+}
+
+/** The lines a refused save or finalize named (`vendorMismatch`, `lineIds`) as problems; they stay until the document changes. */
+export function vendorMismatchProblems(lineIds: readonly string[], vendorName: string): Problem[] {
+  return lineIds.map((lineId) => ({ code: "vendorMismatch", lineId, vendorName }));
 }
 
 /**

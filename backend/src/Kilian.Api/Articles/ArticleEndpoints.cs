@@ -92,12 +92,24 @@ public static class ArticleEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ActiveInput)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.ArticlesEdit);
+
+        group.MapGet("/{id:guid}/stock-movements", ArticleMovements.List)
+            .WithName("listArticleStockMovements")
+            .WithSummary("Finalized movements that changed the stock of the article")
+            .Produces<ArticleMovementPage>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithMetadata(new QueryDocumentation([new QueryParameter("page", JsonSchemaType.Integer, "Page number from 1 (50 rows per page); beyond the last page the list is empty.")]))
+            .RequireAuthorization(Permissions.StockMovementsView);
 
         group.MapDelete("/{id:guid}", DeleteArticle)
             .WithName("deleteArticle")
@@ -130,6 +142,7 @@ public static class ArticleEndpoints
     [
         new("q", JsonSchemaType.String, "Name contains `q`, or an EAN contains the digits of `q` (spaces and hyphens removed). 13 digits → exact EAN match."),
         new("name", JsonSchemaType.String, "Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation."),
+        new("manufacturerNumber", JsonSchemaType.String, "The manufacturer number (Herstellerartikelnummer) contains `manufacturerNumber`, ignoring capitalisation."),
         new("vendorId", JsonSchemaType.String, "Vendor (GUID)."),
         new("categoryId", JsonSchemaType.String, "Category (GUID); a parent category includes its subcategories."),
         new("sellingPriceFrom", JsonSchemaType.Number, "Inclusive lower bound of the selling price."),
@@ -146,7 +159,7 @@ public static class ArticleEndpoints
     /// <summary>The query parameters of <c>lookupArticle</c> (contracts/openapi.yaml), documented through <see cref="QueryDocumentation"/>.</summary>
     private static readonly IReadOnlyList<QueryParameter> LookupParameters =
     [
-        new("input", JsonSchemaType.String, "Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by article number (exact first) and name (contains)."),
+        new("input", JsonSchemaType.String, "Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by name (contains) or manufacturer number (contains, an exact match first)."),
         new("vendorId", JsonSchemaType.String, "Vendor (GUID): restricts the matches to its articles; an EAN of another vendor's article is reported as `otherVendor`."),
         new("locationId", JsonSchemaType.String, "Location (GUID): adds `stockAtLocation` to every article."),
     ];
@@ -170,7 +183,7 @@ public static class ArticleEndpoints
         var articles = await matches
             .Include(a => a.Vendor)
             .Include(a => a.Category!).ThenInclude(c => c.Parent)
-            .OrderBy(a => a.Name).ThenBy(a => a.ArticleNumber)
+            .OrderBy(a => a.Name).ThenBy(a => a.Id)
             .Skip((page - 1) * ArticlePage.Size)
             .Take(ArticlePage.Size)
             .ToListAsync(cancellationToken);
@@ -208,6 +221,11 @@ public static class ArticleEndpoints
             {
                 articles = articles.Where(a => a.Name.Contains(search));
             }
+        }
+
+        if (criteria.ManufacturerNumber is { } manufacturerNumber)
+        {
+            articles = articles.Where(a => a.ManufacturerNumber != null && a.ManufacturerNumber.Contains(manufacturerNumber));
         }
 
         foreach (var word in criteria.NameWords)
@@ -363,9 +381,15 @@ public static class ArticleEndpoints
             }
 
             await db.Entry(category!).Reference(c => c.Parent).LoadAsync(cancellationToken);
+            if (await FindNumberOwnerAsync(db, vendorId, input.TrimmedManufacturerNumber, Guid.Empty, cancellationToken) is { } numberOwner)
+            {
+                return new CreateOutcome(null, null, ManufacturerNumberAssigned(logger, HistoryEvent.Created, input.TrimmedManufacturerNumber!, numberOwner));
+            }
+
             var article = new Article
             {
                 Name = input.TrimmedName!,
+                ManufacturerNumber = input.TrimmedManufacturerNumber,
                 VendorId = vendorId,
                 Vendor = vendor,
                 CategoryId = categoryId,
@@ -388,15 +412,20 @@ public static class ArticleEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
-                // Another request committed one of the EANs between the check and the insert.
+                // Another request committed one of the EANs or the manufacturer number between the check and the insert.
                 await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
-                if (await FindOwnerAsync(db, eans, article.Id, cancellationToken) is not { } winner)
+                if (await FindOwnerAsync(db, eans, article.Id, cancellationToken) is { } winner)
                 {
-                    throw;
+                    return new CreateOutcome(null, null, EanAssigned(logger, HistoryEvent.Created, winner));
                 }
 
-                return new CreateOutcome(null, null, EanAssigned(logger, HistoryEvent.Created, winner));
+                if (await FindNumberOwnerAsync(db, vendorId, input.TrimmedManufacturerNumber, article.Id, cancellationToken) is { } numberWinner)
+                {
+                    return new CreateOutcome(null, null, ManufacturerNumberAssigned(logger, HistoryEvent.Created, input.TrimmedManufacturerNumber!, numberWinner));
+                }
+
+                throw;
             }
 
             return new CreateOutcome(article, null);
@@ -423,7 +452,9 @@ public static class ArticleEndpoints
         return Results.Created($"/api/articles/{created.Id}", body);
     }
 
-    private sealed record EanOwner(string Ean, Guid Id, int ArticleNumber, string Name);
+    private sealed record EanOwner(string Ean, Guid Id, string Name);
+
+    private sealed record NumberOwner(Guid Id, string Name);
 
     /// <summary>
     /// Makes the EANs of <paramref name="article"/> exactly <paramref name="eans"/> (in list order) plus, when asked, a new custom EAN: stored EANs
@@ -483,7 +514,7 @@ public static class ArticleEndpoints
 
         var owners = await db.ArticleEans.AsNoTracking()
             .Where(e => eans.Contains(e.Ean) && e.ArticleId != ownId)
-            .Select(e => new EanOwner(e.Ean, e.Article!.Id, e.Article.ArticleNumber, e.Article.Name))
+            .Select(e => new EanOwner(e.Ean, e.Article!.Id, e.Article.Name))
             .ToListAsync(cancellationToken);
         return eans.Select(ean => owners.FirstOrDefault(o => o.Ean == ean)).FirstOrDefault(o => o is not null);
     }
@@ -497,6 +528,15 @@ public static class ArticleEndpoints
             extensions: new Dictionary<string, object?> { ["code"] = "hasStockMovements", ["count"] = count });
     }
 
+    /// <summary>409 <c>hasStock</c> with the article's total stock (contract <c>ArticleRefusal</c>): deactivation refused.</summary>
+    private static IResult HasStock(ILogger logger, Guid id, decimal stockTotal)
+    {
+        logger.LogInformation("Article {Id} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "hasStock");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasStock", ["stockTotal"] = stockTotal });
+    }
+
     private static IResult EanAssigned(ILogger logger, HistoryEvent historyEvent, EanOwner owner)
     {
         logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "eanAssigned");
@@ -506,7 +546,34 @@ public static class ArticleEndpoints
             {
                 ["code"] = "eanAssigned",
                 ["ean"] = owner.Ean,
-                ["article"] = new Dictionary<string, object?> { ["id"] = owner.Id, ["articleNumber"] = owner.ArticleNumber, ["name"] = owner.Name },
+                ["article"] = new Dictionary<string, object?> { ["id"] = owner.Id, ["name"] = owner.Name },
+            });
+    }
+
+    /// <summary>The article of <paramref name="vendorId"/> other than <paramref name="ownId"/> that holds <paramref name="number"/> (the database collation ignores capitalisation).</summary>
+    private static async Task<NumberOwner?> FindNumberOwnerAsync(KilianDbContext db, Guid vendorId, string? number, Guid ownId, CancellationToken cancellationToken)
+    {
+        if (number is null)
+        {
+            return null;
+        }
+
+        return await db.Articles.AsNoTracking()
+            .Where(a => a.VendorId == vendorId && a.ManufacturerNumber == number && a.Id != ownId)
+            .Select(a => new NumberOwner(a.Id, a.Name))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private static IResult ManufacturerNumberAssigned(ILogger logger, HistoryEvent historyEvent, string number, NumberOwner owner)
+    {
+        logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "manufacturerNumberAssigned");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = "manufacturerNumberAssigned",
+                ["manufacturerNumber"] = number,
+                ["article"] = new Dictionary<string, object?> { ["id"] = owner.Id, ["name"] = owner.Name },
             });
     }
 
@@ -517,8 +584,8 @@ public static class ArticleEndpoints
     private static Article Copy(Article article) => new()
     {
         Id = article.Id,
-        ArticleNumber = article.ArticleNumber,
         Name = article.Name,
+        ManufacturerNumber = article.ManufacturerNumber,
         VendorId = article.VendorId,
         Vendor = article.Vendor,
         CategoryId = article.CategoryId,
@@ -702,7 +769,13 @@ public static class ArticleEndpoints
                 article.Category = newCategory;
             }
 
+            if (await FindNumberOwnerAsync(db, vendorId, input.TrimmedManufacturerNumber, id, cancellationToken) is { } numberOwner)
+            {
+                return new WriteOutcome(null, null, ManufacturerNumberAssigned(logger, HistoryEvent.Changed, input.TrimmedManufacturerNumber!, numberOwner), false);
+            }
+
             article.Name = input.TrimmedName!;
+            article.ManufacturerNumber = input.TrimmedManufacturerNumber;
             article.BuyingPrice = input.BuyingPrice!.Value;
             article.SellingPrice = input.SellingPrice!.Value;
             if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
@@ -732,15 +805,20 @@ public static class ArticleEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
-                // Another request committed one of the EANs between the check and the write.
+                // Another request committed one of the EANs or the manufacturer number between the check and the write.
                 await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
-                if (await FindOwnerAsync(db, eans, id, cancellationToken) is not { } winner)
+                if (await FindOwnerAsync(db, eans, id, cancellationToken) is { } winner)
                 {
-                    throw;
+                    return new WriteOutcome(null, null, EanAssigned(logger, HistoryEvent.Changed, winner), false);
                 }
 
-                return new WriteOutcome(null, null, EanAssigned(logger, HistoryEvent.Changed, winner), false);
+                if (await FindNumberOwnerAsync(db, vendorId, input.TrimmedManufacturerNumber, id, cancellationToken) is { } numberWinner)
+                {
+                    return new WriteOutcome(null, null, ManufacturerNumberAssigned(logger, HistoryEvent.Changed, input.TrimmedManufacturerNumber!, numberWinner), false);
+                }
+
+                throw;
             }
 
             return new WriteOutcome(article, null, null, true);
@@ -818,6 +896,16 @@ public static class ArticleEndpoints
             {
                 // Nothing happened: no write, no history entry, same ETag.
                 return new WriteOutcome(article, null, null, false);
+            }
+
+            if (!isActive)
+            {
+                // The article row is locked, so a delivery finalize that touches the article waits for this transaction (or finished before it).
+                var totals = await ArticleStock.TotalsAsync(db, [id], cancellationToken);
+                if (totals.GetValueOrDefault(id) is var total && total != 0)
+                {
+                    return new WriteOutcome(null, null, HasStock(loggers.CreateLogger(LogCategory), id, MovementResponse.Plain(total)), false);
+                }
             }
 
             var before = Copy(article);

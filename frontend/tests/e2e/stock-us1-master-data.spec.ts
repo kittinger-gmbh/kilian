@@ -25,8 +25,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -142,23 +146,38 @@ test.describe("Stock US1: locations and movement reasons", () => {
     await signInAs(page, "/admin/bewegungsgruende");
     await expect(page.getByRole("heading", { level: 1, name: "Bewegungsgründe" })).toBeVisible();
 
-    for (const [name, note] of [
-      ["Einkauf", "Wird automatisch verwendet."],
-      ["Verkauf", "Für den Verkauf reserviert."],
-      ["Umlagerung", "Wird automatisch verwendet."],
-      ["Storno", "Wird automatisch verwendet."],
-    ] as const) {
+    for (const name of ["Einkauf", "Verkauf", "Umlagerung", "Storno"]) {
       const row = page.getByRole("row", { name: new RegExp(name) });
       await expect(row).toContainText("Fest");
-      await expect(row).toContainText(note);
+      await expect(row).toContainText("Wird vom System verwaltet.");
       await expect(row.getByRole("button")).toHaveCount(0);
     }
 
     await page.getByRole("button", { name: "Neuer Bewegungsgrund" }).click();
     const dialog = page.getByRole("dialog", { name: "Neuer Bewegungsgrund" });
     await dialog.getByRole("textbox", { name: "Name" }).fill(reason);
+    // "Erlaubt bei Korrekturen": both directions are preselected; broken articles can only be decreased.
+    await expect(dialog.getByRole("radio", { name: "Erhöhen und verringern (+/−)" })).toBeChecked();
+    await dialog.getByRole("radio", { name: "Nur verringern (−)" }).check();
     await dialog.getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByRole("status")).toContainText(reason);
+    await expect(page.getByRole("row", { name: new RegExp(reason) })).toContainText(
+      "Nur verringern (−)",
+    );
+
+    // The setting can be changed later and shows on the details page and in the history.
+    await page.getByRole("button", { name: `${reason} bearbeiten` }).click();
+    const editDialog = page.getByRole("dialog", { name: "Bewegungsgrund bearbeiten" });
+    await expect(editDialog.getByRole("radio", { name: "Nur verringern (−)" })).toBeChecked();
+    await editDialog.getByRole("radio", { name: "Nur erhöhen (+)" }).check();
+    await editDialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(reason) })).toContainText(
+      "Nur erhöhen (+)",
+    );
+    await page.getByRole("link", { name: reason }).click();
+    await expect(page.getByText("Erlaubt bei Korrekturen").first()).toBeVisible();
+    await expect(page.getByText("Nur erhöhen (+)").first()).toBeVisible();
+    await page.goBack();
 
     await page.getByRole("button", { name: `${reason} löschen` }).click();
     await page

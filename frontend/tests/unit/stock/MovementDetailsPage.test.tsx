@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,12 +7,12 @@ import { admin, at, json, renderAt, text } from "../detailsTestUtils";
 import { setViewport } from "../shellTestUtils";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Movement details"; tasks T084):
-//   - "Zurück"; h1 "{Typ} Nr. {n}"; "Stornieren" (with stockMovements.edit, hidden when reverted).
+//   - "Zurück"; h1 "{Typ} vom {dd.MM.yyyy}, {HH:mm}" plus the badge "Abgeschlossen"/"Storniert"; "Stornieren" (with stockMovements.edit, hidden when reverted).
 //   - data block: Art, Grund, Lieferant / Von / Nach / Lagerorte, Abgeschlossen (date, by), Storniert durch /
 //     Storno in Vorbereitung / Storno zu (links); read-only lines; stamps; h2 "Verlauf" with the movement field
 //     labels and the events "Angelegt", "Geändert", "Abgeschlossen", "Verworfen".
 //   - "Stornieren" → "Lagerbewegung stornieren?" → "Storno vorbereiten" creates the revert and opens its draft.
-//   - alreadyReverted: "Für diese Lagerbewegung gibt es bereits ein Storno (Nr. {n})." with a link.
+//   - alreadyReverted: "Für diese Lagerbewegung gibt es bereits ein Storno ({Titel})." with a link.
 
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
 const REGAL = "00000000-0000-0000-0000-0000000000e1";
@@ -28,7 +28,6 @@ const finalizedStamp = { at: at(1, 9, 0), by: "Erika Muster" };
 
 const delivery = (overrides: Record<string, unknown> = {}) => ({
   id: DELIVERY,
-  number: 1041,
   type: "delivery",
   status: "finalized",
   reason: { id: EINKAUF, name: "Einkauf", fixedKind: "purchase" },
@@ -40,7 +39,7 @@ const delivery = (overrides: Record<string, unknown> = {}) => ({
   lines: [
     {
       id: LINE,
-      article: { id: CANDLE, articleNumber: 1043, name: "Stumpenkerze rot", isActive: true },
+      article: { id: CANDLE, name: "Stumpenkerze rot", isActive: true },
       articleName: "Stumpenkerze rot",
       counts: [
         { locationId: REGAL, quantity: 12 },
@@ -126,7 +125,7 @@ function serve({ movement = delivery(), revert, history = historyEntries }: Serv
             201,
             {
               id: REVERT,
-              number: 1047,
+              created: { at: at(2, 10, 15), by: "Erika Muster" },
               type: "correction",
               status: "draft",
               reason: null,
@@ -159,7 +158,7 @@ describe("Movement details (US7)", () => {
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" }),
+      await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ }),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Zurück" })).toBeTruthy();
     const data = screen.getByText("Lieferant", { selector: "dt" }).closest("dl")!;
@@ -173,7 +172,7 @@ describe("Movement details (US7)", () => {
   it("shows the lines read-only with a column per location and the total", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     const table = screen.getByRole("table", { name: "Artikel dieser Lagerbewegung" });
     expect(
@@ -189,7 +188,7 @@ describe("Movement details (US7)", () => {
   it("shows the stamps: created, last changed and finalized", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     const stamps = screen.getByRole("group", { name: "Angelegt und zuletzt geändert" });
     expect(text(stamps)).toContain("01.03.2026, 08:30 von Erika Muster");
@@ -199,7 +198,7 @@ describe("Movement details (US7)", () => {
   it("lists the history with the movement field labels and the events", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     const history = await screen.findByRole("heading", { level: 2, name: "Verlauf" });
     const section = history.closest("section")!;
@@ -218,7 +217,7 @@ describe("Movement details (US7)", () => {
       ],
     });
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     expect(await screen.findByText("Verworfen")).toBeTruthy();
   });
@@ -233,7 +232,7 @@ describe("Movement details (US7)", () => {
   it("hides Stornieren for viewers", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, viewer);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
   });
@@ -241,17 +240,63 @@ describe("Movement details (US7)", () => {
   it("hides Stornieren once reverted and links to the revert draft", async () => {
     serve({
       movement: delivery({
-        revertedBy: { id: STORNO_DRAFT, number: 1048, status: "draft" },
+        revertedBy: {
+          id: STORNO_DRAFT,
+          type: "correction",
+          status: "draft",
+          createdAt: at(3, 7, 5),
+        },
       }),
     });
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
     expect(screen.getByText("Storno in Vorbereitung")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Nr. 1048" }).getAttribute("href")).toBe(
-      `/start/lagerbewegungen/${STORNO_DRAFT}`,
+    expect(
+      screen.getByRole("link", { name: "Korrektur vom 03.03.2026, 07:05" }).getAttribute("href"),
+    ).toBe(`/start/lagerbewegungen/${STORNO_DRAFT}`);
+  });
+
+  it("shows the badge Abgeschlossen, Storniert once the revert is finalized", async () => {
+    serve();
+    renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
+    const heading = await screen.findByRole("heading", { level: 1, name: /^Lieferung vom/ });
+    expect(text(heading)).toBe("Lieferung vom 01.03.2026, 08:30 Abgeschlossen");
+    cleanup();
+
+    // A revert draft in preparation leaves the movement "Abgeschlossen".
+    serve({
+      movement: delivery({
+        revertedBy: {
+          id: STORNO_DRAFT,
+          type: "correction",
+          status: "draft",
+          createdAt: at(3, 7, 5),
+        },
+      }),
+    });
+    renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
+    expect(
+      text(await screen.findByRole("heading", { level: 1, name: /^Lieferung vom/ })),
+    ).toContain("Abgeschlossen");
+    cleanup();
+
+    serve({
+      movement: delivery({
+        revertedBy: {
+          id: STORNO_DRAFT,
+          type: "correction",
+          status: "finalized",
+          createdAt: at(3, 7, 5),
+        },
+      }),
+    });
+    renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
+    expect(text(await screen.findByRole("heading", { level: 1, name: /^Lieferung vom/ }))).toBe(
+      "Lieferung vom 01.03.2026, 08:30 Storniert",
     );
+    expect(screen.getByText("Storniert durch")).toBeTruthy();
   });
 
   it("names the original of a finalized revert under Storno zu", async () => {
@@ -259,7 +304,7 @@ describe("Movement details (US7)", () => {
       movement: {
         ...delivery({
           id: REVERT,
-          number: 1047,
+          created: { at: at(2, 10, 15), by: "Erika Muster" },
           type: "correction",
           reason: {
             id: "00000000-0000-7000-8000-000000000004",
@@ -270,18 +315,18 @@ describe("Movement details (US7)", () => {
           locations: undefined,
         }),
         lines: [],
-        reverts: { id: DELIVERY, number: 1041, status: "finalized" },
+        reverts: { id: DELIVERY, type: "delivery", status: "finalized", createdAt: at(1, 8, 30) },
       },
     });
     renderAt(`/start/lagerbewegungen/${REVERT}`, user);
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Korrektur Nr. 1047" }),
+      await screen.findByRole("heading", { level: 1, name: /^Korrektur vom 02\.03\.2026, 10:15/ }),
     ).toBeTruthy();
     expect(screen.getByText("Storno zu")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Nr. 1041" }).getAttribute("href")).toBe(
-      `/start/lagerbewegungen/${DELIVERY}`,
-    );
+    expect(
+      screen.getByRole("link", { name: "Lieferung vom 01.03.2026, 08:30" }).getAttribute("href"),
+    ).toBe(`/start/lagerbewegungen/${DELIVERY}`);
     // A revert can itself be reverted (spec edge case), so the action stays.
     expect(screen.getByRole("button", { name: "Stornieren" })).toBeTruthy();
   });
@@ -289,12 +334,12 @@ describe("Movement details (US7)", () => {
   it("asks before the revert and opens the new draft", async () => {
     serve();
     const router = renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     await userEvent.click(screen.getByRole("button", { name: "Stornieren" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Lagerbewegung stornieren?" });
     expect(text(dialog)).toContain(
-      "Es wird eine Korrektur mit dem Grund „Storno“ vorbereitet, die die Wirkung von Lieferung Nr. 1041 auf den Bestand aufhebt. Sie können sie prüfen, bevor Sie sie abschließen.",
+      "Es wird eine Korrektur mit dem Grund „Storno“ vorbereitet, die die Wirkung von Lieferung vom 01.03.2026, 08:30 auf den Bestand aufhebt. Sie können sie prüfen, bevor Sie sie abschließen.",
     );
     await userEvent.click(within(dialog).getByRole("button", { name: "Storno vorbereiten" }));
 
@@ -310,7 +355,7 @@ describe("Movement details (US7)", () => {
   it("cancelling the confirmation sends nothing", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     await userEvent.click(screen.getByRole("button", { name: "Stornieren" }));
     await userEvent.click(await screen.findByRole("button", { name: "Abbrechen" }));
@@ -327,11 +372,11 @@ describe("Movement details (US7)", () => {
         title: "Conflict",
         status: 409,
         code: "alreadyReverted",
-        movement: { id: STORNO_DRAFT, number: 1048, status: "draft" },
+        movement: { id: STORNO_DRAFT, type: "correction", status: "draft", createdAt: at(3, 7, 5) },
       }),
     });
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
 
     await userEvent.click(screen.getByRole("button", { name: "Stornieren" }));
     await userEvent.click(
@@ -341,18 +386,20 @@ describe("Movement details (US7)", () => {
     );
 
     expect(
-      await screen.findByText("Für diese Lagerbewegung gibt es bereits ein Storno (Nr. 1048)."),
+      await screen.findByText(
+        "Für diese Lagerbewegung gibt es bereits ein Storno (Korrektur vom 03.03.2026, 07:05).",
+      ),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Nr. 1048" }).getAttribute("href")).toBe(
-      `/start/lagerbewegungen/${STORNO_DRAFT}`,
-    );
+    expect(
+      screen.getByRole("link", { name: "Korrektur vom 03.03.2026, 07:05" }).getAttribute("href"),
+    ).toBe(`/start/lagerbewegungen/${STORNO_DRAFT}`);
   });
 
   it("has no axe violations", async () => {
     setViewport(true);
     serve();
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
-    await screen.findByRole("heading", { level: 1, name: "Lieferung Nr. 1041" });
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 08:30/ });
     await screen.findByText("Artikel hinzugefügt: Stumpenkerze rot (Regal 12)");
 
     expect((await axe(document.body)).violations).toEqual([]);

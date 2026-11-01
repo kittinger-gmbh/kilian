@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../../i18n/de";
 import { formatForDisplay } from "../articles/ean";
 import { formatQuantity } from "./formatQuantity";
+import { shortenForButton } from "./CreateArticlePrompt";
 import type { LookupArticle } from "./types";
 import styles from "./LookupPreviewDialog.module.css";
 
@@ -14,8 +15,8 @@ export interface LookupPreviewDialogProps {
   /** Delivery: the total stock; transfer and correction: the stock at the chosen location. */
   stockOf: "total" | "location";
   onSelect: (article: LookupArticle) => void;
-  /** Present for deliveries only: "Keiner passt – neuen Artikel anlegen". */
-  onCreate?: () => void;
+  /** Present for deliveries only: the two create buttons, with the input as name or as manufacturer number. */
+  onCreate?: (prefill: { name: string } | { manufacturerNumber: string }) => void;
   onCancel: () => void;
 }
 
@@ -100,8 +101,8 @@ export function LookupPreviewDialog({
             >
               <thead>
                 <tr>
-                  <th scope="col" className={styles.number}>
-                    {t("stock.preview.column.number")}
+                  <th scope="col" className={styles.manufacturer}>
+                    {t("stock.preview.column.manufacturerNumber")}
                   </th>
                   <th scope="col">{t("stock.preview.column.name")}</th>
                   <th scope="col">{t("stock.preview.column.category")}</th>
@@ -129,8 +130,8 @@ export function LookupPreviewDialog({
                       onClick={() => onSelect(article)}
                       onFocus={() => setActive(index)}
                     >
-                      <td role="gridcell" className={styles.number}>
-                        {article.articleNumber}
+                      <td role="gridcell" className={styles.manufacturer}>
+                        {article.manufacturerNumber ?? "—"}
                       </td>
                       <td role="gridcell">
                         {article.name}
@@ -149,12 +150,27 @@ export function LookupPreviewDialog({
               </tbody>
             </table>
           </div>
-          {matchCount > matches.length && <p className={styles.more}>{t("stock.preview.more")}</p>}
+          {matchCount > matches.length && (
+            <p className={styles.more}>{t("stock.preview.more", { count: matchCount })}</p>
+          )}
           <div className={styles.actions}>
             {onCreate && (
-              <button type="button" className={styles.outline} onClick={onCreate}>
-                {t("stock.preview.createNew")}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={styles.outline}
+                  onClick={() => onCreate({ name: input })}
+                >
+                  {t("stock.create.byName", { input: shortenForButton(input) })}
+                </button>
+                <button
+                  type="button"
+                  className={styles.outline}
+                  onClick={() => onCreate({ manufacturerNumber: input })}
+                >
+                  {t("stock.create.byManufacturerNumber", { input: shortenForButton(input) })}
+                </button>
+              </>
             )}
             <button type="button" onClick={onCancel}>
               {t("common.cancel")}

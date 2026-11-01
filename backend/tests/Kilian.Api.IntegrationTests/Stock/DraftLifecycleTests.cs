@@ -21,7 +21,7 @@ public sealed class DraftLifecycleTests : IClassFixture<KilianFactory>
     {
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
         var line = Guid.CreateVersion7();
         var saved = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(line, article, (location, "3"))));
@@ -90,18 +90,32 @@ public sealed class DraftLifecycleTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task NumberOfADiscardedDraft_IsNotReused()
+    public async Task Movements_HaveNoNumber_InTheResponseTheHistoryOrTheDatabase()
     {
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var first = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
-        var firstNumber = first.Body.GetProperty("number").GetInt32();
-        await _api.Discard(admin, first.Id, first.ETag);
 
-        var second = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
+        var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
 
-        Assert.True(second.Body.GetProperty("number").GetInt32() > firstNumber);
+        Assert.False(draft.Body.TryGetProperty("number", out _));
+        Assert.False((await ArticleApi.ReadJson(await _api.Get(admin, draft.Id))).TryGetProperty("number", out _));
+        Assert.Equal(0, await _api.Scalar<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('StockMovements') AND name = 'Number'"));
+    }
+
+    [Fact]
+    public async Task Database_HasNoNumberIndexes_AndOrdersFinalizedMovementsByFinalizationTimeThenId()
+    {
+        var numberIndexes = await _api.Scalar<int>(
+            "SELECT COUNT(*) FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id " +
+            "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
+            "WHERE i.object_id = OBJECT_ID('StockMovements') AND c.name = 'Number'");
+        var listIndex = await _api.Scalar<int>(
+            "SELECT COUNT(*) FROM sys.indexes i WHERE i.object_id = OBJECT_ID('StockMovements') AND i.name = 'IX_StockMovements_Status_FinalizedAt_Id' " +
+            "AND (SELECT COUNT(*) FROM sys.index_columns ic WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id) = 3");
+
+        Assert.Equal(0, numberIndexes);
+        Assert.Equal(1, listIndex);
     }
 
     [Fact]

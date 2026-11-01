@@ -20,7 +20,12 @@ export interface AutosaveOptions {
   /** The first save created the draft: the editor replaces the route with the draft's address. */
   onCreated: (id: string) => void;
   /** After every successful save, with the answer of the server. The editor's own state stays authoritative. */
-  onSaved?: (result: { data: StockMovement | undefined; etag: string | null }) => void;
+  onSaved?: (result: {
+    data: StockMovement | undefined;
+    etag: string | null;
+    /** The document that was stored by this save (not the server's answer). */
+    document: object;
+  }) => void;
   /**
    * A save failed. Return `true` when the caller handled it (412, 404 and `notDraft` replace the editor's state): the unsent
    * document is dropped and the status goes back to "idle". Anything else shows "error" and keeps the document for `retry`.
@@ -32,6 +37,11 @@ export interface Autosave<D extends object> {
   status: AutosaveStatus;
   /** Hands over the whole document as it is now; it is saved after the debounce. The newest document always wins. */
   change: (document: D) => void;
+  /**
+   * Sends the waiting document now instead of after the debounce. With a request in flight it follows as soon as that one
+   * returns (never two at once). Without a waiting document it does nothing.
+   */
+  flush: () => void;
   /** Sends the newest document again at once (after "Nicht gespeichert"). */
   retry: () => void;
   /**
@@ -143,7 +153,7 @@ export function useAutosave<D extends object = object>(options: AutosaveOptions)
       state.id = result.data.id;
       onCreated(result.data.id);
     }
-    onSaved?.({ data: result.data, etag: state.etag });
+    onSaved?.({ data: result.data, etag: state.etag, document });
   }, []);
 
   const run = useCallback(() => {
@@ -209,6 +219,16 @@ export function useAutosave<D extends object = object>(options: AutosaveOptions)
 
   const retry = useCallback(() => run(), [run]);
 
+  const flush = useCallback(() => {
+    const state = core.current;
+    if (state.pending === null) return;
+    if (state.inFlight !== null) {
+      state.due = true;
+      return;
+    }
+    run();
+  }, [run]);
+
   const settle = useCallback(async () => {
     const state = core.current;
     for (;;) {
@@ -242,6 +262,7 @@ export function useAutosave<D extends object = object>(options: AutosaveOptions)
   return {
     status,
     change,
+    flush,
     retry,
     settle,
     draft,

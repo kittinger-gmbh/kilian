@@ -4,17 +4,20 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 import { admin, json, renderAt } from "../detailsTestUtils";
 import { CANDLE_EAN } from "./lookupFixtures";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Movement editor" and "Dialogs"; spec US5, research R6, R9, R12):
-//   - `/start/umlagern`: header "Von" and "Nach" (active locations; the other's choice is disabled); the lookup stays
+//   - `/start/umlagern`: header "Von" and "Nach" (active locations; the other's choice is left out); the lookup stays
 //     disabled with "Bitte zuerst beide Lagerorte wählen." until both are chosen.
 //   - the lookup covers all vendors (`locationId` = the source, no `vendorId`); no create prompt on a miss, only
 //     "Kein Artikel gefunden.".
 //   - the preview shows "Bestand" at the source; the lines have "Bestand {Von}" and "Menge"; a count above the stock
 //     says "Nur {n} vorhanden." while typing.
 //   - finalize: "Umlagerung abschließen?" with "{lines} Artikel, insgesamt {total} Stück, von {from} nach {to}.".
+//   - "Abschließen" is disabled while the draft has problems; the first one is the hint it points to. A count above the
+//     stock at the source disables it ("Eine Menge ist größer als der Bestand am Quelllagerort.").
 //   - a 409 `insufficientStock` opens "Bestand hat sich geändert" listing "„{article}“ in {location}: vorhanden {available}".
 // The texts are the German wording of the contract; the editor's keys are added with the editor (T072).
 
@@ -49,7 +52,6 @@ const locations = [
 
 const articleRef = (id: string, name: string, isActive = true) => ({
   id,
-  articleNumber: id === CANDLE ? 1043 : 1044,
   name,
   isActive,
 });
@@ -78,7 +80,6 @@ const transferDraft = (
   destination: string | null = REGAL,
 ) => ({
   id: MOVEMENT,
-  number: 1043,
   type: "transfer",
   status: "draft",
   reason: { id: UMLAGERUNG, name: "Umlagerung", fixedKind: "transfer" },
@@ -151,10 +152,17 @@ function serve(
   });
 }
 
-const from = () => screen.getByRole("combobox", { name: "Von" });
-const to = () => screen.getByRole("combobox", { name: "Nach" });
+const from = () => screen.getByRole("combobox", { name: /^Von/ });
+const to = () => screen.getByRole("combobox", { name: /^Nach/ });
+const finalizeButton = () =>
+  screen.getByRole("button", { name: "Abschließen" }) as HTMLButtonElement;
+/** The hint the disabled "Abschließen" points to (`aria-describedby`). */
+const finalizeHint = () => {
+  const id = finalizeButton().getAttribute("aria-describedby");
+  return id === null ? null : document.getElementById(id)?.textContent;
+};
 const lookupField = () =>
-  screen.getByRole("textbox", { name: "Artikel suchen (EAN, Artikelnummer oder Name)" });
+  screen.getByRole("textbox", { name: "Artikel suchen (EAN, Herstellerartikelnummer oder Name)" });
 
 beforeEach(() => {
   setViewport(false);
@@ -166,30 +174,16 @@ afterEach(() => {
 });
 
 describe("Transfer editor (US5)", () => {
-  it("Von and Nach offer the active locations, and each one disables the other's choice", async () => {
+  it("Von and Nach offer the active locations, and each one leaves out the other's choice", async () => {
     serve();
     renderAt("/start/umlagern", user);
 
-    await waitFor(() =>
-      expect(
-        within(from())
-          .getAllByRole("option")
-          .map((o) => o.textContent),
-      ).toContain("Keller"),
-    );
-    expect(
-      within(from())
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).not.toContain("Altlager");
+    await waitFor(async () => expect(await optionTextsOf(from())).toContain("Keller"));
+    expect(await optionTextsOf(from())).not.toContain("Altlager");
 
-    await userEvent.selectOptions(from(), "Keller");
+    await chooseOption(from(), "Keller");
 
-    const keller = within(to()).getByRole("option", { name: "Keller" }) as HTMLOptionElement;
-    expect(keller.disabled).toBe(true);
-    expect(
-      (within(to()).getByRole("option", { name: "Regal" }) as HTMLOptionElement).disabled,
-    ).toBe(false);
+    expect(await optionTextsOf(to())).toEqual(["Regal"]);
   });
 
   it("the lookup waits until both locations are chosen", async () => {
@@ -198,9 +192,11 @@ describe("Transfer editor (US5)", () => {
 
     await waitFor(() => expect((lookupField() as HTMLInputElement).disabled).toBe(true));
     expect(screen.getByText("Bitte zuerst beide Lagerorte wählen.")).toBeTruthy();
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte Von wählen.");
 
-    await userEvent.selectOptions(from(), "Keller");
-    await userEvent.selectOptions(to(), "Regal");
+    await chooseOption(from(), "Keller");
+    await chooseOption(to(), "Regal");
 
     await waitFor(() => expect((lookupField() as HTMLInputElement).disabled).toBe(false));
   });
@@ -244,7 +240,6 @@ describe("Transfer editor (US5)", () => {
         matches: [
           {
             id: CANDLE,
-            articleNumber: 1043,
             name: "Stumpenkerze rot",
             vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
             categoryDisplayName: "Kerzen",
@@ -288,6 +283,24 @@ describe("Transfer editor (US5)", () => {
     );
 
     expect(await screen.findByText("Nur 5 vorhanden.")).toBeTruthy();
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Eine Menge ist größer als der Bestand am Quelllagerort.");
+  });
+
+  it("Abschließen is disabled for a zero count, and enabled once the count fits the stock", async () => {
+    const candle = articleRef(CANDLE, "Stumpenkerze rot");
+    serve({ draft: transferDraft([line(LINE_CANDLE, candle, 0, 5)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    const count = await screen.findByRole("spinbutton", { name: "Menge Stumpenkerze rot" });
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte mindestens eine Menge größer als 0 eingeben.");
+
+    await userEvent.clear(count);
+    await userEvent.type(count, "5");
+
+    await waitFor(() => expect(finalizeButton().disabled).toBe(false));
+    expect(finalizeHint()).toBeNull();
   });
 
   it("the footer counts the lines and the total moved", async () => {
@@ -310,7 +323,8 @@ describe("Transfer editor (US5)", () => {
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
     await screen.findByText("2 Artikel, Summe 5");
 
-    await userEvent.click(screen.getByRole("button", { name: "Abschließen" }));
+    expect(finalizeButton().disabled).toBe(false);
+    await userEvent.click(finalizeButton());
 
     const dialog = await screen.findByRole("alertdialog", { name: "Umlagerung abschließen?" });
     expect(dialog.textContent ?? "").toContain(
@@ -324,7 +338,8 @@ describe("Transfer editor (US5)", () => {
   it("a refused finalize with insufficient stock lists the lines and their stock", async () => {
     const candle = articleRef(CANDLE, "Stumpenkerze rot");
     serve({
-      draft: transferDraft([line(LINE_CANDLE, candle, 7, 5)]),
+      // The line fits the stock the client knows (5); the server refuses it anyway, as if the stock had changed meanwhile.
+      draft: transferDraft([line(LINE_CANDLE, candle, 4, 5)]),
       finalize: [
         {
           status: 409,

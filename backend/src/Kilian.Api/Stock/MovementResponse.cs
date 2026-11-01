@@ -14,10 +14,10 @@ public sealed record LocationRef(Guid Id, string Name, bool IsActive);
 public sealed record ReasonRef(Guid Id, string Name, string? FixedKind);
 
 /// <summary>The <c>MovementRef</c> schema: another movement (the one this reverts, or the revert of this one).</summary>
-public sealed record MovementRef(Guid Id, int Number, string Status);
+public sealed record MovementRef(Guid Id, string Type, string Status, DateTimeOffset CreatedAt);
 
 /// <summary>The <c>LineArticle</c> schema: the article of a line with its current state.</summary>
-public sealed record LineArticle(Guid Id, int ArticleNumber, string Name, bool IsActive);
+public sealed record LineArticle(Guid Id, string Name, bool IsActive);
 
 /// <summary>The <c>MovementStamp</c> schema: when and by whom (both roles see the person, spec assumption).</summary>
 public sealed record MovementStamp(DateTimeOffset At, string By);
@@ -40,7 +40,6 @@ public sealed record MovementLineResponse(
 /// <summary>The <c>StockMovement</c> schema.</summary>
 public sealed record MovementResponse(
     Guid Id,
-    int Number,
     string Type,
     string Status,
     ReasonRef? Reason,
@@ -142,7 +141,7 @@ public sealed record MovementResponse(
 
         var articleIds = movement.Lines.Where(l => l.ArticleId is not null).Select(l => l.ArticleId!.Value).Distinct().ToList();
         var articles = await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id))
-            .ToDictionaryAsync(a => a.Id, a => new LineArticle(a.Id, a.ArticleNumber, a.Name, a.IsActive), cancellationToken);
+            .ToDictionaryAsync(a => a.Id, a => new LineArticle(a.Id, a.Name, a.IsActive), cancellationToken);
 
         ReasonRef? reason = null;
         if (movement.ReasonId is { } reasonId)
@@ -161,13 +160,13 @@ public sealed record MovementResponse(
         if (movement.RevertsMovementId is { } revertsId)
         {
             reverts = await db.StockMovements.AsNoTracking().Where(m => m.Id == revertsId)
-                .Select(m => new { m.Id, m.Number, m.Status }).FirstOrDefaultAsync(cancellationToken) is { } original
-                ? new MovementRef(original.Id, original.Number, StatusName(original.Status))
+                .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken) is { } original
+                ? new MovementRef(original.Id, TypeName(original.Type), StatusName(original.Status), original.CreatedAt)
                 : null;
         }
 
         var revert = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
-            .Select(m => new { m.Id, m.Number, m.Status }).FirstOrDefaultAsync(cancellationToken);
+            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
 
         var available = await AvailableAsync(db, movement, cancellationToken);
         var isDelivery = movement.Type == MovementType.Delivery;
@@ -187,7 +186,6 @@ public sealed record MovementResponse(
 
         return new MovementResponse(
             movement.Id,
-            movement.Number,
             TypeName(movement.Type),
             StatusName(movement.Status),
             reason,
@@ -197,7 +195,7 @@ public sealed record MovementResponse(
             movement.DestinationLocationId is { } destination ? locations[destination] : null,
             lines,
             reverts,
-            revert is null ? null : new MovementRef(revert.Id, revert.Number, StatusName(revert.Status)),
+            revert is null ? null : new MovementRef(revert.Id, TypeName(revert.Type), StatusName(revert.Status), revert.CreatedAt),
             new MovementStamp(movement.CreatedAt, movement.CreatedByName),
             new MovementStamp(movement.LastChangedAt, movement.LastChangedByName),
             movement.FinalizedAt is { } finalizedAt ? new MovementStamp(finalizedAt, movement.FinalizedByName ?? string.Empty) : null,

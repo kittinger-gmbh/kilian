@@ -223,7 +223,7 @@ export const routes: RouteObject[] = [
             <MovementEditorPage />
           </RequirePermission>
         ),
-        // The page replaces this with "{Typ} Nr. {number}" once the movement is loaded.
+        // The page replaces this with "{Typ} vom {Datum}, {Uhrzeit}" once the movement is loaded.
         handle: { title: t("stock.movement.title") },
       },
       {

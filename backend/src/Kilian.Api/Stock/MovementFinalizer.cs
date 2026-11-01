@@ -3,6 +3,7 @@ using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.MovementReasons;
 using Kilian.Api.StockLocations;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,9 +13,9 @@ namespace Kilian.Api.Stock;
 /// <c>POST /api/stock-movements/{id}/finalize</c> (research R6): books a draft into stock, all of it or nothing, in one transaction.
 /// <list type="number">
 /// <item>Read the movement with an update lock; not a draft is <c>notDraft</c>, a stale ETag 412.</item>
-/// <item>Validate the document: <c>incomplete</c>, <c>noLines</c>, <c>zeroQuantity</c>, <c>articleDeleted</c> (in this order).</item>
+/// <item>Validate the document: <c>incomplete</c>, <c>noLines</c>, <c>zeroQuantity</c>, <c>articleDeleted</c> (in this order), then corrections: <c>directionNotAllowed</c>.</item>
 /// <item>Lock the articles, then the locations, with update locks in index order (so two finalizations cannot deadlock and none can
-/// read sums another is about to change); a deactivated location is <c>locationInactive</c>.</item>
+/// read sums another is about to change); a deactivated article is <c>articleInactive</c>, a deactivated location is <c>locationInactive</c>.</item>
 /// <item>Transfers and corrections: read the current sums of the affected (article, location) pairs in one grouped query (the locks
 /// above keep them stable until commit); <c>stockChanged</c> (corrections), then <c>insufficientStock</c> (stock below 0).</item>
 /// <item>Insert the ledger rows, set status and the finalized stamp, write the <c>Finalized</c> history entry, commit.</item>
@@ -27,7 +28,7 @@ public static class MovementFinalizer
 {
     private const string LogCategory = "Kilian.Api.Stock";
 
-    private sealed record Outcome(IResult? Refusal, int Number = 0, MovementType Type = MovementType.Delivery, int LineCount = 0);
+    private sealed record Outcome(IResult? Refusal, MovementType Type = MovementType.Delivery, int LineCount = 0);
 
     public static async Task<IResult> Finalize(
         Guid id,
@@ -73,6 +74,11 @@ public static class MovementFinalizer
                 return new Outcome(invalid);
             }
 
+            if (await CheckDirectionAsync(db, movement, cancellationToken) is { } directionRefusal)
+            {
+                return new Outcome(directionRefusal);
+            }
+
             // Lock order: movement, articles, locations. A lock waits for a concurrent finalization of the same articles.
             var articleIds = movement.Lines.Select(l => l.ArticleId!.Value).Distinct().ToList();
             var lockedArticles = (await db.LockIdsAsync<Article>(articleIds, cancellationToken)).ToHashSet();
@@ -81,6 +87,27 @@ public static class MovementFinalizer
                 // Deleted after the lines were read: the article rows are gone, so are the references.
                 var lineIds = movement.Lines.Where(l => !lockedArticles.Contains(l.ArticleId!.Value)).OrderBy(l => l.Position).Select(l => l.Id);
                 return new Outcome(Refuse("articleDeleted", "lineIds", lineIds));
+            }
+
+            // The articles are locked: an article moved to another vendor since it was added is found here (change plan C11).
+            if (movement.Type == MovementType.Delivery)
+            {
+                var foreign = (await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id) && a.VendorId != movement.VendorId)
+                    .Select(a => a.Id).ToListAsync(cancellationToken)).ToHashSet();
+                var mismatched = movement.Lines.Where(l => foreign.Contains(l.ArticleId!.Value)).OrderBy(l => l.Position).Select(l => l.Id).ToList();
+                if (mismatched.Count > 0)
+                {
+                    return new Outcome(Refuse("vendorMismatch", "lineIds", mismatched));
+                }
+            }
+
+            // A deactivated article gets no new movement (change plan C13), also when it was deactivated after it was added.
+            var deactivated = (await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id) && !a.IsActive)
+                .Select(a => a.Id).ToListAsync(cancellationToken)).ToHashSet();
+            var inactiveLines = movement.Lines.Where(l => deactivated.Contains(l.ArticleId!.Value)).OrderBy(l => l.Position).Select(l => l.Id).ToList();
+            if (inactiveLines.Count > 0)
+            {
+                return new Outcome(Refuse("articleInactive", "lineIds", inactiveLines));
             }
 
             var locationIds = AffectedLocationIds(movement);
@@ -109,7 +136,7 @@ public static class MovementFinalizer
             db.HistoryEntries.Add(StockMovementEndpoints.NewEntry(actor, now, id, HistoryEvent.Finalized, changes));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new Outcome(null, movement.Number, movement.Type, movement.Lines.Count);
+            return new Outcome(null, movement.Type, movement.Lines.Count);
         });
 
         if (outcome.Refusal is { } refused)
@@ -118,7 +145,7 @@ public static class MovementFinalizer
             return await StockMovementEndpoints.WithCurrentMovement(context, db, id, refused, cancellationToken) ?? refused;
         }
 
-        StockLog.Action(logger, id, outcome.Number, outcome.Type, outcome.LineCount, HistoryEvent.Finalized);
+        StockLog.Action(logger, id, outcome.Type, outcome.LineCount, HistoryEvent.Finalized);
         return await StockMovementEndpoints.Ok(context, db, id, cancellationToken);
     }
 
@@ -150,6 +177,37 @@ public static class MovementFinalizer
 
         var deleted = lines.Where(l => l.ArticleId is null).Select(l => l.Id).ToList();
         return deleted.Count > 0 ? Refuse("articleDeleted", "lineIds", deleted) : null;
+    }
+
+    /// <summary>
+    /// A correction's lines must change the stock in the direction the reason allows. Checked on finalize against the reason as it is
+    /// now (the setting may have changed since the draft was saved). Reverts (reason Storno) and other types are not checked.
+    /// <c>directionNotAllowed</c> lists the line ids; <c>null</c> when fine.
+    /// </summary>
+    private static async Task<IResult?> CheckDirectionAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
+    {
+        if (movement.Type != MovementType.Correction || movement.RevertsMovementId is not null || movement.ReasonId is not { } reasonId)
+        {
+            return null;
+        }
+
+        var reason = await db.MovementReasons.AsNoTracking().Where(r => r.Id == reasonId)
+            .Select(r => new { r.CorrectionDirection }).FirstOrDefaultAsync(cancellationToken);
+        if (reason is null || reason.CorrectionDirection == CorrectionDirection.Both)
+        {
+            return null;
+        }
+
+        var lineIds = movement.Lines.OrderBy(l => l.Position)
+            .Where(l => !CorrectionDirections.Allows(reason.CorrectionDirection, l.Quantity ?? 0m))
+            .Select(l => l.Id).ToList();
+        return lineIds.Count == 0
+            ? null
+            : StockMovementEndpoints.Refusal("directionNotAllowed", new Dictionary<string, object?>
+            {
+                ["lineIds"] = lineIds,
+                ["direction"] = CorrectionDirections.Name(reason.CorrectionDirection),
+            });
     }
 
     /// <summary>The header fields that are still empty, in the order the editor shows them (<c>incomplete.fields</c>).</summary>

@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { t } from "../../i18n/de";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { HeaderProps } from "./movementKinds";
 import { problemMessage } from "./movementDocument";
 import styles from "./MovementEditorPage.module.css";
@@ -10,12 +11,15 @@ export function DeliveryHeader({
   vendors,
   locations,
   disabled,
+  locked,
   problems,
   onChange,
   onToggleLocation,
 }: HeaderProps) {
   const vendorId = useId();
+  const vendorLabelId = useId();
   const vendorErrorId = useId();
+  const vendorHintId = useId();
   const locationsErrorId = useId();
   const vendorProblem = problems.find((p) => p.code === "incomplete" && p.field === "vendor");
   const locationsProblem = problems.find((p) => p.code === "incomplete" && p.field === "locations");
@@ -27,24 +31,33 @@ export function DeliveryHeader({
   return (
     <div className={styles.header}>
       <div className={styles.field}>
-        <label htmlFor={vendorId}>{t("stock.header.vendor")}</label>
-        <select
+        <label id={vendorLabelId} htmlFor={vendorId}>
+          {t("stock.header.vendor")}
+        </label>
+        <SearchableSelect
           id={vendorId}
+          label={t("stock.header.vendor")}
+          labelledBy={vendorLabelId}
+          placeholder={t("stock.header.pleaseChoose")}
           value={state.vendorId}
-          disabled={disabled}
-          aria-invalid={vendorProblem ? true : undefined}
-          aria-describedby={vendorProblem ? vendorErrorId : undefined}
-          onChange={(event) => onChange({ vendorId: event.target.value })}
-        >
-          <option value="">{t("stock.header.pleaseChoose")}</option>
-          {vendorOptions.map((vendor) => (
-            <option key={vendor.id} value={vendor.id}>
-              {vendor.isActive
-                ? vendor.name
-                : t("stock.header.inactiveSuffix", { name: vendor.name })}
-            </option>
-          ))}
-        </select>
+          disabled={disabled || locked}
+          invalid={!!vendorProblem}
+          describedBy={
+            [locked && vendorHintId, vendorProblem && vendorErrorId].filter(Boolean).join(" ") ||
+            undefined
+          }
+          options={vendorOptions.map((vendor) => ({
+            value: vendor.id,
+            label: vendor.name,
+            isActive: vendor.isActive,
+          }))}
+          onChange={(vendorId) => onChange({ vendorId })}
+        />
+        {locked && (
+          <p id={vendorHintId} className={styles.hint}>
+            {t("stock.header.vendorLocked")}
+          </p>
+        )}
         {vendorProblem && (
           <p id={vendorErrorId} className={styles.error}>
             {t(problemMessage(vendorProblem))}

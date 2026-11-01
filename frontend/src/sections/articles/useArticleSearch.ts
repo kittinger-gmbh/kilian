@@ -17,6 +17,7 @@ export type SearchStock = "all" | "inStock" | "noStock";
  */
 export interface SearchCriteria {
   name?: string;
+  manufacturerNumber?: string;
   vendorId?: string;
   categoryId?: string;
   buyingPriceFrom?: number;
@@ -34,6 +35,7 @@ export interface SearchCriteria {
 /** What the person typed or picked; written to the address only by "Suchen". */
 export interface SearchDrafts {
   name: string;
+  manufacturerNumber: string;
   vendorId: string;
   categoryId: string;
   buyingPriceFrom: string;
@@ -46,13 +48,15 @@ export interface SearchDrafts {
   stockLocationId: string;
 }
 
-export type SearchField = "name" | "ean" | "buyingPriceFrom" | "sellingPriceFrom";
+export type SearchField =
+  "name" | "manufacturerNumber" | "ean" | "buyingPriceFrom" | "sellingPriceFrom";
 /** The German message per field; the page shows it below the field. */
 export type SearchErrors = Partial<Record<SearchField, MessageKey>>;
 
 /** Fields in form order; the first invalid one takes focus on submit. */
 export const SEARCH_FIELD_ORDER: readonly SearchField[] = [
   "name",
+  "manufacturerNumber",
   "buyingPriceFrom",
   "sellingPriceFrom",
   "ean",
@@ -60,9 +64,11 @@ export const SEARCH_FIELD_ORDER: readonly SearchField[] = [
 
 const EAN_PATTERN = /^[0-9?]{1,13}$/;
 const MAX_WORDS = 10;
+const MAX_MANUFACTURER_NUMBER_LENGTH = 50;
 
 const EMPTY_DRAFTS: SearchDrafts = {
   name: "",
+  manufacturerNumber: "",
   vendorId: "",
   categoryId: "",
   buyingPriceFrom: "",
@@ -91,11 +97,16 @@ export function parseSearch(params: URLSearchParams): SearchCriteria {
   const [buyingPriceFrom, buyingPriceTo] = range("buyingPriceFrom", "buyingPriceTo");
   const [sellingPriceFrom, sellingPriceTo] = range("sellingPriceFrom", "sellingPriceTo");
   const name = text(params, "name");
+  const manufacturerNumber = text(params, "manufacturerNumber");
   const ean = text(params, "ean");
   const status = params.get("status");
   const stockParam = params.get("stock");
   return {
     name: name && name.split(/\s+/).length <= MAX_WORDS ? name : undefined,
+    manufacturerNumber:
+      manufacturerNumber && manufacturerNumber.length <= MAX_MANUFACTURER_NUMBER_LENGTH
+        ? manufacturerNumber
+        : undefined,
     vendorId: uuid(params, "vendorId"),
     categoryId: uuid(params, "categoryId"),
     buyingPriceFrom,
@@ -115,6 +126,7 @@ export function toSearchParams(criteria: SearchCriteria): URLSearchParams {
   const params = new URLSearchParams();
   const entries: [string, string | number | undefined][] = [
     ["name", criteria.name],
+    ["manufacturerNumber", criteria.manufacturerNumber],
     ["vendorId", criteria.vendorId],
     ["categoryId", criteria.categoryId],
     ["buyingPriceFrom", criteria.buyingPriceFrom],
@@ -138,6 +150,7 @@ export function toSearchParams(criteria: SearchCriteria): URLSearchParams {
 function toDrafts(criteria: SearchCriteria): SearchDrafts {
   return {
     name: criteria.name ?? "",
+    manufacturerNumber: criteria.manufacturerNumber ?? "",
     vendorId: criteria.vendorId ?? "",
     categoryId: criteria.categoryId ?? "",
     buyingPriceFrom: priceText(criteria.buyingPriceFrom),
@@ -176,6 +189,9 @@ export function checkDrafts(drafts: SearchDrafts): SearchErrors {
   if (words > MAX_WORDS) {
     errors.name = "articles.search.error.words";
   }
+  if (drafts.manufacturerNumber.trim().length > MAX_MANUFACTURER_NUMBER_LENGTH) {
+    errors.manufacturerNumber = "articles.error.manufacturerNumber.tooLong";
+  }
   const ean = drafts.ean.trim();
   if (ean !== "" && !EAN_PATTERN.test(ean)) {
     errors.ean = "articles.search.error.ean";
@@ -200,6 +216,7 @@ export function checkDrafts(drafts: SearchDrafts): SearchErrors {
 function criteriaOf(drafts: SearchDrafts): SearchCriteria {
   return {
     name: drafts.name.trim() || undefined,
+    manufacturerNumber: drafts.manufacturerNumber.trim() || undefined,
     vendorId: drafts.vendorId || undefined,
     categoryId: drafts.categoryId || undefined,
     buyingPriceFrom: priceOf(drafts.buyingPriceFrom).value,

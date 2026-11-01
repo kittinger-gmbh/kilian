@@ -2359,6 +2359,14 @@
             }
           },
           {
+            "name": "manufacturerNumber",
+            "in": "query",
+            "description": "The manufacturer number (Herstellerartikelnummer) contains `manufacturerNumber`, ignoring capitalisation.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "vendorId",
             "in": "query",
             "description": "Vendor (GUID).",
@@ -2584,7 +2592,7 @@
           {
             "name": "input",
             "in": "query",
-            "description": "Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by article number (exact first) and name (contains).",
+            "description": "Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by name (contains) or manufacturer number (contains, an exact match first).",
             "schema": {
               "type": "string"
             }
@@ -3017,6 +3025,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleRefusal"
+                }
+              }
+            }
+          },
           "412": {
             "description": "Precondition Failed",
             "content": {
@@ -3035,6 +3053,86 @@
           },
           "428": {
             "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/articles/{id}/stock-movements": {
+      "get": {
+        "tags": [
+          "ArticleMovements"
+        ],
+        "summary": "Finalized movements that changed the stock of the article",
+        "operationId": "listArticleStockMovements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number from 1 (50 rows per page); beyond the last page the list is empty.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleMovementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3754,7 +3852,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NameInput"
+                "$ref": "#/components/schemas/MovementReasonInput"
               }
             }
           },
@@ -3885,7 +3983,7 @@
         "tags": [
           "MovementReasonEndpoints"
         ],
-        "summary": "Rename; a fixed reason is refused with fixedReason",
+        "summary": "Rename and set the correction direction; a fixed reason is refused with fixedReason",
         "operationId": "updateMovementReason",
         "parameters": [
           {
@@ -3911,7 +4009,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NameInput"
+                "$ref": "#/components/schemas/MovementReasonInput"
               }
             }
           },
@@ -4948,8 +5046,8 @@
       "Article": {
         "required": [
           "id",
-          "articleNumber",
           "name",
+          "manufacturerNumber",
           "vendor",
           "category",
           "buyingPrice",
@@ -4964,16 +5062,14 @@
             "type": "string",
             "format": "uuid"
           },
-          "articleNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "name": {
             "type": "string"
+          },
+          "manufacturerNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "vendor": {
             "$ref": "#/components/schemas/VendorRef"
@@ -5014,8 +5110,8 @@
       "ArticleDetails": {
         "required": [
           "id",
-          "articleNumber",
           "name",
+          "manufacturerNumber",
           "vendor",
           "category",
           "buyingPrice",
@@ -5034,16 +5130,14 @@
             "type": "string",
             "format": "uuid"
           },
-          "articleNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "name": {
             "type": "string"
+          },
+          "manufacturerNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "vendor": {
             "$ref": "#/components/schemas/VendorRef"
@@ -5128,6 +5222,12 @@
               "string"
             ]
           },
+          "manufacturerNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "vendorId": {
             "type": [
               "null",
@@ -5206,6 +5306,84 @@
           }
         }
       },
+      "ArticleMovementPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "pageCount",
+          "matchCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleMovementRow"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "matchCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ArticleMovementRow": {
+        "required": [
+          "movement",
+          "finalizedAt",
+          "reason",
+          "location",
+          "change"
+        ],
+        "type": "object",
+        "properties": {
+          "movement": {
+            "$ref": "#/components/schemas/MovementRef"
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReasonRef"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "change": {
+            "$ref": "#/components/schemas/Quantity"
+          }
+        }
+      },
       "ArticlePage": {
         "required": [
           "items",
@@ -5279,7 +5457,9 @@
               "code": {
                 "enum": [
                   "eanAssigned",
+                  "manufacturerNumberAssigned",
                   "customRangeExhausted",
+                  "hasStock",
                   "hasStockMovements"
                 ],
                 "type": "string"
@@ -5287,13 +5467,18 @@
               "count": {
                 "type": "integer"
               },
+              "stockTotal": {
+                "$ref": "#/components/schemas/Quantity"
+              },
               "ean": {
+                "type": "string"
+              },
+              "manufacturerNumber": {
                 "type": "string"
               },
               "article": {
                 "required": [
                   "id",
-                  "articleNumber",
                   "name"
                 ],
                 "type": "object",
@@ -5301,9 +5486,6 @@
                   "id": {
                     "type": "string",
                     "format": "uuid"
-                  },
-                  "articleNumber": {
-                    "type": "integer"
                   },
                   "name": {
                     "type": "string"
@@ -5666,6 +5848,14 @@
           }
         }
       },
+      "CorrectionDirection": {
+        "enum": [
+          "both",
+          "increase",
+          "decrease"
+        ],
+        "type": "string"
+      },
       "CurrentUser": {
         "required": [
           "id",
@@ -5853,7 +6043,6 @@
       "LineArticle": {
         "required": [
           "id",
-          "articleNumber",
           "name",
           "isActive"
         ],
@@ -5862,14 +6051,6 @@
           "id": {
             "type": "string",
             "format": "uuid"
-          },
-          "articleNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
           },
           "name": {
             "type": "string"
@@ -5923,7 +6104,6 @@
       "LookupArticle": {
         "required": [
           "id",
-          "articleNumber",
           "name",
           "vendor",
           "isActive",
@@ -5936,16 +6116,14 @@
             "type": "string",
             "format": "uuid"
           },
-          "articleNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "name": {
             "type": "string"
+          },
+          "manufacturerNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "vendor": {
             "$ref": "#/components/schemas/VendorRef"
@@ -6034,6 +6212,7 @@
           "name",
           "isActive",
           "fixedKind",
+          "correctionDirection",
           "etag"
         ],
         "type": "object",
@@ -6051,6 +6230,9 @@
           "fixedKind": {
             "$ref": "#/components/schemas/FixedKind"
           },
+          "correctionDirection": {
+            "$ref": "#/components/schemas/CorrectionDirection"
+          },
           "etag": {
             "type": "string"
           }
@@ -6062,6 +6244,7 @@
           "name",
           "isActive",
           "fixedKind",
+          "correctionDirection",
           "etag",
           "created",
           "lastChanged"
@@ -6081,6 +6264,9 @@
           "fixedKind": {
             "$ref": "#/components/schemas/FixedKind"
           },
+          "correctionDirection": {
+            "$ref": "#/components/schemas/CorrectionDirection"
+          },
           "etag": {
             "type": "string"
           },
@@ -6092,11 +6278,29 @@
           }
         }
       },
+      "MovementReasonInput": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "correctionDirection": {
+            "$ref": "#/components/schemas/CorrectionDirection"
+          }
+        }
+      },
       "MovementRef": {
         "required": [
           "id",
-          "number",
-          "status"
+          "type",
+          "status",
+          "createdAt"
         ],
         "type": "object",
         "properties": {
@@ -6104,16 +6308,15 @@
             "type": "string",
             "format": "uuid"
           },
-          "number": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+          "type": {
+            "$ref": "#/components/schemas/MovementType"
           },
           "status": {
             "$ref": "#/components/schemas/MovementStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -6139,7 +6342,11 @@
                   "articleDeleted",
                   "locationInactive",
                   "stockChanged",
-                  "insufficientStock"
+                  "insufficientStock",
+                  "directionNotAllowed",
+                  "vendorMismatch",
+                  "headerLocked",
+                  "articleInactive"
                 ],
                 "type": "string"
               },
@@ -6162,6 +6369,9 @@
                   "type": "string",
                   "format": "uuid"
                 }
+              },
+              "direction": {
+                "$ref": "#/components/schemas/CorrectionDirection"
               },
               "movement": {
                 "$ref": "#/components/schemas/MovementRef"
@@ -6596,7 +6806,6 @@
       "StockMovement": {
         "required": [
           "id",
-          "number",
           "type",
           "status",
           "reason",
@@ -6610,14 +6819,6 @@
           "id": {
             "type": "string",
             "format": "uuid"
-          },
-          "number": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
           },
           "type": {
             "$ref": "#/components/schemas/MovementType"
@@ -7016,9 +7217,9 @@
       "StockMovementListItem": {
         "required": [
           "id",
-          "number",
           "type",
           "status",
+          "createdAt",
           "date",
           "reason",
           "sources",
@@ -7031,19 +7232,15 @@
             "type": "string",
             "format": "uuid"
           },
-          "number": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "type": {
             "$ref": "#/components/schemas/MovementType"
           },
           "status": {
             "$ref": "#/components/schemas/MovementStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "date": {
             "type": "string",
@@ -7076,18 +7273,6 @@
           },
           "totalQuantity": {
             "$ref": "#/components/schemas/Quantity"
-          },
-          "createdBy": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "lastChangedBy": {
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "revertedBy": {
             "$ref": "#/components/schemas/MovementRef"
@@ -7447,6 +7632,9 @@
     },
     {
       "name": "ArticleLookup"
+    },
+    {
+      "name": "ArticleMovements"
     },
     {
       "name": "StockLocationEndpoints"

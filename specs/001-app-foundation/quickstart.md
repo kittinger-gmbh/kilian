@@ -23,7 +23,7 @@ How to run kilian locally and check that this feature works. Project layout: see
    Or do both in one pass with the fallback script (idempotent, needs `az login` as a user with Entra *Application Administrator*): `infra/identity-fallback.sh dev <app-host>`. It prints the tenant and client id at the end.
 2. **Assign the app roles** in Entra → Enterprise applications → kilian-dev → Users and groups.
 3. **Configure the backend for local use**. These are only IDs, not secrets:
-   - Set `Auth__TenantId` and `Auth__ClientId` in `backend/src/Kilian.Api/appsettings.Development.json`, or as environment variables.
+   - Set `Auth__TenantId` and `Auth__ClientId` in `backend/src/Kilian.Api/appsettings.Development.json`, or as environment variables. For `kilian-dev`: tenant `3ea334c0-18d4-4a6a-89cf-3e4ac271aaf7`, client `405967ee-cd65-43d1-991a-797e0d245424`.
 4. Install the frontend dependencies: `npm ci --prefix frontend`
 
 ## Run locally

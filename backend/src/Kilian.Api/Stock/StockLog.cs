@@ -6,14 +6,14 @@ using Microsoft.Extensions.Logging;
 namespace Kilian.Api.Stock;
 
 /// <summary>
-/// The structured log lines of stock movements (plan, principle III): one line per action with the movement's id, number, event, type
+/// The structured log lines of stock movements (plan, principle III): one line per action with the movement's id, event, type
 /// and line count, and one line per refusal with its code. Never names, EANs or quantities of articles.
 /// </summary>
 internal static class StockLog
 {
-    /// <summary>The action of a stored movement: <c>StockMovement {Id} {Number} {Event} {Type} {LineCount}</c>.</summary>
-    public static void Action(ILogger logger, Guid id, int number, MovementType type, int lineCount, HistoryEvent historyEvent) =>
-        logger.LogInformation("StockMovement {Id} {Number} {Event} {Type} {LineCount}", id, number, historyEvent, type, lineCount);
+    /// <summary>The action of a stored movement: <c>StockMovement {Id} {Event} {Type} {LineCount}</c>.</summary>
+    public static void Action(ILogger logger, Guid id, MovementType type, int lineCount, HistoryEvent historyEvent) =>
+        logger.LogInformation("StockMovement {Id} {Event} {Type} {LineCount}", id, historyEvent, type, lineCount);
 
     /// <summary>A refusal with its code; <paramref name="id"/> is <c>null</c> when the movement is not stored yet (a create).</summary>
     public static void Refused(ILogger logger, Guid? id, HistoryEvent historyEvent, string code)

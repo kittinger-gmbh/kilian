@@ -5,9 +5,6 @@ public sealed class StockMovement
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    /// <summary>Database-generated (<c>IDENTITY</c>); shown as "Nr. {Number}", never reused.</summary>
-    public int Number { get; set; }
-
     public MovementType Type { get; set; }
 
     public MovementStatus Status { get; set; } = MovementStatus.Draft;

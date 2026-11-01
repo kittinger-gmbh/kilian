@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 
 // US3 of feature 004: the article list. 120 articles from two vendors and one parent with two leaves are
 // seeded through the API; the list is searched, filtered, paged, and left for a details page and back.
@@ -35,24 +36,14 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
-}
-
-/** Picks an option by its text once the options have been loaded into the select. */
-async function choose(select: Locator, label: string) {
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        label,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label });
 }
 
 const random = () => Math.random().toString(36).slice(2, 7);
@@ -210,12 +201,13 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
 
     // Quick filter by vendor: every second article, 60 over two pages. Back to all vendors.
     await openFilters(page);
-    await choose(page.getByRole("combobox", { name: "Lieferant" }), catalog.vendors[0]!.name);
+    await chooseSearchable(
+      page.getByRole("combobox", { name: "Lieferant" }),
+      catalog.vendors[0]!.name,
+    );
     await expect(countLine(page)).toContainText(/60 (von \d+ )?Artikel/);
     await expect(countLine(page)).toContainText("Seite 1 von 2");
-    await page
-      .getByRole("combobox", { name: "Lieferant" })
-      .selectOption({ label: "Alle Lieferanten" });
+    await chooseSearchable(page.getByRole("combobox", { name: "Lieferant" }), "Alle Lieferanten");
     await expect(countLine(page)).toContainText(/120 (von \d+ )?Artikel/);
 
     // Search by name: one article.
@@ -266,14 +258,36 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
     await expectNoAxeViolations(page);
 
     if (desktop) {
-      // The column widths of the contract (rem at the default 16 px): Lieferant 12, Kategorie 14,
-      // VK brutto 8, Aktionen 9.5 without the delete action of Admins.
+      // The column widths of the contract (rem at the default 16 px): Lieferant 10, Kategorie 11, VK brutto 9 (the
+      // "von" and "bis" filters stacked), Bestand 8.5, Aktionen 7.5 without the delete action of Admins (11 with it).
+      // There is no column "Hersteller-Nr.": the number is the second line of the Lieferant cell.
       const width = async (name: string) =>
         (await page.getByRole("columnheader", { name, exact: true }).boundingBox())?.width ?? 0;
-      expect(await width("Lieferant")).toBeCloseTo(12 * 16, -1);
-      expect(await width("Kategorie")).toBeCloseTo(14 * 16, -1);
-      expect(await width("VK brutto")).toBeCloseTo(8 * 16, -1);
-      expect(await width("Aktionen")).toBeCloseTo(9.5 * 16, -1);
+      await expect(
+        page.getByRole("columnheader", { name: t("articles.column.manufacturerNumber") }),
+      ).toHaveCount(0);
+      expect(await width("Lieferant")).toBeCloseTo(10 * 16, -1);
+      expect(await width("Kategorie")).toBeCloseTo(11 * 16, -1);
+      expect(await width("VK brutto")).toBeCloseTo(9 * 16, -1);
+      expect(await width("Bestand")).toBeCloseTo(8.5 * 16, -1);
+      expect(await width("Aktionen")).toBeCloseTo(7.5 * 16, -1);
+      // This list is read as a User: 62 rem of content less 46 rem of fixed columns leaves 16 rem for the name
+      // (an Admin has 12.5 rem).
+      expect(await width("Name")).toBeGreaterThanOrEqual(15 * 16);
+
+      // The "von" and "bis" filters stand one above the other, each as wide as the cell.
+      const from = await page.getByRole("textbox", { name: "Filter VK von" }).boundingBox();
+      const to = await page.getByRole("textbox", { name: "Filter VK bis" }).boundingBox();
+      expect(to?.y ?? 0).toBeGreaterThan((from?.y ?? 0) + (from?.height ?? 0) - 1);
+      expect(from?.width ?? 0).toBeCloseTo(9 * 16 - 24, -1);
+
+      // The column filters stand in the header row, directly under their column (cell padding 12 px).
+      for (const name of ["Lieferant", "Kategorie"]) {
+        const header = await page.getByRole("columnheader", { name, exact: true }).boundingBox();
+        const control = await page.getByRole("combobox", { name }).boundingBox();
+        expect(Math.abs((control?.x ?? 0) - ((header?.x ?? 0) + 12))).toBeLessThan(2);
+        expect(control?.width ?? 0).toBeCloseTo((header?.width ?? 0) - 24, -1);
+      }
     }
   });
 });

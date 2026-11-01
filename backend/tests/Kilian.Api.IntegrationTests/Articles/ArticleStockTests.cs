@@ -31,7 +31,7 @@ public sealed class ArticleStockTests : IClassFixture<KilianFactory>
         var ids = new List<Guid>();
         foreach (var name in names)
         {
-            var (id, _, _, _) = await _stock.CreateArticle(admin, seed, name);
+            var (id, _, _) = await _stock.CreateArticle(admin, seed, name);
             ids.Add(id);
         }
 
@@ -93,7 +93,7 @@ public sealed class ArticleStockTests : IClassFixture<KilianFactory>
         using var admin = _stock.Admin();
         var seed = await _articles.SeedMasterData(admin);
 
-        var (id, _, _, _) = await _stock.CreateArticle(admin, seed, StockApi.UniqueName("Neu"));
+        var (id, _, _) = await _stock.CreateArticle(admin, seed, StockApi.UniqueName("Neu"));
         var body = await ArticleApi.ReadJson(await admin.GetAsync($"{ArticleApi.Url}/{id}"));
 
         Assert.Equal(0m, body.GetProperty("stockTotal").GetDecimal());

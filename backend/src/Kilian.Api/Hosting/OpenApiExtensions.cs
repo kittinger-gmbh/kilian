@@ -154,10 +154,23 @@ public static class OpenApiExtensions
                     {
                         reasonOpenApi.Required ??= new HashSet<string>();
                         reasonOpenApi.Required.Add("fixedKind");
+                        reasonOpenApi.Required.Add("correctionDirection");
                         if (reasonOpenApi.Properties is { } reasonProperties)
                         {
                             reasonProperties["fixedKind"] = new OpenApiSchemaReference("FixedKind", document);
+                            reasonProperties["correctionDirection"] = new OpenApiSchemaReference("CorrectionDirection", document);
                         }
+                    }
+                }
+
+                // Reasons: which stock changes a correction may book. The input is read by hand, so its properties are nullable.
+                schemas["CorrectionDirection"] = EnumSchema(["both", "increase", "decrease"]);
+                if (schemas.TryGetValue("MovementReasonInput", out var reasonInput) && reasonInput is OpenApiSchema reasonInputSchema)
+                {
+                    reasonInputSchema.Required = new HashSet<string> { "name" };
+                    if (reasonInputSchema.Properties is { } inputProperties)
+                    {
+                        inputProperties["correctionDirection"] = new OpenApiSchemaReference("CorrectionDirection", document);
                     }
                 }
 
@@ -247,10 +260,11 @@ public static class OpenApiExtensions
                     }
                 }
 
-                // A missing generateCustomEan means false (the C# record has no default, the contract does).
+                // A missing generateCustomEan means false (the C# record has no default, the contract does); a missing manufacturerNumber means none.
                 if (schemas.TryGetValue("ArticleInput", out var articleInput) && articleInput is OpenApiSchema { Required: { } articleRequired })
                 {
                     articleRequired.Remove("generateCustomEan");
+                    articleRequired.Remove("manufacturerNumber");
                 }
 
                 // Refusals of an article write that are not field errors (contract: ArticleRefusal).
@@ -267,17 +281,18 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["eanAssigned", "customRangeExhausted", "hasStockMovements"]),
+                                    ["code"] = EnumSchema(["eanAssigned", "manufacturerNumberAssigned", "customRangeExhausted", "hasStock", "hasStockMovements"]),
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                                    ["stockTotal"] = new OpenApiSchemaReference("Quantity", document),
                                     ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                    ["manufacturerNumber"] = new OpenApiSchema { Type = JsonSchemaType.String },
                                     ["article"] = new OpenApiSchema
                                     {
                                         Type = JsonSchemaType.Object,
-                                        Required = new HashSet<string> { "id", "articleNumber", "name" },
+                                        Required = new HashSet<string> { "id", "name" },
                                         Properties = new Dictionary<string, IOpenApiSchema>
                                         {
                                             ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
-                                            ["articleNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                             ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
                                         },
                                     },
@@ -319,7 +334,7 @@ public static class OpenApiExtensions
                 // Deleting an article is refused with an ArticleRefusal on 409 (hasStockMovements, contract: ArticleRefusal).
                 foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                 {
-                    if (operation.OperationId is "deleteArticle"
+                    if (operation.OperationId is "deleteArticle" or "setArticleActive"
                         && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                     {
                         conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -501,8 +516,8 @@ public static class OpenApiExtensions
 
         Shape("LocationRef", ["id", "name", "isActive"]);
         Shape("ReasonRef", ["id", "name", "fixedKind"], ("fixedKind", "FixedKind"));
-        Shape("MovementRef", ["id", "number", "status"], ("status", "MovementStatus"));
-        Shape("LineArticle", ["id", "articleNumber", "name", "isActive"]);
+        Shape("MovementRef", ["id", "type", "status", "createdAt"], ("type", "MovementType"), ("status", "MovementStatus"));
+        Shape("LineArticle", ["id", "name", "isActive"]);
         Shape("MovementStamp", ["at", "by"]);
         Shape(
             "StockMovementLine",
@@ -513,7 +528,7 @@ public static class OpenApiExtensions
             ("available", "Quantity"));
         Shape(
             "StockMovement",
-            ["id", "number", "type", "status", "reason", "lines", "created", "lastChanged", "etag"],
+            ["id", "type", "status", "reason", "lines", "created", "lastChanged", "etag"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),
@@ -527,7 +542,7 @@ public static class OpenApiExtensions
         // The list (research R11): a row and the two sections; the row's vendor, creator and revert are optional.
         Shape(
             "StockMovementListItem",
-            ["id", "number", "type", "status", "date", "reason", "sources", "destinations", "totalQuantity"],
+            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),
@@ -553,9 +568,12 @@ public static class OpenApiExtensions
 
         Shape(
             "LookupArticle",
-            ["id", "articleNumber", "name", "vendor", "isActive", "eans", "stockTotal"],
+            ["id", "name", "vendor", "isActive", "eans", "stockTotal"],
             ("stockTotal", "Quantity"),
             ("stockAtLocation", "Quantity"));
+        // The movements of an article (feature 005, C8): every property is required, the change is a Quantity.
+        Shape("ArticleMovementRow", ["movement", "finalizedAt", "reason", "location", "change"], ("change", "Quantity"));
+        Shape("ArticleMovementPage", ["items", "page", "pageSize", "pageCount", "matchCount"]);
         Shape(
             "ArticleLookupResult",
             ["kind"],
@@ -579,10 +597,11 @@ public static class OpenApiExtensions
                     Required = new HashSet<string> { "code" },
                     Properties = new Dictionary<string, IOpenApiSchema>
                     {
-                        ["code"] = EnumSchema(["notDraft", "notFinalized", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock"]),
+                        ["code"] = EnumSchema(["notDraft", "notFinalized", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock", "directionNotAllowed", "vendorMismatch", "headerLocked", "articleInactive"]),
                         ["fields"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                         ["lineIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },
                         ["locationIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },
+                        ["direction"] = new OpenApiSchemaReference("CorrectionDirection", document),
                         ["movement"] = new OpenApiSchemaReference("MovementRef", document),
                         ["lines"] = new OpenApiSchema
                         {

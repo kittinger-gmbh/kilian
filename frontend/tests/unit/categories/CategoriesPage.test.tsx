@@ -10,6 +10,7 @@ import { t } from "../../../src/i18n/de";
 import CategoriesPage from "../../../src/sections/admin/categories/CategoriesPage";
 import { SessionContext, type CurrentUser } from "../../../src/session/sessionContext";
 import { allPermissions, setViewport } from "../shellTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Assumed contract (implemented by T078-T082), see contracts/ui-routes.md "Kategorien":
 //   - `CategoriesPage` is the default export of sections/admin/categories/CategoriesPage.tsx, rendered
@@ -197,7 +198,7 @@ const dialogByTitle = (title: string) => screen.findByRole("dialog", { name: tit
 const nameField = (dlg: HTMLElement) =>
   within(dlg).getByRole("textbox", { name: t("categories.form.name") });
 const accountField = (dlg: HTMLElement) =>
-  within(dlg).getByRole("combobox", { name: t("categories.form.account") }) as HTMLSelectElement;
+  within(dlg).getByRole("combobox", { name: new RegExp(`^${t("categories.form.account")}`) });
 const save = (dlg: HTMLElement) =>
   userEvent.click(within(dlg).getByRole("button", { name: t("categories.form.save") }));
 const visibleNames = () =>
@@ -406,17 +407,16 @@ describe("CategoriesPage (US3)", () => {
       await userEvent.click(await addButton());
       const dlg = await dialogByTitle(t("categories.form.addTitle"));
       expect(within(dlg).queryByText(/Übergeordnete Kategorie/)).toBeNull();
-      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(3));
-      expect(
-        within(accountField(dlg))
-          .getAllByRole("option")
-          .map((o) => o.textContent),
-      ).toEqual([expect.any(String), "4020 – Erlöse 20 %", "4030 – Erlöse 10 %"]);
-      expect(accountField(dlg).value).toBe("");
       expect(document.activeElement).toBe(nameField(dlg));
+      await waitFor(async () => expect((await optionTextsOf(accountField(dlg))).length).toBe(2));
+      expect(await optionTextsOf(accountField(dlg))).toEqual([
+        "4020 – Erlöse 20 %",
+        "4030 – Erlöse 10 %",
+      ]);
+      expect(accountField(dlg).textContent).toBe(t("categories.form.accountChoose"));
 
       await userEvent.type(nameField(dlg), "  Sommer ");
-      await userEvent.selectOptions(accountField(dlg), "a30");
+      await chooseOption(accountField(dlg), "4030 – Erlöse 10 %");
       await save(dlg);
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(bodyOf(calls("POST")[0]!)).toEqual({ name: "Sommer", proceedsAccountId: "a30" });
@@ -447,7 +447,7 @@ describe("CategoriesPage (US3)", () => {
       expect(
         within(dlg).getByText(t("categories.form.parent", { parent: "Weihnachten" })),
       ).toBeTruthy();
-      await waitFor(() => expect(accountField(dlg).value).toBe("a20"));
+      await waitFor(() => expect(accountField(dlg).textContent).toBe("4020 – Erlöse 20 %"));
 
       await userEvent.type(nameField(dlg), "Sterne");
       await save(dlg);
@@ -465,8 +465,8 @@ describe("CategoriesPage (US3)", () => {
       await screen.findByRole("table");
       await userEvent.click(action("addSub", "Deko"));
       const dlg = await dialogByTitle("Unterkategorie von Deko hinzufügen");
-      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(3));
-      expect(accountField(dlg).value).toBe("");
+      await waitFor(async () => expect((await optionTextsOf(accountField(dlg))).length).toBe(2));
+      expect(accountField(dlg).textContent).toBe(t("categories.form.accountChoose"));
     });
 
     it("refuses a subcategory beneath a leaf with articles: the dialog closes and the status bar names the count", async () => {
@@ -474,9 +474,9 @@ describe("CategoriesPage (US3)", () => {
       await screen.findByRole("table");
       await userEvent.click(action("addSub", "Deko"));
       const dlg = await dialogByTitle("Unterkategorie von Deko hinzufügen");
-      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(3));
+      await waitFor(async () => expect((await optionTextsOf(accountField(dlg))).length).toBe(2));
       await userEvent.type(nameField(dlg), "Neu");
-      await userEvent.selectOptions(accountField(dlg), "a20");
+      await chooseOption(accountField(dlg), "4020 – Erlöse 20 %");
       nextError = { status: 409, body: { code: "hasArticles", count: 1 } };
       await save(dlg);
 
@@ -495,9 +495,9 @@ describe("CategoriesPage (US3)", () => {
       renderPage();
       await userEvent.click(await addButton());
       const dlg = await dialogByTitle(t("categories.form.addTitle"));
-      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(3));
+      await waitFor(async () => expect((await optionTextsOf(accountField(dlg))).length).toBe(2));
       await userEvent.type(nameField(dlg), "deko");
-      await userEvent.selectOptions(accountField(dlg), "a20");
+      await chooseOption(accountField(dlg), "4020 – Erlöse 20 %");
       nextError = { status: 409, body: { errors: { name: ["duplicate"] } } };
       await save(dlg);
       await waitFor(() =>
@@ -511,17 +511,17 @@ describe("CategoriesPage (US3)", () => {
       renderPage();
       await userEvent.click(await addButton());
       const dlg = await dialogByTitle(t("categories.form.addTitle"));
-      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(3));
+      await waitFor(async () => expect((await optionTextsOf(accountField(dlg))).length).toBe(2));
       await userEvent.type(nameField(dlg), "Neu");
-      await userEvent.selectOptions(accountField(dlg), "a30");
+      await chooseOption(accountField(dlg), "4030 – Erlöse 10 %");
       accounts.find((a) => a.id === "a30")!.isActive = false;
       nextError = { status: 409, body: { errors: { proceedsAccountId: ["inactive"] } } };
       await save(dlg);
       await waitFor(() =>
         expect(description(accountField(dlg))).toContain(t("categories.error.account.inactive")),
       );
-      await waitFor(() => expect(within(accountField(dlg)).getAllByRole("option").length).toBe(2));
-      expect(accountField(dlg).value).toBe("");
+      await waitFor(async () => expect((await optionTextsOf(accountField(dlg))).length).toBe(1));
+      expect(accountField(dlg).textContent).toBe(t("categories.form.accountChoose"));
     });
 
     it("tells that the parent is no longer available and refreshes the list", async () => {
@@ -529,7 +529,7 @@ describe("CategoriesPage (US3)", () => {
       await screen.findByRole("table");
       await userEvent.click(action("addSub", "Weihnachten"));
       const dlg = await dialogByTitle("Unterkategorie von Weihnachten hinzufügen");
-      await waitFor(() => expect(accountField(dlg).value).toBe("a20"));
+      await waitFor(() => expect(accountField(dlg).textContent).toBe("4020 – Erlöse 20 %"));
       await userEvent.type(nameField(dlg), "Sterne");
       const before = calls("GET").length;
       nextError = { status: 409, body: { errors: { parentId: ["inactive"] } } };
@@ -547,9 +547,10 @@ describe("CategoriesPage (US3)", () => {
       const dlg = await dialogByTitle(t("categories.form.editTitle"));
       const name = await waitFor(() => nameField(dlg));
       expect((name as HTMLInputElement).value).toBe("Kugeln");
-      await waitFor(() => expect(accountField(dlg).value).toBe("a10"));
-      expect(accountField(dlg).selectedOptions[0]!.textContent).toBe(
-        t("categories.form.accountInactive", { account: "4010 – Alt" }),
+      await waitFor(() =>
+        expect(accountField(dlg).textContent).toBe(
+          t("categories.form.accountInactive", { account: "4010 – Alt" }),
+        ),
       );
       expect(
         within(dlg).getByText(t("categories.form.parent", { parent: "Weihnachten" })),
@@ -567,8 +568,8 @@ describe("CategoriesPage (US3)", () => {
       const name = await waitFor(() => nameField(dlg));
       await userEvent.clear(name);
       await userEvent.type(name, "Teelichter");
-      await waitFor(() => expect(accountField(dlg).value).toBe("a20"));
-      await userEvent.selectOptions(accountField(dlg), "a30");
+      await waitFor(() => expect(accountField(dlg).textContent).toBe("4020 – Erlöse 20 %"));
+      await chooseOption(accountField(dlg), "4030 – Erlöse 10 %");
       await save(dlg);
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       const [url, init] = calls("PUT")[0] as [string, RequestInit];
@@ -667,13 +668,17 @@ describe("CategoriesPage (US3)", () => {
 
     await userEvent.click(await addButton());
     const add = await dialogByTitle(t("categories.form.addTitle"));
-    await waitFor(() => expect(within(accountField(add)).getAllByRole("option").length).toBe(3));
+    await waitFor(async () => expect((await optionTextsOf(accountField(add))).length).toBe(2));
     expect((await axe(container)).violations).toEqual([]);
     await userEvent.click(within(add).getByRole("button", { name: t("common.cancel") }));
 
     await userEvent.click(action("edit", "Weihnachten | Kugeln"));
     const edit = await dialogByTitle(t("categories.form.editTitle"));
-    await waitFor(() => expect(accountField(edit).value).toBe("a10"));
+    await waitFor(() =>
+      expect(accountField(edit).textContent).toBe(
+        t("categories.form.accountInactive", { account: "4010 – Alt" }),
+      ),
+    );
     expect((await axe(container)).violations).toEqual([]);
     await userEvent.click(within(edit).getByRole("button", { name: t("common.cancel") }));
 

@@ -1,0 +1,119 @@
+/* The searchable drop-down: a button that looks like a select, a fixed popup with a search box. */
+.root {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 0.5rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.button[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.button svg {
+  flex: none;
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: calc(100vw - 1rem);
+  border: 1px solid var(--color-text-muted);
+  border-radius: 0.5rem;
+  background: var(--color-bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  overflow: hidden;
+}
+
+.search {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.groupHeader {
+  padding: 0.5rem 0.75rem 0.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.option {
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.625rem 0.75rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.option[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.active {
+  background: var(--color-brand-bg);
+}
+
+.noMatches {
+  padding: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

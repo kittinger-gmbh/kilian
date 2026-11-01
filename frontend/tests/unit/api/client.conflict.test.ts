@@ -133,7 +133,6 @@ describe("api client: article 409 refusals", () => {
         ean: "4006381333931",
         article: {
           id: "0195f6a0-0000-7000-8000-000000000002",
-          articleNumber: 17,
           name: "Kerzenhalter",
         },
       }),
@@ -146,10 +145,32 @@ describe("api client: article 409 refusals", () => {
     expect(error.ean).toBe("4006381333931");
     expect(error.article).toEqual({
       id: "0195f6a0-0000-7000-8000-000000000002",
-      articleNumber: 17,
       name: "Kerzenhalter",
     });
     expect(error.count).toBeUndefined();
+  });
+
+  it("exposes the assigned article for manufacturerNumberAssigned, without any article number", async () => {
+    fetchMock.mockResolvedValue(
+      problem(409, {
+        code: "manufacturerNumberAssigned",
+        manufacturerNumber: "HK-77",
+        article: {
+          id: "0195f6a0-0000-7000-8000-000000000002",
+          name: "Kerzenhalter",
+          articleNumber: 17,
+        },
+      }),
+    );
+    const error = (await setup()
+      .send("POST", "/api/articles", { body: {} })
+      .catch((e: unknown) => e)) as ConflictError;
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error.code).toBe("manufacturerNumberAssigned");
+    expect(error.article).toEqual({
+      id: "0195f6a0-0000-7000-8000-000000000002",
+      name: "Kerzenhalter",
+    });
   });
 
   it("keeps customRangeExhausted without article details", async () => {
@@ -250,10 +271,20 @@ describe("api client: stockkeeping 409 refusals", () => {
   it("exposes the movement that already reverts for alreadyReverted", async () => {
     const error = await refusal({
       code: "alreadyReverted",
-      movement: { id: "m2", number: 1043, status: "draft" },
+      movement: {
+        id: "m2",
+        type: "correction",
+        status: "draft",
+        createdAt: "2026-11-01T10:00:00Z",
+      },
     });
     expect(error.code).toBe("alreadyReverted");
-    expect(error.movement).toEqual({ id: "m2", number: 1043, status: "draft" });
+    expect(error.movement).toEqual({
+      id: "m2",
+      type: "correction",
+      status: "draft",
+      createdAt: "2026-11-01T10:00:00Z",
+    });
   });
 
   it("leaves the stockkeeping details undefined for other conflicts", async () => {

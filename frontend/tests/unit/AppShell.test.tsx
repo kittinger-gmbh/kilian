@@ -20,6 +20,17 @@ describe("AppShell", () => {
     expect(main.id).not.toBe("");
   });
 
+  it("keeps the header and the sidebar outside the main scroll container", () => {
+    renderApp("/start");
+    const header = screen.getByRole("banner");
+    const aside = screen.getByRole("complementary", { name: "Aktionen" });
+    const main = screen.getByRole("main");
+    // Only <main> scrolls (CSS), so the header and the sidebar must not be inside it.
+    expect(main.contains(header)).toBe(false);
+    expect(main.contains(aside)).toBe(false);
+    expect(aside.parentElement).toBe(main.parentElement);
+  });
+
   it("shows only one Hauptmenü navigation and no burger on desktop", () => {
     renderApp("/start");
     expect(screen.getAllByRole("navigation", { name: "Hauptmenü" })).toHaveLength(1);

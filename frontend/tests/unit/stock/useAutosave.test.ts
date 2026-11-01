@@ -111,6 +111,50 @@ describe("useAutosave", () => {
     });
   });
 
+  it("flush sends the waiting document at once and reports the stored document to onSaved", async () => {
+    const onSaved = vi.fn();
+    const { result, send } = setup({ draftId: MOVEMENT, etag: '"0"', onSaved });
+    send.mockResolvedValue({ data: {}, etag: '"1"' });
+
+    act(() => result.current.change(FIRST));
+    act(() => result.current.flush());
+    await advance(0);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ document: FIRST }));
+    await advance(2000);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("flush with a request in flight sends the newest document right after it, never two at once", async () => {
+    const { result, send } = setup({ draftId: MOVEMENT, etag: '"0"' });
+    const first = deferred<unknown>();
+    send.mockReturnValueOnce(first.promise);
+    send.mockResolvedValue({ data: {}, etag: '"2"' });
+
+    act(() => result.current.change(SECOND));
+    await advance(700);
+    act(() => result.current.change(FIRST));
+    act(() => result.current.flush());
+    await advance(0);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    first.resolve({ data: {}, etag: '"1"' });
+    await advance(0);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith("PUT", expect.any(String), {
+      body: FIRST,
+      etag: '"1"',
+    });
+  });
+
+  it("flush without a waiting document does nothing", async () => {
+    const { result, send } = setup({ draftId: MOVEMENT, etag: '"0"' });
+    act(() => result.current.flush());
+    await advance(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("waits 700 ms after the last change (debounce)", async () => {
     const { result, send } = setup({ draftId: MOVEMENT, etag: '"0"' });
     send.mockResolvedValue({ data: {}, etag: '"1"' });
@@ -235,7 +279,7 @@ describe("useAutosave: refusals of the draft lifecycle (US3)", () => {
 
   it("412 hands the error with the current movement to onError, drops unsent changes and sends nothing more", async () => {
     const { result, send, onError } = setupWith();
-    const current = { id: MOVEMENT, number: 7, etag: '"9"', lines: [] };
+    const current = { id: MOVEMENT, etag: '"9"', lines: [] };
     send.mockRejectedValueOnce(new PreconditionFailedError(undefined, current));
 
     act(() => result.current.change(SECOND));

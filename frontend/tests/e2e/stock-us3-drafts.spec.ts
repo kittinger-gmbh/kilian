@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 
 // Feature 005, US3 Independent Test: a draft survives a reload, can be continued from the list and discarded; a second
 // browser context that edits the same draft produces the conflict warning (spec US3, ui-routes "Conflicts").
@@ -26,8 +27,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -146,9 +151,7 @@ async function cleanUp(request: APIRequestContext, seeded: Seed) {
 /** Starts a delivery, chooses vendor and both locations and waits until the draft is saved; returns its address. */
 async function startDelivery(page: Page, seeded: Seed): Promise<string> {
   await signInAs(page, "/start/lieferung");
-  await page
-    .getByRole("combobox", { name: "Lieferant" })
-    .selectOption({ label: seeded.vendorName });
+  await chooseSearchable(page.getByRole("combobox", { name: "Lieferant" }), seeded.vendorName);
   for (const name of seeded.locationNames) {
     await page.getByRole("checkbox", { name }).check();
   }
@@ -172,13 +175,21 @@ test.describe("Stock US3: drafts survive reloads and can be discarded", () => {
 
       // Reload in the middle: vendor and locations are still chosen.
       await page.reload();
-      await expect(page.getByRole("combobox", { name: "Lieferant" })).toHaveValue(seeded.vendorId);
+      await expect(page.getByRole("combobox", { name: "Lieferant" })).toContainText(
+        seeded.vendorName,
+      );
       await expect(
         page.getByRole("checkbox", { name: seeded.locationNames[0] ?? "" }),
       ).toBeChecked();
       await expect(
         page.getByText(/Begonnen von .+ am \d{2}\.\d{2}\.\d{4}, zuletzt geändert von/),
       ).toBeVisible();
+      // The draft is named by type and creation time and carries the badge "Offen" (no number).
+      const heading = page.getByRole("heading", {
+        level: 1,
+        name: /^Lieferung vom \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/,
+      });
+      await expect(heading).toContainText(t("stock.status.draft"));
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
 

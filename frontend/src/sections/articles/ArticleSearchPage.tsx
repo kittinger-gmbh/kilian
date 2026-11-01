@@ -10,6 +10,7 @@ import { useResourceApi } from "../../api/useResourceApi";
 import { t, type MessageKey } from "../../i18n/de";
 import listStyles from "../../components/ListPage.module.css";
 import { useReferenceLists } from "./ArticleFilters";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import { ArticleTable } from "./ArticleTable";
 import { Pagination } from "./Pagination";
 import {
@@ -57,9 +58,6 @@ function useLocationOptions(): LocationOption[] {
   }, [api]);
   return locations;
 }
-
-const withInactiveMark = (name: string, isActive: boolean) =>
-  isActive ? name : t("articles.form.option.inactive", { name });
 
 /** "3 Artikel gefunden", "1 Artikel gefunden", "Kein Artikel gefunden.", with the page when there are several. */
 function countText(match: number, page: number, pageCount: number): string {
@@ -177,35 +175,50 @@ export function ArticleSearchPage() {
             onChange={(e) => search.changeDrafts({ name: e.target.value })}
             wide
           />
+          <TextField
+            id={field("manufacturerNumber")}
+            label={t("articles.search.manufacturerNumber")}
+            hint={t("articles.search.manufacturerNumber.hint")}
+            error={fieldError("manufacturerNumber")}
+            value={drafts.manufacturerNumber}
+            onChange={(e) => search.changeDrafts({ manufacturerNumber: e.target.value })}
+            wide
+          />
           <div className={styles.field}>
-            <label htmlFor={field("vendor")}>{t("articles.filter.vendor")}</label>
-            <select
+            <label id={field("vendor-label")} htmlFor={field("vendor")}>
+              {t("articles.filter.vendor")}
+            </label>
+            <SearchableSelect
               id={field("vendor")}
+              label={t("articles.filter.vendor")}
+              labelledBy={field("vendor-label")}
               value={drafts.vendorId}
-              onChange={(e) => search.changeDrafts({ vendorId: e.target.value })}
-            >
-              <option value="">{t("articles.filter.vendor.all")}</option>
-              {lists.vendors.map((vendor) => (
-                <option key={vendor.id} value={vendor.id}>
-                  {withInactiveMark(vendor.name, vendor.isActive)}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => search.changeDrafts({ vendorId: value })}
+              options={lists.vendors.map((v) => ({
+                value: v.id,
+                label: v.name,
+                isActive: v.isActive,
+              }))}
+              allLabel={t("articles.filter.vendor.all")}
+            />
           </div>
           <div className={styles.field}>
-            <label htmlFor={field("category")}>{t("articles.filter.category")}</label>
-            <select
+            <label id={field("category-label")} htmlFor={field("category")}>
+              {t("articles.filter.category")}
+            </label>
+            <SearchableSelect
               id={field("category")}
+              label={t("articles.filter.category")}
+              labelledBy={field("category-label")}
               value={drafts.categoryId}
-              onChange={(e) => search.changeDrafts({ categoryId: e.target.value })}
-            >
-              <option value="">{t("articles.filter.category.all")}</option>
-              {lists.categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {withInactiveMark(category.displayName, category.isActive)}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => search.changeDrafts({ categoryId: value })}
+              options={lists.categories.map((c) => ({
+                value: c.id,
+                label: c.displayName,
+                isActive: c.isActive,
+              }))}
+              allLabel={t("articles.filter.category.all")}
+            />
           </div>
           <TextField
             id={field("sellingPriceFrom")}
@@ -267,23 +280,22 @@ export function ArticleSearchPage() {
             </div>
           </div>
           <div className={styles.field}>
-            <label htmlFor={field("location")}>{t("articles.search.location")}</label>
+            <label id={field("location-label")} htmlFor={field("location")}>
+              {t("articles.search.location")}
+            </label>
             <p id={field("location-hint")} className={styles.hint}>
               {t("articles.search.location.hint")}
             </p>
-            <select
+            <SearchableSelect
               id={field("location")}
-              aria-describedby={field("location-hint")}
+              label={t("articles.search.location")}
+              labelledBy={field("location-label")}
+              describedBy={field("location-hint")}
               value={drafts.stockLocationId}
-              onChange={(e) => search.changeDrafts({ stockLocationId: e.target.value })}
-            >
-              <option value="">{t("articles.search.location.all")}</option>
-              {locations.map((location) => (
-                <option key={location.id} value={location.id}>
-                  {withInactiveMark(location.name, location.isActive)}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => search.changeDrafts({ stockLocationId: value })}
+              options={locations.map((l) => ({ value: l.id, label: l.name, isActive: l.isActive }))}
+              allLabel={t("articles.search.location.all")}
+            />
           </div>
           <div className={`${styles.field} ${styles.wide}`}>
             <span id={field("status")} className={styles.label}>

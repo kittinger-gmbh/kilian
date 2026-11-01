@@ -56,7 +56,7 @@ public sealed class StockReferenceTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, etag, _) = await _api.CreateArticle(admin, seed);
+        var (article, etag, _) = await _api.CreateArticle(admin, seed);
         var line = Guid.CreateVersion7();
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(line, article, (location, "3"))));
 
@@ -84,7 +84,7 @@ public sealed class StockReferenceTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, etag, _) = await _api.CreateArticle(admin, seed);
+        var (article, etag, _) = await _api.CreateArticle(admin, seed);
         await FinalizedDelivery(admin, seed, article, (location, "4"));
         var history = await ArticleHistoryCount(article);
         var ledger = await LedgerRowCount(article);
@@ -108,7 +108,7 @@ public sealed class StockReferenceTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (shelf, _) = await _api.CreateLocation(admin);
         var (cellar, _) = await _api.CreateLocation(admin);
-        var (article, _, etag, _) = await _api.CreateArticle(admin, seed);
+        var (article, etag, _) = await _api.CreateArticle(admin, seed);
 
         // One movement with two ledger rows (one per location), then a second movement with one row.
         await FinalizedDelivery(admin, seed, article, (shelf, "2"), (cellar, "1"));
@@ -134,7 +134,7 @@ public sealed class StockReferenceTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, etag, _) = await _api.CreateArticle(admin, seed);
+        var (article, etag, _) = await _api.CreateArticle(admin, seed);
         await FinalizedDelivery(admin, seed, article, (location, "1"));
         var renamed = await admin.SendAsync(ArticleApi.Request(HttpMethod.Put, $"{ArticlesUrl}/{article}", etag, ArticleApi.Body(seed, ArticleApi.UniqueName()).ToJsonString()));
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
@@ -151,7 +151,7 @@ public sealed class StockReferenceTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, etag, _) = await _api.CreateArticle(admin, seed);
+        var (article, etag, _) = await _api.CreateArticle(admin, seed);
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
         var saved = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(Guid.CreateVersion7(), article, (location, "2"))));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);

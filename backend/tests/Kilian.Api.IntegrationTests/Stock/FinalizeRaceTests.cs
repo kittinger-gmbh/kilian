@@ -41,7 +41,7 @@ public sealed class FinalizeRaceTests : IClassFixture<KilianFactory>
         {
             var seed = await _api.Articles.SeedMasterData(admin);
             var (location, _) = await _api.CreateLocation(admin);
-            var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+            var (article, _, _) = await _api.CreateArticle(admin, seed);
             var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "5"))));
             using var clientA = _api.Admin();
             using var clientB = _api.Admin();
@@ -78,7 +78,7 @@ public sealed class FinalizeRaceTests : IClassFixture<KilianFactory>
         {
             var seed = await _api.Articles.SeedMasterData(admin);
             var (location, _) = await _api.CreateLocation(admin);
-            var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+            var (article, _, _) = await _api.CreateArticle(admin, seed);
             var delivery = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "5"))));
             Assert.Equal(HttpStatusCode.OK, (await _api.Finalize(admin, delivery.Id, delivery.ETag)).StatusCode);
             using var clientA = _api.Admin();

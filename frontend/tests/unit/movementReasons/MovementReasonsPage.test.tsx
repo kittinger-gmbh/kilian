@@ -15,7 +15,9 @@ import { allPermissions, setViewport } from "../shellTestUtils";
 //   - `MovementReasonsPage` is the default export of sections/admin/movementReasons/MovementReasonsPage.tsx and uses
 //     GET/POST /api/movement-reasons, PUT …/{id}, PUT …/{id}/active, DELETE …/{id}, GET …/{id}/history.
 //   - Fixed reasons (`fixedKind` not null) show the badge "Fest" and no row actions. Their muted note is
-//     "Wird automatisch verwendet." (Einkauf, Umlagerung, Storno) or "Für den Verkauf reserviert." (Verkauf).
+//     "Wird vom System verwaltet." and "—" in the column "Erlaubt bei Korrekturen".
+//   - The Admin-created reasons carry `correctionDirection` (`both`, `increase`, `decrease`): a column, a radio group
+//     "Erlaubt bei Korrekturen" in the dialog (default "Erhöhen und verringern (+/−)") and a field on the details page.
 //   - Headings and labels: "Bewegungsgründe", "Bewegungsgründe suchen", "Neuer Bewegungsgrund", "Bewegungsgrund bearbeiten".
 //   - Refusals: `fixedReason` ("„{name}“ ist ein fester Bewegungsgrund und kann nicht geändert oder gelöscht werden."),
 //     `inUse` and `duplicate` as in the "Messages" table; they are shown in the status alert region.
@@ -30,11 +32,14 @@ const user: CurrentUser = {
 
 type FixedKind = "purchase" | "sale" | "transfer" | "reversal" | null;
 
+type Direction = "both" | "increase" | "decrease";
+
 interface Reason {
   id: string;
   name: string;
   isActive: boolean;
   fixedKind: FixedKind;
+  correctionDirection: Direction;
   etag: string;
 }
 
@@ -48,11 +53,17 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
-const reason = (id: string, name: string, fixedKind: FixedKind = null): Reason => ({
+const reason = (
+  id: string,
+  name: string,
+  fixedKind: FixedKind = null,
+  correctionDirection: Direction = "both",
+): Reason => ({
   id,
   name,
   isActive: true,
   fixedKind,
+  correctionDirection,
   etag: `"${id.replace(/\D/g, "").slice(-16).padStart(16, "0")}"`,
 });
 
@@ -73,10 +84,15 @@ function serve() {
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     if (url === "/api/movement-reasons" && method === "POST") {
-      const body = JSON.parse(init!.body as string) as { name: string };
+      const body = JSON.parse(init!.body as string) as {
+        name: string;
+        correctionDirection?: Direction;
+      };
       const created = reason(
         `00000000-0000-0000-0000-00000000010${reasons.length}`,
         body.name.trim(),
+        null,
+        body.correctionDirection,
       );
       reasons.push(created);
       return Promise.resolve(json(201, created, { ETag: created.etag }));
@@ -135,19 +151,93 @@ describe("MovementReasonsPage", () => {
     renderPage();
     await screen.findByRole("table");
 
-    for (const name of ["Einkauf", "Umlagerung", "Storno"]) {
+    for (const name of ["Einkauf", "Verkauf", "Umlagerung", "Storno"]) {
       const row = rowOf(name);
       expect(within(row).getByText("Fest")).toBeTruthy();
-      expect(within(row).getByText("Wird automatisch verwendet.")).toBeTruthy();
+      expect(within(row).getByText("Wird vom System verwaltet.")).toBeTruthy();
+      expect(within(row).getByText("—")).toBeTruthy();
       expect(within(row).queryAllByRole("button")).toEqual([]);
     }
-    const sale = rowOf("Verkauf");
-    expect(within(sale).getByText("Für den Verkauf reserviert.")).toBeTruthy();
-    expect(within(sale).queryAllByRole("button")).toEqual([]);
 
     const bruch = rowOf("Bruch");
     expect(within(bruch).queryByText("Fest")).toBeNull();
     expect(within(bruch).getByRole("button", { name: "Bruch bearbeiten" })).toBeTruthy();
+  });
+
+  it("shows the allowed correction direction of each Admin-created reason in its column", async () => {
+    reasons = [
+      reason("00000000-0000-0000-0000-000000000020", "Bruch", null, "decrease"),
+      reason("00000000-0000-0000-0000-000000000021", "Fund", null, "increase"),
+      reason("00000000-0000-0000-0000-000000000022", "Inventur"),
+      ...FIXED,
+    ];
+    renderPage();
+    await screen.findByRole("table");
+
+    expect(screen.getByRole("columnheader", { name: "Erlaubt bei Korrekturen" })).toBeTruthy();
+    expect(within(rowOf("Bruch")).getByText("Nur verringern (−)")).toBeTruthy();
+    expect(within(rowOf("Fund")).getByText("Nur erhöhen (+)")).toBeTruthy();
+    expect(within(rowOf("Inventur")).getByText("Erhöhen und verringern (+/−)")).toBeTruthy();
+  });
+
+  it("offers the three directions as radios, preselects both and sends the chosen one", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Neuer Bewegungsgrund" }));
+    const dialog = screen.getByRole("dialog", { name: "Neuer Bewegungsgrund" });
+    const group = within(dialog).getByRole("group", { name: "Erlaubt bei Korrekturen" });
+
+    expect(
+      (
+        within(group).getByRole("radio", {
+          name: "Erhöhen und verringern (+/−)",
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    expect(within(group).getAllByRole("radio")).toHaveLength(3);
+
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Schwund");
+    await userEvent.click(within(group).getByRole("radio", { name: "Nur verringern (−)" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() =>
+      expect(within(rowOf("Schwund")).getByText("Nur verringern (−)")).toBeTruthy(),
+    );
+    const post = fetchMock.mock.calls.find((call) => call[1]?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      name: "Schwund",
+      correctionDirection: "decrease",
+    });
+  });
+
+  it("starts the edit dialog with the stored direction and sends the changed one", async () => {
+    reasons = [reason("00000000-0000-0000-0000-000000000020", "Bruch", null, "decrease"), ...FIXED];
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (
+        url === "/api/movement-reasons/00000000-0000-0000-0000-000000000020" &&
+        init?.method === "PUT"
+      ) {
+        return Promise.resolve(json(200, reasons[0], { ETag: reasons[0]!.etag }));
+      }
+      return Promise.resolve(json(200, reasons));
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Bruch bearbeiten" }));
+    const dialog = screen.getByRole("dialog", { name: "Bewegungsgrund bearbeiten" });
+
+    expect(
+      (within(dialog).getByRole("radio", { name: "Nur verringern (−)" }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Nur erhöhen (+)" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find((call) => call[1]?.method === "PUT");
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({
+        name: "Bruch",
+        correctionDirection: "increase",
+      });
+    });
   });
 
   it("adds a reason, shows it in the list and announces it", async () => {
@@ -242,6 +332,7 @@ describe("MovementReasonDetailsPage", () => {
             name: "Einkauf",
             isActive: true,
             fixedKind: "purchase",
+            correctionDirection: "both",
             etag: '"0000000000000001"',
             created: { at: "2026-03-14T09:26:53Z", by: null },
             lastChanged: { at: "2026-03-14T09:26:53Z", by: null },
@@ -278,8 +369,79 @@ describe("MovementReasonDetailsPage", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: /Einkauf/ })).toBeTruthy();
     expect(screen.getByText("Fest")).toBeTruthy();
+    expect(screen.getByText("Wird vom System verwaltet.")).toBeTruthy();
     expect(screen.getByText("Status")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Verlauf" })).toBeTruthy();
     expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe("MovementReasonDetailsPage of an Admin-created reason", () => {
+  beforeEach(() => {
+    setViewport(false);
+    document.body.innerHTML = "";
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockImplementation((url: string) => {
+      if (/\/history$/.test(url)) {
+        return Promise.resolve(
+          json(200, [
+            {
+              id: "h1",
+              event: "Changed",
+              occurredAt: "2026-03-14T10:00:00Z",
+              actorName: "Erika Muster",
+              changes: [{ field: "correctionDirection", old: "both", new: "decrease" }],
+            },
+          ]),
+        );
+      }
+      return Promise.resolve(
+        json(
+          200,
+          {
+            id: "00000000-0000-0000-0000-000000000020",
+            name: "Bruch",
+            isActive: true,
+            fixedKind: null,
+            correctionDirection: "decrease",
+            etag: '"0000000000000020"',
+            created: { at: "2026-03-14T09:26:53Z", by: "Erika Muster" },
+            lastChanged: { at: "2026-03-14T10:00:00Z", by: "Erika Muster" },
+          },
+          { ETag: '"0000000000000020"' },
+        ),
+      );
+    });
+  });
+
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the allowed direction and its change in the history", async () => {
+    const client = {
+      acquireTokenSilent: vi.fn().mockResolvedValue({ accessToken: "tok" }),
+      loginRedirect: vi.fn(),
+    } as unknown as AuthClient;
+    render(
+      <AuthContext.Provider value={{ client, account, scopes: [], onSessionExpired: () => {} }}>
+        <SessionContext.Provider value={{ user, reload: async () => {} }}>
+          <MemoryRouter
+            initialEntries={["/admin/bewegungsgruende/00000000-0000-0000-0000-000000000020"]}
+          >
+            <Routes>
+              <Route path="/admin/bewegungsgruende/:id" element={<MovementReasonDetailsPage />} />
+            </Routes>
+          </MemoryRouter>
+        </SessionContext.Provider>
+      </AuthContext.Provider>,
+    );
+
+    await screen.findByRole("heading", { level: 1, name: /Bruch/ });
+    expect(screen.getByText("Erlaubt bei Korrekturen")).toBeTruthy();
+    expect(screen.getAllByText("Nur verringern (−)").length).toBeGreaterThan(0);
+    // The history arrives with its own request after the details.
+    expect(await screen.findByText("Erhöhen und verringern (+/−)")).toBeTruthy();
   });
 });

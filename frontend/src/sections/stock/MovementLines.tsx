@@ -10,6 +10,7 @@ import {
   grandTotal,
   lineTotal,
   problemMessage,
+  problemText,
   readCell,
   type EditorLine,
   type EditorState,
@@ -92,9 +93,6 @@ export function MovementLines(props: MovementLinesProps) {
 
   const messages = (line: EditorLine): Message[] => {
     const result: Message[] = [];
-    if (line.article !== null && !line.article.isActive) {
-      result.push({ tone: "hint", text: t("stock.lines.articleInactive") });
-    }
     const seen = new Set<string>();
     const add = (text: string) => {
       if (!seen.has(text)) {
@@ -103,6 +101,7 @@ export function MovementLines(props: MovementLinesProps) {
       }
     };
     if (line.article === null) add(t("stock.error.articleDeleted"));
+    if (line.article !== null && !line.article.isActive) add(t("stock.error.articleInactive"));
 
     if (state.type === "delivery") {
       for (const locationId of state.locationIds) {
@@ -150,11 +149,13 @@ export function MovementLines(props: MovementLinesProps) {
         continue;
       // A correction's zero change is said by its own message above.
       if (state.type === "correction" && problem.code === "zeroQuantity") continue;
+      // The stock checks are said by the line's own messages above (`onlyAvailable`, `belowZero`).
+      if (problem.code === "exceedsStock" || problem.code === "belowZero") continue;
       const where =
         state.type === "delivery" && "locationId" in problem && problem.locationId
           ? `${locationName(problem.locationId)}: `
           : "";
-      add(`${where}${t(problemMessage(problem))}`);
+      add(`${where}${problemText(problem)}`);
     }
     return result;
   };
@@ -163,6 +164,14 @@ export function MovementLines(props: MovementLinesProps) {
   const isInvalid = (line: EditorLine, column: string, first: boolean) => {
     const cell = readCell(valueOf(line, column), state.type === "correction");
     if (cell.kind === "invalid" && touched.has(cellKey(line.id, column))) return true;
+    if (
+      state.type === "transfer" &&
+      cell.kind === "value" &&
+      line.available !== null &&
+      cell.value > line.available
+    ) {
+      return true;
+    }
     if (state.type === "correction" && touched.has(cellKey(line.id, column))) {
       const change = correctionChange(line);
       const newCount = correctionNewCount(line);
@@ -172,7 +181,8 @@ export function MovementLines(props: MovementLinesProps) {
       (p) =>
         "lineId" in p &&
         p.lineId === line.id &&
-        (("locationId" in p && p.locationId === column) || (p.code === "zeroQuantity" && first)),
+        (("locationId" in p && p.locationId === column) ||
+          ((p.code === "zeroQuantity" || p.code === "vendorMismatch") && first)),
     );
   };
 
@@ -242,7 +252,6 @@ export function MovementLines(props: MovementLinesProps) {
 
   const articleName = (line: EditorLine) => (
     <>
-      {line.article && <span className={styles.number}>{line.article.articleNumber}</span>}{" "}
       <span className={styles.name}>{line.articleName}</span>
       {line.article && !line.article.isActive && (
         <span className={styles.badge}>{t("stock.badge.inactive")}</span>

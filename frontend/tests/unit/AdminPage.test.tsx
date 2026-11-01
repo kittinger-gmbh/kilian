@@ -52,18 +52,10 @@ describe("Admin index page", () => {
       "/admin/lagerorte",
       "/admin/bewegungsgruende",
     ]);
-    expect(
-      await within(main).findByRole("link", { name: /Lieferanten.*12 aktive Lieferanten/ }),
-    ).toBeTruthy();
-    expect(
-      await within(main).findByRole("link", { name: /Steuersätze.*1 aktiver Steuersatz/ }),
-    ).toBeTruthy();
-    expect(
-      await within(main).findByRole("link", { name: /Erlöskonten.*0 aktive Erlöskonten/ }),
-    ).toBeTruthy();
-    expect(
-      await within(main).findByRole("link", { name: /Kategorien.*7 aktive Kategorien/ }),
-    ).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Lieferanten.*12 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Steuersätze.*1 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Erlöskonten.*0 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Kategorien.*7 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Lagerorte.*2 aktiv/ })).toBeTruthy();
     expect(
       await within(main).findByRole("link", { name: /Bewegungsgründe.*4 aktiv/ }),
@@ -78,7 +70,7 @@ describe("Admin index page", () => {
     });
     const main = screen.getByRole("main");
     expect(within(main).getAllByRole("link")).toHaveLength(1);
-    expect(await within(main).findByRole("link", { name: /2 aktive Lieferanten/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /2 aktiv/ })).toBeTruthy();
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual(["/api/vendors"]);
   });
 

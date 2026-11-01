@@ -7,6 +7,7 @@ import { formatEuro } from "../../../src/sections/articles/formatEuro";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { admin, json, renderAt } from "../detailsTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article form"; research R10):
 //   - `/artikelverwaltung/artikel/neu` (permission `articles.edit`) renders the h1 "Neuer Artikel" and
@@ -95,7 +96,6 @@ const categories = [
 const stamp = { at: new Date(2026, 2, 1, 9, 0).toISOString(), by: "Erika Muster" };
 const created = {
   id: ARTICLE_ID,
-  articleNumber: 1043,
   name: "Stumpenkerze rot",
   vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
   category: { id: KERZEN, displayName: "Weihnachten | Kerzen", isActive: true },
@@ -121,8 +121,7 @@ const viewer: CurrentUser = {
 const fetchMock = vi.fn();
 const posts = () =>
   fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST");
-const optionTexts = (select: HTMLElement) =>
-  Array.from((select as HTMLSelectElement).options).map((option) => option.textContent);
+const optionTexts = (select: HTMLElement) => optionTextsOf(select);
 
 /** Default fake server: vendors, categories, and the create endpoint answering with `post`. */
 function serve(post: () => Response = () => json(201, created, { ETag: '"1"' })) {
@@ -143,9 +142,13 @@ function description(field: HTMLElement) {
     .join(" ");
 }
 
-const vendorSelect = () => screen.getByRole("combobox", { name: t("articles.form.vendor") });
-const categorySelect = () => screen.getByRole("combobox", { name: t("articles.form.category") });
+const vendorSelect = () =>
+  screen.getByRole("combobox", { name: new RegExp(`^${t("articles.form.vendor")}`) });
+const categorySelect = () =>
+  screen.getByRole("combobox", { name: new RegExp(`^${t("articles.form.category")}`) });
 const nameField = () => screen.getByRole("textbox", { name: t("articles.form.name") });
+const manufacturerField = () =>
+  screen.getByRole("textbox", { name: t("articles.form.manufacturerNumber") });
 const buyingField = () => screen.getByRole("textbox", { name: t("articles.form.buyingPrice") });
 const sellingField = () => screen.getByRole("textbox", { name: t("articles.form.sellingPrice") });
 const saveButton = () => screen.getByRole("button", { name: t("articles.form.save") });
@@ -162,13 +165,13 @@ const useSuggestion = () =>
 /** Waits until the vendors are loaded into the form. */
 async function ready() {
   await screen.findByRole("heading", { level: 1, name: t("articles.new.title") });
-  await waitFor(() => expect(optionTexts(vendorSelect())).toContain("Dekowelt"));
+  await waitFor(async () => expect(await optionTexts(vendorSelect())).toContain("Dekowelt"));
 }
 
 /** Picks an option by its text once the list has loaded. */
 async function choose(select: HTMLElement, option: string) {
-  await waitFor(() => expect(optionTexts(select)).toContain(option));
-  await userEvent.selectOptions(select, option);
+  await waitFor(async () => expect(await optionTexts(select)).toContain(option));
+  await chooseOption(select, option);
 }
 
 /** Vendor Dekowelt (2,50) and category Weihnachten | Kerzen, Name and buying price typed. */
@@ -199,6 +202,7 @@ describe("Article form page: create (US1)", () => {
       vendorSelect(),
       categorySelect(),
       nameField(),
+      manufacturerField(),
       buyingField(),
       sellingField(),
       screen.getByRole("textbox", { name: t("articles.ean.label") }),
@@ -216,23 +220,15 @@ describe("Article form page: create (US1)", () => {
   it("lists only the active vendors by name", async () => {
     renderAt(ROUTE);
     await ready();
-    expect(optionTexts(vendorSelect())).toEqual([
-      t("articles.form.selectPlaceholder"),
-      "Dekowelt",
-      "Papierhaus",
-    ]);
+    expect(await optionTexts(vendorSelect())).toEqual(["Dekowelt", "Papierhaus"]);
   });
 
   it("lists only the active leaf categories by display name", async () => {
     renderAt(ROUTE);
     await ready();
-    await waitFor(() => expect(optionTexts(categorySelect())).toHaveLength(3));
+    await waitFor(async () => expect(await optionTexts(categorySelect())).toHaveLength(2));
     // Parents are not leaves and the deactivated Kugeln is left out.
-    expect(optionTexts(categorySelect())).toEqual([
-      t("articles.form.selectPlaceholder"),
-      "Geschenkpapier",
-      "Weihnachten | Kerzen",
-    ]);
+    expect(await optionTexts(categorySelect())).toEqual(["Geschenkpapier", "Weihnachten | Kerzen"]);
   });
 
   it("disables both price fields with a hint until a vendor is chosen", async () => {
@@ -467,8 +463,8 @@ describe("Article form page: create (US1)", () => {
       eans: [],
     });
 
-    expect(vendorSelect()).toHaveProperty("value", DEKOWELT);
-    expect(categorySelect()).toHaveProperty("value", KERZEN);
+    expect(vendorSelect().textContent).toBe("Dekowelt");
+    expect(categorySelect().textContent).toBe("Weihnachten | Kerzen");
     expect(nameField()).toHaveProperty("value", "");
     expect(buyingField()).toHaveProperty("value", "");
     expect(sellingField()).toHaveProperty("value", "");
@@ -503,7 +499,7 @@ describe("Article form page: create (US1)", () => {
         traceId: "t",
         code: "eanAssigned",
         ean: "4006381333931",
-        article: { id: ARTICLE_ID, articleNumber: 1043, name: "Stumpenkerze rot" },
+        article: { id: ARTICLE_ID, name: "Stumpenkerze rot" },
       }),
     );
     renderAt(ROUTE);
@@ -520,7 +516,6 @@ describe("Article form page: create (US1)", () => {
     const message = t("articles.ean.error.assigned", {
       ean: "4006381333931",
       name: "Stumpenkerze rot",
-      number: "1043",
     });
     expect(
       await screen.findByText(
@@ -531,6 +526,92 @@ describe("Article form page: create (US1)", () => {
       eans: ["4006381333931"],
       generateCustomEan: true,
     });
+  });
+
+  it("shows the manufacturer number field with its hint, and sends it trimmed (or null when empty)", async () => {
+    renderAt(ROUTE);
+    await ready();
+    await fillValid();
+    expect(description(manufacturerField())).toBe("Optional. Pro Lieferant eindeutig.");
+
+    await userEvent.click(saveButton());
+    await screen.findByText(t("articles.created", { name: "Stumpenkerze rot" }));
+    expect(JSON.parse(posts()[0]![1].body as string)).toMatchObject({ manufacturerNumber: null });
+
+    await userEvent.type(nameField(), "Teelicht");
+    await userEvent.type(manufacturerField(), "  HK-77 ");
+    await userEvent.type(buyingField(), "1,00");
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(JSON.parse(posts()[1]![1].body as string)).toMatchObject({
+      manufacturerNumber: "HK-77",
+    });
+  });
+
+  it("refuses more than 50 characters at the field without sending", async () => {
+    renderAt(ROUTE);
+    await ready();
+    await fillValid();
+    fireEvent.change(manufacturerField(), { target: { value: "x".repeat(51) } });
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(manufacturerField().getAttribute("aria-invalid")).toBe("true"));
+    expect(description(manufacturerField())).toContain(
+      t("articles.error.manufacturerNumber.tooLong"),
+    );
+    expect(posts()).toHaveLength(0);
+    expect(document.activeElement).toBe(manufacturerField());
+  });
+
+  it("maps the server code tooLong of the manufacturer number to its field", async () => {
+    serve(() =>
+      json(400, { status: 400, traceId: "t", errors: { manufacturerNumber: ["tooLong"] } }),
+    );
+    renderAt(ROUTE);
+    await ready();
+    await fillValid();
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(manufacturerField().getAttribute("aria-invalid")).toBe("true"));
+    expect(description(manufacturerField())).toContain("Höchstens 50 Zeichen.");
+  });
+
+  it("shows a manufacturer number another article carries at the field, with the article as a link", async () => {
+    serve(() =>
+      json(409, {
+        status: 409,
+        traceId: "t",
+        code: "manufacturerNumberAssigned",
+        manufacturerNumber: "HK-77",
+        article: { id: ARTICLE_ID, name: "Teelicht weiß" },
+      }),
+    );
+    renderAt(ROUTE);
+    await ready();
+    await fillValid();
+    await userEvent.type(manufacturerField(), "HK-77");
+
+    await userEvent.click(saveButton());
+
+    const message = await screen.findByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        element.textContent ===
+          "Die Herstellerartikelnummer ist beim Artikel „Teelicht weiß“ bereits vergeben.",
+    );
+    expect(within(message).getByRole("link", { name: "Teelicht weiß" }).getAttribute("href")).toBe(
+      `/artikelverwaltung/artikel/${ARTICLE_ID}`,
+    );
+    expect(manufacturerField().getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(manufacturerField());
+    expect(description(manufacturerField())).toContain("bereits vergeben");
+    expect(nameField()).toHaveProperty("value", "Stumpenkerze rot");
+
+    // Typing in the field takes the message away.
+    await userEvent.type(manufacturerField(), "2");
+    expect(screen.queryByText(/bereits vergeben/)).toBeNull();
   });
 
   it("has no axe violations, empty and with the errors shown", async () => {

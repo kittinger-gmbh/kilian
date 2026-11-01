@@ -18,10 +18,12 @@ import { NamedItemFormDialog, type FormOutcome } from "./NamedItemFormDialog";
 import {
   closedTexts,
   confirmTexts,
+  directionText,
   fixedNote,
   historyFormat,
   refusalText,
   text,
+  type CorrectionDirection,
   type NamedItemConfig,
   type NamedItemConfirmKind,
 } from "./namedItemConfig";
@@ -89,8 +91,16 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
   const item = state.details;
   const fixed = config.fixed && item.fixedKind != null;
 
-  const submit = async (value: string): Promise<FormOutcome> => {
-    const result = await resource.update(id, { name: value.trim() }, item.etag);
+  const submit = async (
+    value: string,
+    _item?: NamedItem,
+    correctionDirection?: CorrectionDirection,
+  ): Promise<FormOutcome> => {
+    const result = await resource.update(
+      id,
+      correctionDirection ? { name: value.trim(), correctionDirection } : { name: value.trim() },
+      item.etag,
+    );
     if (result.kind === "saved") {
       setMessage({ tone: "success", text: text(config, "saved", { name: value.trim() }) });
       setEditing(false);
@@ -188,9 +198,19 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
           </>
         )}
       </DetailsHeader>
-      {fixed && <p className={notes.note}>{fixedNote(item.fixedKind)}</p>}
+      {fixed && <p className={notes.note}>{fixedNote()}</p>}
       <StatusAndStamps
         isActive={item.isActive}
+        extra={
+          config.correctionDirection
+            ? [
+                [
+                  text(config, "column.correctionDirection"),
+                  fixed ? "—" : directionText(item.correctionDirection ?? "both"),
+                ],
+              ]
+            : []
+        }
         created={item.created}
         lastChanged={item.lastChanged}
       />

@@ -68,7 +68,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
         using var client = _api.As(caller);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed, null);
+        var (article, _, _) = await _api.CreateArticle(admin, seed, null);
 
         var response = await _api.Save(client, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));
 
@@ -89,7 +89,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
         Assert.NotNull(response.Headers.Location);
         Assert.NotNull(response.Headers.ETag);
         var body = await ArticleApi.ReadJson(response);
-        Assert.True(body.GetProperty("number").GetInt32() > 0);
+        Assert.False(body.TryGetProperty("number", out _));
         Assert.Equal("delivery", body.GetProperty("type").GetString());
         Assert.Equal("draft", body.GetProperty("status").GetString());
         Assert.Equal(MovementReason.PurchaseId, body.GetProperty("reason").GetProperty("id").GetGuid());
@@ -123,8 +123,8 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (first, _, _, _) = await _api.CreateArticle(admin, seed);
-        var (second, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (first, _, _) = await _api.CreateArticle(admin, seed);
+        var (second, _, _) = await _api.CreateArticle(admin, seed);
         var lineA = Guid.CreateVersion7();
         var lineB = Guid.CreateVersion7();
         var saved = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(lineA, first, (location, "2")), Line(lineB, second)));
@@ -147,7 +147,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var lineId = Guid.CreateVersion7();
 
         var response = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(lineId, article, (location, "2.5"))));
@@ -166,8 +166,8 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (first, _, _, _) = await _api.CreateArticle(admin, seed);
-        var (second, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (first, _, _) = await _api.CreateArticle(admin, seed);
+        var (second, _, _) = await _api.CreateArticle(admin, seed);
         var lineA = Guid.CreateVersion7();
         var firstSave = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(lineA, first, (location, "2"))));
         Assert.Equal(HttpStatusCode.OK, firstSave.StatusCode);
@@ -210,7 +210,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var lineId = Guid.CreateVersion7();
         var first = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(lineId, article, (location, "2"))));
         _api.Factory.Time.Advance(TimeSpan.FromSeconds(30));
@@ -231,7 +231,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var lineId = Guid.CreateVersion7();
         var first = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(lineId, article, (location, "2"))));
         _api.Factory.Time.Advance(TimeSpan.FromSeconds(61));
@@ -247,7 +247,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var lineId = Guid.CreateVersion7();
         var first = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(lineId, article, (location, "2"))));
         using var other = _api.OtherUser("22222222-aaaa-4bbb-8ccc-333333333333");
@@ -295,7 +295,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         Assert.Equal(HttpStatusCode.OK, (await _api.SetVendorActive(admin, seed.VendorId, seed.VendorETag, false)).StatusCode);
         var other = await _api.Articles.SeedMasterData(admin);
         Assert.Equal(HttpStatusCode.OK, (await _api.SetVendorActive(admin, other.VendorId, other.VendorETag, false)).StatusCode);
@@ -369,7 +369,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
 
         var response = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, quantity))));
 
@@ -385,7 +385,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var (elsewhere, _) = await _api.CreateLocation(admin);
 
         var response = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (elsewhere, "1"))));
@@ -412,7 +412,7 @@ public sealed class DeliveryDraftTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var (seed, location, draft) = await StartDraft(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
 
         var response = await _api.Save(admin, draft.Id, draft.ETag, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1")), Line(Guid.NewGuid(), article, (location, "2"))));
 

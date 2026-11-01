@@ -3,18 +3,23 @@ using Kilian.Api.Vendors;
 
 namespace Kilian.Api.Articles;
 
-/// <summary>An article (Artikel). Table <c>Articles</c>. The number is assigned by the database and never reused.</summary>
+/// <summary>
+/// An article (Artikel). Table <c>Articles</c>. The column <c>ArticleNumber</c> (identity) stays in the database for the previous release; the model
+/// keeps it as a shadow property and no code reads or writes it.
+/// </summary>
 public sealed class Article
 {
     public const int NameMaxLength = 200;
 
+    public const int ManufacturerNumberMaxLength = 50;
+
     /// <summary>Assigned by the server with <see cref="Guid.CreateVersion7()"/>; never changes, never reused.</summary>
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
-    /// <summary>Assigned by the database on insert (identity); never changes, never reused.</summary>
-    public int ArticleNumber { get; set; }
-
     public string Name { get; set; } = "";
+
+    /// <summary>Herstellerartikelnummer: optional, trimmed, unique per vendor ignoring capitalisation when set.</summary>
+    public string? ManufacturerNumber { get; set; }
 
     public Guid VendorId { get; set; }
 

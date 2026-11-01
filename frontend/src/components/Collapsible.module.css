@@ -1,0 +1,36 @@
+.section {
+  margin-top: 0.5rem;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* The whole heading is the button: 44 px high, no border, the standard focus ring. */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toggle svg {
+  flex: none;
+}
+
+.toggle:hover span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.section [role="region"][hidden] {
+  display: none;
+}

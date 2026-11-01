@@ -1,6 +1,6 @@
 using System.Net;
-using System.Text.Json;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kilian.Api.IntegrationTests.Articles;
 using Kilian.Api.IntegrationTests.Support;
@@ -78,8 +78,8 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (shelf, _) = await _api.CreateLocation(admin);
         var (cellar, _) = await _api.CreateLocation(admin);
-        var (articleA, _, _, _) = await _api.CreateArticle(admin, seed);
-        var (articleB, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (articleA, _, _) = await _api.CreateArticle(admin, seed);
+        var (articleB, _, _) = await _api.CreateArticle(admin, seed);
         await _api.InsertFinalizedDelivery(seed.VendorId, articleA, shelf, 10m);
         await _api.InsertFinalizedDelivery(seed.VendorId, articleB, cellar, 4m);
         var (reason, _) = await CreateReason(admin);
@@ -217,6 +217,87 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
         Assert.Contains((scenario.ArticleA, scenario.Shelf, -2m), entries);
         Assert.Contains((scenario.ArticleB, scenario.Cellar, 3m), entries);
         await _api.AssertNoNegativeStock();
+    }
+
+    private static async Task<Guid> CreateDirectedReason(HttpClient admin, string direction)
+    {
+        var response = await admin.PostAsJsonAsync("/api/movement-reasons", new { name = UniqueName("Richtung"), correctionDirection = direction });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ArticleApi.ReadJson(response)).GetProperty("id").GetGuid();
+    }
+
+    [Theory]
+    [InlineData("decrease", "3", "directionNotAllowed")]
+    [InlineData("increase", "-2", "directionNotAllowed")]
+    [InlineData("decrease", "-2", null)]
+    [InlineData("increase", "3", null)]
+    public async Task Finalize_ChecksTheDirectionOfTheReason(string direction, string change, string? refusal)
+    {
+        using var admin = _api.Admin();
+        var scenario = await Stocked(admin);
+        var reason = await CreateDirectedReason(admin, direction);
+        var line = Guid.CreateVersion7();
+        var draft = await _api.CreateDraft(admin, Correction(reason));
+        var saved = await _api.Save(admin, draft.Id, draft.ETag, Correction(
+            reason,
+            CorrectionLine(line, scenario.ArticleA, scenario.Shelf, change, "change", "10")));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        var response = await _api.Finalize(admin, draft.Id, saved.Headers.ETag!.Tag);
+
+        if (refusal is null)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return;
+        }
+
+        var body = await Refusal(response, HttpStatusCode.Conflict);
+        Assert.Equal(refusal, body.GetProperty("code").GetString());
+        Assert.Equal([line], body.GetProperty("lineIds").EnumerateArray().Select(e => e.GetGuid()));
+        Assert.Equal(direction, body.GetProperty("direction").GetString());
+        Assert.Empty(await _api.Entries(draft.Id));
+        Assert.Equal("draft", await _api.StatusOf(draft.Id));
+    }
+
+    [Fact]
+    public async Task Finalize_ReasonDirectionChangedAfterSave_IsCaughtAtFinalize()
+    {
+        using var admin = _api.Admin();
+        var scenario = await Stocked(admin);
+        var name = UniqueName("Spaeter");
+        var post = await admin.PostAsJsonAsync("/api/movement-reasons", new { name });
+        var reason = (await ArticleApi.ReadJson(post)).GetProperty("id").GetGuid();
+        var etag = post.Headers.ETag!.Tag;
+        var draft = await _api.CreateDraft(admin, Correction(reason));
+        var saved = await _api.Save(admin, draft.Id, draft.ETag, Correction(
+            reason,
+            CorrectionLine(Guid.CreateVersion7(), scenario.ArticleA, scenario.Shelf, "3", "change", "10")));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var update = await admin.SendAsync(StockApi.Json(
+            HttpMethod.Put,
+            $"/api/movement-reasons/{reason}",
+            new JsonObject { ["name"] = name, ["correctionDirection"] = "decrease" },
+            etag));
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        var body = await Refusal(await _api.Finalize(admin, draft.Id, saved.Headers.ETag!.Tag), HttpStatusCode.Conflict);
+
+        Assert.Equal("directionNotAllowed", body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Save_WithLinesAgainstTheDirection_IsAllowedForADraft()
+    {
+        using var admin = _api.Admin();
+        var scenario = await Stocked(admin);
+        var reason = await CreateDirectedReason(admin, "decrease");
+        var draft = await _api.CreateDraft(admin, Correction(null));
+
+        var saved = await _api.Save(admin, draft.Id, draft.ETag, Correction(
+            reason,
+            CorrectionLine(Guid.CreateVersion7(), scenario.ArticleA, scenario.Shelf, "3", "change", "10")));
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
     }
 
     [Fact]

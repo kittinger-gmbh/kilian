@@ -136,9 +136,9 @@ export function ConfirmDialog({
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
-          <p id={bodyId} className={styles.body}>
+          <div id={bodyId} className={styles.body}>
             {body}
-          </p>
+          </div>
           {failed && (
             <p role="alert" className={styles.error}>
               {t("common.saveFailed")}

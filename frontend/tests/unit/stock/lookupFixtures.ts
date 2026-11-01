@@ -5,8 +5,8 @@ export const CANDLE_EAN = "4006381333931";
 
 export const CANDLE: LookupArticle = {
   id: "0195f6a0-0000-7000-8000-0000000000a1",
-  articleNumber: 1043,
   name: "Stumpenkerze rot",
+  manufacturerNumber: "HK-1043",
   vendor: { id: "00000000-0000-0000-0000-0000000000a1", name: "Dekowelt", isActive: true },
   categoryDisplayName: "Weihnachten | Kerzen",
   isActive: true,
@@ -17,8 +17,8 @@ export const CANDLE: LookupArticle = {
 
 export const PAPER: LookupArticle = {
   id: "0195f6a0-0000-7000-8000-0000000000a2",
-  articleNumber: 1044,
   name: "Kerzenstummel weiß",
+  manufacturerNumber: null,
   vendor: { id: "00000000-0000-0000-0000-0000000000a1", name: "Dekowelt", isActive: true },
   categoryDisplayName: "Weihnachten | Kerzen",
   isActive: false,

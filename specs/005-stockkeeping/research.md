@@ -69,7 +69,7 @@ expected volume); a revert is a correction draft built from the original's ledge
 ## R3. Movement storage
 
 - **Decision**:
-  - `StockMovements`: `Id`, `Number int IDENTITY` (shown, never reused, FR-017), `Type` (`delivery` 1,
+  - `StockMovements`: `Id` (no number: reversed 2026-11-01, R15), `Type` (`delivery` 1,
     `transfer` 2, `correction` 3), `Status` (`draft` 1, `finalized` 2), `ReasonId` FK (set by type for
     deliveries/transfers/reverts, chosen for other corrections, nullable while a correction draft has none),
     `VendorId` FK NULL (deliveries), `SourceLocationId` / `DestinationLocationId` FK NULL (transfers),
@@ -188,10 +188,10 @@ expected volume); a revert is a correction draft built from the original's ledge
   correction draft with reason `reversal` ("Storno", not changeable), `RevertsMovementId = id`, and one
   line per ledger row of the original with `EnteredAs = change`, `Quantity = −Delta`, `BaseStock` = the
   current stock. The unique filtered index on `RevertsMovementId` refuses a second revert while a draft or
-  a finalized revert exists (2601 → 409 `alreadyReverted` with the revert's id and number); discarding the
-  revert draft deletes the row and frees the slot. Lines can be edited or removed; finalizing follows R6,
+  a finalized revert exists (2601 → 409 `alreadyReverted` with the revert's id, type, status and creation time);
+  discarding the revert draft deletes the row and frees the slot. Lines can be edited or removed; finalizing follows R6,
   so a revert that would make stock negative is refused until adjusted (clarification Q2). Reads of a
-  movement include `revertedBy {id, number, status}` and `reverts {id, number}`.
+  movement include `revertedBy {id, type, status, createdAt}` and `reverts {id, type, status, createdAt}`.
 - **Rationale**: Building from the ledger is exact for every type (a transfer's revert adds back at the
   source and takes from the destination automatically). The unique index makes "only once" race-free.
 - **Alternatives considered**: *Revert as its own movement type*: the spec says it templates a correction;
@@ -241,12 +241,18 @@ expected volume); a revert is a correction draft built from the original's ledge
     `ArticleEans`; returns `{kind: "ean", match}` where `match` is the article (with `stockAtLocation` when
     `locationId` is given) if it belongs to `vendorId` (or no vendor is given), otherwise `{kind: "ean",
     otherVendor: {article, vendor}}`; nothing → `{kind: "ean"}`.
-  - Otherwise: `{kind: "text", matches}` with the article whose number equals the input first, then name
-    contains (ignoring capitalisation), filtered by vendor when given, deactivated included and marked, at
-    most 50, with `matchCount`; the preview says "Weitere Treffer – bitte genauer suchen" above 50.
+  - Digits of EAN length (8, 12 or 13) whose check digit is wrong → `{kind: "invalidEan"}` (not searched; the
+    editors show "{input} ist keine gültige EAN."). Other lengths are text.
+  - Otherwise: `{kind: "text", matches}` with the articles whose manufacturer number equals the input first, then
+    those whose name or manufacturer number contains it (ignoring capitalisation), by name, filtered by
+    vendor when given, deactivated included and marked, at most 20 (change plan C14), with `matchCount`; the preview says
+    "{n} Treffer, die ersten 20 werden angezeigt. Bitte die Suche genauer fassen." above 20. A text lookup needs 3
+    characters (400 `input: tooShort`). (Amended 2026-11-01, R15: the article number is
+    gone, so the text search no longer reports `otherVendor`; manufacturer numbers are unique per vendor
+    only.) `mode=text` skips the EAN classification and always searches as text.
   - The editors decide what to do (add, preview, offer creation for deliveries only).
   - Creating an article from a delivery: navigate to `/artikelverwaltung/artikel/neu?vendorId=…&ean=…`
-    (or `&name=…`) `&returnTo=/start/lagerbewegungen/{id}`. The form presets those fields (vendor fixed),
+    (or `&name=…` or `&manufacturerNumber=…`) `&returnTo=/start/lagerbewegungen/{id}`. The form presets those fields (vendor fixed),
     and after saving returns to `returnTo?addArticle={articleId}`; the editor adds the line, focuses its
     count and autosaves. "Abbrechen" returns without the parameter. `returnTo` must start with
     `/start/lagerbewegungen/` (no open redirect).
@@ -259,16 +265,19 @@ expected volume); a revert is a correction draft built from the original's ledge
 
 ## R11. Movement list (FR-035, clarification Q3)
 
-- **Decision**: `GET /api/stock-movements?status=all|open|finalized&type=&reasonId=&locationId=&vendorId=
+- **Decision**: `GET /api/stock-movements?status=all|open|finalized&type=&reasonId=&fromLocationId=&fromVendorId=&toLocationId=
   &page=` returns `{open: [...], finalized: {items, page, pageSize: 50, pageCount, matchCount}}`. `open`
-  holds every matching draft, newest change first (not paged, at most 200, spec assumes a handful); the
-  finalized section is ordered by `FinalizedAt DESC, Number DESC` and paged by offset. Row: number, date,
+  holds every matching draft, newest created first (not paged, at most 200, spec assumes a handful); the
+  finalized section is ordered by `FinalizedAt DESC, Id DESC` and paged by offset (drafts by `CreatedAt DESC, Id DESC`).
+  Row: date,
   type, reason, vendor, source and destination location names, article count (sum of counts; for
-  corrections of absolute changes), and for drafts started/last changed by. Locations per row come from a
+  corrections of absolute changes). `fromLocationId`, `fromVendorId` and `toLocationId` mirror the
+  Von/Nach columns (delivery: vendor and locations; transfer: source and destination; correction: the
+  locations of lines that decrease and increase). `date` is the creation date for drafts. Locations per row come from a
   second query over the page's ids (distinct location and direction), the count from a grouped subquery.
   `GET /api/stock-movements/open-count` → `{count}` for the start tile.
-  Indexes: `(Status, FinalizedAt DESC, Number DESC)`, `(Status, LastChangedAt DESC)`, and FK indexes used
-  by the filters.
+  Indexes: `(Status, FinalizedAt DESC, Id DESC)`, `(Status, CreatedAt DESC, Id DESC)`, `(Status, LastChangedAt DESC)`, and FK indexes used
+  by the filters. The `status` parameter stays in the API; the page no longer sends it (R15).
 - **Rationale**: One request draws both sections; the tile needs only a number. Filters by location look at
   delivery locations, transfer source/destination and correction lines, via `EXISTS`.
 - **Alternatives considered**: *Two list requests*: twice the round trips for the same page. *Stored row
@@ -306,7 +315,7 @@ expected volume); a revert is a correction draft built from the original's ledge
 - Section 3c: index tiles also on the start page, from `IndexTile`; a tile may show a count line
   ("3 offen").
 - New section 3h **Movement editor**: header fields in a row (stacked on phones), the lookup field with
-  label "Artikel suchen (EAN, Artikelnummer oder Name)" and Enter to search, a lines table with numeric
+  label "Artikel suchen (EAN, Herstellerartikelnummer oder Name)" and Enter to search, a lines table with numeric
   inputs (right-aligned, `inputmode="decimal"`, 44 px targets; delivery: one column per location, header =
   location name; phone: cards with one labelled input per location), per-line messages in amber or red
   below the inputs, line remove as trash icon button; a sticky bottom action bar with the autosave status

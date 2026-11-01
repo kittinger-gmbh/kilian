@@ -1,7 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { t } from "../../../i18n/de";
 import styles from "../../../components/FormDialog.module.css";
-import { text, type NamedItemConfig } from "./namedItemConfig";
+import {
+  correctionDirections,
+  directionText,
+  text,
+  type CorrectionDirection,
+  type NamedItemConfig,
+} from "./namedItemConfig";
+import local from "./NamedItems.module.css";
 import type { NamedItem } from "./useNamedItems";
 
 /**
@@ -23,7 +30,11 @@ export interface NamedItemFormDialogProps {
   /** Shows the conflict text above the field (set by the page after a 412). */
   conflict?: boolean;
   onClose: () => void;
-  onSubmit: (name: string, item?: NamedItem) => Promise<FormOutcome>;
+  onSubmit: (
+    name: string,
+    item?: NamedItem,
+    correctionDirection?: CorrectionDirection,
+  ) => Promise<FormOutcome>;
 }
 
 type NameError = "required" | "tooLong" | "invalidCharacters" | "duplicate";
@@ -117,11 +128,15 @@ interface NameFormProps {
   conflict: boolean;
   titleId: string;
   onCancel: () => void;
-  onSubmit: (name: string, item?: NamedItem) => Promise<FormOutcome>;
+  onSubmit: NamedItemFormDialogProps["onSubmit"];
 }
 
 function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameFormProps) {
   const [name, setName] = useState(item?.name ?? "");
+  const [direction, setDirection] = useState<CorrectionDirection>(
+    item?.correctionDirection ?? "both",
+  );
+  const directionName = useId();
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,7 +166,7 @@ function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameF
     setSaving(true);
     let outcome: FormOutcome;
     try {
-      outcome = await onSubmit(name, item);
+      outcome = await onSubmit(name, item, config.correctionDirection ? direction : undefined);
     } catch {
       outcome = { kind: "failed" };
     }
@@ -194,6 +209,23 @@ function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameF
           </p>
         )}
       </div>
+      {config.correctionDirection && (
+        <fieldset className={local.choice}>
+          <legend>{text(config, "form.correctionDirection")}</legend>
+          {correctionDirections.map((value) => (
+            <label key={value} className={local.radio}>
+              <input
+                type="radio"
+                name={directionName}
+                value={value}
+                checked={direction === value}
+                onChange={() => setDirection(value)}
+              />
+              {directionText(value)}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {failed && (
         <p role="alert" className={styles.error}>
           {t("common.saveFailed")}

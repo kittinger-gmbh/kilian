@@ -54,9 +54,9 @@
   outline-offset: -2px;
 }
 
-.number {
-  width: 5.5rem;
-  font-variant-numeric: tabular-nums;
+.manufacturer {
+  width: 9rem;
+  overflow-wrap: anywhere;
 }
 
 .stock {

@@ -25,6 +25,11 @@ info:
     id → 404 (checked first), missing or `*` → 428, stale → 412. The ETag changes on every change of the
     article, including changes of its EANs only.
 
+    Amended by 005 (2026-11-01): no `articleNumber` in any schema (the database column stays, unused); optional
+    `manufacturerNumber` on `ArticleInput` and `Article`, query parameter `manufacturerNumber` on `listArticles`,
+    `409 manufacturerNumberAssigned`; the list sorts by name, then id; `setArticleActive` answers `409 hasStock`
+    for an article whose total stock is not 0. The schemas are redefined with stock fields in 005's contract.
+
     Bodies: `application/json` (else 415), at most 16 KB (else 413). Validation errors are codes
     ([data-model.md](../data-model.md#validation-codes)). Unknown body properties are ignored.
 servers:
@@ -38,11 +43,11 @@ paths:
       summary: One page (50) of matching articles, with match and total counts
       description: |
         Permission `articles.view`. Serves the article list and the advanced search (research R4). All
-        criteria are optional and combined with AND. Sorted by name (ignoring capitalisation), then article
-        number. Invalid criteria → 400 with field codes; a `page` beyond the last page returns the last page.
+        criteria are optional and combined with AND. Sorted by name (ignoring capitalisation), then id. Invalid criteria → 400 with field codes; a `page` beyond the last page returns the last page.
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "Name contains `q`, or an EAN contains the digits of `q` (spaces and hyphens removed). 13 digits → exact EAN match." }
         - { name: name, in: query, schema: { type: string, maxLength: 200 }, description: "Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation." }
+        - { name: manufacturerNumber, in: query, schema: { type: string, maxLength: 50 }, description: "Herstellerartikelnummer contains the text, ignoring capitalisation (advanced search)." }
         - { name: vendorId, in: query, schema: { type: string, format: uuid } }
         - { name: categoryId, in: query, schema: { type: string, format: uuid }, description: A parent category includes its subcategories. }
         - { name: sellingPriceFrom, in: query, schema: { type: number } }
@@ -160,7 +165,7 @@ paths:
     put:
       operationId: setArticleActive
       summary: Deactivate (`false`) or reactivate (`true`) an article
-      description: Permission `articles.edit`. Same status → 200, no history entry.
+      description: Permission `articles.edit`. Same status → 200, no history entry. Deactivating an article whose total stock (feature 005) is not 0 → 409 `hasStock` (checked in the same transaction).
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -180,6 +185,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Deactivation refused because the article has stock (`hasStock`)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ArticleRefusal" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "413": { description: Body larger than 16 KB }
         "415": { description: Content type is not application/json }
@@ -207,7 +217,7 @@ components:
     ArticleValidationProblem:
       description: |
         Invalid input or query; nothing saved. `errors` maps fields to codes: `name`: required | tooLong |
-        invalidCharacters; `vendorId`, `categoryId`: required; `buyingPrice`, `sellingPrice`: required |
+        invalidCharacters; `manufacturerNumber`: tooLong; `vendorId`, `categoryId`: required; `buyingPrice`, `sellingPrice`: required |
         outOfRange | tooManyDecimals; `eans`: tooMany | customLimit; `eans[i]`: invalidFormat | invalidLength |
         invalidCheckDigit | duplicateInList; `isActive`: required; query fields: invalidNumber | outOfRange |
         rangeReversed | invalidPattern | tooManyWords | invalidValue; `""`: invalidBody.
@@ -218,7 +228,7 @@ components:
       description: |
         Refused because of stored state; nothing saved. Either a field error (`ValidationProblemDetails`:
         `vendorId` / `categoryId`: notFound | inactive | notLeaf) or an `ArticleRefusal`
-        (`eanAssigned`, `customRangeExhausted`).
+        (`eanAssigned`, `customRangeExhausted`, `manufacturerNumberAssigned`).
       content:
         application/problem+json:
           schema:
@@ -249,6 +259,10 @@ components:
       required: [name, vendorId, categoryId, buyingPrice, sellingPrice, eans]
       properties:
         name: { type: string, maxLength: 200, example: Stumpenkerze rot }
+        manufacturerNumber:
+          type: [string, "null"]
+          maxLength: 50
+          description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
         vendorId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
         buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
@@ -277,11 +291,11 @@ components:
         isCustom: { type: boolean }
     Article:
       type: object
-      required: [id, articleNumber, name, vendor, category, buyingPrice, sellingPrice, isActive, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, etag]
       properties:
         id: { type: string, format: uuid }
-        articleNumber: { type: integer, example: 1042 }
         name: { type: string }
+        manufacturerNumber: { type: [string, "null"], description: "Herstellerartikelnummer; `null` when none" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         category: { $ref: "#/components/schemas/CategoryRef" }
         buyingPrice: { type: number }
@@ -319,15 +333,16 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [eanAssigned, customRangeExhausted] }
+            code: { type: string, enum: [eanAssigned, customRangeExhausted, manufacturerNumberAssigned, hasStock] }
             ean: { type: string, description: "`eanAssigned`: the normalised EAN" }
+            manufacturerNumber: { type: string, description: "`manufacturerNumberAssigned`: the number as stored by the article that holds it" }
+            stockTotal: { type: number, description: "`hasStock`: the article's total stock (not 0)" }
             article:
               type: object
-              description: "`eanAssigned`: the article that carries it"
-              required: [id, articleNumber, name]
+              description: "`eanAssigned`, `manufacturerNumberAssigned`: the article that carries it"
+              required: [id, name]
               properties:
                 id: { type: string, format: uuid }
-                articleNumber: { type: integer }
                 name: { type: string }
 
     # ---------------------------------------------------- redefined from 002 / 003
@@ -444,6 +459,7 @@ components:
             - category
             - buyingPrice
             - sellingPrice
+            - manufacturerNumber
             - ean
         old:
           description: |

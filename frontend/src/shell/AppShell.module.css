@@ -20,6 +20,26 @@
   outline: none;
 }
 
+/* Desktop: the header and the sidebar stay in place; only <main> scrolls (it is the scroll container, so
+   the sticky action bars, the status bar and focus scrolling work inside it). Phones keep the page scroll. */
+@media (min-width: 768px) {
+  .shell {
+    /* 100dvh: the viewport height without the mobile browser toolbars; 100vh as the fallback. */
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .body {
+    min-height: 0;
+  }
+
+  .main {
+    overflow-y: auto;
+    min-height: 0;
+  }
+}
+
 /* Visible only while focused, so keyboard users can jump past the header. */
 .skip {
   position: absolute;

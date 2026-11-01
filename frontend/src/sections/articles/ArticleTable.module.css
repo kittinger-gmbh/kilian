@@ -1,24 +1,63 @@
-/* Column widths of the desktop table (ui-routes "Artikelliste"); on phones the rows are cards. */
+/* Column widths of the desktop table (ui-routes "Artikelliste"); on phones the rows are cards. At 1280 px the
+   content is 62 rem wide, the name takes the rest. */
 .muted {
   color: var(--color-text-muted);
 }
 
+/* The manufacturer number: the muted second line of the vendor cell. */
+.manufacturerNumber {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
 @media (min-width: 768px) {
+  th.vendor {
+    width: 10rem;
+  }
+
   th.category {
-    width: 14rem;
+    width: 11rem;
+  }
+
+  /* Room for the "von" and "bis" filters, stacked. */
+  th.price {
+    width: 9rem;
+  }
+
+  th.stock {
+    width: 8.5rem;
   }
 
   th.status {
-    width: 8rem;
+    width: 7rem;
+  }
+
+  /* The search result has more number columns: prices and stocks need less room. */
+  th.compact {
+    width: 7rem;
+  }
+
+  /* With a location the result has one more stock column. */
+  table.withLocation th.vendor,
+  table.withLocation th.category {
+    width: 9rem;
+  }
+
+  /* Three icon buttons (Admins) and cell padding. */
+  th.actionsWide {
+    width: 11rem;
   }
 
   /* Without the delete action (Users) the column needs less room. */
   th.actionsNarrow {
-    width: 9.5rem;
-    text-align: right;
+    width: 7.5rem;
   }
 }
 
+th.actionsWide,
 th.actionsNarrow {
   text-align: right;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }

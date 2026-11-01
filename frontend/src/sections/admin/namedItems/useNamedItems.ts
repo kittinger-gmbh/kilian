@@ -8,7 +8,7 @@ import {
 } from "../../../api/client";
 import { useResourceApi } from "../../../api/useResourceApi";
 import { useAuth } from "../../../auth/authContext";
-import type { NamedItemConfig } from "./namedItemConfig";
+import type { CorrectionDirection, NamedItemConfig } from "./namedItemConfig";
 
 /** One row of the list: `fixedKind` is only set on movement reasons. */
 export interface NamedItem {
@@ -17,6 +17,8 @@ export interface NamedItem {
   isActive: boolean;
   etag: string;
   fixedKind?: string | null;
+  /** Only set on movement reasons. */
+  correctionDirection?: CorrectionDirection;
 }
 
 export type ListState =
@@ -84,10 +86,12 @@ export function useNamedItems(config: NamedItemConfig) {
   const refresh = useCallback(() => fetchList(false), [fetchList]);
 
   const create = useCallback(
-    async (name: string): Promise<CreateResult> => {
+    async (name: string, correctionDirection?: CorrectionDirection): Promise<CreateResult> => {
       try {
         const { data } = await api.send<NamedItem>("POST", config.base, {
-          body: { name: name.trim() },
+          body: correctionDirection
+            ? { name: name.trim(), correctionDirection }
+            : { name: name.trim() },
         });
         await fetchList(false);
         return { kind: "saved", item: data ?? undefined };

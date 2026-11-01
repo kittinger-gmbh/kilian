@@ -68,11 +68,16 @@ async function expectActiveSection(page: Page, label: string, title = label) {
   await expect(page).toHaveTitle(`${title} – KILIAN`);
 }
 
+/** The page and <main> (the scroll container from 768 px) must not overflow sideways. */
 async function expectNoHorizontalScroll(page: Page) {
-  const fits = await page.evaluate(
-    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
-  expect(fits).toBe(true);
+  expect(overflow).toBeLessThanOrEqual(0);
 }
 
 async function expectNoAxeViolations(page: Page) {
@@ -98,9 +103,10 @@ async function expectOnlyGermanTexts(page: Page) {
   const shortVersion = t("version.short", { version: "(?:[0-9a-f]{7}|dev)" });
   const fullVersion = t("version.full", { version: "(?:[0-9a-f]{40}|dev)" });
   const versionLine = new RegExp(`^(?:${shortVersion}|${fullVersion})$`);
-  // The admin tiles show counts: "{count} aktive Lieferanten" with any number.
+  // The admin tiles show counts ("{count} aktiv") and so does the start tile of the movements ("{count} offen"),
+  // with any number: other tests may hold drafts open at the same time.
   const countTexts = Object.entries(de)
-    .filter(([key]) => key.startsWith("adminTiles."))
+    .filter(([key]) => key.startsWith("adminTiles.") || key.startsWith("stock.tile."))
     .map(([, text]) => text.replace("{count}", "\\d+"));
   const countLine = new RegExp(`^(?:${countTexts.join("|")})$`);
   const unknown = lines.filter(
@@ -162,6 +168,57 @@ test.describe("US2 shell", () => {
     await page.goto("/?as=admin");
     await expectPath(page, "/start");
     await expect(page.getByText(t("start.welcome", { name: ADMIN_NAME }))).toBeVisible();
+  });
+
+  test("desktop: scrolling the main content keeps the header and the sidebar in place", async ({
+    page,
+  }) => {
+    test.skip(isPhone(page), "desktop only");
+    await signInAs(page, "/artikelverwaltung/artikel");
+
+    // Make the page longer than the viewport whatever the list holds.
+    await page.evaluate(() => {
+      const spacer = document.createElement("div");
+      spacer.style.height = "4000px";
+      document.querySelector("main")!.appendChild(spacer);
+    });
+    const main = page.getByRole("main");
+    const headerBefore = await header(page).boundingBox();
+    const asideBefore = await sidebar(page).boundingBox();
+    expect(headerBefore).not.toBeNull();
+    expect(asideBefore).not.toBeNull();
+
+    // Mouse wheel over the content scrolls <main> only.
+    await main.hover();
+    await page.mouse.wheel(0, 800);
+    await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await header(page).boundingBox()).toEqual(headerBefore);
+    expect(await sidebar(page).boundingBox()).toEqual(asideBefore);
+
+    // Keyboard: clicking into the content focuses <main>, so Page Down scrolls it.
+    await page.getByRole("heading", { level: 1 }).click();
+    const before = await main.evaluate((el) => el.scrollTop);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
+    expect(await header(page).boundingBox()).toEqual(headerBefore);
+    expect(await sidebar(page).boundingBox()).toEqual(asideBefore);
+  });
+
+  test("phone: the header stays at the top and the page scrolls as before", async ({ page }) => {
+    test.skip(!isPhone(page), "phone only");
+    await signInAs(page, "/artikelverwaltung/artikel");
+
+    // Phone: the header is the top bar of the page and the page itself scrolls.
+    expect((await header(page).boundingBox())?.y).toBe(0);
+    await page.evaluate(() => {
+      const spacer = document.createElement("div");
+      spacer.style.height = "4000px";
+      document.querySelector("main")!.appendChild(spacer);
+    });
+    await page.mouse.wheel(0, 800);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expectNoHorizontalScroll(page);
   });
 
   test("sidebar is visible on desktop and absent on the phone", async ({ page }) => {

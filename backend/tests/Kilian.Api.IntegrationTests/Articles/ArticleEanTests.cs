@@ -249,7 +249,7 @@ public sealed class ArticleEanTests : IClassFixture<KilianFactory>
         Assert.Equal(ean, problem.GetProperty("ean").GetString());
         var article = problem.GetProperty("article");
         Assert.Equal(ownerId, article.GetProperty("id").GetGuid());
-        Assert.Equal(owner.GetProperty("articleNumber").GetInt32(), article.GetProperty("articleNumber").GetInt32());
+        Assert.False(article.TryGetProperty("articleNumber", out _));
         Assert.Equal(owner.GetProperty("name").GetString(), article.GetProperty("name").GetString());
         Assert.Equal(1, await _api.ArticleCount(seed.VendorId));
         Assert.Equal(1, await EanRows(ownerId));

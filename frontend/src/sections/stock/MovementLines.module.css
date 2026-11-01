@@ -67,11 +67,6 @@
   white-space: nowrap;
 }
 
-.number {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .name {
   font-weight: 600;
 }
@@ -91,6 +86,8 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  /* A focused count is not hidden behind the sticky action bar, which grows by the hint on phones (section 3h). */
+  scroll-margin-bottom: 12rem;
   min-height: 2.75rem;
   padding: 0 0.625rem;
   border: 1px solid var(--color-border);

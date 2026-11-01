@@ -42,7 +42,7 @@ public sealed record MovementHeader(
     IReadOnlyList<NamedRef> Locations,
     NamedRef? Source,
     NamedRef? Destination,
-    NamedRef? Reverts);
+    MovementRef? Reverts);
 
 /// <summary>
 /// The history changes of a movement (data-model "History", research R8): <c>Created</c> with the header, <c>Changed</c> with the header
@@ -82,7 +82,12 @@ public static class MovementHistory
         AddIfSet(changes, "sourceLocation", header.Source?.ToJson());
         AddIfSet(changes, "destinationLocation", header.Destination?.ToJson());
         AddIfSet(changes, "reason", header.Reason?.ToJson());
-        AddIfSet(changes, "reverts", header.Reverts?.ToJson());
+        AddIfSet(
+            changes,
+            "reverts",
+            header.Reverts is { } reverts
+                ? new JsonObject { ["id"] = reverts.Id.ToString(), ["type"] = reverts.Type, ["createdAt"] = JsonValue.Create(reverts.CreatedAt) }
+                : null);
         var order = header.Locations.Select(l => l.Id).ToList();
         changes.AddRange(lines.Select(line => new HistoryChange("line", null, Snapshot(type, line, names, order))));
         return changes;

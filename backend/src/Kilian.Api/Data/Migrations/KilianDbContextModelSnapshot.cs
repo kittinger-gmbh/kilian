@@ -48,6 +48,11 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<string>("ManufacturerNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -79,6 +84,10 @@ namespace Kilian.Api.Data.Migrations
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Name", "ArticleNumber"), new[] { "VendorId", "CategoryId", "BuyingPrice", "SellingPrice", "IsActive" });
 
                     b.HasIndex("VendorId", "IsActive");
+
+                    b.HasIndex("VendorId", "ManufacturerNumber")
+                        .IsUnique()
+                        .HasFilter("[ManufacturerNumber] IS NOT NULL");
 
                     b.ToTable("Articles", null, t =>
                         {
@@ -214,6 +223,11 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte>("CorrectionDirection")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
+
                     b.Property<byte?>("FixedKind")
                         .HasColumnType("tinyint");
 
@@ -247,6 +261,7 @@ namespace Kilian.Api.Data.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-7000-8000-000000000001"),
+                            CorrectionDirection = (byte)0,
                             FixedKind = (byte)1,
                             IsActive = true,
                             Name = "Einkauf"
@@ -254,6 +269,7 @@ namespace Kilian.Api.Data.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-7000-8000-000000000002"),
+                            CorrectionDirection = (byte)0,
                             FixedKind = (byte)2,
                             IsActive = true,
                             Name = "Verkauf"
@@ -261,6 +277,7 @@ namespace Kilian.Api.Data.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-7000-8000-000000000003"),
+                            CorrectionDirection = (byte)0,
                             FixedKind = (byte)3,
                             IsActive = true,
                             Name = "Umlagerung"
@@ -268,6 +285,7 @@ namespace Kilian.Api.Data.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-7000-8000-000000000004"),
+                            CorrectionDirection = (byte)0,
                             FixedKind = (byte)4,
                             IsActive = true,
                             Name = "Storno"
@@ -396,12 +414,6 @@ namespace Kilian.Api.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
-                    b.Property<int>("Number")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Number"));
-
                     b.Property<Guid?>("ReasonId")
                         .HasColumnType("uniqueidentifier");
 
@@ -430,9 +442,6 @@ namespace Kilian.Api.Data.Migrations
 
                     b.HasIndex("DestinationLocationId");
 
-                    b.HasIndex("Number")
-                        .IsUnique();
-
                     b.HasIndex("ReasonId");
 
                     b.HasIndex("RevertsMovementId")
@@ -446,7 +455,7 @@ namespace Kilian.Api.Data.Migrations
                     b.HasIndex("Status", "LastChangedAt")
                         .IsDescending(false, true);
 
-                    b.HasIndex("Status", "FinalizedAt", "Number")
+                    b.HasIndex("Status", "FinalizedAt", "Id")
                         .IsDescending(false, true, true);
 
                     b.ToTable("StockMovements", null, t =>

@@ -293,7 +293,7 @@ public static class StockMovementEndpoints
 
         db.ChangeTracker.Clear();
         var body = (await MovementResponse.ReadAsync(db, outcome.Id!.Value, cancellationToken))!;
-        StockLog.Action(logger, body.Id, body.Number, type, document.Lines.Count, HistoryEvent.Created);
+        StockLog.Action(logger, body.Id, type, document.Lines.Count, HistoryEvent.Created);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/stock-movements/{body.Id}", body);
     }
@@ -316,7 +316,7 @@ public static class StockMovementEndpoints
             return refusal;
         }
 
-        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Number, m.Type, m.Status }).FirstAsync(cancellationToken);
+        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Type, m.Status }).FirstAsync(cancellationToken);
         if (stored.Status != MovementStatus.Draft)
         {
             return NotDraft();
@@ -366,10 +366,25 @@ public static class StockMovementEndpoints
             }
 
             await LoadChildren(db, id, cancellationToken);
+            if (HeaderLocked(movement, document) is { } locked)
+            {
+                return new SaveOutcome(locked);
+            }
+
             var references = await CheckReferences(db, movement, document, cancellationToken);
             if (references.Conflicts.Count > 0)
             {
                 return new SaveOutcome(null, references.Conflicts);
+            }
+
+            if (await VendorMismatch(db, document, cancellationToken) is { } mismatch)
+            {
+                return new SaveOutcome(mismatch);
+            }
+
+            if (await ArticleInactive(db, movement, document, cancellationToken) is { } inactive)
+            {
+                return new SaveOutcome(inactive);
             }
 
             var diff = document.Diff(movement);
@@ -410,7 +425,7 @@ public static class StockMovementEndpoints
             return Results.ValidationProblem(conflicts, statusCode: StatusCodes.Status409Conflict);
         }
 
-        StockLog.Action(logger, id, stored.Number, stored.Type, document.Lines.Count, HistoryEvent.Changed);
+        StockLog.Action(logger, id, stored.Type, document.Lines.Count, HistoryEvent.Changed);
         return await Ok(context, db, id, cancellationToken);
     }
 
@@ -517,7 +532,7 @@ public static class StockMovementEndpoints
 
         if (deleted is not null)
         {
-            StockLog.Action(logger, deleted.Id, deleted.Number, deleted.Type, deletedLines, HistoryEvent.Deleted);
+            StockLog.Action(logger, deleted.Id, deleted.Type, deletedLines, HistoryEvent.Deleted);
         }
 
         return result;
@@ -630,7 +645,7 @@ public static class StockMovementEndpoints
                 [],
                 null,
                 null,
-                new NamedRef(original.Id, $"Nr. {original.Number}"));
+                new MovementRef(original.Id, MovementResponse.TypeName(original.Type), MovementResponse.StatusName(original.Status), original.CreatedAt));
             db.HistoryEntries.Add(NewEntry(actor, now, movement.Id, HistoryEvent.Created, MovementHistory.Created(MovementType.Correction, header, lines, names)));
 
             try
@@ -664,7 +679,7 @@ public static class StockMovementEndpoints
 
         db.ChangeTracker.Clear();
         var body = (await MovementResponse.ReadAsync(db, outcome.Id!.Value, cancellationToken))!;
-        StockLog.Action(logger, body.Id, body.Number, MovementType.Correction, outcome.LineCount, HistoryEvent.Created);
+        StockLog.Action(logger, body.Id, MovementType.Correction, outcome.LineCount, HistoryEvent.Created);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/stock-movements/{body.Id}", body);
     }
@@ -673,8 +688,8 @@ public static class StockMovementEndpoints
     private static async Task<MovementRef?> ExistingRevertAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken)
     {
         var row = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
-            .Select(m => new { m.Id, m.Number, m.Status }).FirstOrDefaultAsync(cancellationToken);
-        return row is null ? null : new MovementRef(row.Id, row.Number, MovementResponse.StatusName(row.Status));
+            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
+        return row is null ? null : new MovementRef(row.Id, MovementResponse.TypeName(row.Type), MovementResponse.StatusName(row.Status), row.CreatedAt);
     }
 
     private static IResult AlreadyReverted(MovementRef existing) =>
@@ -840,6 +855,90 @@ public static class StockMovementEndpoints
         }
 
         return new References(conflicts, names, articleNames);
+    }
+
+    /// <summary>
+    /// 409 <c>headerLocked</c> (change plan C12): while the stored draft has lines and the saved document still has lines, the fields the
+    /// lines depend on cannot change: a transfer's source and destination, a correction's reason and location (the location is on its
+    /// lines, so a line at a location the draft did not use is a changed location). A revert draft's reason is fixed anyway. Names as
+    /// the document uses them; <c>null</c> when nothing is locked.
+    /// </summary>
+    internal static IResult? HeaderLocked(StockMovement movement, MovementDocument document)
+    {
+        if (movement.Lines.Count == 0 || document.Lines.Count == 0)
+        {
+            return null;
+        }
+
+        var fields = new List<string>();
+        switch (document.Type)
+        {
+            case MovementType.Transfer:
+                if (movement.SourceLocationId != document.SourceLocationId)
+                {
+                    fields.Add("sourceLocationId");
+                }
+
+                if (movement.DestinationLocationId != document.DestinationLocationId)
+                {
+                    fields.Add("destinationLocationId");
+                }
+
+                break;
+            case MovementType.Correction:
+                if (movement.RevertsMovementId is null && movement.ReasonId != document.ReasonId)
+                {
+                    fields.Add("reasonId");
+                }
+
+                var storedLocations = movement.Lines.Select(l => l.LocationId).ToHashSet();
+                if (document.Lines.Any(l => !storedLocations.Contains(l.LocationId)))
+                {
+                    fields.Add("locationId");
+                }
+
+                break;
+        }
+
+        return fields.Count == 0 ? null : Refusal("headerLocked", new Dictionary<string, object?> { ["fields"] = fields });
+    }
+
+    /// <summary>
+    /// 409 <c>vendorMismatch</c> (change plan C11): the ids of the delivery lines (in document order) whose article belongs to another
+    /// vendor than the delivery's. Without a vendor nothing can mismatch; a deleted article is <c>notFound</c> elsewhere.
+    /// </summary>
+    private static async Task<IResult?> VendorMismatch(KilianDbContext db, MovementDocument document, CancellationToken cancellationToken)
+    {
+        if (document.Type != MovementType.Delivery || document.VendorId is not { } vendorId)
+        {
+            return null;
+        }
+
+        var articleIds = document.Lines.Select(l => l.ArticleId).Distinct().ToList();
+        var foreign = (await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id) && a.VendorId != vendorId)
+            .Select(a => a.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var lineIds = document.Lines.Where(l => foreign.Contains(l.ArticleId)).Select(l => l.Id).ToList();
+        return lineIds.Count == 0 ? null : Refusal("vendorMismatch", new Dictionary<string, object?> { ["lineIds"] = lineIds });
+    }
+
+    /// <summary>
+    /// 409 <c>articleInactive</c> (change plan C13): the ids of the lines that are new in this save (not in the stored draft) whose
+    /// article is deactivated. Lines already in the draft still save, so the user can edit or remove them; finalize refuses them.
+    /// </summary>
+    private static async Task<IResult?> ArticleInactive(KilianDbContext db, StockMovement movement, MovementDocument document, CancellationToken cancellationToken)
+    {
+        var stored = movement.Lines.Select(l => l.Id).ToHashSet();
+        var added = document.Lines.Where(l => !stored.Contains(l.Id)).ToList();
+        if (added.Count == 0)
+        {
+            return null;
+        }
+
+        var articleIds = added.Select(l => l.ArticleId).Distinct().ToList();
+        var inactive = (await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id) && !a.IsActive)
+            .Select(a => a.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var lineIds = added.Where(l => inactive.Contains(l.ArticleId)).Select(l => l.Id).ToList();
+        return lineIds.Count == 0 ? null : Refusal("articleInactive", new Dictionary<string, object?> { ["lineIds"] = lineIds });
     }
 
     /// <summary>A transfer's source or destination that is chosen or changed: it exists (<c>notFound</c>) and is active (<c>inactive</c>).</summary>

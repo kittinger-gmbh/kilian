@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ConflictError, NetworkError, ApiError, SessionExpiredError } from "../../api/client";
+import {
+  ConflictError,
+  NetworkError,
+  ApiError,
+  SessionExpiredError,
+  type MovementRef as ClientMovementRef,
+} from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
 import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -13,7 +19,8 @@ import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
-import type { LocationRef, StockMovement, StockMovementLine } from "./types";
+import { movementName } from "./movementName";
+import type { LocationRef, MovementRef, StockMovement, StockMovementLine } from "./types";
 import styles from "./MovementDetailsPage.module.css";
 
 const LIST = "/start/lagerbewegungen";
@@ -30,13 +37,14 @@ function stampText(stamp: Stamp): string {
 const namesOf = (locations: readonly LocationRef[] | null | undefined) =>
   locations && locations.length > 0 ? locations.map((location) => location.name).join(", ") : "—";
 
-/** The title of a movement: "{Typ} Nr. {number}". */
+/** The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time. */
 export function movementTitle(movement: StockMovement): string {
-  return t("stock.title.draft", {
-    type: t(`stock.type.${movement.type}`),
-    number: Number(movement.number),
-  });
+  return movementName(movement.type, movement.created.at);
 }
+
+/** The name of another movement (a revert link). */
+const refTitle = (ref: Pick<MovementRef, "type" | "createdAt">) =>
+  movementName(ref.type, ref.createdAt);
 
 /** One line of the read-only table: the article and the quantities the line's type shows. */
 function LineCells({ movement, line }: { movement: StockMovement; line: StockMovementLine }) {
@@ -123,7 +131,7 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
   const headingId = useId();
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<StatusMessage | null>(null);
-  const [conflict, setConflict] = useState<{ id: string; number: number } | null>(null);
+  const [conflict, setConflict] = useState<ClientMovementRef | null>(null);
   const dismiss = useCallback(() => setMessage(null), []);
   const canRevert = hasPermission("stockMovements.edit") && !movement.revertedBy;
 
@@ -147,7 +155,7 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
       if (error instanceof SessionExpiredError) return true;
       setConfirming(false);
       if (error instanceof ConflictError && error.code === "alreadyReverted" && error.movement) {
-        setConflict({ id: error.movement.id, number: Number(error.movement.number) });
+        setConflict(error.movement);
         return false;
       }
       if (error instanceof NetworkError) {
@@ -172,7 +180,14 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
       <BackLink fallback={LIST} />
       <div className={detailsStyles.titleRow}>
         <h1 id={headingId} className={detailsStyles.title}>
-          {movementTitle(movement)}
+          <span>{movementTitle(movement)}</span>{" "}
+          <span className={detailsStyles.badge}>
+            {t(
+              movement.revertedBy?.status === "finalized"
+                ? "stock.status.reverted"
+                : "stock.status.finalized",
+            )}
+          </span>
         </h1>
         <div className={detailsStyles.actions}>
           {canRevert && (
@@ -185,9 +200,9 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
 
       {conflict && (
         <div className={styles.info} role="status">
-          <p>{t("stock.details.alreadyReverted", { n: String(conflict.number) })}</p>
+          <p>{t("stock.details.alreadyReverted", { title: refTitle(conflict) })}</p>
           <Link to={`${LIST}/${conflict.id}`} className={styles.link}>
-            {t("stock.details.link", { n: String(conflict.number) })}
+            {refTitle(conflict)}
           </Link>
         </div>
       )}
@@ -240,7 +255,7 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
             </dt>
             <dd>
               <Link to={`${LIST}/${movement.revertedBy.id}`} className={styles.link}>
-                {t("stock.details.link", { n: String(movement.revertedBy.number) })}
+                {refTitle(movement.revertedBy)}
               </Link>
             </dd>
           </div>
@@ -250,7 +265,7 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
             <dt>{t("stock.details.field.reverts")}</dt>
             <dd>
               <Link to={`${LIST}/${movement.reverts.id}`} className={styles.link}>
-                {t("stock.details.link", { n: String(movement.reverts.number) })}
+                {refTitle(movement.reverts)}
               </Link>
             </dd>
           </div>

@@ -4,14 +4,14 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
-import { admin, json, renderAt } from "../detailsTestUtils";
+import { admin, json, renderAt, text } from "../detailsTestUtils";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Movement editor" → "Dialogs" → "Discard", and the draft
 // stamp line of layout item 1; tasks T056):
 //   - "Verwerfen" in the action bar (only once saved) opens "Lagerbewegung verwerfen?" with the body
-//     "{Typ} Nr. {n} mit {lines} Artikeln wird gelöscht. Der Bestand ändert sich nicht." and the red "Verwerfen".
+//     "{Titel} mit {lines} Artikeln wird gelöscht. Der Bestand ändert sich nicht." and the red "Verwerfen".
 //   - the confirmation sends DELETE with the ETag; success navigates to the list with the message
-//     "{Typ} Nr. {n} wurde verworfen.".
+//     "{Titel} wurde verworfen.".
 //   - drafts show "Begonnen von {by} am {date}, zuletzt geändert von {by} am {date}" under the heading.
 
 const MOVEMENT = "0195f6a0-0000-7000-8000-0000000000d1";
@@ -25,7 +25,6 @@ const changed = { at: new Date(2026, 2, 2, 14, 30).toISOString(), by: "Max Muste
 
 const draft = (lineCount: number) => ({
   id: MOVEMENT,
-  number: 1042,
   type: "delivery",
   status: "draft",
   reason: { id: "00000000-0000-7000-8000-000000000001", name: "Einkauf", fixedKind: "purchase" },
@@ -33,7 +32,7 @@ const draft = (lineCount: number) => ({
   locations: [{ id: REGAL, name: "Regal", isActive: true }],
   lines: Array.from({ length: lineCount }, (_, index) => ({
     id: index === 0 ? LINE_CANDLE : `0195f6a0-0000-7000-8000-00000000f${index + 1}`,
-    article: { id: CANDLE, articleNumber: 1043, name: "Stumpenkerze rot", isActive: true },
+    article: { id: CANDLE, name: "Stumpenkerze rot", isActive: true },
     articleName: "Stumpenkerze rot",
     counts: [{ locationId: REGAL, quantity: 2 }],
     available: null,
@@ -105,16 +104,16 @@ describe("Discarding a draft (US3)", () => {
     ).toBeTruthy();
   });
 
-  it("asks for confirmation with the number and the line count, and names that stock does not change", async () => {
+  it("asks for confirmation with the title and the line count, and names that stock does not change", async () => {
     serve(3);
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
 
     await userEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Lagerbewegung verwerfen?" });
     expect(dialog.textContent ?? "").toContain(
-      "Lieferung Nr. 1042 mit 3 Artikeln wird gelöscht. Der Bestand ändert sich nicht.",
+      "Lieferung vom 01.03.2026, 09:00 mit 3 Artikeln wird gelöscht. Der Bestand ändert sich nicht.",
     );
     expect(within(dialog).getByRole("button", { name: "Verwerfen" })).toBeTruthy();
   });
@@ -122,7 +121,7 @@ describe("Discarding a draft (US3)", () => {
   it("uses the singular for one article", async () => {
     serve(1);
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
 
     await userEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
 
@@ -130,10 +129,69 @@ describe("Discarding a draft (US3)", () => {
     expect(dialog.textContent ?? "").toContain("mit 1 Artikel wird gelöscht.");
   });
 
+  it("names the draft by type and creation time in the title and shows the badge Offen", async () => {
+    serve();
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+
+    const heading = await screen.findByRole("heading", {
+      level: 1,
+      name: /^Lieferung vom 01\.03\.2026, 09:00/,
+    });
+    expect(text(heading)).toBe("Lieferung vom 01.03.2026, 09:00 Offen");
+    await waitFor(() => expect(document.title).toBe("Lieferung vom 01.03.2026, 09:00 – KILIAN"));
+  });
+
+  it("shows no badge before the first save", async () => {
+    serve();
+    renderAt("/start/lieferung", user);
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Lieferung erfassen" });
+    expect(text(heading)).toBe("Lieferung erfassen");
+  });
+
+  it("finalizing names the movement by type and creation time and shows the badge Abgeschlossen", async () => {
+    serve();
+    const base = fetchMock.getMockImplementation() as (
+      url: string,
+      init?: RequestInit,
+    ) => Promise<Response>;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "POST" && url === `/api/stock-movements/${MOVEMENT}/finalize`
+        ? Promise.resolve(
+            json(
+              200,
+              {
+                ...draft(1),
+                status: "finalized",
+                finalized: { at: changed.at, by: changed.by },
+                etag: '"d2"',
+              },
+              { ETag: '"d2"' },
+            ),
+          )
+        : base(url, init),
+    );
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("heading", { level: 1, name: /^Lieferung vom 01\.03\.2026, 09:00/ });
+
+    await userEvent.click(screen.getByRole("button", { name: "Abschließen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Lieferung abschließen?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Abschließen" }));
+
+    expect(
+      await screen.findByText("Lieferung vom 01.03.2026, 09:00 wurde abgeschlossen."),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(text(screen.getByRole("heading", { level: 1 }))).toBe(
+        "Lieferung vom 01.03.2026, 09:00 Abgeschlossen",
+      ),
+    );
+  });
+
   it("cancelling keeps the draft and sends nothing", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
 
     await userEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
     await userEvent.click(await screen.findByRole("button", { name: "Abbrechen" }));
@@ -148,7 +206,7 @@ describe("Discarding a draft (US3)", () => {
   it("confirming sends DELETE with the ETag, then goes to the list with the success message", async () => {
     serve();
     const router = renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
 
     await userEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Lagerbewegung verwerfen?" });
@@ -163,14 +221,14 @@ describe("Discarding a draft (US3)", () => {
       '"d1"',
     );
     expect(router.state.location.state).toEqual({
-      statusMessage: { tone: "success", text: "Lieferung Nr. 1042 wurde verworfen." },
+      statusMessage: { tone: "success", text: "Lieferung vom 01.03.2026, 09:00 wurde verworfen." },
     });
   });
 
   it("the draft page has no axe violations", async () => {
     serve();
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
 
     expect((await axe(document.body)).violations).toEqual([]);
   });
@@ -180,7 +238,7 @@ describe("Discarding a draft (US3)", () => {
       Promise.resolve(json(412, { ...draft(2), etag: '"d2"' }, { ETag: '"d2"' })),
     );
     const router = renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
 
     await userEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Lagerbewegung verwerfen?" });
@@ -197,7 +255,7 @@ describe("Discarding a draft (US3)", () => {
   it("a discard of a draft that is gone (404) leaves for the list with the error", async () => {
     serve();
     const router = renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
-    await screen.findByText("Lieferung Nr. 1042");
+    await screen.findByText("Lieferung vom 01.03.2026, 09:00");
     overrideDelete(() => Promise.resolve(new Response(null, { status: 404 })));
 
     await userEvent.click(screen.getByRole("button", { name: "Verwerfen" }));

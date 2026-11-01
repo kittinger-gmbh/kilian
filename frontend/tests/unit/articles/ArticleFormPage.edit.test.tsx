@@ -7,6 +7,7 @@ import { formatEuro } from "../../../src/sections/articles/formatEuro";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { admin, json, renderAt } from "../detailsTestUtils";
+import { optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article form", edit mode; research R10):
 //   - `/artikelverwaltung/artikel/:id/bearbeiten` (permission `articles.edit`) renders the form of the
@@ -101,8 +102,8 @@ const changedStamp = { at: new Date(2026, 2, 5, 8, 0).toISOString(), by: "Max Be
 /** The article as GET /api/articles/{id} returns it (ArticleDetails). */
 interface Stored {
   id: string;
-  articleNumber: number;
   name: string;
+  manufacturerNumber?: string | null;
   vendor: { id: string; name: string; isActive: boolean };
   category: { id: string; displayName: string; isActive: boolean };
   buyingPrice: number;
@@ -117,8 +118,8 @@ interface Stored {
 
 const fresh = (overrides: Partial<Stored> = {}): Stored => ({
   id: ID,
-  articleNumber: 1042,
   name: "Stumpenkerze rot",
+  manufacturerNumber: "HK-1042",
   vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
   category: { id: KERZEN, displayName: "Weihnachten | Kerzen", isActive: true },
   buyingPrice: 3.98,
@@ -157,13 +158,13 @@ const itemGets = () =>
   fetchMock.mock.calls.filter(
     ([url, init]) => url === `/api/articles/${ID}` && !(init as RequestInit | undefined)?.method,
   );
-const optionTexts = (select: HTMLElement) =>
-  Array.from((select as HTMLSelectElement).options).map((option) => option.textContent);
+const optionTexts = (select: HTMLElement) => optionTextsOf(select);
 
 /** Applies a save like the server: the fields are replaced and the ETag moves on. */
 function applySave(init: RequestInit): Response {
   const body = JSON.parse(init.body as string) as {
     name: string;
+    manufacturerNumber?: string | null;
     buyingPrice: number;
     sellingPrice: number;
     eans: string[];
@@ -171,6 +172,7 @@ function applySave(init: RequestInit): Response {
   article = {
     ...article,
     name: body.name,
+    manufacturerNumber: body.manufacturerNumber ?? null,
     buyingPrice: body.buyingPrice,
     sellingPrice: body.sellingPrice,
     eans: body.eans.map((ean) => ({ ean, isCustom: false })),
@@ -208,9 +210,13 @@ function description(field: HTMLElement) {
     .join(" ");
 }
 
-const vendorSelect = () => screen.getByRole("combobox", { name: t("articles.form.vendor") });
-const categorySelect = () => screen.getByRole("combobox", { name: t("articles.form.category") });
+const vendorSelect = () =>
+  screen.getByRole("combobox", { name: new RegExp(`^${t("articles.form.vendor")}`) });
+const categorySelect = () =>
+  screen.getByRole("combobox", { name: new RegExp(`^${t("articles.form.category")}`) });
 const nameField = () => screen.getByRole("textbox", { name: t("articles.form.name") });
+const manufacturerField = () =>
+  screen.getByRole("textbox", { name: t("articles.form.manufacturerNumber") });
 const buyingField = () => screen.getByRole("textbox", { name: t("articles.form.buyingPrice") });
 const sellingField = () => screen.getByRole("textbox", { name: t("articles.form.sellingPrice") });
 const saveButton = () => screen.getByRole("button", { name: t("articles.form.save") });
@@ -228,8 +234,10 @@ const goneText = "Der Artikel existiert nicht mehr.";
 /** Waits until the article is loaded into the form: title, vendors, categories and name. */
 async function ready(name = "Stumpenkerze rot") {
   await screen.findByRole("heading", { level: 1, name: `${name} bearbeiten` });
-  await waitFor(() => expect(optionTexts(vendorSelect())).toContain("Dekowelt"));
-  await waitFor(() => expect(optionTexts(categorySelect())).toContain("Weihnachten | Kerzen"));
+  await waitFor(async () => expect(await optionTexts(vendorSelect())).toContain("Dekowelt"));
+  await waitFor(async () =>
+    expect(await optionTexts(categorySelect())).toContain("Weihnachten | Kerzen"),
+  );
   await waitFor(() => expect(nameField()).toHaveProperty("value", name));
 }
 
@@ -256,8 +264,9 @@ describe("Article form page: edit (US4)", () => {
     await ready();
 
     await waitFor(() => expect(document.title).toBe("Stumpenkerze rot bearbeiten – KILIAN"));
-    expect(vendorSelect()).toHaveProperty("value", DEKOWELT);
-    expect(categorySelect()).toHaveProperty("value", KERZEN);
+    expect(vendorSelect().textContent).toBe("Dekowelt");
+    expect(categorySelect().textContent).toBe("Weihnachten | Kerzen");
+    expect(manufacturerField()).toHaveProperty("value", "HK-1042");
     expect(buyingField()).toHaveProperty("value", "3,98");
     expect(sellingField()).toHaveProperty("value", "10,00");
     expect(screen.getByText("4 006381 333931")).toBeTruthy();
@@ -300,17 +309,21 @@ describe("Article form page: edit (US4)", () => {
     renderAt(EDIT);
     await ready();
 
-    expect(vendorSelect()).toHaveProperty("value", ALTLAST);
-    expect(optionTexts(vendorSelect())).toContain(
+    expect(vendorSelect().textContent).toBe(
       t("articles.form.option.inactive", { name: "Altlast" }),
     );
-    expect(categorySelect()).toHaveProperty("value", KUGELN);
-    expect(optionTexts(categorySelect())).toContain(
+    expect(await optionTexts(vendorSelect())).toContain(
+      t("articles.form.option.inactive", { name: "Altlast" }),
+    );
+    expect(categorySelect().textContent).toBe(
+      t("articles.form.option.inactive", { name: "Weihnachten | Kugeln" }),
+    );
+    expect(await optionTexts(categorySelect())).toContain(
       t("articles.form.option.inactive", { name: "Weihnachten | Kugeln" }),
     );
     // Only the current one is added: Papierhaus is active and listed, the other deactivated stay out.
-    expect(optionTexts(vendorSelect())).toContain("Papierhaus");
-    expect(optionTexts(categorySelect())).not.toContain("Weihnachten | Kugeln");
+    expect(await optionTexts(vendorSelect())).toContain("Papierhaus");
+    expect(await optionTexts(categorySelect())).not.toContain("Weihnachten | Kugeln");
   });
 
   it("saves with If-Match, goes to the details page and says it was saved", async () => {
@@ -336,6 +349,31 @@ describe("Article form page: edit (US4)", () => {
     expect(
       await screen.findByText(t("articles.saved", { name: "Stumpenkerze dunkelrot" })),
     ).toBeTruthy();
+  });
+
+  it("sends a changed manufacturer number, and null when the field is emptied", async () => {
+    renderAt(EDIT);
+    await ready();
+
+    await retype(manufacturerField(), "HK-2000");
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(JSON.parse((puts()[0] as [string, RequestInit])[1].body as string)).toMatchObject({
+      manufacturerNumber: "HK-2000",
+    });
+  });
+
+  it("sends null when the manufacturer number is emptied", async () => {
+    renderAt(EDIT);
+    await ready();
+
+    await userEvent.clear(manufacturerField());
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(JSON.parse((puts()[0] as [string, RequestInit])[1].body as string)).toMatchObject({
+      manufacturerNumber: null,
+    });
   });
 
   it("navigates to the details page after a successful save", async () => {

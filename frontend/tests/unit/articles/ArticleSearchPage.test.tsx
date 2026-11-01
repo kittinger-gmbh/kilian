@@ -1,10 +1,12 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
+import { t } from "../../../src/i18n/de";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { json, renderAt, text } from "../detailsTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Erweiterte Suche"; openapi `listArticles`):
 //   - `/artikelverwaltung/suche` (permission `articles.view`) renders the h1 "Erweiterte Suche" inside the
@@ -93,8 +95,8 @@ const categories = [
 /** An article as the search returns it (`Article`, no EANs). */
 interface Row {
   id: string;
-  articleNumber: number;
   name: string;
+  manufacturerNumber: string | null;
   vendor: { id: string; name: string; isActive: boolean };
   category: { id: string; displayName: string; isActive: boolean };
   buyingPrice: number;
@@ -108,6 +110,7 @@ function row(
   n: number,
   options: {
     name?: string;
+    manufacturerNumber?: string | null;
     vendor?: string;
     category?: string;
     active?: boolean;
@@ -119,8 +122,8 @@ function row(
   const categoryRecord = categories.find((item) => item.id === (options.category ?? KERZEN))!;
   return {
     id: `0195f6a0-0000-7000-8000-${String(n).padStart(12, "0")}`,
-    articleNumber: 1000 + n,
     name: options.name ?? `Artikel ${String(n).padStart(3, "0")}`,
+    manufacturerNumber: options.manufacturerNumber ?? null,
     vendor: { id: vendorRecord.id, name: vendorRecord.name, isActive: vendorRecord.isActive },
     category: {
       id: categoryRecord.id,
@@ -234,8 +237,10 @@ function serve(handler: Handler = searching(ROWS)) {
 
 const heading = (name: string, level = 1) => screen.getByRole("heading", { level, name });
 const nameField = () => screen.getByRole("textbox", { name: "Name enthält" });
-const vendorSelect = () => screen.getByRole("combobox", { name: "Lieferant" });
-const categorySelect = () => screen.getByRole("combobox", { name: "Kategorie" });
+const manufacturerField = () =>
+  screen.getByRole("textbox", { name: t("articles.search.manufacturerNumber") });
+const vendorSelect = () => screen.getByRole("combobox", { name: /^Lieferant/ });
+const categorySelect = () => screen.getByRole("combobox", { name: /^Kategorie/ });
 const buyingFrom = () => screen.getByRole("textbox", { name: "EK von" });
 const buyingTo = () => screen.getByRole("textbox", { name: "EK bis" });
 const sellingFrom = () => screen.getByRole("textbox", { name: "VK von" });
@@ -342,15 +347,11 @@ describe("Advanced article search (US5)", () => {
     it("lists every vendor and category, marking deactivated ones", async () => {
       renderAt(ROUTE, viewer);
       await heading("Erweiterte Suche");
-      await waitFor(() =>
-        expect(
-          Array.from((vendorSelect() as HTMLSelectElement).options).map((o) => o.textContent),
-        ).toContain("Altlast (deaktiviert)"),
+      await waitFor(async () =>
+        expect(await optionTextsOf(vendorSelect())).toContain("Altlast (deaktiviert)"),
       );
 
-      const vendorOptions = Array.from((vendorSelect() as HTMLSelectElement).options).map(
-        (option) => option.textContent,
-      );
+      const vendorOptions = await optionTextsOf(vendorSelect());
       expect(vendorOptions[0]).toBe("Alle Lieferanten");
       expect(vendorOptions.slice(1).sort()).toEqual([
         "Altlast (deaktiviert)",
@@ -358,9 +359,7 @@ describe("Advanced article search (US5)", () => {
         "Papierhaus",
       ]);
 
-      const categoryOptions = Array.from((categorySelect() as HTMLSelectElement).options).map(
-        (option) => option.textContent,
-      );
+      const categoryOptions = await optionTextsOf(categorySelect());
       expect(categoryOptions[0]).toBe("Alle Kategorien");
       expect(categoryOptions.slice(1).sort()).toEqual([
         "Geschenkpapier",
@@ -446,11 +445,13 @@ describe("Advanced article search (US5)", () => {
     it("sends the vendor, the category, the price ranges and the EAN unchanged", async () => {
       renderAt(ROUTE, viewer);
       await heading("Erweiterte Suche");
-      await waitFor(() => expect(optionsOf(vendorSelect())).toContain("Dekowelt"));
-      await waitFor(() => expect(optionsOf(categorySelect())).toContain("Weihnachten | Kerzen"));
+      await waitFor(async () => expect(await optionTextsOf(vendorSelect())).toContain("Dekowelt"));
+      await waitFor(async () =>
+        expect(await optionTextsOf(categorySelect())).toContain("Weihnachten | Kerzen"),
+      );
 
-      await userEvent.selectOptions(vendorSelect(), "Dekowelt");
-      await userEvent.selectOptions(categorySelect(), "Weihnachten | Kerzen");
+      await chooseOption(vendorSelect(), "Dekowelt");
+      await chooseOption(categorySelect(), "Weihnachten | Kerzen");
       await userEvent.type(buyingFrom(), "2");
       await userEvent.type(buyingTo(), "5,5");
       await userEvent.type(sellingFrom(), "9,9");
@@ -466,6 +467,43 @@ describe("Advanced article search (US5)", () => {
       expect(Number(params.get("buyingPriceTo"))).toBe(5.5);
       expect(Number(params.get("sellingPriceFrom"))).toBe(9.9);
       expect(Number(params.get("sellingPriceTo"))).toBe(10);
+    });
+
+    it("has the field Herstellerartikelnummer after the name, with its hint, and sends it as manufacturerNumber", async () => {
+      const router = renderAt(ROUTE, viewer);
+      await heading("Erweiterte Suche");
+      expect(
+        nameField().compareDocumentPosition(manufacturerField()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(describedText(manufacturerField())).toBe("Enthält, Groß-/Kleinschreibung egal.");
+
+      await userEvent.type(manufacturerField(), "  hk-10 ");
+      await userEvent.click(searchButton());
+
+      await waitFor(() => expect(lastParams().get("manufacturerNumber")).toBe("hk-10"));
+      await waitFor(() => expect(address(router).get("manufacturerNumber")).toBe("hk-10"));
+    });
+
+    it("refuses a manufacturer number over 50 characters at the field and sends nothing", async () => {
+      renderAt(ROUTE, viewer);
+      await heading("Erweiterte Suche");
+      fireEvent.change(manufacturerField(), { target: { value: "x".repeat(51) } });
+
+      await userEvent.click(searchButton());
+
+      expect(describedText(manufacturerField())).toContain(
+        t("articles.error.manufacturerNumber.tooLong"),
+      );
+      expect(manufacturerField().getAttribute("aria-invalid")).toBe("true");
+      expect(articleCalls()).toHaveLength(0);
+    });
+
+    it("reads the manufacturer number from the address into the field", async () => {
+      renderAt(`${ROUTE}?manufacturerNumber=HK-9&run=1`, viewer);
+      await heading("Erweiterte Suche");
+
+      expect(manufacturerField()).toHaveProperty("value", "HK-9");
+      await waitFor(() => expect(lastParams().get("manufacturerNumber")).toBe("HK-9"));
     });
 
     it("sends status=active and status=inactive for the radio choices", async () => {
@@ -633,8 +671,3 @@ describe("Advanced article search (US5)", () => {
     });
   });
 });
-
-/** The visible texts of the options of a select. */
-function optionsOf(select: HTMLElement) {
-  return Array.from((select as HTMLSelectElement).options).map((option) => option.textContent);
-}

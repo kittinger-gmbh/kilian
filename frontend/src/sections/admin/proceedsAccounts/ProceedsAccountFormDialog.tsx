@@ -12,6 +12,7 @@ import styles from "../../../components/FormDialog.module.css";
 import { t, type MessageKey } from "../../../i18n/de";
 import { parseAccountNumber } from "./accountNumber";
 import { formatPercentage } from "../taxRates/formatPercentage";
+import { SearchableSelect } from "../../../components/SearchableSelect";
 
 /** What the form submits: add sends all three, edit only the name. */
 export interface ProceedsAccountFormValues {
@@ -424,7 +425,6 @@ function AccountForm({
   const [saving, setSaving] = useState(false);
   const numberRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const rateRef = useRef<HTMLSelectElement>(null);
   const mounted = useRef(true);
   const loadRef = useRef(loadTaxRates);
   const numberErrorId = useId();
@@ -474,7 +474,12 @@ function AccountForm({
   const focusFirstInvalid = (found: FieldErrors) => {
     // Wait for aria-invalid to render before moving focus.
     queueMicrotask(() =>
-      (found.number ? numberRef.current : found.name ? nameRef.current : rateRef.current)?.focus(),
+      (found.number
+        ? numberRef.current
+        : found.name
+          ? nameRef.current
+          : document.getElementById(`${titleId}-rate`)
+      )?.focus(),
     );
   };
 
@@ -578,22 +583,23 @@ function AccountForm({
       </div>
       {mode === "add" && (
         <div className={styles.field}>
-          <label htmlFor={`${titleId}-rate`}>{t("proceedsAccounts.form.taxRate")}</label>
-          <select
-            ref={rateRef}
+          <label id={`${titleId}-rate-label`} htmlFor={`${titleId}-rate`}>
+            {t("proceedsAccounts.form.taxRate")}
+          </label>
+          <SearchableSelect
             id={`${titleId}-rate`}
+            label={t("proceedsAccounts.form.taxRate")}
+            labelledBy={`${titleId}-rate-label`}
+            placeholder={t("proceedsAccounts.form.taxRateChoose")}
             value={taxRateId}
-            aria-invalid={errors.taxRate ? true : undefined}
-            aria-describedby={errors.taxRate ? rateErrorId : undefined}
-            onChange={(event) => setTaxRateId(event.target.value)}
-          >
-            <option value="">{t("proceedsAccounts.form.taxRateChoose")}</option>
-            {options.map((rate) => (
-              <option key={rate.id} value={rate.id}>
-                {formatPercentage(rate.percentage)}
-              </option>
-            ))}
-          </select>
+            invalid={!!errors.taxRate}
+            describedBy={errors.taxRate ? rateErrorId : undefined}
+            options={options.map((rate) => ({
+              value: rate.id,
+              label: formatPercentage(rate.percentage),
+            }))}
+            onChange={setTaxRateId}
+          />
           {errors.taxRate && (
             <p id={rateErrorId} className={styles.error}>
               {t(errors.taxRate)}

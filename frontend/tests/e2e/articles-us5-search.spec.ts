@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 
 // US5 of feature 004: "Erweiterte Suche". Catalog and articles are seeded through the API with a random
 // tag (the same set-up as US3); the search is run through the form as a User. Runs against the container in
@@ -29,24 +30,14 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
-}
-
-/** Picks an option by its text once the options have been loaded into the select. */
-async function choose(select: Locator, label: string) {
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        label,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label });
 }
 
 const random = () => Math.random().toString(36).slice(2, 7);
@@ -237,7 +228,10 @@ test.describe("Articles US5: advanced search", () => {
     // Vendor and selling price range: vendor plus EK 2 to 5 finds the first and the deactivated article.
     await reset(page).click();
     await expect(resultHeading(page)).toHaveCount(0);
-    await choose(page.getByRole("combobox", { name: "Lieferant" }), catalog.vendors[0]!.name);
+    await chooseSearchable(
+      page.getByRole("combobox", { name: "Lieferant" }),
+      catalog.vendors[0]!.name,
+    );
     await field(page, "EK von").fill("2");
     await field(page, "EK bis").fill("5");
     await submit(page).click();
@@ -247,7 +241,10 @@ test.describe("Articles US5: advanced search", () => {
 
     // Category and status "Deaktiviert": only the deactivated article of the leaf.
     await reset(page).click();
-    await choose(page.getByRole("combobox", { name: "Kategorie" }), catalog.leaves[0]!.displayName);
+    await chooseSearchable(
+      page.getByRole("combobox", { name: "Kategorie" }),
+      catalog.leaves[0]!.displayName,
+    );
     await page.getByRole("radio", { name: "Deaktiviert" }).check();
     await submit(page).click();
     await expect(countLine(page)).toContainText("1 Artikel gefunden");

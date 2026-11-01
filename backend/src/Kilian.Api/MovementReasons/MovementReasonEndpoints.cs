@@ -41,7 +41,7 @@ public static class MovementReasonEndpoints
             .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status415UnsupportedMediaType)
-            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(NameInput)))
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(MovementReasonInput)))
             .RequireAuthorization(Permissions.MovementReasonsManage);
 
         group.MapGet("/{id:guid}", GetMovementReason)
@@ -53,9 +53,9 @@ public static class MovementReasonEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(Permissions.MovementReasonsView);
 
-        group.MapPut("/{id:guid}", RenameMovementReason)
+        group.MapPut("/{id:guid}", UpdateMovementReason)
             .WithName("updateMovementReason")
-            .WithSummary("Rename; a fixed reason is refused with fixedReason")
+            .WithSummary("Rename and set the correction direction; a fixed reason is refused with fixedReason")
             .Produces<MovementReasonDetails>()
             .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -66,7 +66,7 @@ public static class MovementReasonEndpoints
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
-            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(NameInput)), new IfMatchDocumentation())
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(MovementReasonInput)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.MovementReasonsManage);
 
         group.MapPut("/{id:guid}/active", SetMovementReasonActive)
@@ -148,7 +148,7 @@ public static class MovementReasonEndpoints
             return JsonBody.UnsupportedMediaType();
         }
 
-        var input = await ReadNameAsync(request, cancellationToken);
+        var input = await ReadInputAsync(request, cancellationToken);
         if (input is null)
         {
             return JsonBody.InvalidBody();
@@ -167,7 +167,7 @@ public static class MovementReasonEndpoints
             return DuplicateName(logger, name);
         }
 
-        var reason = new MovementReason { Name = name };
+        var reason = new MovementReason { Name = name, CorrectionDirection = input.Direction ?? CorrectionDirection.Both };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.MovementReasons.Add(reason);
         db.HistoryEntries.Add(new HistoryEntry
@@ -199,7 +199,7 @@ public static class MovementReasonEndpoints
         return Results.Created($"/api/movement-reasons/{reason.Id}", body);
     }
 
-    private static async Task<IResult> RenameMovementReason(
+    private static async Task<IResult> UpdateMovementReason(
         Guid id,
         HttpContext context,
         KilianDbContext db,
@@ -231,7 +231,7 @@ public static class MovementReasonEndpoints
             return JsonBody.UnsupportedMediaType();
         }
 
-        var input = await ReadNameAsync(request, cancellationToken);
+        var input = await ReadInputAsync(request, cancellationToken);
         if (input is null)
         {
             return JsonBody.InvalidBody();
@@ -244,7 +244,8 @@ public static class MovementReasonEndpoints
         }
 
         var name = input.TrimmedName!;
-        var changes = MovementReasonHistory.Renamed(reason.Name, name);
+        var direction = input.Direction ?? reason.CorrectionDirection;
+        var changes = MovementReasonHistory.Edited(reason.Name, reason.CorrectionDirection, name, direction);
         if (changes.Count == 0)
         {
             return await OkAsync(reason, context, db, loggers, cancellationToken);
@@ -256,6 +257,7 @@ public static class MovementReasonEndpoints
         }
 
         reason.Name = name;
+        reason.CorrectionDirection = direction;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.HistoryEntries.Add(new HistoryEntry
         {
@@ -488,9 +490,9 @@ public static class MovementReasonEndpoints
     }
 
     /// <summary>Returns <c>null</c> when the body is not a JSON object.</summary>
-    private static async Task<NameInput?> ReadNameAsync(HttpRequest request, CancellationToken cancellationToken) =>
+    private static async Task<MovementReasonInput?> ReadInputAsync(HttpRequest request, CancellationToken cancellationToken) =>
         await JsonBody.ReadObjectAsync(request, cancellationToken) is { } root
-            ? new NameInput(JsonBody.GetString(root, "name"))
+            ? new MovementReasonInput(JsonBody.GetString(root, "name"), JsonBody.GetString(root, "correctionDirection"))
             : null;
 
     /// <summary>Returns <c>isActive</c>, or <c>null</c> when the body is not a JSON object or the property is missing or not a boolean.</summary>

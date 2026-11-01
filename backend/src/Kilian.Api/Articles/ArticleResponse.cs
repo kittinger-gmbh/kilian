@@ -10,8 +10,8 @@ namespace Kilian.Api.Articles;
 /// </summary>
 public sealed record ArticleResponse(
     Guid Id,
-    int ArticleNumber,
     string Name,
+    string? ManufacturerNumber,
     VendorRef Vendor,
     CategoryRef Category,
     decimal BuyingPrice,
@@ -25,8 +25,8 @@ public sealed record ArticleResponse(
     public static ArticleResponse From(Article article, decimal stockTotal, decimal? stockAtLocation = null) =>
         new(
             article.Id,
-            article.ArticleNumber,
             article.Name,
+            article.ManufacturerNumber,
             VendorRef.From(article.Vendor!),
             new CategoryRef(article.CategoryId, CategoryDisplayName.Of(article.Category!.Name, article.Category.Parent?.Name), article.Category.IsActive),
             article.BuyingPrice,

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { json, renderAt, text } from "../detailsTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Articles (changed)" → "Erweiterte Suche"; tasks T062):
 //   - fields "Bestand" (radio "Alle", "Mit Bestand", "Ohne Bestand") and "Lagerort" (select "Alle Lagerorte" and
@@ -64,7 +65,6 @@ const locations = [
 
 const article = {
   id: "0195f6a0-0000-7000-8000-000000000001",
-  articleNumber: 1001,
   name: "Stumpenkerze rot",
   vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
   category: { id: KERZEN, displayName: "Kerzen", isActive: true },
@@ -110,8 +110,7 @@ const articleCalls = () =>
     .filter((url) => url.pathname === "/api/articles")
     .map((url) => url.searchParams);
 
-const locationSelect = () =>
-  screen.getByRole("combobox", { name: "Lagerort" }) as HTMLSelectElement;
+const locationSelect = () => screen.getByRole("combobox", { name: /^Lagerort/ });
 
 beforeEach(() => {
   setViewport(false);
@@ -132,7 +131,7 @@ describe("Advanced search: stock (US4)", () => {
     expect(
       radios.getAllByRole("radio").map((radio) => radio.parentElement?.textContent?.trim()),
     ).toEqual(["Alle", "Mit Bestand", "Ohne Bestand"]);
-    expect(Array.from(locationSelect().options).map(text)).toEqual([
+    expect(await optionTextsOf(locationSelect())).toEqual([
       "Alle Lagerorte",
       "Regal",
       "Altlager (deaktiviert)",
@@ -145,7 +144,7 @@ describe("Advanced search: stock (US4)", () => {
     await screen.findByRole("heading", { level: 1, name: "Erweiterte Suche" });
 
     await userEvent.click(screen.getByRole("radio", { name: "Mit Bestand" }));
-    await userEvent.selectOptions(locationSelect(), "Regal");
+    await chooseOption(locationSelect(), "Regal");
     await userEvent.click(screen.getByRole("button", { name: "Suchen" }));
 
     const table = await screen.findByRole("table", { name: "Suchergebnis" });

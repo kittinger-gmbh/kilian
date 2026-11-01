@@ -13,7 +13,7 @@ namespace Kilian.Api.IntegrationTests.Stock;
 
 /// <summary>
 /// Principles III and IV for stock movements (plan "Constitution check"): the actors' ids are never serialized, and the structured logs
-/// carry one line per action (<c>StockMovement {Id} {Number} {Event} {Type} {LineCount}</c>), one line per refusal with its <c>Code</c>,
+/// carry one line per action (<c>StockMovement {Id} {Event} {Type} {LineCount}</c>), one line per refusal with its <c>Code</c>,
 /// and no names, EANs or quantities of articles.
 /// </summary>
 public sealed class StockPrivacyAndLoggingTests : IClassFixture<KilianFactory>
@@ -87,7 +87,7 @@ public sealed class StockPrivacyAndLoggingTests : IClassFixture<KilianFactory>
         using var user = _api.OtherUser(OtherOid);
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var bodies = new List<string>();
 
         var adminDraft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
@@ -133,8 +133,8 @@ public sealed class StockPrivacyAndLoggingTests : IClassFixture<KilianFactory>
         using var admin = Bearer(capture.CreateClient(), TestJwt.For(Caller.Admin));
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (first, _, _, _) = await _api.CreateArticle(admin, seed);
-        var (second, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (first, _, _) = await _api.CreateArticle(admin, seed);
+        var (second, _, _) = await _api.CreateArticle(admin, seed);
 
         // Created empty, changed to two lines, finalized; created empty and deleted; reverted; refused several times.
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));
@@ -176,7 +176,7 @@ public sealed class StockPrivacyAndLoggingTests : IClassFixture<KilianFactory>
                 && !e.Values.ContainsKey("Code")).ToArray();
             Assert.True(matches.Length == 1, $"{action.Event} {action.Id}: {matches.Length} lines");
             var values = matches[0].Values;
-            Assert.True(int.TryParse(values.GetValueOrDefault("Number"), out var number) && number > 0, $"{action.Event}: no number");
+            Assert.False(values.ContainsKey("Number"), $"{action.Event}: movements have no number");
             Assert.Equal(action.Type, values.GetValueOrDefault("Type"));
             Assert.Equal(action.LineCount.ToString(), values.GetValueOrDefault("LineCount"));
         }
@@ -222,7 +222,7 @@ public sealed class StockPrivacyAndLoggingTests : IClassFixture<KilianFactory>
         var (location, _) = await _api.CreateLocation(admin, Secret("Lagerort"));
         var ean = ArticleApi.NewEan();
         secrets.Add(ean);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed, Secret("Stumpenkerze"), ean);
+        var (article, _, _) = await _api.CreateArticle(admin, seed, Secret("Stumpenkerze"), ean);
         const string quantity = "7.125";
 
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location]));

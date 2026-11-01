@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { admin, json, renderAt } from "../detailsTestUtils";
+import { optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Movement editor", "Dialogs" and "Messages"; spec US6, research R6,
 // R9, R12):
@@ -13,6 +14,8 @@ import { admin, json, renderAt } from "../detailsTestUtils";
 //   - lines: "Artikel", "Lagerort", "Bestand", "Neuer Bestand", "Änderung"; typing one fills the other, the one typed last
 //     is marked "eingegeben"; below zero "Der Bestand kann nicht unter 0 fallen (aktuell {n})."; a zero change "Bitte eine
 //     Änderung eingeben."; a decimal asks "Kommazahl bestätigen".
+//   - "Abschließen" is disabled while the draft has problems (no reason, no lines, a zero change, a new count below zero,
+//     an unconfirmed decimal); the first problem is the hint it points to.
 //   - finalize: "Korrektur abschließen?" with "{lines} Zeilen, Grund „{reason}“."; a 409 `stockChanged` opens "Bestand hat
 //     sich geändert" with the recalculated change and "Trotzdem abschließen" (saves the recalculated lines, finalizes again).
 // The texts are the German wording of the contract; the editor's keys are added with the editor (T079).
@@ -24,6 +27,7 @@ const ALTLAGER = "00000000-0000-0000-0000-0000000000e3";
 const EINKAUF = "00000000-0000-7000-8000-000000000001";
 const BRUCH = "0195f6a0-0000-7000-8000-0000000000b1";
 const ALT = "0195f6a0-0000-7000-8000-0000000000b2";
+const SCHWUND = "0195f6a0-0000-7000-8000-0000000000b3";
 const CANDLE = "0195f6a0-0000-7000-8000-0000000000a1";
 const LINE_CANDLE = "0195f6a0-0000-7000-8000-0000000000f1";
 
@@ -36,12 +40,45 @@ const locations = [
 ];
 
 const reasons = [
-  { id: EINKAUF, name: "Einkauf", isActive: true, fixedKind: "purchase", etag: '"r0"' },
-  { id: BRUCH, name: "Bruch", isActive: true, fixedKind: null, etag: '"r1"' },
-  { id: ALT, name: "Veraltet", isActive: false, fixedKind: null, etag: '"r2"' },
+  {
+    id: EINKAUF,
+    name: "Einkauf",
+    isActive: true,
+    fixedKind: "purchase",
+    correctionDirection: "both",
+    etag: '"r0"',
+  },
+  {
+    id: BRUCH,
+    name: "Bruch",
+    isActive: true,
+    fixedKind: null,
+    correctionDirection: "both",
+    etag: '"r1"',
+  },
+  {
+    id: ALT,
+    name: "Veraltet",
+    isActive: false,
+    fixedKind: null,
+    correctionDirection: "both",
+    etag: '"r2"',
+  },
 ];
 
-const article = { id: CANDLE, articleNumber: 1043, name: "Stumpenkerze rot", isActive: true };
+const restrictedReasons = (direction: "increase" | "decrease") => [
+  ...reasons,
+  {
+    id: SCHWUND,
+    name: "Schwund",
+    isActive: true,
+    fixedKind: null,
+    correctionDirection: direction,
+    etag: '"r3"',
+  },
+];
+
+const article = { id: CANDLE, name: "Stumpenkerze rot", isActive: true };
 
 /** A correction line: entered against `baseStock`, the change and how it was entered (`null`: nothing typed yet). */
 const line = (
@@ -66,7 +103,6 @@ const correctionDraft = (
   reason: { id: string; name: string } | null = { id: BRUCH, name: "Bruch" },
 ) => ({
   id: MOVEMENT,
-  number: 1044,
   type: "correction",
   status: "draft",
   reason: reason ? { ...reason, fixedKind: null } : null,
@@ -111,9 +147,12 @@ function serve(
     lookup?: unknown;
     finalize?: Array<{ status: number; body: unknown }>;
     save?: { status: number; body: unknown };
+    /** The reasons the server returns after the first finalize call (a reason changed meanwhile). */
+    reasonsAfterFinalize?: unknown[];
   } = {},
 ) {
   const finalizeAnswers = [...(options.finalize ?? [])];
+  let finalized = false;
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const path = url.split("?")[0] ?? url;
@@ -121,7 +160,14 @@ function serve(
     if (method === "GET" && path === "/api/stock-locations")
       return Promise.resolve(json(200, locations));
     if (method === "GET" && path === "/api/movement-reasons")
-      return Promise.resolve(json(200, options.reasons ?? reasons));
+      return Promise.resolve(
+        json(
+          200,
+          finalized && options.reasonsAfterFinalize
+            ? options.reasonsAfterFinalize
+            : (options.reasons ?? reasons),
+        ),
+      );
     if (method === "GET" && path === "/api/stock-movements/open-count")
       return Promise.resolve(json(200, { count: 0 }));
     if (method === "GET" && path === "/api/articles/lookup")
@@ -144,6 +190,7 @@ function serve(
           : json(200, options.draft ?? correctionDraft([]), { ETag: '"d2"' }),
       );
     if (method === "POST" && path === `/api/stock-movements/${MOVEMENT}/finalize`) {
+      finalized = true;
       const answer = finalizeAnswers.length > 1 ? finalizeAnswers.shift()! : finalizeAnswers[0];
       return Promise.resolve(json(answer?.status ?? 200, answer?.body ?? {}));
     }
@@ -151,8 +198,17 @@ function serve(
   });
 }
 
-const reasonSelect = () => screen.getByRole("combobox", { name: "Grund" });
-const locationSelect = () => screen.getByRole("combobox", { name: "Lagerort" });
+const reasonSelect = () => screen.getByRole("combobox", { name: /^Grund/ });
+const readsOf = (path: string) =>
+  fetchMock.mock.calls.filter((call) => String(call[0]) === path).length;
+const finalizeButton = () =>
+  screen.getByRole("button", { name: "Abschließen" }) as HTMLButtonElement;
+/** The hint the disabled "Abschließen" points to (`aria-describedby`). */
+const finalizeHint = () => {
+  const id = finalizeButton().getAttribute("aria-describedby");
+  return id === null ? null : document.getElementById(id)?.textContent;
+};
+const locationSelect = () => screen.getByRole("combobox", { name: /^Lagerort/ });
 const table = () => screen.getByRole("table", { name: "Artikel dieser Lagerbewegung" });
 const candleRow = () => within(table()).getByRole("row", { name: /Stumpenkerze rot/ });
 const newCount = () =>
@@ -183,13 +239,7 @@ describe("Correction editor (US6)", () => {
     serve({ draft: correctionDraft([], null) });
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
 
-    await waitFor(() =>
-      expect(
-        within(reasonSelect())
-          .getAllByRole("option")
-          .map((o) => o.textContent),
-      ).toEqual(["Bitte wählen", "Bruch"]),
-    );
+    await waitFor(async () => expect(await optionTextsOf(reasonSelect())).toEqual(["Bruch"]));
   });
 
   it("without an active reason it says so; Admins get the link to the reasons", async () => {
@@ -211,18 +261,8 @@ describe("Correction editor (US6)", () => {
     serve();
     renderAt("/start/korrektur", user);
 
-    await waitFor(() =>
-      expect(
-        within(locationSelect())
-          .getAllByRole("option")
-          .map((o) => o.textContent),
-      ).toContain("Regal"),
-    );
-    expect(
-      within(locationSelect())
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).not.toContain("Altlager");
+    await waitFor(async () => expect(await optionTextsOf(locationSelect())).toContain("Regal"));
+    expect(await optionTextsOf(locationSelect())).not.toContain("Altlager");
   });
 
   it("the lines show Artikel, Lagerort, Bestand, Neuer Bestand and Änderung", async () => {
@@ -311,12 +351,168 @@ describe("Correction editor (US6)", () => {
     await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
 
     await userEvent.type(change(), "2,5");
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte die Kommazahl bestätigen.");
     await userEvent.tab();
 
     const dialog = await screen.findByRole("alertdialog", { name: "Kommazahl bestätigen" });
     expect(dialog.textContent ?? "").toContain(
       "Soll für „Stumpenkerze rot“ die Menge 2,5 übernommen werden?",
     );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
+
+    await waitFor(() => expect(finalizeButton().disabled).toBe(false));
+  });
+
+  it("Abschließen is disabled without a reason and says so", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, -2, "change", 10)], null) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte Grund wählen.");
+  });
+
+  it("Abschließen is disabled for a new count below zero, and says what the stock is", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, -11, "change", 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Eine Korrektur darf den Bestand nicht unter 0 senken.");
+    expect(screen.getByText("Der Bestand kann nicht unter 0 fallen (aktuell 10).")).toBeTruthy();
+  });
+
+  it("Abschließen is disabled for a change of 0", async () => {
+    serve({ draft: correctionDraft([line(LINE_CANDLE, 0, "change", 10)]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte mindestens eine Menge größer als 0 eingeben.");
+  });
+
+  it("the reason select shows the allowed direction next to a restricted reason", async () => {
+    serve({ draft: correctionDraft([], null), reasons: restrictedReasons("decrease") });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+
+    await waitFor(async () =>
+      expect(await optionTextsOf(reasonSelect())).toEqual(["Bruch", "Schwund (−)"]),
+    );
+  });
+
+  it("an increase against a decrease-only reason disables Abschließen and says so at the line", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, 3, "change", 10)], {
+        id: SCHWUND,
+        name: "Schwund",
+      }),
+      reasons: restrictedReasons("decrease"),
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    const message = "Mit dem Grund „Schwund“ kann der Bestand nur verringert werden.";
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe(message);
+    expect(within(candleRow()).getByText(message)).toBeTruthy();
+    expect(change().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("a decrease against an increase-only reason is refused, a decrease with a decrease-only reason is fine", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, -2, "newCount", 10)], {
+        id: SCHWUND,
+        name: "Schwund",
+      }),
+      reasons: restrictedReasons("increase"),
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Mit dem Grund „Schwund“ kann der Bestand nur erhöht werden.");
+    expect(newCount().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("a change in the allowed direction keeps Abschließen enabled", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, -2, "change", 10)], {
+        id: SCHWUND,
+        name: "Schwund",
+      }),
+      reasons: restrictedReasons("decrease"),
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    expect(finalizeButton().disabled).toBe(false);
+  });
+
+  it("a server refusal directionNotAllowed marks the lines it names", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, 3, "change", 10)]),
+      finalize: [
+        {
+          status: 409,
+          body: {
+            status: 409,
+            code: "directionNotAllowed",
+            lineIds: [LINE_CANDLE],
+            direction: "decrease",
+          },
+        },
+      ],
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.click(finalizeButton());
+    const confirm = await screen.findByRole("alertdialog", { name: "Korrektur abschließen?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Abschließen" }));
+
+    expect(
+      await within(candleRow()).findByText(
+        "Mit dem Grund „Bruch“ kann der Bestand nur verringert werden.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("a refused direction reads the reasons again, so the client check matches the server", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, 3, "change", 10)]),
+      // Bruch was changed to a decrease-only reason after the page had loaded.
+      reasonsAfterFinalize: reasons.map((reason) =>
+        reason.id === BRUCH ? { ...reason, correctionDirection: "decrease" } : reason,
+      ),
+      finalize: [
+        {
+          status: 409,
+          body: {
+            status: 409,
+            code: "directionNotAllowed",
+            lineIds: [LINE_CANDLE],
+            direction: "decrease",
+          },
+        },
+      ],
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+    expect(readsOf("/api/movement-reasons")).toBe(1);
+    expect(finalizeButton().disabled).toBe(false);
+
+    await userEvent.click(finalizeButton());
+    const confirm = await screen.findByRole("alertdialog", { name: "Korrektur abschließen?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Abschließen" }));
+
+    const message = "Mit dem Grund „Bruch“ kann der Bestand nur verringert werden.";
+    expect(await within(candleRow()).findByText(message)).toBeTruthy();
+    await waitFor(() => expect(readsOf("/api/movement-reasons")).toBe(2));
+    await waitFor(() => expect(reasonSelect().textContent).toContain("Bruch (−)"));
+    // The client check now refuses the same change before the next save.
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe(message);
   });
 
   it("the finalize dialog summarises the lines and the reason", async () => {
@@ -329,7 +525,9 @@ describe("Correction editor (US6)", () => {
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
     await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
 
-    await userEvent.click(screen.getByRole("button", { name: "Abschließen" }));
+    expect(finalizeButton().disabled).toBe(false);
+    expect(finalizeButton().getAttribute("aria-describedby")).toBeNull();
+    await userEvent.click(finalizeButton());
 
     const dialog = await screen.findByRole("alertdialog", { name: "Korrektur abschließen?" });
     expect(dialog.textContent ?? "").toContain("2 Zeilen, Grund „Bruch“.");

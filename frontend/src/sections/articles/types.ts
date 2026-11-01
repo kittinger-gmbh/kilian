@@ -13,9 +13,8 @@ type GeneratedArticlePage = components["schemas"]["ArticlePage"];
 
 export type Article = Omit<
   GeneratedArticle,
-  "articleNumber" | "buyingPrice" | "sellingPrice" | "stockTotal" | "stockAtLocation"
+  "buyingPrice" | "sellingPrice" | "stockTotal" | "stockAtLocation"
 > & {
-  articleNumber: number;
   buyingPrice: number;
   sellingPrice: number;
   /** The stock over all locations (feature 005). */

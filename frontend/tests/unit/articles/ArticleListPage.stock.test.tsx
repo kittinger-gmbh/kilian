@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { json, renderAt, text } from "../detailsTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Articles (changed)"; tasks T062):
 //   - column "Bestand" (quantity format, right-aligned) before "Aktionen".
@@ -66,7 +67,6 @@ const rows = [
 function stocked(n: number, name: string, stockTotal: number) {
   return {
     id: `0195f6a0-0000-7000-8000-${String(n).padStart(12, "0")}`,
-    articleNumber: 1000 + n,
     name,
     vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
     category: { id: KERZEN, displayName: "Kerzen", isActive: true },
@@ -107,8 +107,8 @@ function serve() {
   });
 }
 
-const stockSelect = () => screen.getByRole("combobox", { name: "Bestand" }) as HTMLSelectElement;
-const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
+const stockSelect = () => screen.getByRole("combobox", { name: /^Filter Bestand/ });
+const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(2);
 const headers = () => within(screen.getByRole("table")).getAllByRole("columnheader").map(text);
 
 async function ready() {
@@ -143,21 +143,17 @@ describe("Article list: stock (US4)", () => {
     const router = renderAt(ROUTE, viewer);
     await ready();
 
-    expect(Array.from(stockSelect().options).map(text)).toEqual([
-      "Alle",
-      "Mit Bestand",
-      "Ohne Bestand",
-    ]);
+    expect(await optionTextsOf(stockSelect())).toEqual(["Alle", "Mit Bestand", "Ohne Bestand"]);
 
-    await userEvent.selectOptions(stockSelect(), "Mit Bestand");
+    await chooseOption(stockSelect(), "Mit Bestand");
     await waitFor(() => expect(bodyRows()).toHaveLength(2));
     expect(router.state.location.search).toContain("stock=inStock");
 
-    await userEvent.selectOptions(stockSelect(), "Ohne Bestand");
+    await chooseOption(stockSelect(), "Ohne Bestand");
     await waitFor(() => expect(bodyRows()).toHaveLength(1));
     expect(router.state.location.search).toContain("stock=noStock");
 
-    await userEvent.selectOptions(stockSelect(), "Alle");
+    await chooseOption(stockSelect(), "Alle");
     await waitFor(() => expect(bodyRows()).toHaveLength(3));
     expect(router.state.location.search).not.toContain("stock=");
   });
@@ -166,7 +162,7 @@ describe("Article list: stock (US4)", () => {
     const router = renderAt(`${ROUTE}?page=2`, viewer);
     await ready();
 
-    await userEvent.selectOptions(stockSelect(), "Mit Bestand");
+    await chooseOption(stockSelect(), "Mit Bestand");
 
     await waitFor(() => expect(router.state.location.search).toContain("stock=inStock"));
     expect(router.state.location.search).not.toContain("page=");
@@ -175,13 +171,13 @@ describe("Article list: stock (US4)", () => {
   it("Filter zurücksetzen clears the stock filter", async () => {
     const router = renderAt(ROUTE, viewer);
     await ready();
-    await userEvent.selectOptions(stockSelect(), "Mit Bestand");
+    await chooseOption(stockSelect(), "Mit Bestand");
     await waitFor(() => expect(bodyRows()).toHaveLength(2));
 
     await userEvent.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
 
     await waitFor(() => expect(bodyRows()).toHaveLength(3));
-    expect(stockSelect().value).toBe("all");
+    expect(stockSelect().textContent).toBe("Alle");
     expect(router.state.location.search).not.toContain("stock=");
   });
 

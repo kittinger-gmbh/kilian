@@ -4,9 +4,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { t } from "../../src/i18n/de";
 
 // Feature 005, US7 Independent Test (spec US7): a User sees the open count on the start tile, opens the movement list, finds
-// a finalized delivery, reverts it with "Stornieren" (a "Storno" correction draft, shown as "Storno zu Lieferung Nr. …"),
+// a finalized delivery, reverts it with "Stornieren" (a "Storno" correction draft, shown as "Storno zu Lieferung vom …"),
 // finalizes the revert, and the stock returns to 0; the original then reads "Storniert durch" and is marked "storniert" in the
-// list. Runs against the E2E container (test-auth, research R15), once per project (phone 360x740, desktop 1280x800), with
+// list. Movements have no number: they are named by type and creation time, rows are found by the seeded vendor. Runs against the E2E container (test-auth, research R15), once per project (phone 360x740, desktop 1280x800), with
 // axe and the horizontal-overflow check. The persona comes from `?as=user`. Set-up and clean-up go through the API as Admin.
 
 const tag = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
@@ -26,8 +26,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -48,7 +52,7 @@ async function create(
 ) {
   const response = await request.post(path, { headers, data });
   expect(response.status(), path).toBe(201);
-  return (await response.json()) as { id: string; etag?: string; number?: number };
+  return (await response.json()) as { id: string; etag?: string };
 }
 
 /**
@@ -90,7 +94,7 @@ interface Seed {
   articleName: string;
   /** The finalized delivery of ten pieces into the location. */
   deliveryId: string;
-  deliveryNumber: number;
+  vendorName: string;
 }
 
 async function seed(request: APIRequestContext): Promise<Seed> {
@@ -104,8 +108,9 @@ async function seed(request: APIRequestContext): Promise<Seed> {
     rate.id,
     `E2E Erlöse Storno ${tag} ${Math.random().toString(36).slice(2, 6)}`,
   );
+  const vendorName = `Dekowelt Storno ${tag}`;
   const vendor = await create(request, headers, "/api/vendors", {
-    name: `Dekowelt Storno ${tag}`,
+    name: vendorName,
     calculationFactor: 2.5,
   });
   const category = await create(request, headers, "/api/categories", {
@@ -150,7 +155,6 @@ async function seed(request: APIRequestContext): Promise<Seed> {
     headers: { ...headers, "If-Match": saved.headers()["etag"] ?? "" },
   });
   expect(finalized.status()).toBe(200);
-  const body = (await finalized.json()) as { number: number };
 
   return {
     vendorId: vendor.id,
@@ -162,7 +166,7 @@ async function seed(request: APIRequestContext): Promise<Seed> {
     articleId: article.id,
     articleName,
     deliveryId: movement.id,
-    deliveryNumber: body.number,
+    vendorName,
   };
 }
 
@@ -225,15 +229,39 @@ test.describe("Stock US7: review and revert movements", () => {
       await tile.click();
       await expect(page).toHaveURL(/\/start\/lagerbewegungen$/);
       await expect(page.getByRole("heading", { level: 1, name: "Lagerbewegungen" })).toBeVisible();
-      await expect(page.getByRole("link", { name: String(seeded.deliveryNumber) })).toBeVisible();
+      // No status filter; the rows are found by the seeded vendor, never by a number (there is none).
+      await expect(page.getByRole("combobox", { name: /^Status/ })).toHaveCount(0);
+      const draftRow = page
+        .getByRole("table", { name: /^Offen/ })
+        .getByRole("row")
+        .filter({ hasText: seeded.vendorName });
+      const deliveryRow = page
+        .getByRole("table", { name: "Abgeschlossen" })
+        .getByRole("row")
+        .filter({ hasText: seeded.vendorName });
+      const dateLink = deliveryRow.getByRole("link", { name: /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/ });
+      await expect(dateLink).toBeVisible();
+      // Row actions: a pencil for the draft, an eye for the finalized delivery, named by type and creation time.
+      await expect(
+        draftRow.getByRole("link", { name: /^Lieferung vom .+ bearbeiten$/ }),
+      ).toBeVisible();
+      await expect(
+        deliveryRow.getByRole("link", { name: /^Lieferung vom .+ ansehen$/ }),
+      ).toBeVisible();
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
-      await page.getByRole("link", { name: String(seeded.deliveryNumber) }).click();
+      await dateLink.click();
 
-      // The finalized delivery: the data block, read-only lines and the Stornieren action.
-      await expect(
-        page.getByRole("heading", { level: 1, name: `Lieferung Nr. ${seeded.deliveryNumber}` }),
-      ).toBeVisible();
+      // The finalized delivery: title by type and creation time with the badge, the data block, read-only lines and Stornieren.
+      const heading = page.getByRole("heading", {
+        level: 1,
+        name: /^Lieferung vom \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/,
+      });
+      await expect(heading).toBeVisible();
+      await expect(heading).toContainText("Abgeschlossen");
+      const title = /^(Lieferung vom \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2})/.exec(
+        (await heading.innerText()).replace(/\s+/g, " "),
+      )![1]!;
       await page.getByRole("button", { name: "Stornieren" }).click();
       const confirm = page.getByRole("alertdialog", { name: "Lagerbewegung stornieren?" });
       await confirm.getByRole("button", { name: "Storno vorbereiten" }).click();
@@ -242,9 +270,10 @@ test.describe("Stock US7: review and revert movements", () => {
       await expect(
         page.getByRole("heading", {
           level: 1,
-          name: `Storno zu Lieferung Nr. ${seeded.deliveryNumber}`,
+          name: new RegExp(`^Storno zu ${title}`),
         }),
       ).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Offen");
       await expect(page.getByText("Storno", { exact: true }).first()).toBeVisible();
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
@@ -261,14 +290,18 @@ test.describe("Stock US7: review and revert movements", () => {
       // The original now shows where it was reverted to, and no second revert is offered.
       await signInAs(page, `/start/lagerbewegungen/${seeded.deliveryId}`);
       await expect(page.getByText("Storniert durch")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Storniert");
       await expect(page.getByRole("button", { name: "Stornieren" })).toHaveCount(0);
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
 
       // The list marks it.
-      await signInAs(page, "/start/lagerbewegungen?status=finalized");
-      const row = page.getByRole("row").filter({ hasText: String(seeded.deliveryNumber) });
-      await expect(row.getByText("storniert")).toBeVisible();
+      await signInAs(page, "/start/lagerbewegungen");
+      const revertedRow = page
+        .getByRole("table", { name: "Abgeschlossen" })
+        .getByRole("row")
+        .filter({ hasText: seeded.vendorName });
+      await expect(revertedRow.getByText("storniert")).toBeVisible();
 
       await remove(request, headers, `/api/stock-movements/${draft.id}`);
     } finally {

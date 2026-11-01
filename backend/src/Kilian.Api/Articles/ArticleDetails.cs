@@ -13,8 +13,8 @@ public sealed record ArticleEanResponse(string Ean, bool IsCustom)
 /// <summary>The <c>ArticleDetails</c> schema: an <see cref="ArticleResponse"/> plus its EANs, created and last-changed stamps and its stock.</summary>
 public sealed record ArticleDetails(
     Guid Id,
-    int ArticleNumber,
     string Name,
+    string? ManufacturerNumber,
     VendorRef Vendor,
     CategoryRef Category,
     decimal BuyingPrice,
@@ -36,8 +36,8 @@ public sealed record ArticleDetails(
         ArticleStockDetails stock) =>
         new(
             article.Id,
-            article.ArticleNumber,
             article.Name,
+            article.ManufacturerNumber,
             article.Vendor,
             article.Category,
             article.BuyingPrice,

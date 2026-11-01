@@ -22,7 +22,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         ArticleApi.Seed Seed,
         Guid Shelf,
         Guid Cellar,
-        int NumberA,
+        string NameA,
         Guid ArticleA,
         Guid ArticleB,
         Guid LineA,
@@ -35,8 +35,8 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (shelf, _) = await _api.CreateLocation(admin);
         var (cellar, _) = await _api.CreateLocation(admin);
-        var (articleA, numberA, etagA, _) = await _api.CreateArticle(admin, seed);
-        var (articleB, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (articleA, etagA, nameA) = await _api.CreateArticle(admin, seed);
+        var (articleB, _, _) = await _api.CreateArticle(admin, seed);
         var lineA = Guid.CreateVersion7();
         var lineB = Guid.CreateVersion7();
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [shelf, cellar]));
@@ -46,7 +46,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
             Line(lineA, articleA, (shelf, "2.5"), (cellar, "1")),
             Line(lineB, articleB, (cellar, "4"))));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        return new Scenario(seed, shelf, cellar, numberA, articleA, articleB, lineA, lineB, etagA, new Stored(draft.Id, saved.Headers.ETag!.Tag, default));
+        return new Scenario(seed, shelf, cellar, nameA, articleA, articleB, lineA, lineB, etagA, new Stored(draft.Id, saved.Headers.ETag!.Tag, default));
     }
 
     private static async Task<JsonElement> Refusal(HttpResponseMessage response, HttpStatusCode expected)
@@ -108,7 +108,7 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
         var scenario = await SavedDraft(admin);
         Assert.Equal(HttpStatusCode.OK, (await _api.Finalize(admin, scenario.Draft.Id, scenario.Draft.ETag)).StatusCode);
 
-        var response = await admin.GetAsync($"{LookupUrl}?input={scenario.NumberA}&locationId={scenario.Shelf}");
+        var response = await admin.GetAsync($"{LookupUrl}?input={Uri.EscapeDataString(scenario.NameA)}&locationId={scenario.Shelf}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var match = (await ArticleApi.ReadJson(response)).GetProperty("matches")[0];
@@ -168,10 +168,10 @@ public sealed class FinalizeDeliveryTests : IClassFixture<KilianFactory>
     {
         using var admin = _api.Admin();
         var scenario = await SavedDraft(admin);
-        var (empty, _, _, _) = await _api.CreateArticle(admin, scenario.Seed);
+        var (empty, _, _) = await _api.CreateArticle(admin, scenario.Seed);
         var emptyLine = Guid.CreateVersion7();
         var zeroLine = Guid.CreateVersion7();
-        var (zero, _, _, _) = await _api.CreateArticle(admin, scenario.Seed);
+        var (zero, _, _) = await _api.CreateArticle(admin, scenario.Seed);
         var saved = await _api.Save(admin, scenario.Draft.Id, scenario.Draft.ETag, Delivery(
             scenario.Seed.VendorId,
             [scenario.Shelf, scenario.Cellar],

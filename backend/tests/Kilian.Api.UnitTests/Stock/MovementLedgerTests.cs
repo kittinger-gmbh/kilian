@@ -28,7 +28,6 @@ public sealed class MovementLedgerTests
         return new StockMovement
         {
             Id = Movement,
-            Number = 1042,
             Type = MovementType.Delivery,
             Status = MovementStatus.Draft,
             Lines = [candles, paper, ribbon],
@@ -98,7 +97,6 @@ public sealed class MovementLedgerTests
         return new StockMovement
         {
             Id = Movement,
-            Number = 1043,
             Type = MovementType.Transfer,
             Status = MovementStatus.Draft,
             SourceLocationId = Cellar,
@@ -146,7 +144,6 @@ public sealed class MovementLedgerTests
         return new StockMovement
         {
             Id = Movement,
-            Number = 1044,
             Type = MovementType.Correction,
             Status = MovementStatus.Draft,
             Lines = [candles, paper],

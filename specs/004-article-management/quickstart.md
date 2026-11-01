@@ -6,6 +6,10 @@ How to check that the feature works. Setup (Podman network, local SQL Server con
 in [002's quickstart](../002-vendor-management/quickstart.md#local-sql-server); per `CLAUDE.md` every tool
 runs in a container. No Azure change is needed: the additive migration `AddArticles` runs at startup.
 
+**Amended by 005 (2026-11-01)**: articles have no number (scenarios below no longer check one) and an optional
+"Herstellerartikelnummer"; the details page is grouped; an article with stock cannot be deactivated. The added checks are
+scenarios 13 and 14.
+
 Prerequisite data for the manual scenarios (as Admin, through the admin pages from 002/003): vendor
 "Dekowelt" (factor 2,50), vendor "Papierhaus" (factor 2,00); tax rate 20 %, account 4020; categories
 "Weihnachten" with subcategories "Kerzen" and "Kugeln", and the top-level leaf "Geschenkpapier".
@@ -42,13 +46,14 @@ As User unless stated. Each maps to the spec.
    "Weihnachten" (includes "Kerzen" and "Kugeln"), by name, by VK range; search "kerze" and a full EAN;
    "Deaktivierte anzeigen"; "Filter zurücksetzen". Open an article and press "Zurück" → same filters and
    page; reload → same.
-6. **Edit, status, delete (US4)**: on the details page check number, prices, EANs, stamps with names, the
-   history. Edit name and VK, remove an EAN → one history entry with three lines, including "EAN entfernt:
+6. **Edit, status, delete (US4)**: on the details page check the groups "Artikel", "Preise" and "EANs" (no article
+   number), stamps with names, and the collapsed "Verlauf" (unfold it). Edit name and VK, remove an EAN → one history entry with three lines, including "EAN entfernt:
    …". Deactivate and reactivate with confirmations. As User: no delete action. As Admin: delete → back to
    the list with the message; the deleted article's EAN can be added to another article.
 7. **Conflict (US4-7, constitution)**: open the same article's edit page in two browsers; save in the first,
    then in the second → "Der Artikel wurde inzwischen geändert …" and the current values.
-8. **Advanced search (US5)**: "rot kerze" finds "Stumpenkerze rot"; vendor "Dekowelt" + EK 2–5; category
+8. **Advanced search (US5)**: "rot kerze" finds "Stumpenkerze rot"; "Herstellerartikelnummer" "ab-1" finds the article with
+   "AB-100"; vendor "Dekowelt" + EK 2–5; category
    "Weihnachten" + status "Deaktiviert"; EAN "400638?33393?" finds "4006381333931"; "von" > "bis" → message;
    no criteria → all articles with count. Back from a result → the search with its results again.
 9. **Vendors and categories (US6)** as Admin: "Lieferanten" shows "Aktive Artikel" per vendor; "Kategorien"
@@ -69,3 +74,11 @@ As User unless stated. Each maps to the spec.
     with a deactivated vendor → 409 `vendorId: inactive`; with two custom EANs → 400 `customLimit`;
     `GET /api/articles?sellingPriceFrom=10&sellingPriceTo=5` → 400 `rangeReversed`; `PUT` without
     `If-Match` → 428. Without a token → 401.
+13. **Manufacturer number (FR-004)**: "Neuer Artikel": field "Herstellerartikelnummer" after "Name". Save "AB-100" for
+    "Dekowelt"; a second "Dekowelt" article with "ab-100" → "Die Herstellerartikelnummer ist beim Artikel „…“ bereits
+    vergeben." at the field; the same number for "Papierhaus" is accepted; changing that article's vendor to "Dekowelt"
+    → the same refusal; an empty field is saved as none ("—" in list and details); the list shows the column
+    "Hersteller-Nr."; the history lists "Herstellerartikelnummer".
+14. **Deactivate with stock (005, C10)**: once an article has stock (feature 005, quickstart scenario 5), "Deaktivieren"
+    in list or details → error "„…“ hat noch Bestand (15) und kann nicht deaktiviert werden."; after the stock is
+    cleared by a correction, deactivating works.

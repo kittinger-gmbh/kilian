@@ -17,7 +17,6 @@ const ALTLAGER = "00000000-0000-0000-0000-0000000000e3";
 
 const base = {
   id,
-  articleNumber: 1042,
   name: "Stumpenkerze rot",
   vendor: { id: vendorId, name: "Dekowelt", isActive: true },
   category: { id: categoryId, displayName: "Kerzen", isActive: true },

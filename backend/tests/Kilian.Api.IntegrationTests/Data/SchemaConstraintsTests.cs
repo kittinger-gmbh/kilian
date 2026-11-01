@@ -477,18 +477,9 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public void StockMovementNumber_IsIdentityAscendingAndUnique()
+    public void StockMovementNumber_IsDropped()
     {
-        var first = InsertMovement(type: 1, status: 1);
-        var second = InsertMovement(type: 1, status: 1);
-
-        var a = Scalar<int>("SELECT Number FROM StockMovements WHERE Id = @id", ("@id", first));
-        var b = Scalar<int>("SELECT Number FROM StockMovements WHERE Id = @id", ("@id", second));
-        Assert.True(b > a);
-        Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM sys.identity_columns WHERE object_id = OBJECT_ID('StockMovements') AND name = 'Number'"));
-        Assert.Equal(1, Scalar<int>(
-            "SELECT COUNT(*) FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
-            "WHERE i.object_id = OBJECT_ID('StockMovements') AND i.is_unique = 1 AND i.is_primary_key = 0 AND c.name = 'Number'"));
+        Assert.Equal(0, Scalar<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('StockMovements') AND name = 'Number'"));
     }
 
     [Fact]

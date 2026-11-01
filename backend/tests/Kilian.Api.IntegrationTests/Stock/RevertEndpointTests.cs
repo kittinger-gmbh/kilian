@@ -34,7 +34,7 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
     {
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "5"))));
         var finalize = await _api.Finalize(admin, draft.Id, draft.ETag);
         Assert.Equal(HttpStatusCode.OK, finalize.StatusCode);
@@ -58,6 +58,10 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
         Assert.Equal("reversal", body.GetProperty("reason").GetProperty("fixedKind").GetString());
         Assert.Equal(original, body.GetProperty("reverts").GetProperty("id").GetGuid());
         Assert.Equal("finalized", body.GetProperty("reverts").GetProperty("status").GetString());
+        Assert.Equal("delivery", body.GetProperty("reverts").GetProperty("type").GetString());
+        Assert.True(body.GetProperty("reverts").TryGetProperty("createdAt", out _));
+        Assert.False(body.GetProperty("reverts").TryGetProperty("number", out _));
+        Assert.False(body.TryGetProperty("number", out _));
         var line = Assert.Single(body.GetProperty("lines").EnumerateArray());
         Assert.Equal(article, line.GetProperty("article").GetProperty("id").GetGuid());
         Assert.Equal(location, line.GetProperty("location").GetProperty("id").GetGuid());
@@ -99,7 +103,11 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
 
         Assert.Equal("alreadyReverted", second.GetProperty("code").GetString());
         Assert.Equal(revert.GetProperty("id").GetGuid(), second.GetProperty("movement").GetProperty("id").GetGuid());
-        Assert.Equal(revert.GetProperty("number").GetInt32(), second.GetProperty("movement").GetProperty("number").GetInt32());
+        var existing = second.GetProperty("movement");
+        Assert.Equal("correction", existing.GetProperty("type").GetString());
+        Assert.Equal("draft", existing.GetProperty("status").GetString());
+        Assert.Equal(revert.GetProperty("created").GetProperty("at").GetDateTimeOffset(), existing.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.False(existing.TryGetProperty("number", out _));
     }
 
     [Fact]
@@ -122,7 +130,7 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));
 
         var refusal = await Refusal(await Revert(admin, draft.Id), HttpStatusCode.Conflict);
@@ -207,7 +215,7 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (source, _) = await _api.CreateLocation(admin);
         var (destination, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         await _api.InsertFinalizedDelivery(seed.VendorId, article, source, 10m);
         var transfer = await _api.CreateDraft(admin, new JsonObject
         {
@@ -243,6 +251,10 @@ public sealed class RevertEndpointTests : IClassFixture<KilianFactory>
         var history = await _api.History(admin, revert.GetProperty("id").GetGuid());
 
         var created = history.EnumerateArray().Single(e => e.GetProperty("event").GetString() == "Created");
-        Assert.Contains(Changes(created), c => c.GetProperty("field").GetString() == "reverts");
+        var reverts = Changes(created).Single(c => c.GetProperty("field").GetString() == "reverts").GetProperty("new");
+        Assert.Equal(original, reverts.GetProperty("id").GetGuid());
+        Assert.Equal("delivery", reverts.GetProperty("type").GetString());
+        Assert.True(reverts.TryGetProperty("createdAt", out _));
+        Assert.False(reverts.TryGetProperty("name", out _));
     }
 }

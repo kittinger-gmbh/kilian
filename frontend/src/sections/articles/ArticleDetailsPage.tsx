@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useResourceApi } from "../../api/useResourceApi";
 import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Collapsible } from "../../components/Collapsible";
 import {
   DetailsHeader,
   DetailsPlaceholder,
@@ -17,6 +18,7 @@ import { useDetails } from "../../components/useDetails";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { ArticleActionButtons } from "./ArticleActionButtons";
+import { ArticleMovements } from "./ArticleMovements";
 import {
   articleConfirmTexts,
   articleDoneText,
@@ -67,6 +69,8 @@ export function ArticleDetailsPage() {
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
   const dismissMessage = useCallback(() => setMessage(null), []);
   const [pending, setPending] = useState<ArticleConfirmKind | null>(null);
+  // The movements are read on the first expansion only.
+  const [movementsOpened, setMovementsOpened] = useState(false);
 
   // A message handed over by the edit page is shown once: the address is replaced without it.
   useEffect(() => {
@@ -97,6 +101,18 @@ export function ArticleDetailsPage() {
           { name: article.name, count: result.count },
         ),
       });
+      return false;
+    }
+    if (result.kind === "hasStock") {
+      setPending(null);
+      setMessage({
+        tone: "error",
+        text: t("articles.hasStock", {
+          name: article.name,
+          count: formatQuantity(result.stockTotal ?? 0),
+        }),
+      });
+      refresh();
       return false;
     }
     if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {
@@ -135,6 +151,7 @@ export function ArticleDetailsPage() {
   const { vendor, category } = article;
   const canEdit = hasPermission("articles.edit");
   const canDelete = hasPermission("articles.delete");
+  const canViewMovements = hasPermission("stockMovements.view");
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -148,54 +165,62 @@ export function ArticleDetailsPage() {
           />
         )}
       </DetailsHeader>
-      <Fields
-        items={[
-          [t("articles.details.articleNumber"), String(article.articleNumber)],
-          [
-            t("articles.form.vendor"),
-            reference(
-              vendor.name,
-              vendor.isActive,
-              hasPermission("vendors.manage") ? `/admin/lieferanten/${vendor.id}` : null,
-            ),
-          ],
-          [
-            t("articles.form.category"),
-            reference(
-              category.displayName,
-              category.isActive,
-              hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
-            ),
-          ],
-          [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
-          [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
-          [
-            t("common.status"),
-            t(article.isActive ? "common.status.active" : "common.status.inactive"),
-          ],
-          [
-            t("articles.ean.label"),
-            article.eans.length === 0 ? (
-              t("common.none")
-            ) : (
-              <ul className={articleStyles.eans}>
-                {article.eans.map((ean) => (
-                  <li key={ean.ean}>
-                    {formatForDisplay(ean.ean)}
-                    {ean.isCustom && (
-                      <>
-                        {" "}
-                        <span className={styles.badge}>{t("articles.ean.custom")}</span>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ),
-          ],
-        ]}
-      />
-      <StockSection stock={article.stock} />
+      <div className={articleStyles.groups}>
+        <Group title={t("articles.details.group.article")}>
+          <Terms
+            items={[
+              [
+                t("articles.form.vendor"),
+                reference(
+                  vendor.name,
+                  vendor.isActive,
+                  hasPermission("vendors.manage") ? `/admin/lieferanten/${vendor.id}` : null,
+                ),
+              ],
+              [t("articles.details.manufacturerNumber"), article.manufacturerNumber ?? "—"],
+              [
+                t("articles.form.category"),
+                reference(
+                  category.displayName,
+                  category.isActive,
+                  hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
+                ),
+              ],
+              [
+                t("common.status"),
+                t(article.isActive ? "common.status.active" : "common.status.inactive"),
+              ],
+            ]}
+          />
+        </Group>
+        <Group title={t("articles.details.group.prices")}>
+          <Terms
+            items={[
+              [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
+              [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
+            ]}
+          />
+        </Group>
+        <Group title={t("articles.ean.label")}>
+          {article.eans.length === 0 ? (
+            <p className={articleStyles.none}>{t("common.none")}</p>
+          ) : (
+            <ul className={articleStyles.eans}>
+              {article.eans.map((ean) => (
+                <li key={ean.ean}>
+                  {formatForDisplay(ean.ean)}
+                  {ean.isCustom && (
+                    <>
+                      {" "}
+                      <span className={styles.badge}>{t("articles.ean.custom")}</span>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Group>
+      </div>
       <div className={styles.stamps} role="group" aria-label={t("common.details.stamps")}>
         <Fields
           items={[
@@ -204,7 +229,18 @@ export function ArticleDetailsPage() {
           ]}
         />
       </div>
+      <StockSection stock={article.stock} />
+      {canViewMovements && (
+        <Collapsible
+          title={t("stock.movements.title")}
+          className={styles.wide}
+          onToggle={(open) => open && setMovementsOpened(true)}
+        >
+          <ArticleMovements api={api} articleId={id} active={movementsOpened} />
+        </Collapsible>
+      )}
       <HistorySection
+        collapsible
         loadHistory={() => history(id)}
         refreshKey={`${id}:${version}`}
         {...articleHistoryFormat}
@@ -217,6 +253,33 @@ export function ArticleDetailsPage() {
       />
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
+  );
+}
+
+/** A labelled group of the data block: a `section` with an `h2` title (guidelines 3a). */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <section className={articleStyles.group} aria-labelledby={headingId}>
+      <h2 id={headingId} className={articleStyles.groupTitle}>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** The terms of one group: a single-column `<dl>`, each term above its value. */
+function Terms({ items }: { items: readonly (readonly [string, ReactNode])[] }) {
+  return (
+    <dl className={articleStyles.terms}>
+      {items.map(([term, value]) => (
+        <div key={term}>
+          <dt>{term}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

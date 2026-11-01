@@ -1,40 +1,20 @@
-/* Quick filters of the article list: compact fields with a visible label above each. */
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem 0.75rem;
-}
-
-.field {
+/* Quick filters of the article list: the price pair (stacked) in its column, the phone disclosure. */
+.pair {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 0.5rem;
 }
 
-.field label {
-  font-size: 0.875rem;
-  font-weight: 600;
+.pair > * {
+  min-width: 0;
 }
 
-.field input,
-.field select {
-  box-sizing: border-box;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 0.5rem;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-}
-
-.field select {
-  max-width: 14rem;
-}
-
-.price input {
-  width: 6rem;
+/* The toolbar row of the desktop error state: the controls wrap instead of widening the page. */
+.toolbarFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .disclosure {
@@ -70,10 +50,4 @@
 
 .panel[hidden] {
   display: none;
-}
-
-.panel .field select,
-.panel .field input {
-  width: 100%;
-  max-width: none;
 }

@@ -18,8 +18,6 @@ interface TileConfig {
   icon: ReactNode;
   /** List endpoint whose active items are counted. */
   api: string;
-  one: MessageKey;
-  other: MessageKey;
 }
 
 /** Icon and count of the admin sidebar links, by link path; the links themselves come from `sections`. */
@@ -27,38 +25,26 @@ const tiles: Record<string, TileConfig> = {
   "/admin/lieferanten": {
     icon: <TruckIcon size={32} />,
     api: "/api/vendors",
-    one: "adminTiles.vendors.one",
-    other: "adminTiles.vendors.other",
   },
   "/admin/steuersaetze": {
     icon: <PercentIcon size={32} />,
     api: "/api/tax-rates",
-    one: "adminTiles.taxRates.one",
-    other: "adminTiles.taxRates.other",
   },
   "/admin/erloeskonten": {
     icon: <BookIcon size={32} />,
     api: "/api/proceeds-accounts",
-    one: "adminTiles.proceedsAccounts.one",
-    other: "adminTiles.proceedsAccounts.other",
   },
   "/admin/kategorien": {
     icon: <TagIcon size={32} />,
     api: "/api/categories",
-    one: "adminTiles.categories.one",
-    other: "adminTiles.categories.other",
   },
   "/admin/lagerorte": {
     icon: <MapPinIcon size={32} />,
     api: "/api/stock-locations",
-    one: "adminTiles.stockLocations.one",
-    other: "adminTiles.stockLocations.other",
   },
   "/admin/bewegungsgruende": {
     icon: <BookmarkIcon size={32} />,
     api: "/api/movement-reasons",
-    one: "adminTiles.movementReasons.one",
-    other: "adminTiles.movementReasons.other",
   },
 };
 
@@ -69,7 +55,7 @@ function Tile({ path, label, config }: { path: string; label: MessageKey; config
       to={path}
       icon={config.icon}
       title={t(label)}
-      countText={count === null ? null : count === 1 ? t(config.one) : t(config.other, { count })}
+      countText={count === null ? null : t("adminTiles.count", { count })}
     />
   );
 }

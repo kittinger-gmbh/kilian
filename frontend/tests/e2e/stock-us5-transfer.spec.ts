@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 
 // Feature 005, US5 Independent Test: with 5 pieces of an article in "Keller" and 0 in "Regal", a User starts a transfer,
 // finds the article, enters 7 (refused at the field: only 5 there), enters 3, reloads, finalizes, and the stock reads
@@ -25,8 +26,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -202,14 +207,13 @@ test.describe("Stock US5: transfer goods between locations", () => {
     const seeded = await seed(request);
     try {
       await signInAs(page, "/start/umlagern");
-      await page
-        .getByRole("combobox", { name: "Von" })
-        .selectOption({ label: seeded.locationNames[0]! });
-      await page
-        .getByRole("combobox", { name: "Nach" })
-        .selectOption({ label: seeded.locationNames[1]! });
+      await chooseSearchable(page.getByRole("combobox", { name: "Von" }), seeded.locationNames[0]!);
+      await chooseSearchable(
+        page.getByRole("combobox", { name: "Nach" }),
+        seeded.locationNames[1]!,
+      );
       const lookup = page.getByRole("textbox", {
-        name: "Artikel suchen (EAN, Artikelnummer oder Name)",
+        name: "Artikel suchen (EAN, Herstellerartikelnummer oder Name)",
       });
       await expect(lookup).toBeEnabled();
       await expectNoHorizontalScroll(page);
@@ -223,13 +227,32 @@ test.describe("Stock US5: transfer goods between locations", () => {
       await expect(preview.getByRole("gridcell", { name: "5", exact: true })).toBeVisible();
       await preview.getByRole("row", { name: new RegExp(seeded.articleName) }).press("Enter");
 
-      // Seven are refused at the field, the stock is named; three are fine.
+      // With a line listed, Von and Nach cannot change (change plan C12); removing the line unlocks them.
+      const from = page.getByRole("combobox", { name: "Von" });
+      const to = page.getByRole("combobox", { name: "Nach" });
+      await expect(from).toBeDisabled();
+      await expect(to).toBeDisabled();
+      await expect(page.getByText(t("stock.header.locked"), { exact: true })).toHaveCount(2);
+      await page.getByRole("button", { name: `${seeded.articleName} entfernen` }).click();
+      await expect(from).toBeEnabled();
+      await expect(to).toBeEnabled();
+      await expect(page.getByText(t("stock.header.locked"), { exact: true })).toHaveCount(0);
+      await lookup.focus();
+      await page.keyboard.type(seeded.articleName);
+      await page.keyboard.press("Enter");
+      await preview.getByRole("row", { name: new RegExp(seeded.articleName) }).press("Enter");
+      await expect(from).toBeDisabled();
+
+      // Seven are refused at the field, the stock is named, and "Abschließen" stays disabled; three are fine.
       const count = page.getByRole("spinbutton", { name: `Menge ${seeded.articleName}` });
+      const finalize = page.getByRole("button", { name: "Abschließen" });
       await count.fill("7");
       await count.press("Tab");
       await expect(page.getByText(`Nur 5 vorhanden.`)).toBeVisible();
+      await expect(finalize).toBeDisabled();
       await count.fill("3");
       await count.press("Tab");
+      await expect(finalize).toBeEnabled();
       await expect(page.getByText(t("stock.autosave.saved"), { exact: true })).toBeVisible();
 
       // Reload in the middle: the draft and its count are still there.
@@ -246,7 +269,12 @@ test.describe("Stock US5: transfer goods between locations", () => {
       );
       await dialog.getByRole("button", { name: "Abschließen" }).click();
       await expect(page.getByText(/wurde abgeschlossen\./)).toBeVisible();
-      await expect(page.getByRole("heading", { level: 1, name: /Umlagerung Nr\./ })).toBeVisible();
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: /^Umlagerung vom \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/,
+        }),
+      ).toBeVisible();
       await expectNoAxeViolations(page);
 
       // Keller 2, Regal 3, the total unchanged at 5.

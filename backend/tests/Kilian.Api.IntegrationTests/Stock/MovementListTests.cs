@@ -87,24 +87,28 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "2"))));
         var (finalizedId, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "3");
 
-        var list = await List(admin, $"locationId={location}");
+        var list = await List(admin, $"toLocationId={location}");
 
         var open = Find(list.GetProperty("open"), draft.Id);
         Assert.Equal("delivery", open.GetProperty("type").GetString());
         Assert.Equal("draft", open.GetProperty("status").GetString());
+        Assert.False(open.TryGetProperty("number", out _));
+        Assert.Equal(open.GetProperty("date").GetDateTimeOffset(), open.GetProperty("createdAt").GetDateTimeOffset());
         Assert.Equal(2m, open.GetProperty("totalQuantity").GetDecimal());
-        Assert.False(string.IsNullOrEmpty(open.GetProperty("createdBy").GetString()));
-        Assert.False(string.IsNullOrEmpty(open.GetProperty("lastChangedBy").GetString()));
+        Assert.False(open.TryGetProperty("createdBy", out _));
+        Assert.False(open.TryGetProperty("lastChangedBy", out _));
         Assert.Equal(seed.VendorId, open.GetProperty("vendor").GetProperty("id").GetGuid());
         Assert.Equal([location], Ids(open.GetProperty("destinations")));
 
         var finalized = list.GetProperty("finalized");
         var done = Find(finalized.GetProperty("items"), finalizedId);
         Assert.Equal("finalized", done.GetProperty("status").GetString());
+        Assert.False(done.TryGetProperty("number", out _));
+        Assert.True(done.GetProperty("createdAt").GetDateTimeOffset() <= done.GetProperty("date").GetDateTimeOffset());
         Assert.Equal(3m, done.GetProperty("totalQuantity").GetDecimal());
         Assert.Equal("Einkauf", done.GetProperty("reason").GetProperty("name").GetString());
         Assert.False(done.TryGetProperty("createdBy", out _));
@@ -116,21 +120,108 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task OpenSection_IsNewestChangeFirst()
+    public async Task OpenSection_IsNewestCreatedFirst_AndShowsTheCreationDate()
     {
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var first = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));
+        _api.Factory.Time.Advance(TimeSpan.FromMinutes(2));
         var second = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));
         _api.Factory.Time.Advance(TimeSpan.FromMinutes(5));
         var saved = await _api.Save(admin, first.Id, first.ETag, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "5"))));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
 
-        var list = await List(admin, $"locationId={location}&status=open");
+        var list = await List(admin, $"toLocationId={location}&status=open");
 
-        Assert.Equal([first.Id, second.Id], Ids(list.GetProperty("open")));
+        Assert.Equal([second.Id, first.Id], Ids(list.GetProperty("open")));
+        var created = Find(list.GetProperty("open"), first.Id).GetProperty("date").GetDateTimeOffset();
+        var changedLater = Find(list.GetProperty("open"), second.Id).GetProperty("date").GetDateTimeOffset();
+        Assert.Equal(TimeSpan.FromMinutes(2), changedLater - created);
+    }
+
+    [Fact]
+    public async Task FinalizedSection_ShowsTheFinalizationDate_NewestFirst()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var (location, _) = await _api.CreateLocation(admin);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
+        var (older, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
+        _api.Factory.Time.Advance(TimeSpan.FromHours(1));
+        var (newer, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
+
+        var list = await List(admin, $"toLocationId={location}&status=finalized");
+
+        var items = list.GetProperty("finalized").GetProperty("items");
+        Assert.Equal([newer, older], Ids(items));
+        Assert.Equal(TimeSpan.FromHours(1), Find(items, newer).GetProperty("date").GetDateTimeOffset() - Find(items, older).GetProperty("date").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task MovementsOfTheSameInstant_KeepAStableOrder_ByIdAsTieBreaker()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var (location, _) = await _api.CreateLocation(admin);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
+        // The fake clock does not move: all of these share one creation time, and the finalized ones one finalization time.
+        var drafts = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            drafts.Add((await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))))).Id);
+        }
+
+        var finalized = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            finalized.Add((await FinalizedDelivery(admin, seed.VendorId, location, article, "1")).Id);
+        }
+
+        var first = await List(admin, $"toLocationId={location}");
+        var again = await List(admin, $"toLocationId={location}");
+
+        Assert.Equal(drafts.Order(), Ids(first.GetProperty("open")).Order());
+        Assert.Equal(finalized.Order(), Ids(first.GetProperty("finalized").GetProperty("items")).Order());
+        Assert.Equal(Ids(first.GetProperty("open")), Ids(again.GetProperty("open")));
+        Assert.Equal(Ids(first.GetProperty("finalized").GetProperty("items")), Ids(again.GetProperty("finalized").GetProperty("items")));
+    }
+
+    [Fact]
+    public async Task FromAndToFilters_FollowTheSourcesAndDestinationsOfEachType()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var (a, _) = await _api.CreateLocation(admin);
+        var (b, _) = await _api.CreateLocation(admin);
+        var (c, _) = await _api.CreateLocation(admin);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
+        var (article2, _, _) = await _api.CreateArticle(admin, seed);
+        await _api.InsertFinalizedDelivery(seed.VendorId, article, a, 10m);
+        await _api.InsertFinalizedDelivery(seed.VendorId, article2, a, 10m);
+        var (delivery, _) = await FinalizedDelivery(admin, seed.VendorId, a, article, "1");
+        var transfer = await _api.CreateDraft(admin, Transfer(a, b, TransferLine(Guid.NewGuid(), article, "3")));
+        var reason = await Reason(admin);
+        // Loses at a, gains at c.
+        var correction = await _api.CreateDraft(admin, Correction(reason, CorrectionLine(Guid.NewGuid(), article, c, "2"), CorrectionLine(Guid.NewGuid(), article2, a, "-1")));
+
+        async Task<Guid[]> All(string query)
+        {
+            var list = await List(admin, query);
+            return Ids(list.GetProperty("open")).Concat(Ids(list.GetProperty("finalized").GetProperty("items"))).ToArray();
+        }
+
+        Assert.Equal([delivery], await All($"toLocationId={a}"));
+        Assert.Equal([transfer.Id], await All($"toLocationId={b}"));
+        Assert.Equal([correction.Id], await All($"toLocationId={c}"));
+        Assert.Equal(new[] { transfer.Id, correction.Id }.Order(), (await All($"fromLocationId={a}")).Order());
+        Assert.Empty(await All($"fromLocationId={b}"));
+        Assert.Empty(await All($"fromLocationId={c}"));
+        Assert.Contains(delivery, await All($"fromVendorId={seed.VendorId}"));
+        Assert.DoesNotContain(transfer.Id, await All($"fromVendorId={seed.VendorId}"));
+        Assert.Equal([transfer.Id], await All($"fromLocationId={a}&toLocationId={b}"));
+        Assert.Empty(await All($"fromVendorId={seed.VendorId}&toLocationId={b}"));
     }
 
     [Fact]
@@ -139,12 +230,12 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));
         var (finalizedId, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
 
-        var open = await List(admin, $"locationId={location}&status=open");
-        var finalized = await List(admin, $"locationId={location}&status=finalized");
+        var open = await List(admin, $"toLocationId={location}&status=open");
+        var finalized = await List(admin, $"toLocationId={location}&status=finalized");
 
         Assert.Equal(1, open.GetProperty("open").GetArrayLength());
         Assert.Equal(0, open.GetProperty("finalized").GetProperty("items").GetArrayLength());
@@ -159,13 +250,13 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (source, _) = await _api.CreateLocation(admin);
         var (destination, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         await _api.InsertFinalizedDelivery(seed.VendorId, article, source, 10m);
         var draft = await _api.CreateDraft(admin, Transfer(source, destination, TransferLine(Guid.NewGuid(), article, "3")));
         var finalize = await _api.Finalize(admin, draft.Id, draft.ETag);
         Assert.Equal(HttpStatusCode.OK, finalize.StatusCode);
 
-        var list = await List(admin, $"locationId={destination}&type=transfer");
+        var list = await List(admin, $"toLocationId={destination}&type=transfer");
 
         var item = Find(list.GetProperty("finalized").GetProperty("items"), draft.Id);
         Assert.Equal([source], Ids(item.GetProperty("sources")));
@@ -181,8 +272,8 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (gain, _) = await _api.CreateLocation(admin);
         var (loss, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
-        var (article2, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
+        var (article2, _, _) = await _api.CreateArticle(admin, seed);
         await _api.InsertFinalizedDelivery(seed.VendorId, article, loss, 10m);
         await _api.InsertFinalizedDelivery(seed.VendorId, article2, loss, 10m);
         var reason = await Reason(admin);
@@ -190,7 +281,7 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         var finalize = await _api.Finalize(admin, draft.Id, draft.ETag);
         Assert.Equal(HttpStatusCode.OK, finalize.StatusCode);
 
-        var list = await List(admin, $"locationId={gain}&type=correction&reasonId={reason}");
+        var list = await List(admin, $"toLocationId={gain}&type=correction&reasonId={reason}");
 
         var item = Find(list.GetProperty("finalized").GetProperty("items"), draft.Id);
         Assert.Equal(7m, item.GetProperty("totalQuantity").GetDecimal());
@@ -206,16 +297,16 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
         var (other, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));
         var (finalizedId, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
         var (elsewhere, _) = await FinalizedDelivery(admin, seed.VendorId, other, article, "1");
 
-        var byLocation = await List(admin, $"locationId={location}");
-        var byVendor = await List(admin, $"vendorId={seed.VendorId}&locationId={location}");
-        var byReason = await List(admin, $"reasonId={MovementReason.PurchaseId}&locationId={location}");
-        var byOtherReason = await List(admin, $"reasonId={MovementReason.TransferId}&locationId={location}");
-        var byType = await List(admin, $"type=transfer&locationId={location}");
+        var byLocation = await List(admin, $"toLocationId={location}");
+        var byVendor = await List(admin, $"fromVendorId={seed.VendorId}&toLocationId={location}");
+        var byReason = await List(admin, $"reasonId={MovementReason.PurchaseId}&toLocationId={location}");
+        var byOtherReason = await List(admin, $"reasonId={MovementReason.TransferId}&toLocationId={location}");
+        var byType = await List(admin, $"type=transfer&toLocationId={location}");
 
         Assert.Equal([draft.Id], Ids(byLocation.GetProperty("open")));
         Assert.Equal([finalizedId], Ids(byLocation.GetProperty("finalized").GetProperty("items")));
@@ -235,18 +326,22 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var (original, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "2");
         var revert = await admin.PostAsync($"{MovementsUrl}/{original}/revert", null);
         Assert.Equal(HttpStatusCode.Created, revert.StatusCode);
         var revertId = (await ArticleApi.ReadJson(revert)).GetProperty("id").GetGuid();
 
-        var list = await List(admin, $"locationId={location}");
+        var list = await List(admin, $"toLocationId={location}");
+        var stornoList = await List(admin, $"fromLocationId={location}");
 
         var item = Find(list.GetProperty("finalized").GetProperty("items"), original);
         Assert.Equal(revertId, item.GetProperty("revertedBy").GetProperty("id").GetGuid());
         Assert.Equal("draft", item.GetProperty("revertedBy").GetProperty("status").GetString());
-        var storno = Find(list.GetProperty("open"), revertId);
+        Assert.Equal("correction", item.GetProperty("revertedBy").GetProperty("type").GetString());
+        Assert.Equal(Find(stornoList.GetProperty("open"), revertId).GetProperty("createdAt").GetDateTimeOffset(), item.GetProperty("revertedBy").GetProperty("createdAt").GetDateTimeOffset());
+        Assert.False(item.GetProperty("revertedBy").TryGetProperty("number", out _));
+        var storno = Find(stornoList.GetProperty("open"), revertId);
         Assert.False(storno.TryGetProperty("revertedBy", out _));
         Assert.Equal("Storno", storno.GetProperty("reason").GetProperty("name").GetString());
     }
@@ -258,10 +353,10 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var name = UniqueName("Regal");
         var (location, _) = await _api.CreateLocation(admin, name);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var (finalizedId, _) = await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
 
-        var list = await List(admin, $"locationId={location}&status=finalized");
+        var list = await List(admin, $"toLocationId={location}&status=finalized");
 
         var item = Find(list.GetProperty("finalized").GetProperty("items"), finalizedId);
         Assert.Equal([name], Names(item.GetProperty("destinations")));
@@ -271,8 +366,10 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
     [InlineData("status=bogus")]
     [InlineData("type=bogus")]
     [InlineData("reasonId=nope")]
-    [InlineData("locationId=nope")]
-    [InlineData("vendorId=nope")]
+    [InlineData("fromLocationId=nope")]
+    [InlineData("fromVendorId=nope")]
+    [InlineData("toLocationId=nope")]
+    [InlineData("fromLocationId=7c9e6679-7425-40de-944b-e07fc1f90ae7&fromVendorId=7c9e6679-7425-40de-944b-e07fc1f90ae7")]
     [InlineData("page=0")]
     [InlineData("page=abc")]
     public async Task InvalidValues_AreBadRequest(string query)
@@ -290,15 +387,15 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         for (var i = 0; i < 51; i++)
         {
             await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
         }
 
-        var first = await List(admin, $"locationId={location}&page=1");
-        var second = await List(admin, $"locationId={location}&page=2");
-        var beyond = await List(admin, $"locationId={location}&page=99");
+        var first = await List(admin, $"toLocationId={location}&page=1");
+        var second = await List(admin, $"toLocationId={location}&page=2");
+        var beyond = await List(admin, $"toLocationId={location}&page=99");
 
         var finalized = first.GetProperty("finalized");
         Assert.Equal(50, finalized.GetProperty("items").GetArrayLength());
@@ -316,7 +413,7 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
         using var admin = _api.Admin();
         var seed = await _api.Articles.SeedMasterData(admin);
         var (location, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         var before = await OpenCount(admin);
 
         var draft = await _api.CreateDraft(admin, Delivery(seed.VendorId, [location], Line(Guid.NewGuid(), article, (location, "1"))));

@@ -55,7 +55,6 @@ const categories = [
 function makeArticles() {
   return Array.from({ length: TOTAL }, (_, index) => ({
     id: `0195f6a0-0000-7000-8000-${String(index + 1).padStart(12, "0")}`,
-    articleNumber: 1001 + index,
     name: `Artikel ${String(index + 1).padStart(3, "0")}`,
     vendor: { id: VENDOR, name: "Dekowelt", isActive: true },
     category: { id: KERZEN, displayName: "Kerzen", isActive: true },
@@ -98,7 +97,7 @@ const searchRequests = () =>
     .map(([url]) => new URL(String(url), "http://localhost"))
     .filter((url) => url.pathname === "/api/articles" && url.searchParams.has("q"));
 
-const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
+const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(2);
 
 describe("ArticleListPage: performance (US3)", () => {
   beforeEach(() => {

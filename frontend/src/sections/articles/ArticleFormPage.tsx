@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   ConflictError,
   NotFoundError,
@@ -12,10 +12,13 @@ import { useAuth } from "../../auth/authContext";
 import { BackLink } from "../../components/BackLink";
 import { DetailsPlaceholder } from "../../components/DetailsParts";
 import { AlertTriangleIcon } from "../../components/Icons";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { parseDecimal } from "../../components/decimal";
 import { useDetails } from "../../components/useDetails";
 import { t, type MessageKey } from "../../i18n/de";
+import { movementName } from "../stock/movementName";
+import type { MovementType } from "../stock/types";
 import { EanListField, type EanFieldError } from "./EanListField";
 import { normalise } from "./ean";
 import { formatEuro } from "./formatEuro";
@@ -38,26 +41,30 @@ function returnPathOf(value: string | null): string | null {
     : null;
 }
 
-/** The number of the movement a delivery returns to, for the info line; null while unknown or when there is none. */
-function useMovementNumber(api: ApiClient, returnTo: string | null): number | null {
-  const [number, setNumber] = useState<number | null>(null);
+/** The name of the movement a delivery returns to ("Lieferung vom …"), for the info line; null while unknown or when there is none. */
+function useMovementTitle(api: ApiClient, returnTo: string | null): string | null {
+  const [title, setTitle] = useState<string | null>(null);
   useEffect(() => {
     if (returnTo === null) return;
     const id = returnTo.slice(RETURN_PREFIX.length).split(/[/?#]/)[0] ?? "";
     let cancelled = false;
-    api.getJson<{ number: number }>(`/api/stock-movements/${encodeURIComponent(id)}`).then(
-      (movement) => {
-        if (!cancelled) setNumber(movement.number);
-      },
-      () => {
-        if (!cancelled) setNumber(null);
-      },
-    );
+    api
+      .getJson<{ type: MovementType; created: { at: string } }>(
+        `/api/stock-movements/${encodeURIComponent(id)}`,
+      )
+      .then(
+        (movement) => {
+          if (!cancelled) setTitle(movementName(movement.type, movement.created.at));
+        },
+        () => {
+          if (!cancelled) setTitle(null);
+        },
+      );
     return () => {
       cancelled = true;
     };
   }, [api, returnTo]);
-  return number;
+  return title;
 }
 
 interface VendorOption {
@@ -74,7 +81,8 @@ interface CategoryOption {
   isLeaf: boolean;
 }
 
-type FieldKey = "vendor" | "category" | "name" | "buyingPrice" | "sellingPrice";
+type FieldKey =
+  "vendor" | "category" | "name" | "manufacturerNumber" | "buyingPrice" | "sellingPrice";
 type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
 
 /** The values the User edits; prices stay text until they are validated. */
@@ -82,6 +90,7 @@ interface FormValues {
   vendorId: string;
   categoryId: string;
   name: string;
+  manufacturerNumber: string;
   buyingText: string;
   /** Only meaningful when `sellingTouched`; otherwise the field shows the suggestion. */
   sellingText: string;
@@ -94,6 +103,7 @@ const EMPTY: FormValues = {
   vendorId: "",
   categoryId: "",
   name: "",
+  manufacturerNumber: "",
   buyingText: "",
   sellingText: "",
   sellingTouched: false,
@@ -102,10 +112,23 @@ const EMPTY: FormValues = {
 };
 
 const MAX_NAME_LENGTH = 200;
-const FIELD_ORDER: FieldKey[] = ["vendor", "category", "name", "buyingPrice", "sellingPrice"];
+const MAX_MANUFACTURER_NUMBER_LENGTH = 50;
+const FIELD_ORDER: FieldKey[] = [
+  "vendor",
+  "category",
+  "name",
+  "manufacturerNumber",
+  "buyingPrice",
+  "sellingPrice",
+];
 /** Server field name -> form field and the codes that have a German text. */
 const SERVER_FIELDS: Record<string, { field: FieldKey; key: string; codes: readonly string[] }> = {
   name: { field: "name", key: "name", codes: ["required", "tooLong"] },
+  manufacturerNumber: {
+    field: "manufacturerNumber",
+    key: "manufacturerNumber",
+    codes: ["tooLong"],
+  },
   vendorId: { field: "vendor", key: "vendor", codes: ["required", "inactive"] },
   categoryId: { field: "category", key: "category", codes: ["required", "inactive", "notLeaf"] },
   buyingPrice: {
@@ -176,6 +199,21 @@ function mapEanConflict(error: ConflictError): EanFieldError | null {
   return null;
 }
 
+/** The text of a refused manufacturer number with the article name as a link to its details. */
+function AssignedNumberText({ owner }: { owner: { id: string; name: string } }) {
+  // The name is cut out of the sentence so it can be rendered as a link.
+  const [before, after] = t("articles.error.manufacturerNumber.assigned", {
+    name: "\u0001",
+  }).split("\u0001");
+  return (
+    <>
+      {before}
+      <Link to={`${LIST}/${owner.id}`}>{owner.name}</Link>
+      {after}
+    </>
+  );
+}
+
 type Lists =
   | { status: "loading" }
   | { status: "ready"; vendors: VendorOption[]; categories: CategoryOption[] }
@@ -213,6 +251,7 @@ function valuesOf(article: ArticleDetails): FormValues {
     vendorId: article.vendor.id,
     categoryId: article.category.id,
     name: article.name,
+    manufacturerNumber: article.manufacturerNumber ?? "",
     buyingText: centsText(article.buyingPrice),
     sellingText: centsText(article.sellingPrice),
     sellingTouched: true,
@@ -236,15 +275,17 @@ function CreateArticle() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = returnPathOf(searchParams.get("returnTo"));
-  const movementNumber = useMovementNumber(api, returnTo);
-  // Presets from a delivery: the vendor is fixed, the EAN or the name is filled in (research R10).
+  const movementTitle = useMovementTitle(api, returnTo);
+  // Presets from a delivery: the vendor is fixed, the EAN, the name or the manufacturer number is filled in (research R10).
   const presetVendorId = searchParams.get("vendorId") ?? "";
   const presetEan = searchParams.get("ean");
   const presetName = searchParams.get("name");
+  const presetManufacturerNumber = searchParams.get("manufacturerNumber");
   const initial: FormValues = {
     ...EMPTY,
     vendorId: presetVendorId,
     name: presetName ?? "",
+    manufacturerNumber: presetManufacturerNumber ?? "",
     eans: presetEan ? [normalise(presetEan)] : [],
   };
   const lists = useFormLists(api);
@@ -286,7 +327,7 @@ function CreateArticle() {
           initial={initial}
           lockedVendorId={presetVendorId || undefined}
           returnTo={returnTo}
-          movementNumber={movementNumber}
+          movementTitle={movementTitle}
           keepAfterSave={(values) => ({
             ...EMPTY,
             vendorId: values.vendorId,
@@ -392,7 +433,7 @@ function EditArticle({ id }: { id: string }) {
           initial={valuesOf(article)}
           lockedVendorId={undefined}
           returnTo={null}
-          movementNumber={null}
+          movementTitle={null}
           keepAfterSave={(saved) => saved}
           onSubmit={submit}
         />
@@ -418,7 +459,7 @@ interface ArticleFormProps {
   /** Set from a delivery's `returnTo`: cancel and the save go back there. */
   returnTo: string | null;
   /** The number of the delivery in `returnTo`, for the info line. */
-  movementNumber: number | null;
+  movementTitle: string | null;
   /** Create: the values the form starts over with after a save (vendor and category stay). */
   keepAfterSave: (saved: FormValues) => FormValues;
   onSubmit: (input: ArticleInput) => Promise<SubmitResult>;
@@ -430,7 +471,7 @@ function ArticleForm({
   initial,
   lockedVendorId,
   returnTo,
-  movementNumber,
+  movementTitle,
   keepAfterSave,
   onSubmit,
 }: ArticleFormProps) {
@@ -439,13 +480,14 @@ function ArticleForm({
   const [values, setValues] = useState<FormValues>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [eanError, setEanError] = useState<EanFieldError | null>(null);
+  /** The article that holds the manufacturer number the server refused. */
+  const [numberOwner, setNumberOwner] = useState<{ id: string; name: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const mounted = useRef(true);
-  const vendorRef = useRef<HTMLSelectElement>(null);
-  const categoryRef = useRef<HTMLSelectElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const manufacturerNumberRef = useRef<HTMLInputElement>(null);
   const buyingRef = useRef<HTMLInputElement>(null);
   const sellingRef = useRef<HTMLInputElement>(null);
   const eansRef = useRef<HTMLInputElement>(null);
@@ -484,15 +526,16 @@ function ArticleForm({
 
   const focusFirst = (found: FieldErrors) => {
     const first = FIELD_ORDER.find((field) => found[field]);
-    // Wait for aria-invalid to render before moving focus.
-    const target = {
-      vendor: vendorRef,
-      category: categoryRef,
-      name: nameRef,
-      buyingPrice: buyingRef,
-      sellingPrice: sellingRef,
-    }[first ?? "vendor"];
-    if (first) queueMicrotask(() => target.current?.focus());
+    // Wait for aria-invalid to render before moving focus. The searchable selects have no ref: they are found by id.
+    const target: Record<FieldKey, () => HTMLElement | null> = {
+      vendor: () => document.getElementById(idOf("vendor")),
+      category: () => document.getElementById(idOf("category")),
+      name: () => nameRef.current,
+      manufacturerNumber: () => manufacturerNumberRef.current,
+      buyingPrice: () => buyingRef.current,
+      sellingPrice: () => sellingRef.current,
+    };
+    if (first) queueMicrotask(() => target[first]()?.focus());
   };
 
   const validate = (): { errors: FieldErrors; input?: ArticleInput } => {
@@ -502,6 +545,10 @@ function ArticleForm({
     if (!values.categoryId) found.category = "articles.error.category.required";
     if (name === "") found.name = "articles.error.name.required";
     else if (name.length > MAX_NAME_LENGTH) found.name = "articles.error.name.tooLong";
+    const manufacturerNumber = values.manufacturerNumber.trim();
+    if (manufacturerNumber.length > MAX_MANUFACTURER_NUMBER_LENGTH) {
+      found.manufacturerNumber = "articles.error.manufacturerNumber.tooLong";
+    }
     if (hasVendor) {
       if ("error" in buying) found.buyingPrice = buying.error;
       if ("error" in selling) found.sellingPrice = selling.error;
@@ -513,6 +560,7 @@ function ArticleForm({
       errors: found,
       input: {
         name,
+        manufacturerNumber: manufacturerNumber === "" ? null : manufacturerNumber,
         vendorId: values.vendorId,
         categoryId: values.categoryId,
         buyingPrice: buying.value,
@@ -528,6 +576,7 @@ function ArticleForm({
     if (savingRef.current) return;
     setFailed(false);
     setEanError(null);
+    setNumberOwner(null);
     const { errors: found, input } = validate();
     setErrors(found);
     if (!input) {
@@ -559,7 +608,17 @@ function ArticleForm({
         : result.kind === "conflict"
           ? mapEanConflict(result.error)
           : null;
-    if (serverErrors || serverEan) {
+    const serverNumberOwner =
+      result.kind === "conflict" &&
+      result.error.code === "manufacturerNumberAssigned" &&
+      result.error.article
+        ? { id: result.error.article.id, name: result.error.article.name }
+        : null;
+    if (serverNumberOwner) {
+      setErrors({});
+      setNumberOwner(serverNumberOwner);
+      queueMicrotask(() => manufacturerNumberRef.current?.focus());
+    } else if (serverErrors || serverEan) {
       setErrors(serverErrors ?? {});
       setEanError(serverEan);
       if (serverErrors) focusFirst(serverErrors);
@@ -592,34 +651,29 @@ function ArticleForm({
 
   return (
     <form noValidate className={styles.form} onSubmit={(event) => void submit(event)}>
-      {returnTo !== null && movementNumber !== null && (
-        <p className={styles.hint}>
-          {t("articles.form.presetInfo", { n: String(movementNumber) })}
-        </p>
+      {returnTo !== null && movementTitle !== null && (
+        <p className={styles.hint}>{t("articles.form.presetInfo", { title: movementTitle })}</p>
       )}
       <div className={styles.field}>
-        <label htmlFor={idOf("vendor")}>{t("articles.form.vendor")}</label>
-        <select
-          ref={vendorRef}
+        <label id={idOf("vendor-label")} htmlFor={idOf("vendor")}>
+          {t("articles.form.vendor")}
+        </label>
+        <SearchableSelect
           id={idOf("vendor")}
+          label={t("articles.form.vendor")}
+          labelledBy={idOf("vendor-label")}
+          placeholder={t("articles.form.selectPlaceholder")}
           value={values.vendorId}
           disabled={lockedVendorId !== undefined}
-          aria-invalid={errors.vendor ? true : undefined}
-          aria-describedby={describedBy(
-            "vendor",
-            lockedVendorId !== undefined && idOf("vendor-hint"),
-          )}
-          onChange={(event) => update({ vendorId: event.target.value })}
-        >
-          <option value="">{t("articles.form.selectPlaceholder")}</option>
-          {selectableVendors.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.isActive
-                ? option.name
-                : t("articles.form.option.inactive", { name: option.name })}
-            </option>
-          ))}
-        </select>
+          invalid={!!errors.vendor}
+          describedBy={describedBy("vendor", lockedVendorId !== undefined && idOf("vendor-hint"))}
+          options={selectableVendors.map((option) => ({
+            value: option.id,
+            label: option.name,
+            isActive: option.isActive,
+          }))}
+          onChange={(vendorId) => update({ vendorId })}
+        />
         {lockedVendorId !== undefined && (
           <p id={idOf("vendor-hint")} className={styles.hint}>
             {t("articles.form.presetVendor.hint")}
@@ -628,26 +682,26 @@ function ArticleForm({
         {error("vendor")}
       </div>
       <div className={styles.field}>
-        <label htmlFor={idOf("category")}>{t("articles.form.category")}</label>
-        <select
-          ref={categoryRef}
+        <label id={idOf("category-label")} htmlFor={idOf("category")}>
+          {t("articles.form.category")}
+        </label>
+        <SearchableSelect
           id={idOf("category")}
+          label={t("articles.form.category")}
+          labelledBy={idOf("category-label")}
+          placeholder={t("articles.form.selectPlaceholder")}
           value={values.categoryId}
-          aria-invalid={errors.category ? true : undefined}
-          aria-describedby={describedBy("category")}
-          onChange={(event) => update({ categoryId: event.target.value })}
-        >
-          <option value="">{t("articles.form.selectPlaceholder")}</option>
-          {[...selectableCategories]
+          invalid={!!errors.category}
+          describedBy={describedBy("category")}
+          options={[...selectableCategories]
             .sort((a, b) => a.displayName.localeCompare(b.displayName, "de"))
-            .map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.isActive
-                  ? option.displayName
-                  : t("articles.form.option.inactive", { name: option.displayName })}
-              </option>
-            ))}
-        </select>
+            .map((option) => ({
+              value: option.id,
+              label: option.displayName,
+              isActive: option.isActive,
+            }))}
+          onChange={(categoryId) => update({ categoryId })}
+        />
         {error("category")}
       </div>
       <div className={styles.field}>
@@ -663,6 +717,35 @@ function ArticleForm({
           onChange={(event) => update({ name: event.target.value })}
         />
         {error("name")}
+      </div>
+      <div className={styles.field}>
+        <label htmlFor={idOf("manufacturerNumber")}>{t("articles.form.manufacturerNumber")}</label>
+        <input
+          ref={manufacturerNumberRef}
+          id={idOf("manufacturerNumber")}
+          type="text"
+          autoComplete="off"
+          value={values.manufacturerNumber}
+          aria-invalid={errors.manufacturerNumber || numberOwner ? true : undefined}
+          aria-describedby={describedBy(
+            "manufacturerNumber",
+            idOf("manufacturerNumber-hint"),
+            numberOwner !== null && idOf("manufacturerNumber-assigned"),
+          )}
+          onChange={(event) => {
+            setNumberOwner(null);
+            update({ manufacturerNumber: event.target.value });
+          }}
+        />
+        <p id={idOf("manufacturerNumber-hint")} className={styles.hint}>
+          {t("articles.form.manufacturerNumber.hint")}
+        </p>
+        {error("manufacturerNumber")}
+        {numberOwner && (
+          <p id={idOf("manufacturerNumber-assigned")} className={styles.error}>
+            <AssignedNumberText owner={numberOwner} />
+          </p>
+        )}
       </div>
       <div className={styles.field}>
         <label htmlFor={idOf("buyingPrice")}>{t("articles.form.buyingPrice")}</label>

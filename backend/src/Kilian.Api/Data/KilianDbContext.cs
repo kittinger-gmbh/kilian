@@ -108,14 +108,17 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             });
             article.HasKey(a => a.Id);
             article.Property(a => a.Id).ValueGeneratedNever();
-            // Identity on a non-key column: the database assigns the number on insert and it is never written afterwards.
-            article.Property(a => a.ArticleNumber).UseIdentityColumn().ValueGeneratedOnAdd().Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+            // The article number is gone from the application. The column stays for the previous release (rollback) and is a shadow
+            // property that no code reads or writes; the database still assigns it on insert (identity). A follow-up drops it.
+            article.Property<int>("ArticleNumber").UseIdentityColumn().ValueGeneratedOnAdd().Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
             article.Property(a => a.Name).HasMaxLength(Article.NameMaxLength).UseCollation(NameCollation).IsRequired();
             article.Property(a => a.BuyingPrice).HasPrecision(7, 2);
             article.Property(a => a.SellingPrice).HasPrecision(7, 2);
             article.Property(a => a.RowVersion).IsRowVersion();
-            article.HasIndex(a => a.ArticleNumber).IsUnique();
-            article.HasIndex(a => new { a.Name, a.ArticleNumber }).IncludeProperties(a => new { a.VendorId, a.CategoryId, a.BuyingPrice, a.SellingPrice, a.IsActive });
+            article.Property(a => a.ManufacturerNumber).HasMaxLength(Article.ManufacturerNumberMaxLength).UseCollation(NameCollation);
+            article.HasIndex("ArticleNumber").IsUnique();
+            article.HasIndex("Name", "ArticleNumber").IncludeProperties(a => new { a.VendorId, a.CategoryId, a.BuyingPrice, a.SellingPrice, a.IsActive });
+            article.HasIndex(a => new { a.VendorId, a.ManufacturerNumber }).IsUnique().HasFilter("[ManufacturerNumber] IS NOT NULL");
             article.HasIndex(a => new { a.VendorId, a.IsActive });
             article.HasIndex(a => new { a.CategoryId, a.IsActive });
             article.HasOne(a => a.Vendor).WithMany().HasForeignKey(a => a.VendorId).OnDelete(DeleteBehavior.NoAction);
@@ -154,14 +157,15 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             reason.Property(r => r.Id).ValueGeneratedNever();
             reason.Property(r => r.Name).HasMaxLength(MovementReason.NameMaxLength).UseCollation(NameCollation).IsRequired();
             reason.Property(r => r.FixedKind).HasConversion<byte?>().HasColumnType("tinyint");
+            reason.Property(r => r.CorrectionDirection).HasConversion<byte>().HasColumnType("tinyint").HasDefaultValue(CorrectionDirection.Both);
             reason.Property(r => r.RowVersion).IsRowVersion();
             reason.HasIndex(r => r.Name).IsUnique();
             reason.HasIndex(r => r.FixedKind).IsUnique().HasFilter("[FixedKind] IS NOT NULL");
             reason.HasData(
-                new { Id = MovementReason.PurchaseId, Name = "Einkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Purchase },
-                new { Id = MovementReason.SaleId, Name = "Verkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Sale },
-                new { Id = MovementReason.TransferId, Name = "Umlagerung", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Transfer },
-                new { Id = MovementReason.ReversalId, Name = "Storno", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Reversal });
+                new { Id = MovementReason.PurchaseId, Name = "Einkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Purchase, CorrectionDirection = CorrectionDirection.Both },
+                new { Id = MovementReason.SaleId, Name = "Verkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Sale, CorrectionDirection = CorrectionDirection.Both },
+                new { Id = MovementReason.TransferId, Name = "Umlagerung", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Transfer, CorrectionDirection = CorrectionDirection.Both },
+                new { Id = MovementReason.ReversalId, Name = "Storno", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Reversal, CorrectionDirection = CorrectionDirection.Both });
         });
 
         modelBuilder.Entity<StockMovement>(movement =>
@@ -175,7 +179,6 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             });
             movement.HasKey(m => m.Id);
             movement.Property(m => m.Id).ValueGeneratedNever();
-            movement.Property(m => m.Number).UseIdentityColumn().ValueGeneratedOnAdd().Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
             movement.Property(m => m.Type).HasConversion<byte>();
             movement.Property(m => m.Status).HasConversion<byte>();
             movement.Property(m => m.CreatedById).HasMaxLength(HistoryEntry.ActorIdMaxLength).IsRequired();
@@ -184,9 +187,8 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             movement.Property(m => m.LastChangedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
             movement.Property(m => m.FinalizedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
             movement.Property(m => m.RowVersion).IsRowVersion();
-            movement.HasIndex(m => m.Number).IsUnique();
             movement.HasIndex(m => m.RevertsMovementId).IsUnique().HasFilter("[RevertsMovementId] IS NOT NULL");
-            movement.HasIndex(m => new { m.Status, m.FinalizedAt, m.Number }).IsDescending(false, true, true);
+            movement.HasIndex(m => new { m.Status, m.FinalizedAt, m.Id }).IsDescending(false, true, true);
             movement.HasIndex(m => new { m.Status, m.LastChangedAt }).IsDescending(false, true);
             movement.HasIndex(m => m.VendorId);
             movement.HasIndex(m => m.ReasonId);

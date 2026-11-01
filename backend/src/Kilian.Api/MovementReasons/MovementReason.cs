@@ -21,6 +21,12 @@ public sealed class MovementReason
     /// <summary>Set only on the four seeded reasons; they cannot be changed, deactivated or deleted (<c>fixedReason</c>).</summary>
     public MovementReasonKind? FixedKind { get; set; }
 
+    /// <summary>
+    /// Which direction a manual correction with this reason may change the stock (broken articles can only decrease). Always
+    /// <see cref="CorrectionDirection.Both"/> on the fixed reasons, which corrections do not use.
+    /// </summary>
+    public CorrectionDirection CorrectionDirection { get; set; } = CorrectionDirection.Both;
+
     /// <summary>SQL Server <c>rowversion</c>; concurrency token and source of the ETag.</summary>
     public byte[] RowVersion { get; set; } = [];
 }
@@ -32,4 +38,38 @@ public enum MovementReasonKind : byte
     Sale = 2,
     Transfer = 3,
     Reversal = 4,
+}
+
+/// <summary>The stock changes a correction with a reason may book. Stored as <c>tinyint</c>; append only, never renumber.</summary>
+public enum CorrectionDirection : byte
+{
+    Both = 0,
+    Increase = 1,
+    Decrease = 2,
+}
+
+public static class CorrectionDirections
+{
+    public static string Name(CorrectionDirection direction) => direction switch
+    {
+        CorrectionDirection.Increase => "increase",
+        CorrectionDirection.Decrease => "decrease",
+        _ => "both",
+    };
+
+    public static CorrectionDirection? Parse(string? value) => value switch
+    {
+        "both" => CorrectionDirection.Both,
+        "increase" => CorrectionDirection.Increase,
+        "decrease" => CorrectionDirection.Decrease,
+        _ => null,
+    };
+
+    /// <summary>Whether a signed change (never 0 here) is allowed.</summary>
+    public static bool Allows(CorrectionDirection direction, decimal change) => direction switch
+    {
+        CorrectionDirection.Increase => change > 0m,
+        CorrectionDirection.Decrease => change < 0m,
+        _ => true,
+    };
 }

@@ -6,6 +6,8 @@ import type {
 } from "../../components/HistoryList";
 import { t } from "../../i18n/de";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
+import { movementName } from "./movementName";
+import type { MovementType } from "./types";
 
 /** A named reference inside a history value (vendor, location, reason, article, revert). */
 interface Named {
@@ -65,6 +67,14 @@ function formatValue(field: string, value: HistoryValue): string {
     return value.map((item) => (isObject(item) ? String(item.name) : String(item))).join(", ");
   }
   if (isObject(value)) {
+    // The movement a revert draft reverts: named by type and creation time, not by a name.
+    if (
+      field === "reverts" &&
+      typeof value.type === "string" &&
+      typeof value.createdAt === "string"
+    ) {
+      return movementName(value.type as MovementType, value.createdAt);
+    }
     return String(value.name ?? "");
   }
   if (field === "totalQuantity" && typeof value === "number") {

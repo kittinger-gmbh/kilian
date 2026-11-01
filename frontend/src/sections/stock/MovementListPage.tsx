@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
+import { FilterSelect } from "../../components/FilterControls";
+import { EyeIcon, PencilIcon } from "../../components/Icons";
 import tableStyles from "../../components/ListTable.module.css";
+import rowStyles from "../../components/RowActionButton.module.css";
 import listStyles from "../../components/ListPage.module.css";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
@@ -10,10 +13,13 @@ import { t } from "../../i18n/de";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { Pagination } from "../articles/Pagination";
 import { formatQuantity } from "./formatQuantity";
+import { movementName } from "./movementName";
 import {
   filterCountOf,
+  fromValueOf,
   hasFilters,
   useMovementList,
+  type MovementChange,
   type MovementCriteria,
 } from "./useMovementList";
 import type {
@@ -67,110 +73,142 @@ function useFilterLists(): FilterLists {
   return lists;
 }
 
-const labelOf = (option: Option) =>
-  option.isActive ? option.name : t("stock.list.filter.inactive", { name: option.name });
-
 /** Names joined with ", "; "—" when there are none. */
 const namesOf = (items: readonly { name: string }[]) =>
   items.length > 0 ? items.map((item) => item.name).join(", ") : "—";
 
-/** The filters: Status, Art, Grund, Lagerort, Lieferant; on phones behind a "Filter" button. */
-function MovementFilters({
+const toOption = (option: Option) => ({
+  value: option.id,
+  label: option.name,
+  isActive: option.isActive,
+});
+
+/** The filter controls, one element per filter (named, not yet laid out). */
+function useFilterControls(
+  criteria: MovementCriteria,
+  lists: FilterLists,
+  onApply: (change: MovementChange) => void,
+  stacked: boolean,
+) {
+  const all = t("stock.list.filter.all");
+  const typeOptions = useMemo(
+    () => [
+      { value: "delivery", label: t("stock.type.delivery") },
+      { value: "transfer", label: t("stock.type.transfer") },
+      { value: "correction", label: t("stock.type.correction") },
+    ],
+    [],
+  );
+  const reasonOptions = useMemo(() => lists.reasons.map(toOption), [lists.reasons]);
+  const fromGroups = useMemo(
+    () => [
+      {
+        label: t("stock.list.filter.group.locations"),
+        options: lists.locations.map((location) => ({
+          ...toOption(location),
+          value: `location:${location.id}`,
+        })),
+      },
+      {
+        label: t("stock.list.filter.group.vendors"),
+        options: lists.vendors.map((vendor) => ({
+          ...toOption(vendor),
+          value: `vendor:${vendor.id}`,
+        })),
+      },
+    ],
+    [lists.locations, lists.vendors],
+  );
+  const toOptions = useMemo(() => lists.locations.map(toOption), [lists.locations]);
+  return {
+    type: (
+      <FilterSelect
+        stacked={stacked}
+        text={t("stock.list.filter.type")}
+        value={criteria.type ?? "all"}
+        onChange={(value) => onApply({ type: value })}
+        options={typeOptions}
+        allLabel={all}
+        allValue="all"
+      />
+    ),
+    reason: (
+      <FilterSelect
+        stacked={stacked}
+        text={t("stock.list.filter.reason")}
+        value={criteria.reasonId ?? "all"}
+        onChange={(value) => onApply({ reasonId: value })}
+        options={reasonOptions}
+        allLabel={all}
+        allValue="all"
+      />
+    ),
+    from: (
+      <FilterSelect
+        stacked={stacked}
+        text={t("stock.list.filter.from")}
+        value={fromValueOf(criteria)}
+        onChange={(value) => onApply({ from: value })}
+        groups={fromGroups}
+        allLabel={all}
+        allValue="all"
+      />
+    ),
+    to: (
+      <FilterSelect
+        stacked={stacked}
+        text={t("stock.list.filter.to")}
+        value={criteria.toLocationId ?? "all"}
+        onChange={(value) => onApply({ to: value })}
+        groups={[{ label: t("stock.list.filter.group.locations"), options: toOptions }]}
+        allLabel={all}
+        allValue="all"
+      />
+    ),
+  };
+}
+
+interface FilterProps {
+  criteria: MovementCriteria;
+  lists: FilterLists;
+  onApply: (change: MovementChange) => void;
+}
+
+/**
+ * Desktop and tablet: the filter row, a table of its own with the colgroup of the movement tables (so
+ * every control stands over its column, whichever sections are shown): Art, Von, Nach, Grund.
+ */
+function FilterRow({ criteria, lists, onApply }: FilterProps) {
+  const controls = useFilterControls(criteria, lists, onApply, false);
+  return (
+    <table className={styles.filterTable} role="presentation">
+      <MovementColumns />
+      <tbody>
+        <tr>
+          <td />
+          <td>{controls.type}</td>
+          <td>{controls.from}</td>
+          <td>{controls.to}</td>
+          <td>{controls.reason}</td>
+          <td />
+          <td />
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Phones: all filters stacked behind a "Filter" button. */
+function PhoneFilters({
   criteria,
   lists,
   onApply,
-  phone,
   filterCount,
-}: {
-  criteria: MovementCriteria;
-  lists: FilterLists;
-  onApply: (change: Partial<Record<keyof MovementCriteria, string | undefined>>) => void;
-  phone: boolean;
-  filterCount: number;
-}) {
+}: FilterProps & { filterCount: number }) {
   const ids = useId();
   const panelId = `${ids}-panel`;
   const [open, setOpen] = useState(false);
-  const field = (name: string) => `${ids}-${name}`;
-
-  const fields = (
-    <>
-      <div className={styles.field}>
-        <label htmlFor={field("status")}>{t("stock.list.filter.status")}</label>
-        <select
-          id={field("status")}
-          value={criteria.status}
-          onChange={(event) => onApply({ status: event.target.value })}
-        >
-          <option value="all">{t("stock.list.filter.all")}</option>
-          <option value="open">{t("stock.list.filter.status.open")}</option>
-          <option value="finalized">{t("stock.list.filter.status.finalized")}</option>
-        </select>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={field("type")}>{t("stock.list.filter.type")}</label>
-        <select
-          id={field("type")}
-          value={criteria.type ?? "all"}
-          onChange={(event) => onApply({ type: event.target.value })}
-        >
-          <option value="all">{t("stock.list.filter.all")}</option>
-          <option value="delivery">{t("stock.type.delivery")}</option>
-          <option value="transfer">{t("stock.type.transfer")}</option>
-          <option value="correction">{t("stock.type.correction")}</option>
-        </select>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={field("reason")}>{t("stock.list.filter.reason")}</label>
-        <select
-          id={field("reason")}
-          value={criteria.reasonId ?? "all"}
-          onChange={(event) => onApply({ reasonId: event.target.value })}
-        >
-          <option value="all">{t("stock.list.filter.all")}</option>
-          {lists.reasons.map((reason) => (
-            <option key={reason.id} value={reason.id}>
-              {labelOf(reason)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={field("location")}>{t("stock.list.filter.location")}</label>
-        <select
-          id={field("location")}
-          value={criteria.locationId ?? "all"}
-          onChange={(event) => onApply({ locationId: event.target.value })}
-        >
-          <option value="all">{t("stock.list.filter.all")}</option>
-          {lists.locations.map((location) => (
-            <option key={location.id} value={location.id}>
-              {labelOf(location)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={field("vendor")}>{t("stock.list.filter.vendor")}</label>
-        <select
-          id={field("vendor")}
-          value={criteria.vendorId ?? "all"}
-          onChange={(event) => onApply({ vendorId: event.target.value })}
-        >
-          <option value="all">{t("stock.list.filter.all")}</option>
-          {lists.vendors.map((vendor) => (
-            <option key={vendor.id} value={vendor.id}>
-              {labelOf(vendor)}
-            </option>
-          ))}
-        </select>
-      </div>
-    </>
-  );
-
-  if (!phone) {
-    return <div className={styles.filters}>{fields}</div>;
-  }
+  const controls = useFilterControls(criteria, lists, onApply, true);
   return (
     <div className={styles.disclosure}>
       <button
@@ -185,13 +223,31 @@ function MovementFilters({
           : t("stock.list.filter.toggle")}
       </button>
       <div id={panelId} className={styles.panel} hidden={!open}>
-        {fields}
+        {controls.type}
+        {controls.reason}
+        {controls.from}
+        {controls.to}
       </div>
     </div>
   );
 }
 
-/** One table of movements. The open section adds the people who started and changed the drafts. */
+/** One set of column widths for the filter row and both movement tables, so they line up. */
+function MovementColumns() {
+  return (
+    <colgroup>
+      <col className={styles.date} />
+      <col className={styles.type} />
+      <col />
+      <col />
+      <col className={styles.reason} />
+      <col className={styles.quantity} />
+      <col className={styles.actionsColumn} />
+    </colgroup>
+  );
+}
+
+/** One table of movements; both sections have the same columns (only the date column is named per section). */
 function MovementTable({
   caption,
   items,
@@ -202,53 +258,59 @@ function MovementTable({
   open: boolean;
 }) {
   return (
-    <div className={styles.tableWrap}>
-      <table className={tableStyles.table}>
-        <caption className={tableStyles.visuallyHidden}>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col" className={styles.number}>
-              {t("stock.list.column.number")}
-            </th>
-            <th scope="col" className={styles.date}>
-              {t("stock.list.column.date")}
-            </th>
-            <th scope="col" className={styles.type}>
-              {t("stock.list.column.type")}
-            </th>
-            <th scope="col">{t("stock.list.column.from")}</th>
-            <th scope="col">{t("stock.list.column.to")}</th>
-            <th scope="col">{t("stock.list.column.reason")}</th>
-            <th scope="col" className={tableStyles.numeric}>
-              {t("stock.list.column.quantity")}
-            </th>
-            {open && <th scope="col">{t("stock.list.column.startedBy")}</th>}
-            {open && <th scope="col">{t("stock.list.column.changedBy")}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <MovementRow key={item.id} item={item} open={open} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <table className={tableStyles.table}>
+      <caption className={tableStyles.visuallyHidden}>{caption}</caption>
+      <colgroup>
+        <col className={styles.date} />
+        <col className={styles.type} />
+        <col />
+        <col />
+        <col className={styles.reason} />
+        <col className={styles.quantity} />
+        <col className={styles.actionsColumn} />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">
+            {t(open ? "stock.list.column.created" : "stock.list.column.finalized")}
+          </th>
+          <th scope="col">{t("stock.list.column.type")}</th>
+          <th scope="col">{t("stock.list.column.from")}</th>
+          <th scope="col">{t("stock.list.column.to")}</th>
+          <th scope="col">{t("stock.list.column.reason")}</th>
+          <th scope="col" className={styles.quantityHeader}>
+            {t("stock.list.column.quantity")}
+          </th>
+          <th scope="col" className={styles.actionsHeader}>
+            {t("stock.list.column.actions")}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item) => (
+          <MovementRow key={item.id} item={item} open={open} />
+        ))}
+      </tbody>
+    </table>
   );
 }
 
 function MovementRow({ item, open }: { item: StockMovementListItem; open: boolean }) {
   const from = item.vendor?.name ?? namesOf(item.sources);
   const to = namesOf(item.destinations);
+  const actionLabel = t(open ? "stock.list.action.edit.label" : "stock.list.action.view.label", {
+    title: movementName(item.type, item.createdAt),
+  });
   return (
     <tr>
-      <td className={`${tableStyles.name} ${styles.number}`}>
+      <td
+        className={tableStyles.name}
+        data-label={t(open ? "stock.list.column.created" : "stock.list.column.finalized")}
+      >
         <Link to={`/start/lagerbewegungen/${item.id}`} className={tableStyles.nameLink}>
-          {item.number}
+          {`${formatDate(item.date)} ${formatTime(item.date)}`}
         </Link>
         {item.revertedBy && <span className={styles.reverted}> {t("stock.list.reverted")}</span>}
-      </td>
-      <td className={tableStyles.labelled} data-label={t("stock.list.column.date")}>
-        {`${formatDate(item.date)} ${formatTime(item.date)}`}
       </td>
       <td className={tableStyles.labelled} data-label={t("stock.list.column.type")}>
         {t(`stock.type.${item.type as MovementType}`)}
@@ -265,16 +327,17 @@ function MovementRow({ item, open }: { item: StockMovementListItem; open: boolea
       <td className={tableStyles.numeric} data-label={t("stock.list.column.quantity")}>
         {formatQuantity(item.totalQuantity)}
       </td>
-      {open && (
-        <td className={tableStyles.labelled} data-label={t("stock.list.column.startedBy")}>
-          {item.createdBy}
-        </td>
-      )}
-      {open && (
-        <td className={tableStyles.labelled} data-label={t("stock.list.column.changedBy")}>
-          {item.lastChangedBy}
-        </td>
-      )}
+      <td className={tableStyles.actions}>
+        <Link
+          to={`/start/lagerbewegungen/${item.id}`}
+          className={rowStyles.button}
+          data-tone={open ? "info" : "neutral"}
+          aria-label={actionLabel}
+          title={actionLabel}
+        >
+          {open ? <PencilIcon /> : <EyeIcon />}
+        </Link>
+      </td>
     </tr>
   );
 }
@@ -322,7 +385,6 @@ export function MovementListPage() {
     const { finalized } = data;
     const matchCount = Number(finalized.matchCount);
     const nothing = data.open.length === 0 && matchCount === 0;
-    const showFinalized = criteria.status !== "open";
     const countText =
       matchCount === 1
         ? t("stock.list.count.one")
@@ -331,10 +393,7 @@ export function MovementListPage() {
       <>
         {nothing ? (
           filtered ? (
-            <div className={styles.state}>
-              <p>{t("stock.list.noMatches")}</p>
-              {resetButton}
-            </div>
+            <p>{t("stock.list.noMatches")}</p>
           ) : (
             <div className={styles.state}>
               <p>{t("stock.list.empty")}</p>
@@ -346,7 +405,7 @@ export function MovementListPage() {
             </div>
           )
         ) : null}
-        {data.open.length > 0 && criteria.status !== "finalized" && (
+        {data.open.length > 0 && (
           <section aria-labelledby={`${headingId}-open`} className={styles.section}>
             <h2 id={`${headingId}-open`}>{t("stock.list.open", { count: data.open.length })}</h2>
             <MovementTable
@@ -356,7 +415,7 @@ export function MovementListPage() {
             />
           </section>
         )}
-        {showFinalized && matchCount > 0 && (
+        {matchCount > 0 && (
           <section aria-labelledby={`${headingId}-finalized`} className={styles.section}>
             <h2 id={`${headingId}-finalized`}>{t("stock.list.finalized")}</h2>
             <p role="status" className={styles.count}>
@@ -381,17 +440,25 @@ export function MovementListPage() {
   return (
     <section className={listStyles.page} aria-labelledby={headingId}>
       <h1 id={headingId}>{t("stock.movements.title")}</h1>
-      <div className={styles.toolbar}>
-        <MovementFilters
-          criteria={criteria}
-          lists={lists}
-          onApply={apply}
-          phone={phone}
-          filterCount={filterCountOf(criteria)}
-        />
-        {filtered && resetButton}
+      {(phone || filtered) && (
+        <div className={styles.toolbar}>
+          {phone && (
+            <PhoneFilters
+              criteria={criteria}
+              lists={lists}
+              onApply={apply}
+              filterCount={filterCountOf(criteria)}
+            />
+          )}
+          {filtered && resetButton}
+        </div>
+      )}
+      <div className={styles.scroll}>
+        <div className={styles.inner}>
+          {!phone && <FilterRow criteria={criteria} lists={lists} onApply={apply} />}
+          {body}
+        </div>
       </div>
-      {body}
       <StatusBar message={message} onDismiss={dismiss} />
     </section>
   );

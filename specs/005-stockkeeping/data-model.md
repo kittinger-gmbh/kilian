@@ -9,6 +9,10 @@ data models; only additions and changes are listed here. All ids are `uniqueiden
 `Guid.CreateVersion7()` by the server, except line ids, which the client creates (research R3, R4). Every
 FK is `ON DELETE NO ACTION` unless stated.
 
+**Amended 2026-11-01** (change plan C2–C4, C10): `Articles` gains `ManufacturerNumber` and keeps `ArticleNumber` as an
+unused shadow column; `StockMovements.Number` is dropped; `MovementRef` is `{id, type, status, createdAt}`; an article with
+stock cannot be deactivated. Section "Article (004) changes" below.
+
 ## StockLocation (`StockLocations`)
 
 | Field | Type | Rules |
@@ -29,6 +33,7 @@ number of movements, FR-006).
 | `Name` | as `StockLocations.Name` | same rules (FR-007) |
 | `IsActive` | `bit` | `true` on create |
 | `FixedKind` | `tinyint NULL`, unique filtered index `WHERE FixedKind IS NOT NULL` | `1` purchase ("Einkauf"), `2` sale ("Verkauf"), `3` transfer ("Umlagerung"), `4` reversal ("Storno"); `NULL` for Admin-created reasons. Rows with a value cannot be renamed, deactivated or deleted (`fixedReason`, FR-008) |
+| `CorrectionDirection` | `tinyint NOT NULL DEFAULT 0` | `0` both (default, existing rows and the fixed reasons), `1` increase only, `2` decrease only; API: `both|increase|decrease`. Checked per correction line on finalize (`directionNotAllowed`); not changeable on fixed reasons (`fixedReason`) |
 | `RowVersion` | `rowversion` | ETag |
 
 Seed (migration): the four fixed reasons, active, each with one `Created` history entry by "System".
@@ -37,8 +42,7 @@ Seed (migration): the four fixed reasons, active, each with one `Created` histor
 
 | Field | Type | Rules |
 |---|---|---|
-| `Id` | PK | |
-| `Number` | `int IDENTITY(1,1)`, unique | Shown as "Nr. 1042"; never changes, never reused (FR-017) |
+| `Id` | PK | Orders ties of the lists (descending) |
 | `Type` | `tinyint` | `1` delivery, `2` transfer, `3` correction; set on create, never changed |
 | `Status` | `tinyint` | `1` draft, `2` finalized (state machine below) |
 | `ReasonId` | FK → `MovementReasons`, `NULL` | Delivery: purchase; transfer: transfer; revert: reversal (all set by the server); other correction: an active Admin-created reason, `NULL` until chosen; required to finalize (FR-009) |
@@ -46,13 +50,15 @@ Seed (migration): the four fixed reasons, active, each with one `Created` histor
 | `SourceLocationId` | FK → `StockLocations`, `NULL` | Transfer only; active; ≠ destination |
 | `DestinationLocationId` | FK → `StockLocations`, `NULL` | Transfer only; active |
 | `RevertsMovementId` | FK → `StockMovements`, `NULL`, unique filtered index `WHERE … IS NOT NULL` | Set on a revert draft; the original must be finalized; one revert per movement (FR-037) |
-| `CreatedAt`, `CreatedById`, `CreatedByName` | `datetimeoffset`, `nvarchar(64)`, `nvarchar(256)` | Set on create (research R8) |
+| `CreatedAt`, `CreatedById`, `CreatedByName` | `datetimeoffset`, `nvarchar(64)`, `nvarchar(256)` | Set on create (research R8); `CreatedAt` names the movement in the interface ("Lieferung vom 01.11.2026, 14:32", FR-017) |
 | `LastChangedAt`, `LastChangedById`, `LastChangedByName` | same | Set on every successful create, save, finalize |
 | `FinalizedAt`, `FinalizedByName` | `datetimeoffset NULL`, `nvarchar(256) NULL` | Set on finalize; the movement's date in the list |
 | `RowVersion` | `rowversion` | ETag; changes on every save (also when only lines change) |
 
-Indexes: unique `(Number)`; `(Status, FinalizedAt DESC, Number DESC)`; `(Status, LastChangedAt DESC)`;
-`(VendorId)`, `(ReasonId)`, `(SourceLocationId)`, `(DestinationLocationId)`.
+Indexes: `(Status, FinalizedAt DESC, Id DESC)`; `(Status, CreatedAt DESC, Id DESC)`; `(Status, LastChangedAt DESC)`;
+`(VendorId)`, `(ReasonId)`, `(SourceLocationId)`, `(DestinationLocationId)`. The column `Number` and its indexes are
+dropped by a migration of this release (the stock tables are not in production yet, so the previous image is unaffected);
+drafts are listed by `CreatedAt DESC, Id DESC`, finalized movements by `FinalizedAt DESC, Id DESC`.
 CHECK: `Type = 1` ⇒ no source/destination; `Type = 2` ⇒ no vendor; `Type = 3` ⇒ no vendor, source,
 destination; `Status = 2` ⇒ `FinalizedAt IS NOT NULL`.
 
@@ -126,6 +132,8 @@ Written once per affected (article, location) when a movement is finalized; neve
 | `Delta` | `decimal(8,3)`, CHECK `<> 0` | Delivery `+count`; transfer `−q` at source and `+q` at destination; correction the signed change |
 
 Indexes: `(MovementId)`; `(ArticleId, LocationId) INCLUDE (Delta)`; `(LocationId, ArticleId) INCLUDE (Delta)` (the stock sums).
+The movements of one article (`GET /api/articles/{id}/stock-movements`) read the rows of the article joined with their
+finalized movement, ordered by the movement's `FinalizedAt DESC`, then `StockEntries.Id DESC`.
 
 ### Stock (derived)
 
@@ -134,6 +142,18 @@ Stock is never stored separately (research R5): the stock of an article at a loc
 FR-013). "Mit Bestand" ⇔ total `> 0` (no location is ever negative, FR-016). Only the finalize
 transaction inserts entries, under a lock on the affected articles (research R6).
 
+## Article (004) changes (`Articles`)
+
+| Field | Type | Rules |
+|---|---|---|
+| `ManufacturerNumber` | `nvarchar(50) NULL`, collation `Latin1_General_100_CI_AS` | Optional "Herstellerartikelnummer": any characters, trimmed, 1–50 characters; an empty value is stored as `NULL`. Unique per vendor ignoring capitalisation: filtered unique index `(VendorId, ManufacturerNumber) WHERE ManufacturerNumber IS NOT NULL`. A duplicate is refused with `manufacturerNumberAssigned` (the article that holds it); changing `VendorId` re-checks at the new vendor |
+| `ArticleNumber` | `int IDENTITY(1,1)` (unchanged in the database) | **No longer part of the API or any screen.** The column and its indexes stay in this release (modelled in EF as a shadow identity property, never read or written by the code), so the previous image keeps working after a rollback (constitution, Deployment); dropping it is a follow-up once this release runs in production |
+
+The migration is additive (new column and index), old images ignore the column. Lists and searches sort by `Name`, then
+`Id`. Deactivating an article (`PUT /api/articles/{id}/active`, `isActive: false`) reads the article with `UPDLOCK`, sums
+its `StockEntries` in the same transaction and refuses with `hasStock {stockTotal}` when the total is not 0 (research R15);
+it takes the same article lock as finalizing (R6), so the two serialize.
+
 ## History (`HistoryEntries`, shared)
 
 New `HistoryEntityType`: `StockLocation = 5`, `MovementReason = 6`, `StockMovement = 7`. New
@@ -141,8 +161,10 @@ New `HistoryEntityType`: `StockLocation = 5`, `MovementReason = 6`, `StockMoveme
 
 | Kind | Fields (`changes[].field`) |
 |---|---|
-| Location, reason | `name` (string), `isActive` (boolean) |
-| Movement header | `vendor` `{id, name}`, `locations` (array of `{id, name}`), `sourceLocation`, `destinationLocation` `{id, name}`, `reason` `{id, name}`, `reverts` `{id, number}` (on `Created` only) |
+| Location | `name` (string), `isActive` (boolean) |
+| Reason | `name` (string), `isActive` (boolean), `correctionDirection` (string `both|increase|decrease`) |
+| Movement header | `vendor` `{id, name}`, `locations` (array of `{id, name}`), `sourceLocation`, `destinationLocation` `{id, name}`, `reason` `{id, name}`, `reverts` `{id, type, createdAt}` (on `Created` only) |
+| Article (004) | new field `manufacturerNumber` (string; `null` for none) |
 | Movement line | `line`: old/new `{article {id, name}, location? {id, name}, quantity?, counts? [{location {id, name}, quantity}], enteredAs?}`; `old: null` = added, `new: null` = removed |
 | Finalized | `lineCount` (number), `totalQuantity` (number) |
 
@@ -154,16 +176,23 @@ it, whose newest entry is their `Changed` entry, merges into that entry instead 
 See [contracts/openapi.yaml](./contracts/openapi.yaml). Key shapes:
 
 - `StockLocation` / `MovementReason`: `{id, name, isActive, etag}`; reasons add `fixedKind`
-  (`purchase|sale|transfer|reversal|null`); details add `created`, `lastChanged`.
-- `StockMovement`: `{id, number, type, status, reason, vendor, locations[], sourceLocation,
-  destinationLocation, lines[], reverts, revertedBy, created, lastChanged, finalized, etag}`; each line
-  `{id, article {id, articleNumber, name, isActive} | null, articleName, location, quantity, counts[],
+  (`purchase|sale|transfer|reversal|null`) and `correctionDirection` (`both|increase|decrease`); details add `created`, `lastChanged`.
+- `MovementRef`: `{id, type, status, createdAt}`; the interface names a movement from `type` and `createdAt`.
+- `StockMovement`: `{id, type, status, reason, vendor, locations[], sourceLocation,
+  destinationLocation, lines[], reverts, revertedBy, created, lastChanged, finalized, etag}` (`reverts` and
+  `revertedBy` are `MovementRef`s); each line
+  `{id, article {id, name, manufacturerNumber, isActive} | null, articleName, location, quantity, counts[],
   enteredAs, baseStock, available}` where `available` is the current stock at the relevant location
   (transfer source, correction location) for display.
 - `StockMovementDocument` (save body): header ids plus `lines[]` with `{id, articleId, locationId?,
   quantity?, counts?[{locationId, quantity}], enteredAs?, baseStock?}`.
-- `Article` (list item) gains `stockTotal` and, with `stockLocationId`, `stockAtLocation`;
-  `ArticleDetails` gains `stock {total, locations[{location {id, name, isActive}, quantity}]}`.
+- `Article` (list item) loses `articleNumber`, gains `manufacturerNumber` (string or `null`), `stockTotal` and, with
+  `stockLocationId`, `stockAtLocation`; `ArticleDetails` gains `stock {total, locations[{location {id, name, isActive}, quantity}]}`.
+- `ArticleMovementPage` (`GET /api/articles/{id}/stock-movements?page=`): `{items[{movement MovementRef, finalizedAt,
+  reason ReasonRef, location LocationRef, change}], page, pageSize: 50, pageCount, matchCount}`; one item per ledger
+  row (movement and location), `change` the signed `Delta`.
+- Lookup (`GET /api/articles/lookup`): `mode` `auto` (default) or `text`; articles are `{id, name, manufacturerNumber,
+  vendor, categoryDisplayName, isActive, eans, stockTotal, stockAtLocation}`.
 
 ## Validation codes
 
@@ -174,13 +203,18 @@ Field errors (`ValidationProblemDetails.errors`, 400) and refusals (409, `code`)
 |---|---|
 | Location / reason `name` | `required`, `tooLong`, `invalidCharacters`; 409 field error `duplicate` (as vendors) |
 | Location status / delete | 409 `hasStock {count}` (articles with stock), `inUse {count}` (movements) |
+| Reason `correctionDirection` | `invalid` (unknown value); a missing value means `both` on create and unchanged on update |
 | Reason change / status / delete | 409 `fixedReason`, `inUse {count}` |
 | Movement header | `vendorId`, `locationIds`, `sourceLocationId`, `destinationLocationId`, `reasonId`: `notFound`, `inactive`, `notAllowed` (fixed reason for a correction, or a change of a system-set reason); `locationIds`: `tooMany`, `duplicate`; `destinationLocationId`: `sameAsSource` |
 | Movement lines | `lines`: `tooMany`; `lines[i].id`: `invalidLine`; `lines[i].articleId`: `required`, `notFound`, `duplicate`; `lines[i].quantity`, `lines[i].counts[j].quantity`: `invalidNumber`, `outOfRange`, `tooManyDecimals`, `notPositive` (delivery, transfer); `lines[i].counts[j].locationId`: `required`, `duplicate`, `notInMovement`; `lines[i].locationId`: `required`, `inactive`; `lines[i].enteredAs`: `required` |
-| Finalize | 409 `notDraft`, `noLines`, `incomplete {fields}` (`fields`: `vendor`, `locations` for a delivery; `source`, `destination` for a transfer; `reason`, `lineLocations` for a correction, where a line has no location), `zeroQuantity {lineIds}`, `articleDeleted {lineIds}`, `locationInactive {locationIds}`, `stockChanged {lines[{lineId, baseStock, currentStock}]}`, `insufficientStock {lines[{lineId, articleId, locationId, available}]}` |
-| Revert | 409 `notFinalized`, `alreadyReverted {movement {id, number, status}}` |
+| Save (`PUT`) | 409 `articleInactive {lineIds}` (lines that are new in this save, not in the stored draft, whose article is deactivated, C13; checked after `vendorMismatch`), 409 `vendorMismatch {lineIds}` (delivery: lines whose article belongs to another vendor than the movement's; checked after the field errors), 409 `headerLocked {fields}` (the stored draft has lines and the document still has lines, and a transfer's `sourceLocationId` / `destinationLocationId`, or a correction's `reasonId` (not on reverts) or `locationId` (a line at a location the draft's lines do not use) changed; checked before the field errors). The correction's location is stored on its lines only; the editor shows the lines' location as the header's |
+| Finalize | 409 `notDraft`, `noLines`, `incomplete {fields}` (`fields`: `vendor`, `locations` for a delivery; `source`, `destination` for a transfer; `reason`, `lineLocations` for a correction, where a line has no location), `zeroQuantity {lineIds}`, `articleDeleted {lineIds}`, `articleInactive {lineIds}` (any line with a deactivated article, also in revert drafts; checked with the articles locked, C13), `vendorMismatch {lineIds}` (delivery: an article moved to another vendor since it was added; checked with the articles locked), `directionNotAllowed {lineIds, direction}` (corrections: lines against the reason's allowed direction, checked against the reason as stored at that moment; not for reverts), `locationInactive {locationIds}`, `stockChanged {lines[{lineId, baseStock, currentStock}]}`, `insufficientStock {lines[{lineId, articleId, locationId, available}]}` |
+| Revert | 409 `notFinalized`, `alreadyReverted {movement {id, type, status, createdAt}}` |
+| Article manufacturer number (004) | `manufacturerNumber`: `tooLong` (above 50 after trimming); 409 `manufacturerNumberAssigned {manufacturerNumber, article {id, name}}` when another article of the vendor holds it (like `eanAssigned`) |
+| Article deactivate (004) | 409 `hasStock {stockTotal}` (total stock of the article is not 0) |
 | Article delete (004) | 409 `hasStockMovements {count}` (finalized movements) |
 | Vendor delete (002) | 409 `hasStockMovements {count}` (deliveries, any status) |
-| Lookup query | `input`: `required`, `tooLong` |
-| Article list (004) | `stock`: `invalidValue`; `stockLocationId`: `invalidValue` |
-| Movement list | `status`, `type`: `invalidValue`; ids: `invalidValue`; `page`: `outOfRange` |
+| Lookup query | `input`: `required`, `tooLong`; `mode`: `invalidValue` |
+| Article movements | `page`: `outOfRange` (below 1); a page beyond the last returns no items |
+| Article list (004) | `stock`: `invalidValue`; `stockLocationId`: `invalidValue`; `manufacturerNumber`: `tooLong` |
+| Movement list | `status` (still accepted, not sent by the page), `type`: `invalidValue`; ids: `invalidValue`; `page`: `outOfRange` |

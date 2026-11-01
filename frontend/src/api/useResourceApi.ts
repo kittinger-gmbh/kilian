@@ -15,8 +15,11 @@ export type ResourceResult =
   | { kind: "conflict" | "gone" | "failed" }
   | { kind: "invalid"; errors: Record<string, string[]> }
   | { kind: "inUse"; count: number }
-  /** Refused because articles still have stock at the location (409 `hasStock`); `count` is how many. */
-  | { kind: "hasStock"; count: number }
+  /**
+   * Refused because stock is left (409 `hasStock`): articles at a location (`count` is how many) or an article's total
+   * (`stockTotal`, not 0).
+   */
+  | { kind: "hasStock"; count: number; stockTotal?: number }
   /** Refused because the item is one of the seeded fixed reasons (409 `fixedReason`). */
   | { kind: "fixedReason" }
   /** Refused because articles still reference the item (409 `hasArticles`); `count` is how many. */
@@ -53,7 +56,7 @@ export function useResourceApi(base: string) {
         return { kind: "inUse", count: error.count ?? 0 };
       }
       if (error instanceof ConflictError && error.code === "hasStock") {
-        return { kind: "hasStock", count: error.count ?? 0 };
+        return { kind: "hasStock", count: error.count ?? 0, stockTotal: error.stockTotal };
       }
       if (error instanceof ConflictError && error.code === "fixedReason") {
         return { kind: "fixedReason" };

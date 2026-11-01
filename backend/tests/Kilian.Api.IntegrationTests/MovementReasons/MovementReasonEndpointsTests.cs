@@ -298,6 +298,95 @@ public sealed class MovementReasonEndpointsTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task Create_WithoutCorrectionDirection_DefaultsToBoth()
+    {
+        using var client = Admin();
+
+        var response = await client.PostAsJsonAsync(Url, new { name = Unique("Default") });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("both", (await ReadJson(response)).GetProperty("correctionDirection").GetString());
+    }
+
+    [Theory]
+    [InlineData("increase")]
+    [InlineData("decrease")]
+    public async Task Create_WithCorrectionDirection_StoresItAndListsIt(string direction)
+    {
+        using var client = Admin();
+        var name = Unique("Richtung");
+
+        var response = await client.PostAsJsonAsync(Url, new { name, correctionDirection = direction });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await ReadJson(response);
+        Assert.Equal(direction, created.GetProperty("correctionDirection").GetString());
+        var list = await ReadJson(await client.GetAsync(Url));
+        Assert.Equal(direction, list.EnumerateArray().Single(r => r.GetProperty("name").GetString() == name).GetProperty("correctionDirection").GetString());
+    }
+
+    [Fact]
+    public async Task Create_WithUnknownCorrectionDirection_Returns400()
+    {
+        using var client = Admin();
+
+        var response = await client.PostAsJsonAsync(Url, new { name = Unique("Falsch"), correctionDirection = "sideways" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["invalid"], Errors(await ReadJson(response), "correctionDirection"));
+    }
+
+    [Fact]
+    public async Task Update_ChangesCorrectionDirection_AndRecordsItInTheHistory()
+    {
+        using var client = Admin();
+        var reason = await CreateReason(client);
+
+        var response = await Send(client, HttpMethod.Put, $"{Url}/{reason.Id}", reason.ETag,
+            Json(JsonSerializer.Serialize(new { name = reason.Name, correctionDirection = "decrease" })));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("decrease", (await ReadJson(response)).GetProperty("correctionDirection").GetString());
+        var history = await ReadJson(await client.GetAsync($"{Url}/{reason.Id}/history"));
+        var changes = history.EnumerateArray().First().GetProperty("changes").EnumerateArray().ToArray();
+        var change = Assert.Single(changes);
+        Assert.Equal("correctionDirection", change.GetProperty("field").GetString());
+        Assert.Equal("both", change.GetProperty("old").GetString());
+        Assert.Equal("decrease", change.GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public async Task Update_WithoutCorrectionDirection_KeepsIt()
+    {
+        using var client = Admin();
+        var post = await client.PostAsJsonAsync(Url, new { name = Unique("Behalten"), correctionDirection = "increase" });
+        var etag = post.Headers.ETag!.Tag;
+        var id = (await ReadJson(post)).GetProperty("id").GetGuid();
+
+        var response = await Rename(client, id, Unique("Behalten neu"), etag);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("increase", (await ReadJson(response)).GetProperty("correctionDirection").GetString());
+    }
+
+    [Fact]
+    public async Task FixedReasons_AreListedWithDirectionBoth_AndRefuseChangingIt()
+    {
+        using var client = Admin();
+        var list = await ReadJson(await client.GetAsync(Url));
+        Assert.All(list.EnumerateArray().Where(r => r.GetProperty("fixedKind").ValueKind != JsonValueKind.Null),
+            r => Assert.Equal("both", r.GetProperty("correctionDirection").GetString()));
+        var before = await HistoryCount(PurchaseId);
+
+        var response = await Send(client, HttpMethod.Put, $"{Url}/{PurchaseId}", null,
+            Json("{\"name\":\"Einkauf\",\"correctionDirection\":\"decrease\"}"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("fixedReason", (await ReadJson(response)).GetProperty("code").GetString());
+        Assert.Equal(before, await HistoryCount(PurchaseId));
+    }
+
+    [Fact]
     public async Task Rename_WithStaleETag_Returns412()
     {
         using var client = Admin();

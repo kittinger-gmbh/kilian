@@ -407,6 +407,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/articles/{id}/stock-movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finalized movements that changed the stock of the article */
+        get: operations["listArticleStockMovements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/articles/{id}/history": {
         parameters: {
             query?: never;
@@ -522,7 +539,7 @@ export interface paths {
         };
         /** One reason with when (and, for managers, by whom) it was created and last changed */
         get: operations["getMovementReason"];
-        /** Rename; a fixed reason is refused with fixedReason */
+        /** Rename and set the correction direction; a fixed reason is refused with fixedReason */
         put: operations["updateMovementReason"];
         post?: never;
         /** Permanently delete a reason that no movement uses; a fixed reason is refused with fixedReason */
@@ -723,9 +740,8 @@ export interface components {
         Article: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            articleNumber: number | string;
             name: string;
+            manufacturerNumber: null | string;
             vendor: components["schemas"]["VendorRef"];
             category: components["schemas"]["CategoryRef"];
             /** Format: double */
@@ -740,9 +756,8 @@ export interface components {
         ArticleDetails: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            articleNumber: number | string;
             name: string;
+            manufacturerNumber: null | string;
             vendor: components["schemas"]["VendorRef"];
             category: components["schemas"]["CategoryRef"];
             /** Format: double */
@@ -764,6 +779,7 @@ export interface components {
         };
         ArticleInput: {
             name: null | string;
+            manufacturerNumber?: null | string;
             /** Format: uuid */
             vendorId: null | string;
             /** Format: uuid */
@@ -783,6 +799,25 @@ export interface components {
             /** Format: int32 */
             matchCount?: null | number | string;
         };
+        ArticleMovementPage: {
+            items: components["schemas"]["ArticleMovementRow"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            pageCount: number | string;
+            /** Format: int32 */
+            matchCount: number | string;
+        };
+        ArticleMovementRow: {
+            movement: components["schemas"]["MovementRef"];
+            /** Format: date-time */
+            finalizedAt: string;
+            reason: components["schemas"]["ReasonRef"];
+            location: components["schemas"]["LocationRef"];
+            change: components["schemas"]["Quantity"];
+        };
         ArticlePage: {
             items: components["schemas"]["Article"][];
             /** Format: int32 */
@@ -798,13 +833,14 @@ export interface components {
         };
         ArticleRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "eanAssigned" | "customRangeExhausted" | "hasStockMovements";
+            code: "eanAssigned" | "manufacturerNumberAssigned" | "customRangeExhausted" | "hasStock" | "hasStockMovements";
             count?: number;
+            stockTotal?: components["schemas"]["Quantity"];
             ean?: string;
+            manufacturerNumber?: string;
             article?: {
                 /** Format: uuid */
                 id: string;
-                articleNumber: number;
                 name: string;
             };
         };
@@ -895,6 +931,8 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
         };
+        /** @enum {string} */
+        CorrectionDirection: "both" | "increase" | "decrease";
         CurrentUser: {
             /** Format: uuid */
             id: string;
@@ -936,8 +974,6 @@ export interface components {
         LineArticle: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            articleNumber: number | string;
             name: string;
             isActive: boolean;
         };
@@ -956,9 +992,8 @@ export interface components {
         LookupArticle: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            articleNumber: number | string;
             name: string;
+            manufacturerNumber?: null | string;
             vendor: components["schemas"]["VendorRef"];
             categoryDisplayName?: string;
             isActive: boolean;
@@ -986,6 +1021,7 @@ export interface components {
             name: string;
             isActive: boolean;
             fixedKind: components["schemas"]["FixedKind"];
+            correctionDirection: components["schemas"]["CorrectionDirection"];
             etag: string;
         };
         MovementReasonDetails: {
@@ -994,23 +1030,30 @@ export interface components {
             name: string;
             isActive: boolean;
             fixedKind: components["schemas"]["FixedKind"];
+            correctionDirection: components["schemas"]["CorrectionDirection"];
             etag: string;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
         };
+        MovementReasonInput: {
+            name: null | string;
+            correctionDirection?: components["schemas"]["CorrectionDirection"];
+        };
         MovementRef: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            number: number | string;
+            type: components["schemas"]["MovementType"];
             status: components["schemas"]["MovementStatus"];
+            /** Format: date-time */
+            createdAt: string;
         };
         MovementRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "notDraft" | "notFinalized" | "alreadyReverted" | "noLines" | "incomplete" | "zeroQuantity" | "articleDeleted" | "locationInactive" | "stockChanged" | "insufficientStock";
+            code: "notDraft" | "notFinalized" | "alreadyReverted" | "noLines" | "incomplete" | "zeroQuantity" | "articleDeleted" | "locationInactive" | "stockChanged" | "insufficientStock" | "directionNotAllowed" | "vendorMismatch" | "headerLocked" | "articleInactive";
             fields?: string[];
             lineIds?: string[];
             locationIds?: string[];
+            direction?: components["schemas"]["CorrectionDirection"];
             movement?: components["schemas"]["MovementRef"];
             lines?: {
                 /** Format: uuid */
@@ -1124,8 +1167,6 @@ export interface components {
         StockMovement: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            number: number | string;
             type: components["schemas"]["MovementType"];
             status: components["schemas"]["MovementStatus"];
             reason: null | components["schemas"]["ReasonRef"];
@@ -1221,10 +1262,10 @@ export interface components {
         StockMovementListItem: {
             /** Format: uuid */
             id: string;
-            /** Format: int32 */
-            number: number | string;
             type: components["schemas"]["MovementType"];
             status: components["schemas"]["MovementStatus"];
+            /** Format: date-time */
+            createdAt: string;
             /** Format: date-time */
             date: string;
             reason: null | components["schemas"]["ReasonRef"];
@@ -1232,8 +1273,6 @@ export interface components {
             sources: components["schemas"]["LocationRef"][];
             destinations: components["schemas"]["LocationRef"][];
             totalQuantity: components["schemas"]["Quantity"];
-            createdBy?: null | string;
-            lastChangedBy?: null | string;
             revertedBy?: components["schemas"]["MovementRef"];
             etag?: string;
         };
@@ -3319,6 +3358,8 @@ export interface operations {
                 q?: string;
                 /** @description Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation. */
                 name?: string;
+                /** @description The manufacturer number (Herstellerartikelnummer) contains `manufacturerNumber`, ignoring capitalisation. */
+                manufacturerNumber?: string;
                 /** @description Vendor (GUID). */
                 vendorId?: string;
                 /** @description Category (GUID); a parent category includes its subcategories. */
@@ -3463,7 +3504,7 @@ export interface operations {
     lookupArticle: {
         parameters: {
             query?: {
-                /** @description Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by article number (exact first) and name (contains). */
+                /** @description Required, at most 200 characters. A valid EAN (8, 12 or 13 digits, spaces and hyphens ignored) is matched exactly; anything else by name (contains) or manufacturer number (contains, an exact match first). */
                 input?: string;
                 /** @description Vendor (GUID): restricts the matches to its articles; an EAN of another vendor's article is reported as `otherVendor`. */
                 vendorId?: string;
@@ -3809,6 +3850,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ArticleRefusal"];
+                };
+            };
             /** @description Precondition Failed */
             412: {
                 headers: {
@@ -3834,6 +3884,67 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listArticleStockMovements: {
+        parameters: {
+            query?: {
+                /** @description Page number from 1 (50 rows per page); beyond the last page the list is empty. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleMovementPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4438,7 +4549,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NameInput"];
+                "application/json": components["schemas"]["MovementReasonInput"];
             };
         };
         responses: {
@@ -4566,7 +4677,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NameInput"];
+                "application/json": components["schemas"]["MovementReasonInput"];
             };
         };
         responses: {

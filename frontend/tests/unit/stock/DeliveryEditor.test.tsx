@@ -4,17 +4,19 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 import { admin, json, renderAt } from "../detailsTestUtils";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Movement editor" and "Dialogs"; research R4, R9, R10, R12):
 //   - `/start/lieferung`: header (Lieferant select of active vendors, Lagerorte checkboxes of active locations, at
 //     least one); the lookup stays disabled with "Bitte zuerst Lieferant und Lagerort wählen." until both are chosen.
 //   - lines: one count column per chosen location, "Summe", remove button "{name} entfernen"; a deactivated article
-//     carries the badge "Deaktiviert" and the hint "Der Artikel ist deaktiviert."
+//     carries the badge "Deaktiviert" and the error "Artikel deaktiviert – bitte entfernen." (Abschließen stays disabled)
 //   - removing a location with counts asks "Lagerort entfernen?" first.
 //   - an article already in the list is focused and reported: „{name}“ ist bereits in der Liste.
 //   - footer "{lines} Artikel, Summe {total}"; action bar with the autosave status, "Verwerfen" (only once saved),
-//     "Abschließen"; the finalize dialog summarises "{lines} Artikel, insgesamt {total} Stück, in {locations}."
+//     "Abschließen" (disabled while the draft has problems, with the first problem as hint, linked by aria-describedby);
+//     the finalize dialog summarises "{lines} Artikel, insgesamt {total} Stück, in {locations}."
 //   - `?addArticle={id}` adds that article and focuses its first count; phones show the lines as cards.
 // Texts are the German wording of the contract; the editor's keys are added with the editor.
 
@@ -68,7 +70,6 @@ const locations = [
 
 const articleRef = (id: string, name: string, isActive = true) => ({
   id,
-  articleNumber: id === CANDLE ? 1043 : 1044,
   name,
   isActive,
 });
@@ -81,7 +82,6 @@ const line = (id: string, article: ReturnType<typeof articleRef>, counts: [strin
 });
 const draftOf = (lines: unknown[], locationIds = [REGAL, KELLER]) => ({
   id: MOVEMENT,
-  number: 1042,
   type: "delivery",
   status: "draft",
   reason: { id: "00000000-0000-7000-8000-000000000001", name: "Einkauf", fixedKind: "purchase" },
@@ -145,9 +145,16 @@ function serve(
   });
 }
 
-const headerVendor = () => screen.getByRole("combobox", { name: "Lieferant" });
+const headerVendor = () => screen.getByRole("combobox", { name: /^Lieferant/ });
+const finalizeButton = () =>
+  screen.getByRole("button", { name: "Abschließen" }) as HTMLButtonElement;
+/** The hint the disabled "Abschließen" points to (`aria-describedby`). */
+const finalizeHint = () => {
+  const id = finalizeButton().getAttribute("aria-describedby");
+  return id === null ? null : document.getElementById(id)?.textContent;
+};
 const lookupField = () =>
-  screen.getByRole("textbox", { name: "Artikel suchen (EAN, Artikelnummer oder Name)" });
+  screen.getByRole("textbox", { name: "Artikel suchen (EAN, Herstellerartikelnummer oder Name)" });
 
 beforeEach(() => {
   setViewport(false);
@@ -163,16 +170,8 @@ describe("Delivery editor (US2)", () => {
     serve();
     renderAt("/start/lieferung", user);
 
-    await waitFor(() =>
-      expect(
-        within(headerVendor())
-          .getAllByRole("option")
-          .map((o) => o.textContent),
-      ).toContain("Dekowelt"),
-    );
-    const options = within(headerVendor())
-      .getAllByRole("option")
-      .map((o) => o.textContent);
+    await waitFor(async () => expect(await optionTextsOf(headerVendor())).toContain("Dekowelt"));
+    const options = await optionTextsOf(headerVendor());
     expect(options).not.toContain("Altlast");
     expect(screen.getByRole("checkbox", { name: "Regal" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "Altlager" })).toBeNull();
@@ -180,7 +179,7 @@ describe("Delivery editor (US2)", () => {
     expect((lookupField() as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Bitte zuerst Lieferant und Lagerort wählen.")).toBeTruthy();
 
-    await userEvent.selectOptions(headerVendor(), "Dekowelt");
+    await chooseOption(headerVendor(), "Dekowelt");
     await userEvent.click(screen.getByRole("checkbox", { name: "Regal" }));
 
     await waitFor(() => expect((lookupField() as HTMLInputElement).disabled).toBe(false));
@@ -214,13 +213,13 @@ describe("Delivery editor (US2)", () => {
     expect(within(table).getByRole("button", { name: "Stumpenkerze rot entfernen" })).toBeTruthy();
   });
 
-  it("a deactivated article carries the badge and the hint", async () => {
+  it("a deactivated article carries the badge and the error", async () => {
     const old = articleRef(OLD, "Altware", false);
     serve({ draft: draftOf([line(LINE_PAPER, old, [[REGAL, 1]])]) });
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
 
     expect(await screen.findByText("Deaktiviert")).toBeTruthy();
-    expect(screen.getByText("Der Artikel ist deaktiviert.")).toBeTruthy();
+    expect(screen.getAllByText("Artikel deaktiviert – bitte entfernen.").length).toBeGreaterThan(0);
   });
 
   it("removing a location with counts asks first", async () => {
@@ -249,7 +248,6 @@ describe("Delivery editor (US2)", () => {
         kind: "ean",
         match: {
           id: CANDLE,
-          articleNumber: 1043,
           name: "Stumpenkerze rot",
           vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
           categoryDisplayName: "Kerzen",
@@ -291,19 +289,88 @@ describe("Delivery editor (US2)", () => {
     expect(await screen.findByText("2 Artikel, Summe 7,5")).toBeTruthy();
   });
 
-  it("the action bar offers Verwerfen only once the draft is saved, and Abschließen always", async () => {
+  it("the action bar offers Verwerfen only once the draft is saved; Abschließen waits for a complete draft", async () => {
     serve();
     renderAt("/start/lieferung", user);
     await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
 
-    expect(screen.getByRole("button", { name: "Abschließen" })).toBeTruthy();
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte Lieferant wählen.");
     expect(screen.queryByRole("button", { name: "Verwerfen" })).toBeNull();
 
-    await userEvent.selectOptions(headerVendor(), "Dekowelt");
+    await chooseOption(headerVendor(), "Dekowelt");
     await userEvent.click(screen.getByRole("checkbox", { name: "Regal" }));
 
     expect(await screen.findByText("Gespeichert", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Verwerfen" })).toBeTruthy();
+  });
+
+  it("Abschließen is disabled while the header is incomplete, and the hint names the first gap", async () => {
+    serve();
+    renderAt("/start/lieferung", user);
+    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte Lieferant wählen.");
+
+    await chooseOption(headerVendor(), "Dekowelt");
+    expect(finalizeHint()).toBe("Bitte Lagerorte wählen.");
+  });
+
+  it("Abschließen is disabled without lines and says so", async () => {
+    serve({ draft: draftOf([]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByText("Noch keine Artikel. Scannen oder suchen Sie oben einen Artikel.");
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte mindestens einen Artikel hinzufügen.");
+  });
+
+  it("Abschließen is disabled for a zero quantity and for text that is no number", async () => {
+    const candle = articleRef(CANDLE, "Stumpenkerze rot");
+    serve({ draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 0]])]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte mindestens eine Menge größer als 0 eingeben.");
+
+    const count = screen.getByRole("spinbutton", { name: "Regal: Menge Stumpenkerze rot" });
+    await userEvent.clear(count);
+    await userEvent.type(count, "x");
+
+    await waitFor(() => expect(finalizeButton().disabled).toBe(true));
+    expect(finalizeHint()).toBe("Bitte eine Zahl eingeben, z. B. 3 oder 2,5.");
+  });
+
+  it("Abschließen stays disabled until a typed decimal is confirmed in the dialog", async () => {
+    const candle = articleRef(CANDLE, "Stumpenkerze rot");
+    serve({ draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 1]])]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    const count = await screen.findByRole("spinbutton", { name: "Regal: Menge Stumpenkerze rot" });
+
+    await userEvent.clear(count);
+    await userEvent.type(count, "2,5");
+    expect(finalizeButton().disabled).toBe(true);
+    expect(finalizeHint()).toBe("Bitte die Kommazahl bestätigen.");
+
+    // Leaving the field asks for the confirmation; accepting it releases the draft.
+    await userEvent.tab();
+    const dialog = await screen.findByRole("alertdialog", { name: "Kommazahl bestätigen" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
+
+    await waitFor(() => expect(finalizeButton().disabled).toBe(false));
+    expect(finalizeHint()).toBeNull();
+  });
+
+  it("a complete draft enables Abschließen and shows no hint", async () => {
+    const candle = articleRef(CANDLE, "Stumpenkerze rot");
+    serve({ draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 2.5]])]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByText("1 Artikel, Summe 2,5");
+
+    expect(finalizeButton().disabled).toBe(false);
+    expect(finalizeButton().getAttribute("aria-describedby")).toBeNull();
   });
 
   it("the finalize dialog summarises the delivery", async () => {
@@ -336,7 +403,6 @@ describe("Delivery editor (US2)", () => {
       draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 2]])]),
       article: {
         id: PAPER,
-        articleNumber: 1044,
         name: "Geschenkpapier",
         vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
         isActive: true,

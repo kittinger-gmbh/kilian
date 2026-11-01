@@ -90,15 +90,24 @@ internal sealed class StockApi(KilianFactory factory)
     public Task<HttpResponseMessage> SetVendorActive(HttpClient admin, Guid id, string etag, bool isActive) =>
         admin.SendAsync(Json(HttpMethod.Put, $"{VendorsUrl}/{id}/active", new JsonObject { ["isActive"] = isActive }, etag));
 
-    /// <summary>An article of the seed's vendor carrying the given EANs (normalised or not); returns its id, number and ETag.</summary>
-    public async Task<(Guid Id, int Number, string ETag, string Name)> CreateArticle(HttpClient admin, ArticleApi.Seed seed, string? name = null, params string[] eans)
+    /// <summary>An article of the seed's vendor carrying the given EANs (normalised or not); returns its id, ETag and name.</summary>
+    public async Task<(Guid Id, string ETag, string Name)> CreateArticle(HttpClient admin, ArticleApi.Seed seed, string? name = null, params string[] eans)
     {
         var article = name ?? ArticleApi.UniqueName("Stumpenkerze");
         var overrides = new JsonObject { ["eans"] = new JsonArray(eans.Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()) };
         var response = await admin.PostAsJsonAsync(ArticlesUrl, ArticleApi.Body(seed, article, overrides));
         Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
         var body = await ArticleApi.ReadJson(response);
-        return (body.GetProperty("id").GetGuid(), body.GetProperty("articleNumber").GetInt32(), response.Headers.ETag!.Tag, article);
+        return (body.GetProperty("id").GetGuid(), response.Headers.ETag!.Tag, article);
+    }
+
+    /// <summary>An article of the seed's vendor with a manufacturer number (or none); returns its id.</summary>
+    public async Task<Guid> CreateArticleWithManufacturerNumber(HttpClient admin, ArticleApi.Seed seed, string name, string? manufacturerNumber)
+    {
+        var overrides = new JsonObject { ["manufacturerNumber"] = manufacturerNumber };
+        var response = await admin.PostAsJsonAsync(ArticlesUrl, ArticleApi.Body(seed, name, overrides));
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+        return (await ArticleApi.ReadJson(response)).GetProperty("id").GetGuid();
     }
 
     /// <summary>A document line: the client-made line id, the article and the counts per location (decimal text, so "2.5" stays exact).</summary>

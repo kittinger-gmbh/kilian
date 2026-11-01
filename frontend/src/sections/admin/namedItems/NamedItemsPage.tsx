@@ -14,6 +14,7 @@ import {
   confirmTexts,
   refusalText,
   text,
+  type CorrectionDirection,
   type NamedItemConfig,
   type NamedItemConfirmKind,
 } from "./namedItemConfig";
@@ -117,9 +118,17 @@ export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
   };
 
   /** Save of the dialog: a new item, or a rename with the ETag of the item as it was listed. */
-  const submit = async (name: string, current?: NamedItem): Promise<FormOutcome> => {
+  const submit = async (
+    name: string,
+    current?: NamedItem,
+    correctionDirection?: CorrectionDirection,
+  ): Promise<FormOutcome> => {
     if (current) {
-      const result = await resource.update(current.id, { name: name.trim() }, current.etag);
+      const result = await resource.update(
+        current.id,
+        correctionDirection ? { name: name.trim(), correctionDirection } : { name: name.trim() },
+        current.etag,
+      );
       if (result.kind === "saved") {
         success(text(config, "saved", { name: name.trim() }));
         closeDialog();
@@ -142,7 +151,7 @@ export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
       }
       return { kind: "failed" };
     }
-    const result = await create(name);
+    const result = await create(name, correctionDirection);
     if (result.kind === "saved") {
       success(text(config, "created", { name: result.item?.name ?? name.trim() }));
       closeDialog();

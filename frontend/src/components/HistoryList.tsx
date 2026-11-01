@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../i18n/de";
+import { Collapsible } from "./Collapsible";
 import { formatDate, formatTime } from "./formatStamp";
 import styles from "./HistoryList.module.css";
 
@@ -44,6 +45,8 @@ export interface HistorySectionProps extends HistoryFormat {
   loadHistory: () => Promise<HistoryEntry[]>;
   /** When it changes, the history is loaded again. */
   refreshKey?: string | number;
+  /** Folded on opening (guidelines 3k); the history is still loaded with the page. */
+  collapsible?: boolean;
 }
 
 type State =
@@ -178,15 +181,20 @@ export function HistoryList({
   );
 }
 
-/** Details page: the history is always shown (h2 + list) and loaded as soon as it is mounted. */
-export function HistorySection({ loadHistory, refreshKey, ...format }: HistorySectionProps) {
+/**
+ * Details page: the history is loaded as soon as it is mounted. By default it is always shown (h2 + list); with `collapsible` it is a
+ * collapsed section (guidelines 3k).
+ */
+export function HistorySection({
+  loadHistory,
+  refreshKey,
+  collapsible = false,
+  ...format
+}: HistorySectionProps) {
   const headingId = useId();
   const { state, loading, retry } = useHistory(true, loadHistory, refreshKey);
-  return (
-    <section className={styles.section} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.sectionTitle}>
-        {t("common.history.title")}
-      </h2>
+  const content = (
+    <>
       {loading && <p className={styles.status}>{t("loading")}</p>}
       {state.kind === "failed" && (
         <div className={styles.status}>
@@ -197,6 +205,17 @@ export function HistorySection({ loadHistory, refreshKey, ...format }: HistorySe
         </div>
       )}
       {state.kind === "loaded" && <HistoryList entries={state.entries} {...format} />}
+    </>
+  );
+  if (collapsible) {
+    return <Collapsible title={t("common.history.title")}>{content}</Collapsible>;
+  }
+  return (
+    <section className={styles.section} aria-labelledby={headingId}>
+      <h2 id={headingId} className={styles.sectionTitle}>
+        {t("common.history.title")}
+      </h2>
+      {content}
     </section>
   );
 }

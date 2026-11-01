@@ -47,7 +47,7 @@ public sealed class TransferTests : IClassFixture<KilianFactory>
         var seed = await _api.Articles.SeedMasterData(admin);
         var (source, _) = await _api.CreateLocation(admin);
         var (destination, _) = await _api.CreateLocation(admin);
-        var (article, _, _, _) = await _api.CreateArticle(admin, seed);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
         await _api.InsertFinalizedDelivery(seed.VendorId, article, source, stock);
         return new Scenario(seed, source, destination, article);
     }

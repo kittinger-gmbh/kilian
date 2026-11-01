@@ -27,7 +27,8 @@
   width: auto;
 }
 
-.table th.numeric {
+/* The default width of a number column; `:where` keeps it below a table's own column width (for example VK brutto). */
+.table :where(th.numeric) {
   width: 8rem;
 }
 
@@ -83,6 +84,16 @@
 
 .table th.actionsHeader {
   text-align: right;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* The filter row under the column headers (desktop and tablet): every control has its column's width. */
+.table thead tr.filterRow td {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-weight: 400;
+  vertical-align: top;
 }
 
 /* The cell stays a table cell (no flex) so its height and bottom border follow the tallest cell of
@@ -92,11 +103,13 @@
   white-space: nowrap;
 }
 
-.actions > button {
+/* Links (edit) and buttons alike: all sit on the middle line, so the icons line up across the row and
+   across rows. */
+.actions > * {
   vertical-align: middle;
 }
 
-.actions > button:not(:first-child) {
+.actions > *:not(:first-child) {
   margin-left: 0.5rem;
 }
 
@@ -189,7 +202,7 @@
     white-space: normal;
   }
 
-  .actions > button:not(:first-child) {
+  .actions > *:not(:first-child) {
     margin-left: 0;
   }
 }

@@ -5,17 +5,26 @@ info:
   description: |
     Endpoints added by feature 005. Extends the contracts of 001–004; the contract test merges `paths` and
     `components` of all features in folder order, and a later feature wins for a schema defined twice.
-    Redefined here: `Article` (+ `stockTotal`, `stockAtLocation`), `ArticleDetails` (+ `stock`),
-    `ArticleRefusal` (+ `hasStockMovements`), `MasterDataRefusal` (+ `hasStock`, `fixedReason`,
-    `hasStockMovements`), `HistoryEvent` (+ `finalized`), `HistoryChange` (+ stock fields), `Permission`
-    (+ stock permissions). Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`,
+    Redefined here: `Article` (+ `stockTotal`, `stockAtLocation`, `manufacturerNumber`; no `articleNumber`),
+    `ArticleDetails` (+ `stock`), `ArticleInput` (+ `manufacturerNumber`), `ArticleRefusal` (+
+    `manufacturerNumberAssigned`, `hasStock`, `hasStockMovements`; the article reference has no number),
+    `MasterDataRefusal` (+ `hasStock`, `fixedReason`, `hasStockMovements`), `HistoryEvent` (+ `finalized`),
+    `HistoryChange` (+ stock fields, `manufacturerNumber`), `Permission` (+ stock permissions). Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`,
     `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`, `ActiveInput`, `History`,
     `MasterDataNotFound`, `MasterDataPreconditionFailed`, `VendorRef`, `CategoryRef`, `ArticleEan`, `HistoryEntry`.
 
+    Amended 2026-11-01 (change plan C2–C5, C10): articles have no number (the database column stays, unused) and an
+    optional manufacturer number; movements have no number and are named by `type` and `createdAt`
+    (`MovementRef`); the lookup has `mode`; `GET /api/articles/{id}/stock-movements`; deactivating an article with
+    stock is refused (`hasStock`).
+
     Changed operations of earlier features (added to their contract files in the implementing PR, since
-    paths are not redefined here): `listArticles` gains the query parameters `stock` and `stockLocationId`;
-    `deleteArticle` gains `409 ArticleRefusal` code `hasStockMovements`; `deleteVendor`'s `409
-    MasterDataRefusal` may carry `hasStockMovements`.
+    paths are not redefined here): `listArticles` gains the query parameters `stock`, `stockLocationId` and
+    `manufacturerNumber` and sorts by name, then id; `createArticle` and `updateArticle` take
+    `manufacturerNumber` and may answer `409 ArticleRefusal` code `manufacturerNumberAssigned`;
+    `setArticleActive` may answer `409 ArticleRefusal` code `hasStock` when deactivating an article whose total stock
+    is not 0 (checked in the transaction, under the article lock); `deleteArticle` gains `409 ArticleRefusal`
+    code `hasStockMovements`; `deleteVendor`'s `409 MasterDataRefusal` may carry `hasStockMovements`.
 
     Permissions (research R1): locations need `stockLocations.view` to read and `stockLocations.manage` for
     everything else, reasons `movementReasons.view` / `.manage`, movements and the lookup
@@ -187,12 +196,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: createMovementReason
-      description: Permission `movementReasons.manage`. Same rules as `createStockLocation`.
+      description: Permission `movementReasons.manage`. Same rules as `createStockLocation`; a missing `correctionDirection` means `both`, an unknown value is 400 `invalid`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NameInput" }
+            schema: { $ref: "#/components/schemas/MovementReasonInput" }
       responses:
         "201":
           description: Created
@@ -225,13 +234,13 @@ paths:
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
     put:
       operationId: updateMovementReason
-      description: Permission `movementReasons.manage`. A fixed reason → 409 `fixedReason`.
+      description: Permission `movementReasons.manage`. A fixed reason → 409 `fixedReason` (also when only the direction would change). A missing `correctionDirection` leaves it unchanged; an unknown value is 400 `invalid`.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NameInput" }
+            schema: { $ref: "#/components/schemas/MovementReasonInput" }
       responses:
         "200":
           description: Saved
@@ -320,14 +329,15 @@ paths:
       summary: Open drafts and one page of finalized movements
       description: |
         Permission `stockMovements.view` (research R11). Filters apply to both sections. `open`: every
-        matching draft (at most 200), newest change first. `finalized`: newest finalization first, 50 per
-        page; a `page` beyond the last returns the last.
+        matching draft (at most 200), newest created first, ties by id (descending). `finalized`: newest
+        finalization first, ties by id (descending), 50 per page; a `page` beyond the last returns the last.
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [all, open, finalized], default: all } }
+        - { name: status, in: query, schema: { type: string, enum: [all, open, finalized], default: all }, description: "Kept for other clients; the Lagerbewegungen page does not send it (it shows both sections)" }
         - { name: type, in: query, schema: { $ref: "#/components/schemas/MovementType" } }
         - { name: reasonId, in: query, schema: { type: string, format: uuid } }
-        - { name: locationId, in: query, schema: { type: string, format: uuid }, description: "Delivery location, transfer source or destination, or correction line location" }
-        - { name: vendorId, in: query, schema: { type: string, format: uuid } }
+        - { name: fromLocationId, in: query, schema: { type: string, format: uuid }, description: "Von: the transfer source, or a correction location whose line decreases stock (the `sources` of the list item)" }
+        - { name: fromVendorId, in: query, schema: { type: string, format: uuid }, description: "Von: the vendor of a delivery; 400 `invalidValue` together with `fromLocationId`" }
+        - { name: toLocationId, in: query, schema: { type: string, format: uuid }, description: "Nach: a delivery location, the transfer destination, or a correction location whose line increases stock (the `destinations` of the list item)" }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       responses:
         "200":
@@ -398,7 +408,7 @@ paths:
       description: |
         Permission `stockMovements.edit`. Replaces header and lines with the document; the server writes only
         the differences (by line id) and records them in the history, merged into the caller's open entry
-        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`.
+        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`. A delivery line whose article belongs to another vendor → 409 `vendorMismatch` (`lineIds`); while the stored draft has lines and the document has lines, a changed transfer source or destination, or a changed correction reason or location → 409 `headerLocked` (`fields`).
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       requestBody:
         required: true
@@ -483,12 +493,17 @@ paths:
       operationId: lookupArticle
       summary: Scanner and search lookup for the movement editors
       description: |
-        Permission `stockMovements.view` (research R10). A valid EAN (8, 12 or 13 digits with check digit,
-        spaces and hyphens removed) is matched exactly; anything else by article number (exact, listed
-        first) and name (contains). `vendorId` restricts matches to that vendor (deliveries); an EAN on
-        another vendor's article is reported as `otherVendor`. Deactivated articles are included.
+        Permission `stockMovements.view` (research R10). With `mode=auto` a valid EAN (8, 12 or 13 digits with
+        check digit, spaces and hyphens removed) is matched exactly; anything else is a text search: articles whose
+        manufacturer number equals the input first, then those whose name or manufacturer number contains it
+        (ignoring capitalisation), by name. With `mode=text` the input is always a text search (no EAN
+        classification, never `invalidEan`). `vendorId` restricts matches to that vendor (deliveries); an EAN on
+        another vendor's article is reported as `otherVendor`. Deactivated articles are included and marked (the editors offer to reactivate them). A text search needs at least 3
+        characters after trimming (400 `input: tooShort`, also with `mode=text`; an EAN is exempt) and returns at most 20
+        articles with the total in `matchCount`. Articles have no number.
       parameters:
         - { name: input, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: mode, in: query, schema: { type: string, enum: [auto, text], default: auto }, description: "`text` forces the text search, for example after an EAN without a match (400 `invalidValue` for other values)" }
         - { name: vendorId, in: query, schema: { type: string, format: uuid } }
         - { name: locationId, in: query, schema: { type: string, format: uuid }, description: Adds `stockAtLocation` to every article }
       responses:
@@ -500,6 +515,30 @@ paths:
         "400": { $ref: "#/components/responses/StockValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ------------------------------------------------------------------ article stock movements
+  /api/articles/{id}/stock-movements:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: listArticleStockMovements
+      summary: Finalized movements that changed the stock of the article
+      description: |
+        Permission `stockMovements.view` (not `articles.view`: the rows are movements). One item per ledger row
+        (movement and location) of the article, newest finalization first, ties by ledger id descending; drafts
+        never appear. 50 per page; a `page` beyond the last returns no items; `page` below 1 → 400 `outOfRange`.
+        Unknown article → 404 (`MasterDataNotFound`).
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArticleMovementPage" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
 
 components:
   parameters:
@@ -591,15 +630,26 @@ components:
     FixedKind:
       type: [string, "null"]
       enum: [purchase, sale, transfer, reversal, null]
+    CorrectionDirection:
+      type: string
+      enum: [both, increase, decrease]
+      description: Which stock changes a correction with this reason may book; `both` on the fixed reasons.
     MovementReason:
       type: object
-      required: [id, name, isActive, fixedKind, etag]
+      required: [id, name, isActive, fixedKind, correctionDirection, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         isActive: { type: boolean }
         fixedKind: { $ref: "#/components/schemas/FixedKind" }
+        correctionDirection: { $ref: "#/components/schemas/CorrectionDirection" }
         etag: { type: string }
+    MovementReasonInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        correctionDirection: { $ref: "#/components/schemas/CorrectionDirection" }
     MovementReasonDetails:
       allOf:
         - $ref: "#/components/schemas/MovementReason"
@@ -624,17 +674,18 @@ components:
       example: 2.5
     MovementRef:
       type: object
-      required: [id, number, status]
+      description: A movement named by `type` and `createdAt` ("Lieferung vom 01.11.2026, 14:32"); movements have no number
+      required: [id, type, status, createdAt]
       properties:
         id: { type: string, format: uuid }
-        number: { type: integer }
+        type: { $ref: "#/components/schemas/MovementType" }
         status: { $ref: "#/components/schemas/MovementStatus" }
+        createdAt: { type: string, format: date-time }
     LineArticle:
       type: object
-      required: [id, articleNumber, name, isActive]
+      required: [id, name, isActive]
       properties:
         id: { type: string, format: uuid }
-        articleNumber: { type: integer }
         name: { type: string }
         isActive: { type: boolean }
     StockMovementLine:
@@ -670,10 +721,9 @@ components:
         by: { type: string }
     StockMovement:
       type: object
-      required: [id, number, type, status, reason, lines, created, lastChanged, etag]
+      required: [id, type, status, reason, lines, created, lastChanged, etag]
       properties:
         id: { type: string, format: uuid }
-        number: { type: integer, example: 1042 }
         type: { $ref: "#/components/schemas/MovementType" }
         status: { $ref: "#/components/schemas/MovementStatus" }
         reason:
@@ -740,13 +790,13 @@ components:
         - $ref: "#/components/schemas/StockMovementDocument"
     StockMovementListItem:
       type: object
-      required: [id, number, type, status, date, reason, sources, destinations, totalQuantity]
+      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity]
       properties:
         id: { type: string, format: uuid }
-        number: { type: integer }
         type: { $ref: "#/components/schemas/MovementType" }
         status: { $ref: "#/components/schemas/MovementStatus" }
-        date: { type: string, format: date-time, description: Finalized at; for drafts last changed at }
+        createdAt: { type: string, format: date-time, description: "Names the movement (with `type`); the list shows `date`" }
+        date: { type: string, format: date-time, description: Finalized at; for drafts created at }
         reason:
           oneOf:
             - $ref: "#/components/schemas/ReasonRef"
@@ -761,8 +811,6 @@ components:
           description: Delivery locations, transfer destination, or correction locations that increase
           items: { $ref: "#/components/schemas/LocationRef" }
         totalQuantity: { $ref: "#/components/schemas/Quantity", description: Sum of counts; corrections sum absolute changes }
-        createdBy: { type: string, description: Drafts only }
-        lastChangedBy: { type: string, description: Drafts only }
         revertedBy: { $ref: "#/components/schemas/MovementRef", description: "Finalized movements only: the revert draft or revert (the \"storniert\" marker of the list)" }
         etag: { type: string }
     StockMovementList:
@@ -793,9 +841,10 @@ components:
           properties:
             code:
               type: string
-              enum: [notDraft, notFinalized, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock]
-            fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields" }
-            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`" }
+              enum: [notDraft, notFinalized, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
+            fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields; `headerLocked`: the locked fields that changed (`sourceLocationId`, `destinationLocationId`, `reasonId`, `locationId`)" }
+            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`" }
+            direction: { $ref: "#/components/schemas/CorrectionDirection", description: "`directionNotAllowed`: the direction the reason allows (`increase` or `decrease`)" }
             locationIds: { type: array, items: { type: string, format: uuid }, description: "`locationInactive`" }
             movement: { $ref: "#/components/schemas/MovementRef", description: "`alreadyReverted`: the existing revert" }
             lines:
@@ -814,11 +863,11 @@ components:
 
     LookupArticle:
       type: object
-      required: [id, articleNumber, name, vendor, isActive, eans, stockTotal]
+      required: [id, name, vendor, isActive, eans, stockTotal]
       properties:
         id: { type: string, format: uuid }
-        articleNumber: { type: integer }
         name: { type: string }
+        manufacturerNumber: { type: [string, "null"] }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         categoryDisplayName: { type: string }
         isActive: { type: boolean }
@@ -829,24 +878,68 @@ components:
       type: object
       required: [kind]
       properties:
-        kind: { type: string, enum: [ean, text] }
+        kind: { type: string, enum: [ean, invalidEan, text], description: "`ean` without `match` and `otherVendor`: valid EAN, no article; `invalidEan`: 8, 12 or 13 digits (spaces and hyphens ignored) with a wrong check digit, not searched, nothing else set (never with `mode=text`)" }
         match: { $ref: "#/components/schemas/LookupArticle", description: "`ean`: the article with this EAN (of the vendor, if given)" }
-        otherVendor: { $ref: "#/components/schemas/LookupArticle", description: "`ean`: the EAN belongs to an article of another vendor" }
+        otherVendor: { $ref: "#/components/schemas/LookupArticle", description: "`ean`: the EAN belongs to an article of another vendor (never set for `text`)" }
         matches:
           type: array
           maxItems: 50
-          description: "`text`: exact article number first, then by name"
+          description: "`text`: exact manufacturer number first, then by name"
           items: { $ref: "#/components/schemas/LookupArticle" }
         matchCount: { type: integer, description: "`text`: all matches, also beyond 50" }
 
+    ArticleMovementRow:
+      type: object
+      required: [movement, finalizedAt, reason, location, change]
+      properties:
+        movement: { $ref: "#/components/schemas/MovementRef" }
+        finalizedAt: { type: string, format: date-time }
+        reason: { $ref: "#/components/schemas/ReasonRef" }
+        location: { $ref: "#/components/schemas/LocationRef" }
+        change: { $ref: "#/components/schemas/Quantity", description: "Signed change of the article's stock at the location" }
+    ArticleMovementPage:
+      type: object
+      required: [items, page, pageSize, pageCount, matchCount]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/ArticleMovementRow" }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, const: 50 }
+        pageCount: { type: integer, minimum: 1 }
+        matchCount: { type: integer, description: All rows of the article, over all pages }
+
     # ---------------------------------------------------- redefined from 002 / 004
+    ArticleInput:
+      type: object
+      required: [name, vendorId, categoryId, buyingPrice, sellingPrice, eans]
+      properties:
+        name: { type: string, maxLength: 200, example: Stumpenkerze rot }
+        manufacturerNumber:
+          type: [string, "null"]
+          maxLength: 50
+          description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
+        vendorId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
+        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        eans:
+          type: array
+          maxItems: 20
+          description: The complete EAN list after the save. 8, 12 (UPC-A) or 13 digits; spaces and hyphens allowed.
+          items: { type: string, example: "4006381333931" }
+        generateCustomEan:
+          type: boolean
+          default: false
+          description: Assign the next custom EAN (2100000…) in addition; refused if `eans` already holds a custom EAN.
     Article:
       type: object
-      required: [id, articleNumber, name, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, etag]
       properties:
         id: { type: string, format: uuid }
-        articleNumber: { type: integer, example: 1042 }
         name: { type: string }
+        manufacturerNumber: { type: [string, "null"], description: "Herstellerartikelnummer; `null` when none" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         category: { $ref: "#/components/schemas/CategoryRef" }
         buyingPrice: { type: number }
@@ -886,15 +979,17 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [eanAssigned, customRangeExhausted, hasStockMovements] }
+            code: { type: string, enum: [eanAssigned, customRangeExhausted, manufacturerNumberAssigned, hasStock, hasStockMovements] }
             count: { type: integer, description: "`hasStockMovements`: finalized movements of the article" }
-            ean: { type: string }
+            stockTotal: { $ref: "#/components/schemas/Quantity", description: "`hasStock`: the article's total stock (not 0); deactivation refused" }
+            ean: { type: string, description: "`eanAssigned`: the normalised EAN" }
+            manufacturerNumber: { type: string, description: "`manufacturerNumberAssigned`: the number as stored by the article that holds it" }
             article:
               type: object
-              required: [id, articleNumber, name]
+              description: "`eanAssigned`, `manufacturerNumberAssigned`: the article that carries it"
+              required: [id, name]
               properties:
                 id: { type: string, format: uuid }
-                articleNumber: { type: integer }
                 name: { type: string }
     MasterDataRefusal:
       allOf:
@@ -940,6 +1035,7 @@ components:
             - category
             - buyingPrice
             - sellingPrice
+            - manufacturerNumber
             - ean
             - locations
             - sourceLocation

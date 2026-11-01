@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 import { formatForDisplay } from "../../src/sections/articles/ean";
 
 // US4 of feature 004: edit an article, deactivate and reactivate it, and delete it (Admin only). A User
@@ -30,24 +31,19 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
 /** Picks an option by its text once the options have been loaded into the select. */
 async function choose(select: Locator, label: string) {
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        label,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label });
+  await chooseSearchable(select, label);
 }
 
 const random = () => Math.random().toString(36).slice(2, 7);
@@ -214,8 +210,8 @@ test.describe("Articles US4: edit, deactivate, reactivate and delete", () => {
       const nameField = page.getByRole("textbox", { name: t("articles.form.name") });
       const buying = page.getByRole("textbox", { name: t("articles.form.buyingPrice") });
       const selling = page.getByRole("textbox", { name: t("articles.form.sellingPrice") });
-      await expect(vendor).toHaveValue(seeded.vendorId);
-      await expect(category).toHaveValue(seeded.leafId);
+      await expect(vendor).toContainText(seeded.vendorName);
+      await expect(category).toContainText(seeded.categoryName);
       await expect(buying).toHaveValue("3,98");
       await expect(selling).toHaveValue("10,00");
 
@@ -233,6 +229,8 @@ test.describe("Articles US4: edit, deactivate, reactivate and delete", () => {
       // The details page confirms the save and shows one "Geändert" entry with the removed EAN.
       await expect(page.getByText(t("articles.saved", { name: renamed }))).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: renamed })).toBeVisible();
+      // The history is collapsed on opening.
+      await page.getByRole("button", { name: t("common.history.title") }).click();
       await expect(page.getByText(t("common.history.event.Changed"), { exact: true })).toHaveCount(
         1,
       );

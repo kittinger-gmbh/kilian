@@ -28,6 +28,7 @@ public enum ArticleStockFilter
 public sealed record ArticleCriteria(
     string? Search,
     IReadOnlyList<string> NameWords,
+    string? ManufacturerNumber,
     Guid? VendorId,
     Guid? CategoryId,
     decimal? SellingPriceFrom,
@@ -46,7 +47,7 @@ public sealed record ArticleCriteria(
 /// the valid parts only. An absent or blank parameter counts as absent; a repeated parameter uses its first value.
 /// </summary>
 /// <remarks>
-/// Field errors: <c>q</c> and <c>name</c> <c>tooLong</c> (over 200 characters), <c>name</c> <c>tooManyWords</c> (more than 10 words),
+/// Field errors: <c>q</c> and <c>name</c> <c>tooLong</c> (over 200 characters), <c>name</c> <c>tooManyWords</c> (more than 10 words), <c>manufacturerNumber</c> <c>tooLong</c> (over 50 characters),
 /// <c>vendorId</c> and <c>categoryId</c> <c>invalidValue</c> (not a GUID), <c>status</c> <c>invalidValue</c>, <c>page</c> and the price
 /// bounds <c>invalidNumber</c> (not a decimal, more than two decimals, or not a whole number for <c>page</c>) and <c>outOfRange</c>
 /// (price below 0 or above 99999.99; page below 1), and <c>rangeReversed</c> on the <c>…From</c> field when it is above the <c>…To</c>.
@@ -90,6 +91,13 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
         else if (nameWords.Count > MaxNameWords)
         {
             errors["name"] = ["tooManyWords"];
+        }
+
+        var manufacturerNumber = Text(query, "manufacturerNumber");
+        if (manufacturerNumber is { Length: > Article.ManufacturerNumberMaxLength })
+        {
+            errors["manufacturerNumber"] = ["tooLong"];
+            manufacturerNumber = null;
         }
 
         var vendorId = ParseGuid(query, "vendorId", errors);
@@ -147,7 +155,7 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
             }
         }
 
-        var criteria = new ArticleCriteria(search, nameWords, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, stock, stockLocationId, page);
+        var criteria = new ArticleCriteria(search, nameWords, manufacturerNumber, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, stock, stockLocationId, page);
         return new ArticleQuery(criteria, errors);
     }
 

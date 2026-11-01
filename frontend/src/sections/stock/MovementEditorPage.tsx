@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useId,
   useRef,
   useState,
   type CSSProperties,
@@ -25,19 +26,23 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import detailsStyles from "../../components/DetailsPage.module.css";
 import { formatDate } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { ArticleLookupField } from "./ArticleLookupField";
+import type { ArticlePrefill } from "./CreateArticlePrompt";
 import { FinalizeDialog } from "./FinalizeDialog";
 import { MovementDetailsPage } from "./MovementDetailsPage";
+import { movementName } from "./movementName";
 import { MovementLines } from "./MovementLines";
 import {
   cellKey,
   countsAt,
   emptyState,
   newLine,
+  problemText,
   problemsFromServer,
   correctionChange,
   quantityText,
@@ -46,6 +51,8 @@ import {
   toDocument,
   toEditorState,
   validate,
+  articleInactiveProblems,
+  vendorMismatchProblems,
   type EditorArticle,
   type EditorLine,
   type EditorState,
@@ -57,6 +64,7 @@ import { StockRefusalDialog, type StockRefusal } from "./StockRefusalDialog";
 import type {
   ArticleLookupResult,
   LocationRef,
+  LookupArticle,
   MovementReason,
   MovementStamp,
   MovementType,
@@ -89,7 +97,7 @@ type Lists =
  * The vendors, locations and movement reasons the headers offer (active ones; chosen deactivated ones are added by the header).
  * The reasons are only read by corrections, so their failure does not block the other types.
  */
-function useEditorLists(api: ApiClient): Lists {
+function useEditorLists(api: ApiClient) {
   const [lists, setLists] = useState<Lists>({ status: "loading" });
   useEffect(() => {
     let cancelled = false;
@@ -109,7 +117,17 @@ function useEditorLists(api: ApiClient): Lists {
       cancelled = true;
     };
   }, [api]);
-  return lists;
+
+  /** Reads the reasons again: a refused direction means a reason changed since this page loaded. */
+  const reloadReasons = useCallback(() => {
+    api.getJson<MovementReason[]>("/api/movement-reasons").then(
+      (reasons) =>
+        setLists((current) => (current.status === "ready" ? { ...current, reasons } : current)),
+      () => undefined,
+    );
+  }, [api]);
+
+  return { lists, reloadReasons };
 }
 
 /**
@@ -126,7 +144,7 @@ export function MovementEditorPage() {
     [client, account, scopes, onSessionExpired],
   );
   const movement = useMovement(api, id);
-  const lists = useEditorLists(api);
+  const { lists, reloadReasons } = useEditorLists(api);
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const dismissMessage = useCallback(() => setMessage(null), []);
 
@@ -153,6 +171,12 @@ export function MovementEditorPage() {
       if (error instanceof ConflictError && error.code === "notDraft") {
         movement.reload();
         setMessage({ tone: "warning", text: t("stock.conflict.finalized") });
+        return true;
+      }
+      if (error instanceof ConflictError && error.code === "headerLocked") {
+        // The header cannot change while lines exist (the fields are disabled then): show the stored draft, which has the old values.
+        movement.reload();
+        setMessage({ tone: "warning", text: t("stock.error.headerLocked") });
         return true;
       }
       return false;
@@ -204,6 +228,7 @@ export function MovementEditorPage() {
         onCreated={movement.markCreated}
         onFinalized={movement.replace}
         onRefusal={refusal}
+        onReasonsStale={reloadReasons}
       />
     );
   }
@@ -234,6 +259,8 @@ interface MovementEditorProps {
   onFinalized: (movement: StockMovement) => void;
   /** Answers the refusals of a draft (412, 404, `notDraft`); `true` when the page has handled them. */
   onRefusal: (error: unknown) => boolean;
+  /** Reads the movement reasons again (a `directionNotAllowed` refusal: the client check must match the server). */
+  onReasonsStale: () => void;
 }
 
 /**
@@ -277,6 +304,7 @@ function MovementEditor({
   onCreated,
   onFinalized,
   onRefusal,
+  onReasonsStale,
 }: MovementEditorProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -296,14 +324,20 @@ function MovementEditor({
   const [initialJson] = useState(() => JSON.stringify(toDocument(initial, () => true)));
   const pushed = useRef(initialJson);
   const decimals = useDecimalConfirm();
+  /**
+   * Lines of the last document the server confirmed (the loaded draft at first). The header stays locked while it had lines:
+   * the server compares with the stored draft, so removing the last line unlocks only once the empty draft is stored.
+   */
+  const [savedLineCount, setSavedLineCount] = useState(movement?.lines.length ?? 0);
   const [createdId, setCreatedId] = useState<string | null>(null);
-  const [number, setNumber] = useState<number | null>(movement ? Number(movement.number) : null);
   const [showProblems, setShowProblems] = useState(false);
   const [problemFocus, setProblemFocus] = useState(0);
   const [focusRequest, setFocusRequest] = useState<{ lineId: string; nonce: number } | null>(null);
   const focusNonce = useRef(0);
   const [removal, setRemoval] = useState<{ locationId: string; count: number } | null>(null);
   const [finalizeOpen, setFinalizeOpen] = useState(false);
+  /** The hint under "Abschließen" that names what is still missing. */
+  const finalizeHintId = useId();
   const [discardOpen, setDiscardOpen] = useState(false);
   const [refusal, setRefusal] = useState<StockRefusal | null>(null);
   /** Field errors of the last refused save or finalize; any change of the document clears them. */
@@ -311,23 +345,21 @@ function MovementEditor({
 
   const kind = movementKinds[state.type];
   const draftId = movement?.id ?? createdId;
-  // A revert draft is titled after the movement it reverts (US7): its type is read once from that movement.
+  // A revert draft is titled after the movement it reverts (US7).
   const revertOf = movement?.reverts ?? null;
-  const revertOfId = revertOf?.id ?? null;
-  const [revertedType, setRevertedType] = useState<MovementType | null>(null);
-  useEffect(() => {
-    if (revertOfId === null) return;
-    let cancelled = false;
-    api.getJson<StockMovement>(`/api/stock-movements/${encodeURIComponent(revertOfId)}`).then(
-      (original) => {
-        if (!cancelled) setRevertedType(original.type);
-      },
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [api, revertOfId]);
+
+  /** The server found lines whose article belongs to another vendor than the delivery's (save or finalize). */
+  const markVendorMismatch = (lineIds: readonly string[]) => {
+    const vendorName = vendors.find((v) => v.id === stateRef.current.vendorId)?.name ?? "";
+    setServerProblems(vendorMismatchProblems(lineIds, vendorName));
+    setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+  };
+
+  /** The server found lines with a deactivated article (save or finalize). */
+  const markArticleInactive = (lineIds: readonly string[]) => {
+    setServerProblems(articleInactiveProblems(lineIds));
+    setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+  };
 
   const autosave = useAutosave<StockMovementDocument>({
     type: state.type,
@@ -341,14 +373,24 @@ function MovementEditor({
       ownNavigation.current = `${LIST}/${id}`;
       void navigate(`${LIST}/${id}`, { replace: true });
     },
-    onSaved: ({ data }) => {
-      if (data?.number !== undefined) setNumber(Number(data.number));
+    onSaved: ({ data, document }) => {
+      setSavedLineCount((document as StockMovementDocument).lines.length);
       if (data?.created && data.lastChanged) {
         setStamps({ created: data.created, lastChanged: data.lastChanged });
       }
       if (data) mergeAvailable(data);
     },
     onError: (error) => {
+      if (error instanceof ConflictError && error.code === "articleInactive") {
+        // Like vendorMismatch: said at the lines, no retry until the document changes.
+        markArticleInactive(error.lineIds ?? []);
+        return true;
+      }
+      if (error instanceof ConflictError && error.code === "vendorMismatch") {
+        // Said at the lines; the document is not sent again until it changes (no retry), and "Abschließen" stays disabled.
+        markVendorMismatch(error.lineIds ?? []);
+        return true;
+      }
       if (error instanceof ValidationError) {
         const found = problemsFromServer(
           error.errors,
@@ -406,15 +448,16 @@ function MovementEditor({
     [change, isConfirmed, pushed],
   );
 
-  // Counts the server holds count as confirmed: a reload never asks again.
-  useEffect(() => {
-    for (const line of stateRef.current.lines) {
+  // Counts the server holds count as confirmed: a reload never asks again. Done before the first render, so `validate` sees them.
+  useState(() => {
+    for (const line of initial.lines) {
       for (const [locationId, text] of Object.entries(line.counts)) {
         const cell = readCell(text);
         if (cell.kind === "value") markConfirmed(cellKey(line.id, locationId), cell.value);
       }
     }
-  }, [markConfirmed]);
+    return true;
+  });
 
   const names = useMemo(() => {
     const map = new Map<string, string>();
@@ -425,21 +468,14 @@ function MovementEditor({
   const locationName = useCallback((locationId: string) => names.get(locationId) ?? "", [names]);
 
   const typeName = t(`stock.type.${state.type}`);
+  // A saved draft is named by type and creation time; before the first save the page has the title of its entry.
+  const movementTitle = stamps ? movementName(state.type, stamps.created.at) : null;
   const title =
     revertOf !== null
-      ? revertedType !== null
-        ? t("stock.revert.title", {
-            type: t(`stock.type.${revertedType}`),
-            number: revertOf.number,
-          })
-        : t("stock.revert.titleShort", { number: revertOf.number })
-      : number !== null
-        ? t("stock.title.draft", { type: typeName, number })
-        : kind
-          ? t(kind.titleKey)
-          : typeName;
+      ? t("stock.revert.title", { title: movementName(revertOf.type, revertOf.createdAt) })
+      : (movementTitle ?? (kind ? t(kind.titleKey) : typeName));
 
-  // The shell sets the title from the route; the movement's number comes later and wins (effects run after the shell's).
+  // The shell sets the title from the route; the movement's name comes later and wins (effects run after the shell's).
   useEffect(() => {
     queueMicrotask(() => {
       document.title = `${title} – KILIAN`;
@@ -486,14 +522,13 @@ function MovementEditor({
     if (addId === null || handledAdd.current === addId) return;
     handledAdd.current = addId;
     api
-      .getJson<{ id: string; articleNumber: number | string; name: string; isActive: boolean }>(
+      .getJson<{ id: string; name: string; isActive: boolean }>(
         `/api/articles/${encodeURIComponent(addId)}`,
       )
       .then(
         (article) => {
           addArticle({
             id: article.id,
-            articleNumber: Number(article.articleNumber),
             name: article.name,
             isActive: article.isActive,
           });
@@ -540,7 +575,23 @@ function MovementEditor({
   }
 
   const complete = kind.isReady(state);
-  const problems = [...(showProblems ? validate(state, isConfirmed) : []), ...serverProblems];
+  const clientProblems = validate(state, isConfirmed, reasons);
+  // What keeps "Abschließen" disabled: the client checks, and the server's field errors until the document changes.
+  const blocking: Problem[] = [...clientProblems, ...serverProblems];
+  // The hint names the first client problem. A server field error is already said at its field, so the hint points there.
+  const firstClient = clientProblems[0];
+  const finalizeHint = firstClient
+    ? problemText(firstClient)
+    : blocking.length > 0
+      ? t("stock.error.checkMarked")
+      : null;
+  // A change against the reason's direction is said at its line from the start, like the line's other own messages.
+  const problems = [
+    ...(showProblems
+      ? clientProblems
+      : clientProblems.filter((p) => p.code === "directionNotAllowed")),
+    ...serverProblems,
+  ];
 
   const patchHeader = (patch: HeaderPatch) => apply((previous) => ({ ...previous, ...patch }));
 
@@ -609,7 +660,7 @@ function MovementEditor({
       value: cell.value,
       // A confirmed decimal is released to autosave; whole numbers and known values were sent when they were typed.
       accept: () => {
-        if (heldBack) apply((previous) => previous);
+        if (heldBack) apply((previous) => ({ ...previous }));
       },
       correct: () => {
         input.focus();
@@ -618,8 +669,11 @@ function MovementEditor({
     });
   };
 
-  const removeLine = (lineId: string) =>
+  const removeLine = (lineId: string) => {
     apply((previous) => ({ ...previous, lines: previous.lines.filter((l) => l.id !== lineId) }));
+    // The header unlocks after the empty draft is stored: do not wait for the debounce.
+    if (stateRef.current.lines.length === 0) autosave.flush();
+  };
 
   /** Sends the recalculated lines of a `stockChanged` refusal and finalizes again (the user confirmed the new change). */
   const recalculate = async () => {
@@ -641,12 +695,31 @@ function MovementEditor({
     await finalize();
   };
 
-  const lookup = (input: string) => {
-    const query = new URLSearchParams({ input, ...kind.lookupParams(stateRef.current) });
+  const lookup = (input: string, mode?: "text") => {
+    const query = new URLSearchParams({
+      input,
+      ...kind.lookupParams(stateRef.current),
+      ...(mode ? { mode } : {}),
+    });
     return api.getJson<ArticleLookupResult>(`/api/articles/lookup?${query}`);
   };
 
-  const createArticle = async (prefill: { ean?: string; name?: string }) => {
+  /** Reactivates a deactivated article chosen in the lookup (C13): its current ETag first, then the status change. */
+  const reactivateArticle = async (article: LookupArticle): Promise<boolean> => {
+    try {
+      const current = await api.send("GET", `/api/articles/${encodeURIComponent(article.id)}`);
+      if (!current.etag) return false;
+      await api.send("PUT", `/api/articles/${encodeURIComponent(article.id)}/active`, {
+        body: { isActive: true },
+        etag: current.etag,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const createArticle = async (prefill: ArticlePrefill) => {
     // The draft must exist: the article form returns to it.
     const saved = await autosave.settle();
     const id = autosave.draft().id;
@@ -654,9 +727,14 @@ function MovementEditor({
       setMessage({ tone: "error", text: t("common.saveFailed") });
       return;
     }
+    // Exactly one preset: the EAN, the name or the manufacturer number that was searched.
     const query = new URLSearchParams({
       vendorId: stateRef.current.vendorId,
-      ...(prefill.ean ? { ean: prefill.ean } : { name: prefill.name ?? "" }),
+      ...("ean" in prefill
+        ? { ean: prefill.ean }
+        : "name" in prefill
+          ? { name: prefill.name }
+          : { manufacturerNumber: prefill.manufacturerNumber }),
       returnTo: `${LIST}/${id}`,
     });
     ownNavigation.current = "/artikelverwaltung/artikel/neu";
@@ -664,16 +742,6 @@ function MovementEditor({
   };
 
   const reasonName = reasons.find((reason) => reason.id === state.reasonId)?.name ?? "";
-
-  const requestFinalize = () => {
-    if (validate(stateRef.current, isConfirmed).length === 0) {
-      setFinalizeOpen(true);
-      return;
-    }
-    setShowProblems(true);
-    setProblemFocus((n) => n + 1);
-    setMessage({ tone: "error", text: t("stock.error.checkMarked") });
-  };
 
   const finalize = async (): Promise<boolean> => {
     const saved = await autosave.settle();
@@ -691,10 +759,7 @@ function MovementEditor({
       setFinalizeOpen(false);
       setMessage({
         tone: "success",
-        text: t("stock.finalized", {
-          type: t(`stock.type.${data.type}`),
-          number: Number(data.number),
-        }),
+        text: t("stock.finalized", { title: movementName(data.type, data.created.at) }),
       });
       onFinalized(data);
       return false;
@@ -726,6 +791,37 @@ function MovementEditor({
           return false;
         }
       }
+      if (error instanceof ConflictError && error.code === "articleInactive") {
+        setFinalizeOpen(false);
+        markArticleInactive(error.lineIds ?? []);
+        return false;
+      }
+      if (error instanceof ConflictError && error.code === "vendorMismatch") {
+        setFinalizeOpen(false);
+        markVendorMismatch(error.lineIds ?? []);
+        return false;
+      }
+      if (error instanceof ConflictError && error.code === "directionNotAllowed") {
+        // The reason's setting changed after this page loaded: the lines it names are marked like the client check would.
+        const reasonName = reasons.find((r) => r.id === stateRef.current.reasonId)?.name ?? "";
+        const direction = error.direction === "increase" ? "increase" : "decrease";
+        setFinalizeOpen(false);
+        setServerProblems(
+          (error.lineIds ?? []).map((lineId) => ({
+            code: "directionNotAllowed" as const,
+            lineId,
+            locationId:
+              stateRef.current.lines.find((line) => line.id === lineId)?.enteredAs === "newCount"
+                ? "newCount"
+                : "quantity",
+            direction,
+            reasonName,
+          })),
+        );
+        setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+        onReasonsStale();
+        return false;
+      }
       if (error instanceof ConflictError && error.code && FIXABLE.has(error.code)) {
         setFinalizeOpen(false);
         setShowProblems(true);
@@ -755,7 +851,7 @@ function MovementEditor({
       }
       return true;
     }
-    const text = t("stock.discarded", { type: typeName, number: number ?? "" });
+    const text = t("stock.discarded", { title: movementTitle ?? typeName });
     ownNavigation.current = LIST;
     void navigate(LIST, { state: { statusMessage: { tone: "success", text } } });
     return false;
@@ -773,6 +869,12 @@ function MovementEditor({
           </Link>
         ) : (
           title
+        )}
+        {draftId !== null && stamps && (
+          <>
+            {" "}
+            <span className={detailsStyles.badge}>{t("stock.status.draft")}</span>
+          </>
         )}
       </h1>
       {draftId !== null && stamps && (
@@ -793,6 +895,7 @@ function MovementEditor({
         canManageReasons={session.hasPermission("movementReasons.manage")}
         revert={revertOf !== null}
         disabled={false}
+        locked={state.lines.length > 0 || savedLineCount > 0}
         problems={problems.filter((p) => p.code === "incomplete" || p.code === "reasonNotAllowed")}
         onChange={patchHeader}
         onToggleLocation={toggleLocation}
@@ -803,13 +906,13 @@ function MovementEditor({
           addArticle(
             {
               id: article.id,
-              articleNumber: Number(article.articleNumber),
               name: article.name,
               isActive: article.isActive,
             },
             article.stockAtLocation ?? null,
           )
         }
+        onReactivate={session.hasPermission("articles.edit") ? reactivateArticle : undefined}
         onCreate={kind.canCreateArticle ? (prefill) => void createArticle(prefill) : undefined}
         vendorName={vendors.find((v) => v.id === state.vendorId)?.name}
         stockOf={kind.stockOf}
@@ -841,15 +944,28 @@ function MovementEditor({
             </>
           )}
         </div>
-        <div className={styles.actions}>
-          {draftId !== null && (
-            <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
-              {t("stock.action.discard")}
+        <div className={styles.finalizeGroup}>
+          <div className={styles.actions}>
+            {draftId !== null && (
+              <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
+                {t("stock.action.discard")}
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.finalize}
+              disabled={blocking.length > 0}
+              aria-describedby={finalizeHint !== null ? finalizeHintId : undefined}
+              onClick={() => setFinalizeOpen(true)}
+            >
+              {t("stock.action.finalize")}
             </button>
+          </div>
+          {finalizeHint !== null && (
+            <p id={finalizeHintId} className={styles.finalizeHint}>
+              {finalizeHint}
+            </p>
           )}
-          <button type="button" className={styles.finalize} onClick={requestFinalize}>
-            {t("stock.action.finalize")}
-          </button>
         </div>
       </div>
 
@@ -922,8 +1038,7 @@ function MovementEditor({
         open={discardOpen}
         title={t("stock.discard.title")}
         body={t(state.lines.length === 1 ? "stock.discard.body.one" : "stock.discard.body.other", {
-          type: typeName,
-          number: number ?? "",
+          title: movementTitle ?? typeName,
           lines: state.lines.length,
         })}
         confirmLabel={t("stock.discard.confirm")}

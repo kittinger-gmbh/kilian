@@ -60,10 +60,9 @@ function toBlockedBy(blocked: BlockedByWire | null | undefined): BlockedBy | und
   return label === undefined ? undefined : { type: blocked.type, id: blocked.id, label };
 }
 
-/** The article that already carries an EAN (409 `eanAssigned`). */
+/** The article that already carries an EAN or a manufacturer number (409 `eanAssigned`, `manufacturerNumberAssigned`). */
 export interface ArticleRef {
   id: string;
-  articleNumber: number;
   name: string;
 }
 
@@ -72,21 +71,18 @@ function toArticleRef(value: unknown): ArticleRef | undefined {
     return undefined;
   }
   const article = value as Partial<Record<keyof ArticleRef, unknown>>;
-  if (
-    typeof article.id !== "string" ||
-    typeof article.articleNumber !== "number" ||
-    typeof article.name !== "string"
-  ) {
+  if (typeof article.id !== "string" || typeof article.name !== "string") {
     return undefined;
   }
-  return { id: article.id, articleNumber: article.articleNumber, name: article.name };
+  return { id: article.id, name: article.name };
 }
 
 /** A movement named by a refusal (409 `alreadyReverted`). */
 export interface MovementRef {
   id: string;
-  number: number;
+  type: "delivery" | "transfer" | "correction";
   status: string;
+  createdAt: string;
 }
 
 /**
@@ -115,12 +111,20 @@ function toMovementRef(value: unknown): MovementRef | undefined {
   const movement = value as Partial<Record<keyof MovementRef, unknown>>;
   if (
     typeof movement.id !== "string" ||
-    typeof movement.number !== "number" ||
-    typeof movement.status !== "string"
+    (movement.type !== "delivery" &&
+      movement.type !== "transfer" &&
+      movement.type !== "correction") ||
+    typeof movement.status !== "string" ||
+    typeof movement.createdAt !== "string"
   ) {
     return undefined;
   }
-  return { id: movement.id, number: movement.number, status: movement.status };
+  return {
+    id: movement.id,
+    type: movement.type,
+    status: movement.status,
+    createdAt: movement.createdAt,
+  };
 }
 
 function toStockConflictLines(value: unknown): StockConflictLine[] | undefined {
@@ -145,9 +149,9 @@ function toStockConflictLines(value: unknown): StockConflictLine[] | undefined {
 
 /**
  * 409 without `errors`: a business conflict identified by `code` (`inUse`, `reactivationBlocked`,
- * `hasArticles`, `eanAssigned`, `customRangeExhausted`, and the stockkeeping refusals `hasStock`, `fixedReason`,
+ * `hasArticles`, `eanAssigned`, `manufacturerNumberAssigned`, `customRangeExhausted`, and the stockkeeping refusals `hasStock`, `fixedReason`,
  * `hasStockMovements`, `notDraft`, `notFinalized`, `alreadyReverted`, `noLines`, `incomplete`, `zeroQuantity`,
- * `articleDeleted`, `locationInactive`, `stockChanged`, `insufficientStock`).
+ * `articleDeleted`, `locationInactive`, `stockChanged`, `insufficientStock`, `directionNotAllowed`, `vendorMismatch`, `headerLocked`, `articleInactive`).
  */
 export class ConflictError extends ApiError {
   readonly code?: string;
@@ -157,14 +161,18 @@ export class ConflictError extends ApiError {
   readonly blockedBy?: BlockedBy;
   /** For `eanAssigned`: the normalised EAN that is already taken. */
   readonly ean?: string;
-  /** For `eanAssigned`: the article that carries the EAN. */
+  /** For `eanAssigned` and `manufacturerNumberAssigned`: the article that carries the EAN or the number. */
   readonly article?: ArticleRef;
-  /** For `incomplete`: the missing header fields (`vendorId`, `locationIds`, `sourceLocationId`, …). */
+  /** For `hasStock` of an article: the total stock that keeps it from being deactivated. */
+  readonly stockTotal?: number;
+  /** For `incomplete`: the missing header fields; for `headerLocked`: the locked fields that changed (`sourceLocationId`, `reasonId`, …). */
   readonly fields?: string[];
-  /** For `zeroQuantity` and `articleDeleted`: the lines concerned. */
+  /** For `zeroQuantity`, `articleDeleted` and `vendorMismatch`: the lines concerned. */
   readonly lineIds?: string[];
   /** For `locationInactive`: the inactive locations. */
   readonly locationIds?: string[];
+  /** For `directionNotAllowed`: the direction the reason allows (`increase` or `decrease`); `lineIds` are the lines against it. */
+  readonly direction?: string;
   /** For `alreadyReverted`: the movement that already reverts the one refused. */
   readonly movement?: MovementRef;
   /** For `stockChanged` and `insufficientStock`: the lines with their stock figures. */
@@ -174,12 +182,14 @@ export class ConflictError extends ApiError {
     detail: {
       code?: string;
       count?: number;
+      stockTotal?: number;
       blockedBy?: BlockedBy;
       ean?: string;
       article?: ArticleRef;
       fields?: string[];
       lineIds?: string[];
       locationIds?: string[];
+      direction?: string;
       movement?: MovementRef;
       lines?: StockConflictLine[];
     },
@@ -189,12 +199,14 @@ export class ConflictError extends ApiError {
     this.name = "ConflictError";
     this.code = detail.code;
     this.count = detail.count;
+    this.stockTotal = detail.stockTotal;
     this.blockedBy = detail.blockedBy;
     this.ean = detail.ean;
     this.article = detail.article;
     this.fields = detail.fields;
     this.lineIds = detail.lineIds;
     this.locationIds = detail.locationIds;
+    this.direction = detail.direction;
     this.movement = detail.movement;
     this.lines = detail.lines;
   }
@@ -357,12 +369,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         errors?: unknown;
         code?: unknown;
         count?: unknown;
+        stockTotal?: unknown;
         blockedBy?: unknown;
         ean?: unknown;
         article?: unknown;
         fields?: unknown;
         lineIds?: unknown;
         locationIds?: unknown;
+        direction?: unknown;
         movement?: unknown;
         lines?: unknown;
         etag?: unknown;
@@ -379,12 +393,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
           {
             code: typeof problem.code === "string" ? problem.code : undefined,
             count: typeof problem.count === "number" ? problem.count : undefined,
+            stockTotal: typeof problem.stockTotal === "number" ? problem.stockTotal : undefined,
             blockedBy: toBlockedBy(blocked),
             ean: typeof problem.ean === "string" ? problem.ean : undefined,
             article: toArticleRef(problem.article),
             fields: toStringArray(problem.fields),
             lineIds: toStringArray(problem.lineIds),
             locationIds: toStringArray(problem.locationIds),
+            direction: typeof problem.direction === "string" ? problem.direction : undefined,
             movement: toMovementRef(problem.movement),
             lines: toStockConflictLines(problem.lines),
           },

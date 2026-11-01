@@ -26,6 +26,8 @@ export interface HeaderProps {
   revert?: boolean;
   /** True while the lists load. */
   disabled: boolean;
+  /** The draft has lines: the vendor (delivery), source and destination (transfer), reason and location (correction) cannot change. */
+  locked: boolean;
   /** The `incomplete` problems to show (empty until the first attempt to finalize). */
   problems: readonly Problem[];
   onChange: (patch: HeaderPatch) => void;
@@ -97,14 +99,16 @@ export const movementKinds: Partial<Record<MovementType, MovementKind>> = {
     titleKey: "stock.correction.title",
     Header: CorrectionHeader,
     incompleteHint: "stock.correction.incompleteHint",
-    isReady: (state) => state.correctionLocationId !== "",
+    isReady: (state) => state.reasonId !== "" && state.correctionLocationId !== "",
     lookupParams: (state) => ({ locationId: state.correctionLocationId }),
     stockOf: "location",
     canCreateArticle: false,
     finalizeSummary: (state, names) =>
-      t("stock.finalize.summary.correction", {
-        lines: state.lines.length,
-        reason: names.reasonName,
-      }),
+      state.lines.length === 1
+        ? t("stock.finalize.summary.correction.one", { reason: names.reasonName })
+        : t("stock.finalize.summary.correction", {
+            lines: state.lines.length,
+            reason: names.reasonName,
+          }),
   },
 };

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import {
   ApiError,
   NetworkError,
@@ -42,16 +43,22 @@ export function useMovement(api: ApiClient, routeId: string | undefined): UseMov
   const created = useRef<string | null>(null);
   const lastRoute = useRef<string | undefined>(routeId);
   const loadedAttempt = useRef(attempt);
+  // The entry routes (`/start/lieferung`, `/start/umlagern`, ...) share this component: their path tells them apart.
+  const { pathname } = useLocation();
+  const entry = routeId === undefined ? pathname : undefined;
+  const lastEntry = useRef(entry);
 
   useEffect(() => {
     const previous = lastRoute.current;
     lastRoute.current = routeId;
+    const switchedEntry = entry !== undefined && entry !== lastEntry.current;
+    lastEntry.current = entry;
     const reloading = loadedAttempt.current !== attempt;
     loadedAttempt.current = attempt;
 
     if (routeId === undefined) {
-      if (previous !== undefined) {
-        // From a draft to an entry route (sidebar): a fresh, empty editor.
+      if (previous !== undefined || switchedEntry) {
+        // From a draft or another entry route (sidebar): a fresh, empty editor.
         created.current = null;
         setState({ status: "new" });
         setKey((k) => k + 1);
@@ -84,7 +91,7 @@ export function useMovement(api: ApiClient, routeId: string | undefined): UseMov
     return () => {
       cancelled = true;
     };
-  }, [api, routeId, attempt]);
+  }, [api, routeId, attempt, entry]);
 
   const markCreated = useCallback((id: string) => {
     created.current = id;

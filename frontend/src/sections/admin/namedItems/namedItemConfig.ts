@@ -12,13 +12,25 @@ export interface NamedItemConfig {
   listPath: "/admin/lagerorte" | "/admin/bewegungsgruende";
   /** Movement reasons: the four seeded reasons (`fixedKind` set) show the badge "Fest" and have no actions. */
   fixed: boolean;
+  /** Movement reasons: the setting "Erlaubt bei Korrekturen" (column, details field, dialog choice, history). */
+  correctionDirection: boolean;
 }
+
+/** Which stock changes a correction with a movement reason may book. */
+export type CorrectionDirection = "both" | "increase" | "decrease";
+
+export const correctionDirections: readonly CorrectionDirection[] = [
+  "both",
+  "increase",
+  "decrease",
+];
 
 export const stockLocationConfig: NamedItemConfig = {
   prefix: "stockLocations",
   base: "/api/stock-locations",
   listPath: "/admin/lagerorte",
   fixed: false,
+  correctionDirection: false,
 };
 
 export const movementReasonConfig: NamedItemConfig = {
@@ -26,6 +38,7 @@ export const movementReasonConfig: NamedItemConfig = {
   base: "/api/movement-reasons",
   listPath: "/admin/bewegungsgruende",
   fixed: true,
+  correctionDirection: true,
 };
 
 export type NamedItemConfirmKind = "delete" | "deactivate" | "reactivate";
@@ -60,9 +73,13 @@ export function historyFormat(config: NamedItemConfig): HistoryFormat {
     fieldLabels: {
       name: text(config, "history.field.name"),
       isActive: text(config, "history.field.isActive"),
+      ...(config.correctionDirection
+        ? { correctionDirection: text(config, "history.field.correctionDirection") }
+        : {}),
     },
     formatValue: (field: string, value: HistoryValue): string => {
       if (value === null) return "";
+      if (field === "correctionDirection") return directionText(String(value));
       if (field === "isActive")
         return t(value === true ? "common.status.active" : "common.status.inactive");
       return String(value);
@@ -71,9 +88,14 @@ export function historyFormat(config: NamedItemConfig): HistoryFormat {
 }
 
 /** The muted note under a fixed reason's name. */
-export function fixedNote(fixedKind: string | null | undefined): string {
+export function fixedNote(): string {
+  return t("movementReasons.fixed.note");
+}
+
+/** The German text of a correction direction ("Nur verringern (−)"). */
+export function directionText(direction: string): string {
   return t(
-    fixedKind === "sale" ? "movementReasons.fixed.note.sale" : "movementReasons.fixed.note.default",
+    `movementReasons.correctionDirection.${correctionDirections.includes(direction as CorrectionDirection) ? direction : "both"}` as MessageKey,
   );
 }
 

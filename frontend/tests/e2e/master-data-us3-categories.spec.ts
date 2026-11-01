@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -32,8 +33,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -94,25 +99,7 @@ async function addAccount(page: Page, number: number, name: string, rate: number
   await dialog.getByRole("textbox", { name: t("proceedsAccounts.form.name") }).fill(name);
   const select = dialog.getByRole("combobox", { name: t("proceedsAccounts.form.taxRate") });
   const wanted = rateLabel(rate).replace(NBSP, " ");
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some(
-            (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-          ),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  const value = await select.evaluate(
-    (el, text) =>
-      Array.from((el as HTMLSelectElement).options).find(
-        (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-      )?.value ?? "",
-    wanted,
-  );
-  await select.selectOption(value);
+  await chooseSearchable(select, wanted);
   await dialog.getByRole("button", { name: t("proceedsAccounts.form.save") }).click();
   await expect(dialog).toBeHidden();
 }
@@ -169,16 +156,7 @@ async function openCategories(page: Page) {
 async function selectAccount(dialog: Locator, number: number, name: string) {
   const select = accountSelect(dialog);
   const wanted = accountLabel(number, name);
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label: wanted });
+  await chooseSearchable(select, wanted);
 }
 
 async function addCategory(page: Page, name: string, number: number, accountName: string) {
@@ -239,7 +217,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     // Add dialog: only a placeholder preselected, name focused.
     await page.getByRole("button", { name: t("categories.add") }).click();
     await expect(nameField(addDialog(page))).toBeFocused();
-    await expect(accountSelect(addDialog(page))).toHaveValue("");
+    await expect(accountSelect(addDialog(page))).toContainText(t("categories.form.accountChoose"));
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
     await addDialog(page)
@@ -256,10 +234,8 @@ test.describe("Categories US3: maintain categories in two levels", () => {
       name: t("categories.form.addSubTitle", { parent }),
     });
     await expect(subDialog).toContainText(t("categories.form.parent", { parent }));
-    await expect.poll(() => accountSelect(subDialog).inputValue()).not.toBe("");
-    await expect(accountSelect(subDialog).locator("option:checked")).toHaveText(
-      accountLabel(a.number, a.name),
-    );
+    await expect(accountSelect(subDialog)).not.toHaveText(t("categories.form.accountChoose"));
+    await expect(accountSelect(subDialog)).toHaveText(accountLabel(a.number, a.name));
     await expectNoAxeViolations(page);
     await nameField(subDialog).fill(kerzen);
     await save(subDialog).click();
@@ -269,7 +245,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     );
 
     await action(page, "addSub", parent).click();
-    await expect.poll(() => accountSelect(subDialog).inputValue()).not.toBe("");
+    await expect(accountSelect(subDialog)).not.toHaveText(t("categories.form.accountChoose"));
     await nameField(subDialog).fill(kugeln);
     await save(subDialog).click();
     await expect(subDialog).toBeHidden();

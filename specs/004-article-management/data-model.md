@@ -7,12 +7,17 @@ Names in code, API and database are English (FR-038); German UI labels are in
 `ProceedsAccounts`, `Categories`, `HistoryEntries`) are described in
 [003's data model](../003-tax-accounts-categories/data-model.md); only additions are listed here.
 
+**Amended by 005 (2026-11-01)**: `ArticleNumber` is no longer part of the model's API (the column and its indexes stay in
+the database for one release, see the table); `ManufacturerNumber` is added; deactivating an article with stock is refused
+(`hasStock`). Details in [005's data model](../005-stockkeeping/data-model.md#article-004-changes-articles).
+
 ## Article (`Articles`)
 
 | Field | Type | Rules |
 |---|---|---|
 | `Id` | `uniqueidentifier`, PK | `Guid.CreateVersion7()` by the server; never changes |
-| `ArticleNumber` | `int`, `IDENTITY(1,1)`, unique index | Assigned by the database on insert; never changes, never reused (FR-004) |
+| `ArticleNumber` | `int`, `IDENTITY(1,1)`, unique index | **Amended by 005:** kept in the database for reversibility (a rollback to the previous image needs it), modelled as a shadow identity property with its indexes, never read or written by the code, not in the API or on any screen; dropping it is a follow-up once 005 runs in production (FR-004 as amended) |
+| `ManufacturerNumber` | `nvarchar(50) NULL`, collation `Latin1_General_100_CI_AS` | **Added by 005:** optional "Herstellerartikelnummer"; trimmed, 1–50 characters, any characters; empty is stored as `NULL`. Unique per vendor ignoring capitalisation: filtered unique index `(VendorId, ManufacturerNumber) WHERE ManufacturerNumber IS NOT NULL`; changing the vendor re-checks it (FR-004) |
 | `Name` | `nvarchar(200)`, collation `Latin1_General_100_CI_AS` | Trimmed; 1–200 characters; no control characters; not unique (FR-005) |
 | `VendorId` | `uniqueidentifier`, FK → `Vendors.Id`, `ON DELETE NO ACTION` | Required; on create or change the vendor must be active (FR-006) |
 | `CategoryId` | `uniqueidentifier`, FK → `Categories.Id`, `ON DELETE NO ACTION` | Required; on create or change the category must be active and a leaf (FR-006) |
@@ -21,9 +26,10 @@ Names in code, API and database are English (FR-038); German UI labels are in
 | `IsActive` | `bit` | `true` on create (FR-008) |
 | `RowVersion` | `rowversion` | Concurrency token and ETag; also bumped when only EANs change (research R7) |
 
-Indexes: unique `(ArticleNumber)`; `(Name, ArticleNumber) INCLUDE (VendorId, CategoryId, SellingPrice,
-BuyingPrice, IsActive)` for the list order and name search; `(VendorId, IsActive)`; `(CategoryId,
-IsActive)`.
+Indexes: unique `(ArticleNumber)` (kept, unused); `(Name, ArticleNumber) INCLUDE (VendorId, CategoryId, SellingPrice,
+BuyingPrice, IsActive)` (kept; after 005 the list order is name, then `Id`, served by an added `(Name, Id)` index with
+the same included columns); the filtered unique index on `(VendorId, ManufacturerNumber)`; `(VendorId, IsActive)`;
+`(CategoryId, IsActive)`.
 
 ## ArticleEan (`ArticleEans`)
 
@@ -52,6 +58,7 @@ article, in the same transaction; entries outlive the article.
 | Field (`changes[].field`) | Value |
 |---|---|
 | `name` | string |
+| `manufacturerNumber` | string (`null` for none; added by 005) |
 | `vendor` | snapshot `{ id, name }` |
 | `category` | snapshot `{ id, displayName }` |
 | `buyingPrice`, `sellingPrice` | number |
@@ -76,6 +83,7 @@ Field errors (`400`, `ValidationProblemDetails.errors`):
 | Field | Codes |
 |---|---|
 | `name` | `required`, `tooLong`, `invalidCharacters` |
+| `manufacturerNumber` | `tooLong` (above 50 characters after trimming; added by 005) |
 | `vendorId`, `categoryId` | `required` |
 | `buyingPrice`, `sellingPrice` | `required`, `outOfRange`, `tooManyDecimals` |
 | `eans` | `tooMany`, `customLimit` |
@@ -85,6 +93,7 @@ Field errors (`400`, `ValidationProblemDetails.errors`):
 | query: `sellingPriceFrom`… , `page` | `invalidNumber`, `outOfRange`, `rangeReversed` (on the `…From` field) |
 | query: `ean` | `invalidPattern` (only digits and `?`, 1–13 characters) |
 | query: `name` | `tooManyWords` (more than 10) |
+| query: `manufacturerNumber` | `tooLong` (above 50 characters; added by 005) |
 | query: `status` | `invalidValue` |
 
 State refusals (`409`):
@@ -93,7 +102,9 @@ State refusals (`409`):
 |---|---|
 | Vendor not found / deactivated | `errors.vendorId = ["notFound" \| "inactive"]` |
 | Category not found / deactivated / has subcategories | `errors.categoryId = ["notFound" \| "inactive" \| "notLeaf"]` |
-| EAN on another article | `code: eanAssigned`, `ean`, `article { id, articleNumber, name }` |
+| EAN on another article | `code: eanAssigned`, `ean`, `article { id, name }` |
+| Manufacturer number held by another article of the vendor (005) | `code: manufacturerNumberAssigned`, `manufacturerNumber`, `article { id, name }` |
+| Deactivate an article whose total stock is not 0 (005) | `code: hasStock`, `stockTotal` |
 | Custom range exhausted | `code: customRangeExhausted` |
 | Vendor or category delete, add subcategory beneath a leaf, with articles | `code: hasArticles`, `count` |
 
@@ -104,7 +115,7 @@ State refusals (`409`):
               │
               ▼
    ┌──────── Active ◄────────┐
-   │  deactivate │ reactivate │   (articles.edit, If-Match, confirmation)
+   │  deactivate │ reactivate │   (articles.edit, If-Match, confirmation; deactivate refused while stock ≠ 0, 005)
    │             ▼            │
    │         Deactivated ─────┘
    │             │

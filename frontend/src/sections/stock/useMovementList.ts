@@ -4,15 +4,30 @@ import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
 import type { MovementType, StockMovementList } from "./types";
 
-/** The filters of the list, as they live in the address (`/start/lagerbewegungen?status=…`). */
+/** The filters of the list, as they live in the address (`/start/lagerbewegungen?type=…`). */
 export interface MovementCriteria {
-  status: "all" | "open" | "finalized";
   type?: MovementType;
   reasonId?: string;
-  locationId?: string;
-  vendorId?: string;
+  /** Von: a location (transfer source, correction decrease) or a vendor (delivery); at most one of the two. */
+  fromLocationId?: string;
+  fromVendorId?: string;
+  /** Nach: a location. */
+  toLocationId?: string;
   page: number;
 }
+
+/** The parameters of the address that `apply` sets: `from` is `location:<id>` or `vendor:<id>`, `to` is a location id. */
+export type MovementChange = Partial<
+  Record<"type" | "reasonId" | "from" | "to" | "page", string | undefined>
+>;
+
+/** The value of the Von select for the criteria: `location:<id>`, `vendor:<id>` or `all`. */
+export const fromValueOf = (criteria: MovementCriteria) =>
+  criteria.fromLocationId
+    ? `location:${criteria.fromLocationId}`
+    : criteria.fromVendorId
+      ? `vendor:${criteria.fromVendorId}`
+      : "all";
 
 export type ListLoad =
   | { status: "loading" }
@@ -20,24 +35,24 @@ export type ListLoad =
   | { status: "error"; network: boolean; traceId?: string };
 
 const TYPES: readonly MovementType[] = ["delivery", "transfer", "correction"];
-const STATUSES = ["all", "open", "finalized"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The typed criteria of an address; unknown or malformed values fall back to "no filter" (the server answers the same). */
 export function criteriaOf(params: URLSearchParams): MovementCriteria {
-  const status = params.get("status");
   const type = params.get("type");
   const id = (key: string) => {
     const value = params.get(key);
     return value && UUID.test(value) ? value : undefined;
   };
   const page = Number(params.get("page"));
+  const from = /^(location|vendor):(.+)$/.exec(params.get("from") ?? "");
+  const fromId = from?.[2] && UUID.test(from[2]) ? from[2] : undefined;
   return {
-    status: STATUSES.find((s) => s === status) ?? "all",
     type: TYPES.find((s) => s === type),
     reasonId: id("reasonId"),
-    locationId: id("locationId"),
-    vendorId: id("vendorId"),
+    fromLocationId: from?.[1] === "location" ? fromId : undefined,
+    fromVendorId: from?.[1] === "vendor" ? fromId : undefined,
+    toLocationId: id("to"),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
 }
@@ -45,26 +60,30 @@ export function criteriaOf(params: URLSearchParams): MovementCriteria {
 /** The query string sent to the list: only the set criteria, in a fixed order. */
 export function queryOf(criteria: MovementCriteria): string {
   const query = new URLSearchParams();
-  if (criteria.status !== "all") query.set("status", criteria.status);
   if (criteria.type) query.set("type", criteria.type);
   if (criteria.reasonId) query.set("reasonId", criteria.reasonId);
-  if (criteria.locationId) query.set("locationId", criteria.locationId);
-  if (criteria.vendorId) query.set("vendorId", criteria.vendorId);
+  if (criteria.fromLocationId) query.set("fromLocationId", criteria.fromLocationId);
+  if (criteria.fromVendorId) query.set("fromVendorId", criteria.fromVendorId);
+  if (criteria.toLocationId) query.set("toLocationId", criteria.toLocationId);
   if (criteria.page > 1) query.set("page", String(criteria.page));
   return query.toString();
 }
 
 export const hasFilters = (criteria: MovementCriteria) =>
-  criteria.status !== "all" ||
-  Boolean(criteria.type || criteria.reasonId || criteria.locationId || criteria.vendorId);
+  Boolean(
+    criteria.type ||
+    criteria.reasonId ||
+    criteria.fromLocationId ||
+    criteria.fromVendorId ||
+    criteria.toLocationId,
+  );
 
 export function filterCountOf(criteria: MovementCriteria): number {
   return [
-    criteria.status !== "all",
     criteria.type,
     criteria.reasonId,
-    criteria.locationId,
-    criteria.vendorId,
+    criteria.fromLocationId ?? criteria.fromVendorId,
+    criteria.toLocationId,
   ].filter(Boolean).length;
 }
 
@@ -108,10 +127,12 @@ export function useMovementList() {
 
   /** Sets (or with `undefined` removes) the given criteria; any change except the page starts again at page 1. */
   const apply = useCallback(
-    (change: Partial<Record<keyof MovementCriteria, string | undefined>>) => {
+    (change: MovementChange) => {
       setParams(
         (current) => {
           const next = new URLSearchParams(current);
+          // The status filter is gone; an old address drops it with the first change.
+          next.delete("status");
           for (const [key, value] of Object.entries(change)) {
             if (value === undefined || value === "" || value === "all") next.delete(key);
             else next.set(key, value);
