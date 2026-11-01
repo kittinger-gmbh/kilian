@@ -89,6 +89,12 @@ public static class TestAuthExtensions
         {
             var parameters = options.TokenValidationParameters;
             parameters.IssuerSigningKeys = (parameters.IssuerSigningKeys ?? []).Append(key.Key).ToArray();
+
+            // Registered after AddJwtBearer's own post-configure, so the OIDC ConfigurationManager already exists here. Drop it:
+            // the test key is the only signer, and the handler must not fetch Entra metadata (it can stall requests for seconds).
+            options.ConfigurationManager = null;
+            options.Authority = null;
+            options.MetadataAddress = null!;
         });
         return true;
     }
