@@ -52,7 +52,7 @@ async function create(
 
 /**
  * A proceeds account number is unique within 4000–4999, and every spec draws from that range: a number taken by an earlier
- * run or another spec is drawn again (400), up to 20 times.
+ * run or another spec is drawn again (409, duplicate number), up to 20 times.
  */
 async function createAccount(
   request: APIRequestContext,
@@ -64,7 +64,11 @@ async function createAccount(
     headers,
     data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
   });
-  for (let attempt = 1; response.status() === 400 && attempt < 20; attempt++) {
+  for (
+    let attempt = 1;
+    (response.status() === 400 || response.status() === 409) && attempt < 20;
+    attempt++
+  ) {
     response = await request.post("/api/proceeds-accounts", {
       headers,
       data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
