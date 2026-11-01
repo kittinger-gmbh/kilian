@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // Feature 005, US3 Independent Test: a draft survives a reload, can be continued from the list and discarded; a second
 // browser context that edits the same draft produces the conflict warning (spec US3, ui-routes "Conflicts").
@@ -96,9 +97,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   const account = await createAccount(
     request,
     headers,

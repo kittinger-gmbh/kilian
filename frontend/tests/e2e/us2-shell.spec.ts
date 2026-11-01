@@ -95,17 +95,21 @@ async function expectOnlyGermanTexts(page: Page) {
     t("start.welcome", { name: ADMIN_NAME }),
     ADMIN_NAME,
   ]);
-  // Table rows hold data that earlier specs seeded (article names, prices), not UI text.
-  const text = await page.evaluate(() => {
+  // Table rows and page buttons hold data that earlier specs seeded (article names, prices, page numbers), not UI text.
+  const pagination = t("pagination.label");
+  const text = await page.evaluate((paginationLabel) => {
     const body = document.body.cloneNode(true) as HTMLElement;
-    body.querySelectorAll("tbody").forEach((rows) => rows.remove());
+    body
+      .querySelectorAll(`tbody, nav[aria-label="${paginationLabel}"]`)
+      .forEach((data) => data.remove());
     document.body.after(body);
     const visible = body.innerText;
     body.remove();
     return visible;
-  });
+  }, pagination);
+  // Header cells come as one line separated by tabs.
   const lines = text
-    .split("\n")
+    .split(/[\n\t]/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   // The release version is a SHA that differs per build: allow the version lines by pattern.
@@ -117,12 +121,14 @@ async function expectOnlyGermanTexts(page: Page) {
   const countTexts = Object.entries(de)
     .filter(([key]) => key.startsWith("adminTiles.") || key.startsWith("stock.tile."))
     .map(([, text]) => text.replace("{count}", "\\d+"));
-  // The article list counts its rows ("130 von 131 Artikeln · Seite 1 von 3").
+  // The article list counts its rows ("130 von 131 Artikeln · Seite 1 von 3"); its column filters are labelled
+  // "Filter {column}" for screen readers.
   const number = (text: string) => text.replace(/\{\w+\}/g, "\\d+");
   const articleCount = `(?:${["articles.count.all", "articles.count.one", "articles.count.some"]
     .map((key) => number(de[key as keyof typeof de]))
     .join("|")})(?: · ${number(de["articles.count.page"])})?`;
-  const countLine = new RegExp(`^(?:${[...countTexts, articleCount].join("|")})$`);
+  const filterLabel = t("filter.label", { name: ".+" });
+  const countLine = new RegExp(`^(?:${[...countTexts, articleCount, filterLabel].join("|")})$`);
   const unknown = lines.filter(
     (line) => !allowed.has(line) && !versionLine.test(line) && !countLine.test(line),
   );

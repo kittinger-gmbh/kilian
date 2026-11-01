@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
 import { formatForDisplay } from "../../src/sections/articles/ean";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US4 of feature 004: edit an article, deactivate and reactivate it, and delete it (Admin only). A User
 // edits name, prices and EANs in one save and the history gets one entry; a second browser context
@@ -99,9 +100,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";

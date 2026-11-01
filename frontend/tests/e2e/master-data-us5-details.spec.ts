@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
-import { freeAccountNumbers } from "./freeAccountNumbers";
+import { freeAccountNumbers, freeTaxRates } from "./freeMasterData";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // US5: details pages of tax rates, accounts and categories.
@@ -40,15 +40,6 @@ async function expectNoHorizontalScroll(page: Page) {
 }
 
 const random = () => Math.random().toString(36).slice(2, 7);
-
-/** A rate in 0.01 .. 99.99 that is not 7,5 / 10 / 20 and is very unlikely to exist already. */
-function uniqueRate(): number {
-  let cents: number;
-  do {
-    cents = 1 + Math.floor(Math.random() * 9998);
-  } while ([750, 1000, 2000].includes(cents));
-  return cents / 100;
-}
 
 /** Two consecutive account numbers 4000..4999 that are still free, and unique names. */
 async function uniqueAccounts(page: Page) {
@@ -157,7 +148,7 @@ const inactiveSwitch = (page: Page) => page.getByRole("switch", { name: t("commo
 
 /** Sets up one rate, one account and (in the page) a parent with three subcategories. */
 async function setUp(page: Page) {
-  const rate = uniqueRate();
+  const [rate] = (await freeTaxRates(page, 1)) as [number];
   const [a] = (await uniqueAccounts(page)) as [{ number: number; name: string }, unknown];
   const tag = random();
   const parent = `E2E Weihnachten ${tag}`;
