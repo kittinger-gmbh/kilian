@@ -34,7 +34,8 @@ public sealed class CreateArticleTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var article = await ReadJson(response);
         var id = article.GetProperty("id").GetGuid();
-        Assert.True(article.GetProperty("articleNumber").GetInt32() > 0);
+        Assert.False(article.TryGetProperty("articleNumber", out _));
+        Assert.Equal(JsonValueKind.Null, article.GetProperty("manufacturerNumber").ValueKind);
         Assert.Equal(name, article.GetProperty("name").GetString());
         Assert.Equal(seed.VendorId, article.GetProperty("vendor").GetProperty("id").GetGuid());
         Assert.StartsWith("Dekowelt", article.GetProperty("vendor").GetProperty("name").GetString());
@@ -57,20 +58,6 @@ public sealed class CreateArticleTests : IClassFixture<KilianFactory>
         Assert.Equal(etag.Tag, article.GetProperty("etag").GetString());
         Assert.NotNull(response.Headers.Location);
         Assert.EndsWith($"/api/articles/{id}", response.Headers.Location.ToString());
-    }
-
-    [Fact]
-    public async Task Create_ArticleNumbersAscend()
-    {
-        using var admin = Admin();
-        var seed = await _api.SeedMasterData(admin);
-
-        var first = await admin.PostAsJsonAsync(Url, Body(seed));
-        var second = await admin.PostAsJsonAsync(Url, Body(seed));
-        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
-
-        Assert.True((await ReadJson(second)).GetProperty("articleNumber").GetInt32() > (await ReadJson(first)).GetProperty("articleNumber").GetInt32());
     }
 
     [Fact]

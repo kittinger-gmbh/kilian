@@ -21,7 +21,7 @@ export type EanFieldError =
   | {
       kind: "assigned";
       ean: string;
-      article: { id: string; name: string; articleNumber: number };
+      article: { id: string; name: string };
     };
 
 export interface EanListValue {
@@ -43,7 +43,6 @@ function AssignedText({ error }: { error: Extract<EanFieldError, { kind: "assign
   const [before, after] = t("articles.ean.error.assigned", {
     ean: error.ean,
     name: "\u0001",
-    number: String(error.article.articleNumber),
   }).split("\u0001");
   return (
     <>

@@ -17,6 +17,7 @@ interface EanSnapshot {
 export const articleHistoryFormat: HistoryFormat = {
   fieldLabels: {
     name: t("articles.form.name"),
+    manufacturerNumber: t("articles.form.manufacturerNumber"),
     vendor: t("articles.form.vendor"),
     category: t("articles.form.category"),
     buyingPrice: t("articles.form.buyingPrice"),

@@ -7,6 +7,7 @@ import { formatEuro } from "../../../src/sections/articles/formatEuro";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { json, renderAt, text } from "../detailsTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Artikelliste"; research R4):
 //   - `/artikelverwaltung/artikel` (permission `articles.view`) renders the h1 "Artikelliste" inside the
@@ -94,13 +95,14 @@ const categories = [
 /** An article as the list returns it (`Article`, no EANs). */
 interface Row {
   id: string;
-  articleNumber: number;
   name: string;
+  manufacturerNumber: string | null;
   vendor: { id: string; name: string; isActive: boolean };
   category: { id: string; displayName: string; isActive: boolean };
   buyingPrice: number;
   sellingPrice: number;
   isActive: boolean;
+  stockTotal: number;
   etag: string;
 }
 
@@ -108,6 +110,7 @@ function row(
   n: number,
   options: {
     name?: string;
+    manufacturerNumber?: string | null;
     vendor?: string;
     category?: string;
     active?: boolean;
@@ -118,8 +121,8 @@ function row(
   const categoryRecord = categories.find((item) => item.id === (options.category ?? KERZEN))!;
   return {
     id: `0195f6a0-0000-7000-8000-${String(n).padStart(12, "0")}`,
-    articleNumber: 1000 + n,
     name: options.name ?? `Artikel ${String(n).padStart(3, "0")}`,
+    manufacturerNumber: options.manufacturerNumber ?? null,
     vendor: { id: vendorRecord.id, name: vendorRecord.name, isActive: vendorRecord.isActive },
     category: {
       id: categoryRecord.id,
@@ -129,6 +132,7 @@ function row(
     buyingPrice: 3.98,
     sellingPrice: options.sellingPrice ?? 9.9,
     isActive: options.active ?? true,
+    stockTotal: 0,
     etag: '"1"',
   };
 }
@@ -216,11 +220,11 @@ async function ready() {
 }
 
 const searchBox = () => screen.getByRole("searchbox", { name: "Artikel suchen" });
-const nameField = () => screen.getByRole("textbox", { name: "Name" });
-const vendorSelect = () => screen.getByRole("combobox", { name: "Lieferant" });
-const categorySelect = () => screen.getByRole("combobox", { name: "Kategorie" });
-const priceFrom = () => screen.getByRole("textbox", { name: "VK von" });
-const priceTo = () => screen.getByRole("textbox", { name: "VK bis" });
+const nameField = () => screen.getByRole("textbox", { name: "Filter Name" });
+const vendorSelect = () => screen.getByRole("combobox", { name: /^Filter Lieferant/ });
+const categorySelect = () => screen.getByRole("combobox", { name: /^Filter Kategorie/ });
+const priceFrom = () => screen.getByRole("textbox", { name: "Filter VK von" });
+const priceTo = () => screen.getByRole("textbox", { name: "Filter VK bis" });
 const switchBox = () => screen.getByRole("switch", { name: "Deaktivierte anzeigen" });
 const resetButton = () => screen.queryByRole("button", { name: "Filter zurücksetzen" });
 const filterToggle = () => screen.getByRole("button", { name: /^Filter( \(\d+\))?$/ });
@@ -235,10 +239,7 @@ const addLinks = () =>
 const countRegion = () =>
   screen.getAllByRole("status").find((region) => /Artikel/.test(region.textContent ?? ""))!;
 
-const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
-
-const optionTexts = (select: HTMLElement) =>
-  Array.from((select as HTMLSelectElement).options).map((option) => text(option));
+const bodyRows = () => within(screen.getByRole("table")).getAllByRole("row").slice(2);
 
 /** Fails unless every element comes after the previous one in the document. */
 function expectInOrder(elements: HTMLElement[]) {
@@ -261,20 +262,20 @@ describe("Article list page (US3)", () => {
   });
 
   describe("toolbar", () => {
-    it("shows the heading and the toolbar controls in the contract order", async () => {
+    it("shows the heading and the toolbar controls, then the column filters, in the contract order", async () => {
       renderAt(ROUTE, editor);
       await ready();
       await waitFor(() => expect(document.title).toBe("Artikelliste – KILIAN"));
 
       expectInOrder([
         searchBox(),
+        switchBox(),
+        addLinks()[0]!,
         nameField(),
         vendorSelect(),
         categorySelect(),
         priceFrom(),
         priceTo(),
-        switchBox(),
-        addLinks()[0]!,
       ]);
       expect(addLinks()).toHaveLength(1);
     });
@@ -298,6 +299,39 @@ describe("Article list page (US3)", () => {
 
       await userEvent.type(nameField(), "Kerze");
       await waitFor(() => expect(resetButton()).not.toBeNull());
+    });
+
+    it("puts every column filter in a second header row, one cell per column", async () => {
+      renderAt(ROUTE, editor);
+      await ready();
+      const rows = within(screen.getByRole("table")).getAllByRole("row");
+      const filterCells = within(rows[1]!).getAllByRole("cell");
+      expect(filterCells).toHaveLength(6);
+      expect(within(filterCells[0]!).getByRole("textbox", { name: "Filter Name" })).toBeTruthy();
+      expect(
+        within(filterCells[1]!).getByRole("combobox", { name: /^Filter Lieferant/ }),
+      ).toBeTruthy();
+      expect(
+        within(filterCells[2]!).getByRole("combobox", { name: /^Filter Kategorie/ }),
+      ).toBeTruthy();
+      expect(within(filterCells[3]!).getByRole("textbox", { name: "Filter VK von" })).toBeTruthy();
+      expect(within(filterCells[3]!).getByRole("textbox", { name: "Filter VK bis" })).toBeTruthy();
+      expect(
+        within(filterCells[4]!).getByRole("combobox", { name: /^Filter Bestand/ }),
+      ).toBeTruthy();
+      expect(filterCells[5]!.children).toHaveLength(0);
+    });
+
+    it("keeps the filters and the reset button in place when nothing matches", async () => {
+      serve(listing([row(1, { vendor: DEKOWELT })], 1));
+      renderAt(`${ROUTE}?vendorId=${PAPIERHAUS}`, editor);
+      await screen.findByText("Keine Artikel entsprechen den Filtern.");
+      expect(vendorSelect()).toBeTruthy();
+      // One reset button, the one in the toolbar (not inside the result area).
+      const resets = screen.getAllByRole("button", { name: "Filter zurücksetzen" });
+      expect(resets).toHaveLength(1);
+      expect(resets[0]!.closest("table")).toBeNull();
+      expect(resets[0]!.nextElementSibling ?? resets[0]!.parentElement).toBeTruthy();
     });
 
     it("keeps the switch off by default", async () => {
@@ -347,7 +381,7 @@ describe("Article list page (US3)", () => {
     it("lists every vendor, marking deactivated ones", async () => {
       renderAt(ROUTE, editor);
       await ready();
-      const options = optionTexts(vendorSelect());
+      const options = await optionTextsOf(vendorSelect());
       expect(options[0]).toBe("Alle Lieferanten");
       expect(options.slice(1).sort()).toEqual(["Altlast (deaktiviert)", "Dekowelt", "Papierhaus"]);
     });
@@ -355,7 +389,7 @@ describe("Article list page (US3)", () => {
     it("lists every category including parents, marking deactivated ones", async () => {
       renderAt(ROUTE, editor);
       await ready();
-      const options = optionTexts(categorySelect());
+      const options = await optionTextsOf(categorySelect());
       expect(options[0]).toBe("Alle Kategorien");
       expect(options.slice(1).sort()).toEqual([
         "Geschenkpapier",
@@ -368,8 +402,8 @@ describe("Article list page (US3)", () => {
     it("sends the vendor choice and updates the list", async () => {
       renderAt(ROUTE, editor);
       await ready();
-      await waitFor(() => expect(optionTexts(vendorSelect())).toContain("Dekowelt"));
-      await userEvent.selectOptions(vendorSelect(), "Dekowelt");
+      await waitFor(async () => expect(await optionTextsOf(vendorSelect())).toContain("Dekowelt"));
+      await chooseOption(vendorSelect(), "Dekowelt");
       await waitFor(() => expect(lastParams().get("vendorId")).toBe(DEKOWELT));
     });
 
@@ -427,7 +461,32 @@ describe("Article list page (US3)", () => {
       const headers = within(screen.getByRole("table"))
         .getAllByRole("columnheader")
         .map((header) => text(header));
-      expect(headers).toEqual(["Name", "Lieferant", "Kategorie", "VK brutto", "Aktionen"]);
+      expect(headers).toEqual([
+        "Name",
+        "Lieferant",
+        "Kategorie",
+        "VK brutto",
+        "Bestand",
+        "Aktionen",
+      ]);
+    });
+
+    it("shows the manufacturer number as the second line of the vendor cell, nothing when there is none, and no article number", async () => {
+      serve(
+        listing([
+          row(1, { name: "Stumpenkerze rot", manufacturerNumber: "HK-1042" }),
+          row(2, { name: "Ohne Nummer" }),
+        ]),
+      );
+      renderAt(ROUTE, editor);
+      await ready();
+
+      const cells = bodyRows().map((item) => within(item).getAllByRole("cell"));
+      expect(text(cells[0]![0]!)).toBe("Stumpenkerze rot");
+      expect(text(cells[0]![1]!)).toContain("Hersteller-Nr. HK-1042");
+      expect(text(cells[1]![1]!)).not.toContain("Hersteller-Nr.");
+      expect(text(cells[1]![1]!)).not.toContain("—");
+      expect(within(screen.getByRole("table")).queryByText("1000")).toBeNull();
     });
 
     it("shows the name link, the price and the suffixes of deactivated references", async () => {
@@ -483,6 +542,17 @@ describe("Article list page (US3)", () => {
       expect(attempts).toBe(2);
     });
 
+    it("keeps the search, the switch, the quick filters and the reset in the error state", async () => {
+      serve(() => new Response(null, { status: 500 }));
+      renderAt(`${ROUTE}?vendorId=${PAPIERHAUS}`, editor);
+      await screen.findByRole("button", { name: "Erneut versuchen" });
+      expect(searchBox()).toBeTruthy();
+      expect(switchBox()).toBeTruthy();
+      expect(vendorSelect().textContent).toContain("Papierhaus");
+      expect(categorySelect()).toBeTruthy();
+      expect(resetButton()).not.toBeNull();
+    });
+
     it("explains an empty article list and links to the form for Users with articles.edit", async () => {
       serve(listing([], 0));
       renderAt(ROUTE, editor);
@@ -523,8 +593,8 @@ describe("Article list page (US3)", () => {
     it("writes filter changes into the address with replace", async () => {
       const router = renderAt(ROUTE, editor);
       await ready();
-      await waitFor(() => expect(optionTexts(vendorSelect())).toContain("Dekowelt"));
-      await userEvent.selectOptions(vendorSelect(), "Dekowelt");
+      await waitFor(async () => expect(await optionTextsOf(vendorSelect())).toContain("Dekowelt"));
+      await chooseOption(vendorSelect(), "Dekowelt");
       await waitFor(() => expect(router.state.location.search).toContain(`vendorId=${DEKOWELT}`));
       expect(router.state.historyAction).toBe("REPLACE");
     });
@@ -542,7 +612,7 @@ describe("Article list page (US3)", () => {
       expect(lastParams().get("vendorId")).toBe(DEKOWELT);
       expect(lastParams().get("name")).toBe("Kerze");
       expect(lastParams().get("sellingPriceFrom")).toBe("5");
-      expect((vendorSelect() as HTMLSelectElement).value).toBe(DEKOWELT);
+      expect(vendorSelect().textContent).toBe("Dekowelt");
       expect((nameField() as HTMLInputElement).value).toBe("Kerze");
       expect(switchBox().getAttribute("aria-checked")).toBe("true");
     });
@@ -581,7 +651,7 @@ describe("Article list page (US3)", () => {
       await userEvent.click(toggle);
       expect(toggle.getAttribute("aria-expanded")).toBe("true");
       const panel = document.getElementById(controls!)!;
-      expect(within(panel).getByRole("combobox", { name: "Lieferant" })).toBeTruthy();
+      expect(within(panel).getByRole("combobox", { name: /^Lieferant/ })).toBeTruthy();
     });
 
     it("has no Filter disclosure on the desktop", async () => {

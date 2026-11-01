@@ -10,11 +10,12 @@ import { admin, at, json, plainUser, renderAt, text } from "../detailsTestUtils"
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article details"; research R10):
 //   - /artikelverwaltung/artikel/:id (permission `articles.view`), read-only (actions come in US4).
 //   - Back link "Zurück" to the list; h1 with the name and the badge "Deaktiviert" when inactive.
-//   - Data block (<dl>): Artikelnummer, Lieferant (link for `vendors.manage`, else text, "(deaktiviert)"
-//     when so), Kategorie (link for `categories.manage`, else text, "(deaktiviert)" when so), EK netto,
-//     VK brutto (euro format "3,98 €"), Status, EANs ("Keine." when there are none; the EAN as printed).
+//   - Data block in labelled groups (feature 005, change plan C8; each an h2 over a <dl>): "Artikel" (Lieferant (link for
+//     `vendors.manage`, else text, "(deaktiviert)" when so), Herstellerartikelnummer ("—" when none), Kategorie (link for
+//     `categories.manage`, else text, "(deaktiviert)" when so), Status), "Preise" (EK netto, VK brutto in euro format "3,98 €"),
+//     "EANs" (the EANs as printed, "Keine." when there are none).
 //   - Group "Angelegt und zuletzt geändert" with the stamps, names included for everyone.
-//   - h2 "Verlauf" (`HistoryList`, loaded on page load, one line per changed field).
+//   - Collapsible h2 "Verlauf" (collapsed on opening, `HistoryList`, loaded on page load, one line per changed field).
 //   - Browser title "{name} – KILIAN"; 404 shows the gone text with the back link; errors offer retry.
 
 const id = "0195f6a0-0000-7000-8000-000000000001";
@@ -23,13 +24,15 @@ const categoryId = "00000000-0000-0000-0000-0000000000c2";
 
 const article = {
   id,
-  articleNumber: 1042,
   name: "Stumpenkerze rot",
+  manufacturerNumber: "HK-1042",
   vendor: { id: vendorId, name: "Dekowelt", isActive: true },
   category: { id: categoryId, displayName: "Weihnachten | Kerzen", isActive: true },
   buyingPrice: 3.98,
   sellingPrice: 10,
   isActive: true,
+  stockTotal: 0,
+  stock: { total: 0, locations: [] },
   eans: [{ ean: "4006381333931", isCustom: false }],
   etag: '"2"',
   created: { at: at(1, 9, 0), by: "Erika Muster" },
@@ -110,49 +113,87 @@ describe("Article details page (US1)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the name, the data block, the stamps and the history", async () => {
+  it("shows the name, the groups of the data block, the stamps and the history", async () => {
     serve();
     renderAt(path);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Stumpenkerze rot" })).toBeTruthy();
+    // The name is the title only (guidelines 3a), not a term of the "Artikel" group.
     expect(screen.getAllByRole("term").map(text)).toEqual([
-      "Artikelnummer",
       t("articles.form.vendor"),
+      t("articles.details.manufacturerNumber"),
       t("articles.form.category"),
+      t("common.status"),
       t("articles.form.buyingPrice"),
       t("articles.form.sellingPrice"),
-      t("common.status"),
-      t("articles.ean.label"),
       t("common.details.created"),
       t("common.details.lastChanged"),
     ]);
     expect(screen.getAllByRole("definition").map(text)).toEqual([
-      "1042",
       "Dekowelt",
+      "HK-1042",
       "Weihnachten | Kerzen",
+      t("common.status.active"),
       "3,98 €",
       "10,00 €",
-      t("common.status.active"),
-      "4 006381 333931",
       "01.03.2026, 09:00 von Erika Muster",
       "04.03.2026, 14:05 von Max Beispiel",
     ]);
-    // The name is the heading only, not repeated in the data block.
-    expect(screen.queryAllByText("Stumpenkerze rot", { selector: "dd" })).toHaveLength(0);
-    // Only the history is an h2; the stamps are a labelled group without a heading.
+    // The groups, the stock and the history are the h2s; the stamps are a labelled group without a heading.
     expect(screen.getAllByRole("heading", { level: 2 }).map(text)).toEqual([
+      t("articles.details.group.article"),
+      t("articles.details.group.prices"),
+      t("articles.ean.label"),
+      t("articles.details.stock"),
       t("common.history.title"),
     ]);
-    const stamps = screen.getByRole("group", { name: t("common.details.stamps") });
-    const history = screen.getByRole("heading", { level: 2, name: t("common.history.title") });
-    // The data block (not the Created value, which lives inside the stamps group) comes first.
-    const dataList = screen.getByText(t("articles.form.vendor"), { selector: "dt" }).closest("dl")!;
+    const groupOf = (title: string) =>
+      screen.getByRole("heading", { level: 2, name: title }).closest("section")!;
     expect(
-      dataList.compareDocumentPosition(stamps) & Node.DOCUMENT_POSITION_FOLLOWING,
+      within(groupOf(t("articles.details.group.article")))
+        .getAllByRole("term")
+        .map(text),
+    ).toEqual([
+      t("articles.form.vendor"),
+      t("articles.details.manufacturerNumber"),
+      t("articles.form.category"),
+      t("common.status"),
+    ]);
+    expect(
+      within(groupOf(t("articles.details.group.prices")))
+        .getAllByRole("term")
+        .map(text),
+    ).toEqual([t("articles.form.buyingPrice"), t("articles.form.sellingPrice")]);
+    expect(
+      within(groupOf(t("articles.ean.label")))
+        .getAllByRole("listitem")
+        .map(text),
+    ).toEqual(["4 006381 333931"]);
+    const stamps = screen.getByRole("group", { name: t("common.details.stamps") });
+    const historyHeading = screen.getByRole("heading", {
+      level: 2,
+      name: t("common.history.title"),
+    });
+    // The groups come first, then the stamps, the stock and the history.
+    const prices = groupOf(t("articles.details.group.prices"));
+    expect(prices.compareDocumentPosition(stamps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      stamps.compareDocumentPosition(historyHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(stamps.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const stock = screen.getByRole("heading", { level: 2, name: t("articles.details.stock") });
+    expect(stamps.compareDocumentPosition(stock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const rows = await within(history.closest("section")!).findAllByRole("listitem");
+    // The history is collapsed on opening, but read with the page.
+    const toggle = screen.getByRole("button", { name: t("common.history.title") });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() =>
+      expect(articleCalls().filter(([url]) => url === `/api/articles/${id}/history`)).toHaveLength(
+        1,
+      ),
+    );
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const rows = await within(historyHeading.closest("section")!).findAllByRole("listitem");
     expect(rows.map((row) => Array.from(row.children).map(text))).toEqual([
       ["04.03.2026, 14:05 · Geändert von Max Beispiel", "VK brutto: 9,90 € → 10,00 €"],
       [
@@ -170,6 +211,16 @@ describe("Article details page (US1)", () => {
     expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
       "/artikelverwaltung/artikel",
     );
+  });
+
+  it("shows a dash when the article has no manufacturer number, and no article number", async () => {
+    serve({ article: { ...article, manufacturerNumber: null } });
+    renderAt(path);
+
+    await screen.findByRole("heading", { level: 1, name: "Stumpenkerze rot" });
+    const terms = screen.getAllByRole("term").map(text);
+    expect(terms).not.toContain("Artikelnummer");
+    expect(text(detail(t("articles.details.manufacturerNumber")))).toBe("—");
   });
 
   it("links the vendor and the category for Admins", async () => {
@@ -229,7 +280,11 @@ describe("Article details page (US1)", () => {
     renderAt(path);
     await screen.findByRole("heading", { level: 1, name: "Stumpenkerze rot" });
 
-    expect(text(detail(t("articles.ean.label")))).toBe(t("common.none"));
+    const group = screen
+      .getByRole("heading", { level: 2, name: t("articles.ean.label") })
+      .closest("section")!;
+    expect(within(group).getByText(t("common.none"))).toBeTruthy();
+    expect(within(group).queryByRole("listitem")).toBeNull();
   });
 
   it("shows the loading text first", async () => {
@@ -280,8 +335,9 @@ describe("Article details page (US1)", () => {
     });
     renderAt(path);
 
+    await screen.findByRole("heading", { level: 1, name: "Stumpenkerze rot" });
+    await userEvent.click(await screen.findByRole("button", { name: t("common.history.title") }));
     expect(await screen.findByText(t("common.history.loadFailed"))).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1, name: "Stumpenkerze rot" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: t("error.retry") }));
     const section = screen
       .getByRole("heading", { level: 2, name: t("common.history.title") })
@@ -300,9 +356,9 @@ describe("Article details page (US1)", () => {
   it("has no axe violations (details)", async () => {
     serve();
     renderAt(path);
-    await screen.findByRole("heading", { level: 2, name: t("common.history.title") });
+    await userEvent.click(await screen.findByRole("button", { name: t("common.history.title") }));
     // "Angelegt" is also a data label, so wait for the history rows instead.
-    await screen.findAllByRole("listitem");
+    await waitFor(() => expect(screen.getAllByRole("listitem").length).toBeGreaterThan(2));
     expect((await axe(document.body)).violations).toEqual([]);
   });
 

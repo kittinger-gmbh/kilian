@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
+import { freeAccountNumbers, freeTaxRates } from "./freeMasterData";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -32,8 +34,12 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -46,18 +52,9 @@ async function expectTouchTarget(locator: Locator) {
 
 const random = () => Math.random().toString(36).slice(2, 7);
 
-/** A rate in 0.01 .. 99.99 that is not 7,5 / 10 / 20 and is very unlikely to exist already. */
-function uniqueRate(): number {
-  let cents: number;
-  do {
-    cents = 1 + Math.floor(Math.random() * 9998);
-  } while ([750, 1000, 2000].includes(cents));
-  return cents / 100;
-}
-
-/** Two different account numbers 4000..4999 and unique names. */
-function uniqueAccounts() {
-  const first = 4000 + Math.floor(Math.random() * 999);
+/** Two consecutive account numbers 4000..4999 that are still free, and unique names. */
+async function uniqueAccounts(page: Page) {
+  const [first] = (await freeAccountNumbers(page, 2)) as [number, number];
   const tag = random();
   return [
     { number: first, name: `E2E Konto A ${first}-${tag}` },
@@ -94,25 +91,7 @@ async function addAccount(page: Page, number: number, name: string, rate: number
   await dialog.getByRole("textbox", { name: t("proceedsAccounts.form.name") }).fill(name);
   const select = dialog.getByRole("combobox", { name: t("proceedsAccounts.form.taxRate") });
   const wanted = rateLabel(rate).replace(NBSP, " ");
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some(
-            (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-          ),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  const value = await select.evaluate(
-    (el, text) =>
-      Array.from((el as HTMLSelectElement).options).find(
-        (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-      )?.value ?? "",
-    wanted,
-  );
-  await select.selectOption(value);
+  await chooseSearchable(select, wanted);
   await dialog.getByRole("button", { name: t("proceedsAccounts.form.save") }).click();
   await expect(dialog).toBeHidden();
 }
@@ -169,16 +148,7 @@ async function openCategories(page: Page) {
 async function selectAccount(dialog: Locator, number: number, name: string) {
   const select = accountSelect(dialog);
   const wanted = accountLabel(number, name);
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label: wanted });
+  await chooseSearchable(select, wanted);
 }
 
 async function addCategory(page: Page, name: string, number: number, accountName: string) {
@@ -218,8 +188,8 @@ test.describe("Categories US3: maintain categories in two levels", () => {
   test("builds the tree, renames, changes the account, collapses and refuses to delete a parent", async ({
     page,
   }) => {
-    const rate = uniqueRate();
-    const [a, b] = uniqueAccounts() as [
+    const [rate] = (await freeTaxRates(page, 1)) as [number];
+    const [a, b] = (await uniqueAccounts(page)) as [
       { number: number; name: string },
       { number: number; name: string },
     ];
@@ -239,7 +209,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     // Add dialog: only a placeholder preselected, name focused.
     await page.getByRole("button", { name: t("categories.add") }).click();
     await expect(nameField(addDialog(page))).toBeFocused();
-    await expect(accountSelect(addDialog(page))).toHaveValue("");
+    await expect(accountSelect(addDialog(page))).toContainText(t("categories.form.accountChoose"));
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
     await addDialog(page)
@@ -256,10 +226,8 @@ test.describe("Categories US3: maintain categories in two levels", () => {
       name: t("categories.form.addSubTitle", { parent }),
     });
     await expect(subDialog).toContainText(t("categories.form.parent", { parent }));
-    await expect.poll(() => accountSelect(subDialog).inputValue()).not.toBe("");
-    await expect(accountSelect(subDialog).locator("option:checked")).toHaveText(
-      accountLabel(a.number, a.name),
-    );
+    await expect(accountSelect(subDialog)).not.toHaveText(t("categories.form.accountChoose"));
+    await expect(accountSelect(subDialog)).toHaveText(accountLabel(a.number, a.name));
     await expectNoAxeViolations(page);
     await nameField(subDialog).fill(kerzen);
     await save(subDialog).click();
@@ -269,7 +237,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     );
 
     await action(page, "addSub", parent).click();
-    await expect.poll(() => accountSelect(subDialog).inputValue()).not.toBe("");
+    await expect(accountSelect(subDialog)).not.toHaveText(t("categories.form.accountChoose"));
     await nameField(subDialog).fill(kugeln);
     await save(subDialog).click();
     await expect(subDialog).toBeHidden();

@@ -239,7 +239,7 @@ public sealed class UpdateArticleTests : IClassFixture<KilianFactory>
         Assert.Equal(EanA, problem.GetProperty("ean").GetString());
         var article = problem.GetProperty("article");
         Assert.Equal(ownerJson.GetProperty("id").GetGuid(), article.GetProperty("id").GetGuid());
-        Assert.Equal(ownerJson.GetProperty("articleNumber").GetInt32(), article.GetProperty("articleNumber").GetInt32());
+        Assert.False(article.TryGetProperty("articleNumber", out _));
         Assert.Equal(ownerName, article.GetProperty("name").GetString());
         Assert.Empty(await Eans(id));
         Assert.Equal(1, await HistoryCount(id));

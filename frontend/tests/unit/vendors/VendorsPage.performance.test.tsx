@@ -13,7 +13,8 @@ import { allPermissions, setViewport } from "../shellTestUtils";
 // SC-005: with 500 vendors the list renders and the "Deaktivierte anzeigen" toggle takes effect
 // without a further request and well within a generous budget (jsdom is much slower than a browser).
 
-const BUDGET_MS = 1000;
+// 2000 ms: shared CI runners vary by about 2x in jsdom (steps measured between 470 and 1100 ms).
+const BUDGET_MS = 2000;
 const TOTAL = 500;
 const INACTIVE = 100;
 

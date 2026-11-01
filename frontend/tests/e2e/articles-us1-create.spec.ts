@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US1 of feature 004: create an article with a suggested selling price and open its details.
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -24,24 +26,19 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
 /** Picks an option by its text once the options have been loaded into the select. */
 async function choose(select: Locator, label: string) {
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        label,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label });
+  await chooseSearchable(select, label);
 }
 
 const random = () => Math.random().toString(36).slice(2, 7);
@@ -86,9 +83,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
@@ -175,6 +170,9 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       const category = page.getByRole("combobox", { name: t("articles.form.category") });
       const name = page.getByRole("textbox", { name: t("articles.form.name") });
       const buying = page.getByRole("textbox", { name: t("articles.form.buyingPrice") });
+      const manufacturer = page.getByRole("textbox", {
+        name: t("articles.form.manufacturerNumber"),
+      });
       const selling = page.getByRole("textbox", { name: t("articles.form.sellingPrice") });
 
       // The price fields wait for a vendor.
@@ -185,6 +183,7 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       await expect(buying).toBeEnabled();
 
       await name.fill("Stumpenkerze rot");
+      await manufacturer.fill(` HK-${tag} `);
       await buying.fill("3,98");
       // 3,98 × 2,50 = 9,95, rounded up to 10,00.
       await expect(selling).toHaveValue("10,00");
@@ -197,10 +196,11 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       );
       await expect(name).toBeFocused();
       await expect(name).toHaveValue("");
+      await expect(manufacturer).toHaveValue("");
       await expect(buying).toHaveValue("");
       await expect(selling).toHaveValue("");
-      await expect(vendor).toHaveValue(seeded.vendorId);
-      await expect(category).toHaveValue(seeded.leafId);
+      await expect(vendor).toContainText(seeded.vendorName);
+      await expect(category).toContainText(seeded.categoryName);
       await expectNoAxeViolations(page);
 
       // The details page, opened by its address.
@@ -209,7 +209,35 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Stumpenkerze rot" })).toBeVisible();
       await expect(page.getByRole("definition").filter({ hasText: /^3,98\s€$/ })).toBeVisible();
       await expect(page.getByRole("definition").filter({ hasText: /^10,00\s€$/ })).toBeVisible();
+      await expect(page.getByRole("definition").filter({ hasText: `HK-${tag}` })).toBeVisible();
+      await expect(
+        page.getByRole("term").filter({ hasText: t("articles.details.manufacturerNumber") }),
+      ).toBeVisible();
       await expectNoHorizontalScroll(page);
+      await expectNoAxeViolations(page);
+
+      // The same manufacturer number at the same vendor is refused at the field, with a link to the holder.
+      await signInAs(page, "user", "/artikelverwaltung/artikel/neu");
+      await choose(
+        page.getByRole("combobox", { name: t("articles.form.vendor") }),
+        seeded.vendorName,
+      );
+      await choose(
+        page.getByRole("combobox", { name: t("articles.form.category") }),
+        seeded.categoryName,
+      );
+      await page.getByRole("textbox", { name: t("articles.form.name") }).fill("Stumpenkerze blau");
+      await page
+        .getByRole("textbox", { name: t("articles.form.manufacturerNumber") })
+        .fill(`hk-${tag}`);
+      await page.getByRole("textbox", { name: t("articles.form.buyingPrice") }).fill("3,98");
+      await page.getByRole("button", { name: t("articles.form.save") }).click();
+      const refusal = page.getByText(/Die Herstellerartikelnummer ist beim Artikel/);
+      await expect(refusal).toContainText("„Stumpenkerze rot“ bereits vergeben.");
+      await expect(refusal.getByRole("link", { name: "Stumpenkerze rot" })).toHaveAttribute(
+        "href",
+        `/artikelverwaltung/artikel/${id}`,
+      );
       await expectNoAxeViolations(page);
     } finally {
       await cleanUp(request, seeded);

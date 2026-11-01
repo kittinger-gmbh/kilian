@@ -22,14 +22,25 @@ public static class Permissions
     public const string CategoriesView = "categories.view";
     public const string CategoriesManage = "categories.manage";
 
+    public const string StockLocationsView = "stockLocations.view";
+    public const string StockLocationsManage = "stockLocations.manage";
+    public const string MovementReasonsView = "movementReasons.view";
+    public const string MovementReasonsManage = "movementReasons.manage";
+    public const string StockMovementsView = "stockMovements.view";
+    public const string StockMovementsEdit = "stockMovements.edit";
+
     public static readonly IReadOnlyList<string> All =
     [
         StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, ArticlesDelete, AdminView, VendorsView, VendorsManage,
         TaxRatesView, TaxRatesManage, ProceedsAccountsView, ProceedsAccountsManage, CategoriesView, CategoriesManage,
+        StockLocationsView, StockLocationsManage, MovementReasonsView, MovementReasonsManage, StockMovementsView, StockMovementsEdit,
     ];
 
     public static readonly IReadOnlyList<string> UserGrants =
-        [StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, VendorsView, TaxRatesView, ProceedsAccountsView, CategoriesView];
+        [
+            StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, VendorsView, TaxRatesView, ProceedsAccountsView, CategoriesView,
+            StockLocationsView, MovementReasonsView, StockMovementsView, StockMovementsEdit,
+        ];
 
     /// <summary><c>has(user, p) = role == Admin || (role == User &amp;&amp; p ∈ UserGrants)</c>.</summary>
     public static bool Has(string? role, string permission) =>

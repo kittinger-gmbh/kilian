@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
-import { BookIcon, PercentIcon, TagIcon, TruckIcon } from "../../components/Icons";
+import {
+  BookIcon,
+  BookmarkIcon,
+  MapPinIcon,
+  PercentIcon,
+  TagIcon,
+  TruckIcon,
+} from "../../components/Icons";
+import { IndexTile } from "../../components/IndexTile";
 import { t, type MessageKey } from "../../i18n/de";
 import { useSession } from "../../session/useSession";
 import { sections } from "../../shell/sections";
@@ -11,8 +18,6 @@ interface TileConfig {
   icon: ReactNode;
   /** List endpoint whose active items are counted. */
   api: string;
-  one: MessageKey;
-  other: MessageKey;
 }
 
 /** Icon and count of the admin sidebar links, by link path; the links themselves come from `sections`. */
@@ -20,39 +25,38 @@ const tiles: Record<string, TileConfig> = {
   "/admin/lieferanten": {
     icon: <TruckIcon size={32} />,
     api: "/api/vendors",
-    one: "adminTiles.vendors.one",
-    other: "adminTiles.vendors.other",
   },
   "/admin/steuersaetze": {
     icon: <PercentIcon size={32} />,
     api: "/api/tax-rates",
-    one: "adminTiles.taxRates.one",
-    other: "adminTiles.taxRates.other",
   },
   "/admin/erloeskonten": {
     icon: <BookIcon size={32} />,
     api: "/api/proceeds-accounts",
-    one: "adminTiles.proceedsAccounts.one",
-    other: "adminTiles.proceedsAccounts.other",
   },
   "/admin/kategorien": {
     icon: <TagIcon size={32} />,
     api: "/api/categories",
-    one: "adminTiles.categories.one",
-    other: "adminTiles.categories.other",
+  },
+  "/admin/lagerorte": {
+    icon: <MapPinIcon size={32} />,
+    api: "/api/stock-locations",
+  },
+  "/admin/bewegungsgruende": {
+    icon: <BookmarkIcon size={32} />,
+    api: "/api/movement-reasons",
   },
 };
 
 function Tile({ path, label, config }: { path: string; label: MessageKey; config: TileConfig }) {
   const count = useActiveCount(config.api);
   return (
-    <Link to={path} className={styles.tile}>
-      <span className={styles.icon}>{config.icon}</span>
-      <span className={styles.title}>{t(label)}</span>
-      <span className={styles.count}>
-        {count === null ? "" : count === 1 ? t(config.one) : t(config.other, { count })}
-      </span>
-    </Link>
+    <IndexTile
+      to={path}
+      icon={config.icon}
+      title={t(label)}
+      countText={count === null ? null : t("adminTiles.count", { count })}
+    />
   );
 }
 

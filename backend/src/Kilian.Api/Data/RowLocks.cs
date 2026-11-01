@@ -41,4 +41,37 @@ public static class RowLocks
             .FirstOrDefaultAsync(cancellationToken);
 #pragma warning restore EF1002
     }
+
+    /// <summary>
+    /// Locks the rows with the given ids <c>WITH (UPDLOCK, ROWLOCK)</c> in one statement, in the index order of the id column (<c>ORDER BY</c>), and returns the ids that exist.
+    /// Every caller that locks several rows takes them this way, so two transactions cannot wait for each other (research R6).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active on <paramref name="db"/>.</exception>
+    public static async Task<List<Guid>> LockIdsAsync<TEntity>(this DbContext db, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+        where TEntity : class
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("A row lock needs an active transaction; begin one before locking.");
+        }
+
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var entityType = db.Model.FindEntityType(typeof(TEntity))
+            ?? throw new InvalidOperationException($"{typeof(TEntity).Name} is not part of the model.");
+        var table = entityType.GetTableName()!;
+        var schema = entityType.GetSchema();
+        var key = entityType.FindPrimaryKey()!.Properties.Single().GetColumnName();
+        var qualified = schema is null ? $"[{table}]" : $"[{schema}].[{table}]";
+        var placeholders = string.Join(", ", Enumerable.Range(0, ids.Count).Select(i => "{" + i + "}"));
+
+#pragma warning disable EF1002 // Identifiers come from the model, never from input; the ids are parameters.
+        return await db.Database
+            .SqlQueryRaw<Guid>($"SELECT [{key}] AS [Value] FROM {qualified} WITH (UPDLOCK, ROWLOCK) WHERE [{key}] IN ({placeholders}) ORDER BY [{key}]", ids.Cast<object>().ToArray())
+            .ToListAsync(cancellationToken);
+#pragma warning restore EF1002
+    }
 }

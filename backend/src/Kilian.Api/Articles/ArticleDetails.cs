@@ -10,34 +10,43 @@ public sealed record ArticleEanResponse(string Ean, bool IsCustom)
     public static ArticleEanResponse From(ArticleEan ean) => new(ean.Ean, ean.IsCustom);
 }
 
-/// <summary>The <c>ArticleDetails</c> schema: an <see cref="ArticleResponse"/> plus its EANs and created and last-changed stamps.</summary>
+/// <summary>The <c>ArticleDetails</c> schema: an <see cref="ArticleResponse"/> plus its EANs, created and last-changed stamps and its stock.</summary>
 public sealed record ArticleDetails(
     Guid Id,
-    int ArticleNumber,
     string Name,
+    string? ManufacturerNumber,
     VendorRef Vendor,
     CategoryRef Category,
     decimal BuyingPrice,
     decimal SellingPrice,
     bool IsActive,
+    decimal StockTotal,
     string Etag,
     IReadOnlyList<ArticleEanResponse> Eans,
     ChangeStamp Created,
-    ChangeStamp LastChanged)
+    ChangeStamp LastChanged,
+    ArticleStockDetails Stock)
 {
     /// <summary>The custom EAN first, then the others ascending.</summary>
-    public static ArticleDetails From(ArticleResponse article, IEnumerable<ArticleEanResponse> eans, ChangeStamp created, ChangeStamp lastChanged) =>
+    public static ArticleDetails From(
+        ArticleResponse article,
+        IEnumerable<ArticleEanResponse> eans,
+        ChangeStamp created,
+        ChangeStamp lastChanged,
+        ArticleStockDetails stock) =>
         new(
             article.Id,
-            article.ArticleNumber,
             article.Name,
+            article.ManufacturerNumber,
             article.Vendor,
             article.Category,
             article.BuyingPrice,
             article.SellingPrice,
             article.IsActive,
+            article.StockTotal,
             article.Etag,
             eans.OrderByDescending(ean => ean.IsCustom).ThenBy(ean => ean.Ean, StringComparer.Ordinal).ToList(),
             created,
-            lastChanged);
+            lastChanged,
+            stock);
 }

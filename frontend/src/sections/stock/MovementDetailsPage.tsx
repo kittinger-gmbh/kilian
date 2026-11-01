@@ -1,0 +1,336 @@
+import { useCallback, useEffect, useId, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import {
+  ConflictError,
+  NetworkError,
+  ApiError,
+  SessionExpiredError,
+  type MovementRef as ClientMovementRef,
+} from "../../api/client";
+import { useResourceApi } from "../../api/useResourceApi";
+import { BackLink } from "../../components/BackLink";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import tableStyles from "../../components/ListTable.module.css";
+import detailsStyles from "../../components/DetailsPage.module.css";
+import { HistorySection, type Stamp } from "../../components/HistoryList";
+import { formatDate, formatTime } from "../../components/formatStamp";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import { t } from "../../i18n/de";
+import { useSession } from "../../session/sessionContext";
+import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
+import { movementHistoryFormat } from "./movementHistory";
+import { movementName } from "./movementName";
+import type { LocationRef, MovementRef, StockMovement, StockMovementLine } from "./types";
+import styles from "./MovementDetailsPage.module.css";
+
+const LIST = "/start/lagerbewegungen";
+
+/** "{date}, {time} von {name}" for a stamp of the movement. */
+function stampText(stamp: Stamp): string {
+  return t("stock.details.stamp", {
+    date: formatDate(stamp.at),
+    time: formatTime(stamp.at),
+    name: stamp.by ?? "",
+  });
+}
+
+const namesOf = (locations: readonly LocationRef[] | null | undefined) =>
+  locations && locations.length > 0 ? locations.map((location) => location.name).join(", ") : "—";
+
+/** The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time. */
+export function movementTitle(movement: StockMovement): string {
+  return movementName(movement.type, movement.created.at);
+}
+
+/** The name of another movement (a revert link). */
+const refTitle = (ref: Pick<MovementRef, "type" | "createdAt">) =>
+  movementName(ref.type, ref.createdAt);
+
+/** One line of the read-only table: the article and the quantities the line's type shows. */
+function LineCells({ movement, line }: { movement: StockMovement; line: StockMovementLine }) {
+  const article = <td className={tableStyles.name}>{line.articleName}</td>;
+  if (movement.type === "delivery") {
+    const counts = new Map(
+      (line.counts ?? []).map((count) => [count.locationId, Number(count.quantity)]),
+    );
+    const total = [...counts.values()].reduce((sum, quantity) => sum + quantity, 0);
+    return (
+      <>
+        {article}
+        {(movement.locations ?? []).map((location) => (
+          <td key={location.id} className={tableStyles.numeric} data-label={location.name}>
+            {counts.has(location.id) ? formatQuantity(counts.get(location.id)!) : ""}
+          </td>
+        ))}
+        <td className={tableStyles.numeric} data-label={t("stock.lines.column.total")}>
+          {formatQuantity(total)}
+        </td>
+      </>
+    );
+  }
+  if (movement.type === "transfer") {
+    return (
+      <>
+        {article}
+        <td className={tableStyles.numeric} data-label={t("stock.lines.column.quantity")}>
+          {formatQuantity(line.quantity ?? 0)}
+        </td>
+      </>
+    );
+  }
+  const change = line.quantity ?? 0;
+  const base = line.baseStock;
+  return (
+    <>
+      {article}
+      <td className={tableStyles.labelled} data-label={t("stock.lines.column.location")}>
+        {line.location?.name ?? "—"}
+      </td>
+      <td className={tableStyles.numeric} data-label={t("stock.lines.column.stock")}>
+        {base === undefined || base === null ? "" : formatQuantity(base)}
+      </td>
+      <td className={tableStyles.numeric} data-label={t("stock.lines.column.newCount")}>
+        {base === undefined || base === null ? "" : formatQuantity(base + change)}
+      </td>
+      <td className={tableStyles.numeric} data-label={t("stock.lines.column.change")}>
+        {formatSignedQuantity(change)}
+      </td>
+    </>
+  );
+}
+
+/** The header of the read-only table, in the columns of the movement's type. */
+function lineHeaders(movement: StockMovement): string[] {
+  if (movement.type === "delivery") {
+    return [
+      t("stock.lines.column.article"),
+      ...(movement.locations ?? []).map((location) => location.name),
+      t("stock.lines.column.total"),
+    ];
+  }
+  if (movement.type === "transfer") {
+    return [t("stock.lines.column.article"), t("stock.lines.column.quantity")];
+  }
+  return [
+    t("stock.lines.column.article"),
+    t("stock.lines.column.location"),
+    t("stock.lines.column.stock"),
+    t("stock.lines.column.newCount"),
+    t("stock.lines.column.change"),
+  ];
+}
+
+/**
+ * A finalized movement (`/start/lagerbewegungen/:id`, US7): its data, the read-only lines, the stamps and the history. "Stornieren"
+ * creates the revert draft and opens it. Reached from the editor page, which hands over the stored movement.
+ */
+export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
+  const navigate = useNavigate();
+  const { hasPermission } = useSession();
+  const { api, history } = useResourceApi("/api/stock-movements");
+  const headingId = useId();
+  const [confirming, setConfirming] = useState(false);
+  const [message, setMessage] = useState<StatusMessage | null>(null);
+  const [conflict, setConflict] = useState<ClientMovementRef | null>(null);
+  const dismiss = useCallback(() => setMessage(null), []);
+  const canRevert = hasPermission("stockMovements.edit") && !movement.revertedBy;
+
+  useEffect(() => {
+    document.title = `${movementTitle(movement)} – KILIAN`;
+  }, [movement]);
+
+  /** Creates the revert draft; resolves `true` when the dialog must stay open (network failure). */
+  const revert = async (): Promise<boolean> => {
+    try {
+      const result = await api.send<StockMovement>(
+        "POST",
+        `/api/stock-movements/${encodeURIComponent(movement.id)}/revert`,
+      );
+      if (result.data) {
+        setConfirming(false);
+        void navigate(`${LIST}/${result.data.id}`);
+      }
+      return false;
+    } catch (error: unknown) {
+      if (error instanceof SessionExpiredError) return true;
+      setConfirming(false);
+      if (error instanceof ConflictError && error.code === "alreadyReverted" && error.movement) {
+        setConflict(error.movement);
+        return false;
+      }
+      if (error instanceof NetworkError) {
+        setMessage({ tone: "error", text: t("error.network.body") });
+        return false;
+      }
+      setMessage({
+        tone: "error",
+        text: t("error.unexpected.body", {
+          traceId: error instanceof ApiError ? (error.traceId ?? "-") : "-",
+        }),
+      });
+      return false;
+    }
+  };
+
+  const isDelivery = movement.type === "delivery";
+  const isTransfer = movement.type === "transfer";
+
+  return (
+    <section className={detailsStyles.page} aria-labelledby={headingId}>
+      <BackLink fallback={LIST} />
+      <div className={detailsStyles.titleRow}>
+        <h1 id={headingId} className={detailsStyles.title}>
+          <span>{movementTitle(movement)}</span>{" "}
+          <span className={detailsStyles.badge}>
+            {t(
+              movement.revertedBy?.status === "finalized"
+                ? "stock.status.reverted"
+                : "stock.status.finalized",
+            )}
+          </span>
+        </h1>
+        <div className={detailsStyles.actions}>
+          {canRevert && (
+            <button type="button" className={styles.storno} onClick={() => setConfirming(true)}>
+              {t("stock.details.storno")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {conflict && (
+        <div className={styles.info} role="status">
+          <p>{t("stock.details.alreadyReverted", { title: refTitle(conflict) })}</p>
+          <Link to={`${LIST}/${conflict.id}`} className={styles.link}>
+            {refTitle(conflict)}
+          </Link>
+        </div>
+      )}
+
+      <dl className={detailsStyles.details}>
+        <div>
+          <dt>{t("stock.details.field.type")}</dt>
+          <dd>{t(`stock.type.${movement.type}`)}</dd>
+        </div>
+        <div>
+          <dt>{t("stock.details.field.reason")}</dt>
+          <dd>{movement.reason?.name ?? "—"}</dd>
+        </div>
+        {isDelivery && (
+          <div>
+            <dt>{t("stock.details.field.vendor")}</dt>
+            <dd>{movement.vendor?.name ?? "—"}</dd>
+          </div>
+        )}
+        {isTransfer && (
+          <>
+            <div>
+              <dt>{t("stock.details.field.from")}</dt>
+              <dd>{movement.sourceLocation?.name ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("stock.details.field.to")}</dt>
+              <dd>{movement.destinationLocation?.name ?? "—"}</dd>
+            </div>
+          </>
+        )}
+        {isDelivery && (
+          <div>
+            <dt>{t("stock.details.field.locations")}</dt>
+            <dd>{namesOf(movement.locations)}</dd>
+          </div>
+        )}
+        {movement.finalized && (
+          <div>
+            <dt>{t("stock.details.field.finalized")}</dt>
+            <dd>{stampText(movement.finalized)}</dd>
+          </div>
+        )}
+        {movement.revertedBy && (
+          <div>
+            <dt>
+              {movement.revertedBy.status === "draft"
+                ? t("stock.details.field.revertDraft")
+                : t("stock.details.field.revertedBy")}
+            </dt>
+            <dd>
+              <Link to={`${LIST}/${movement.revertedBy.id}`} className={styles.link}>
+                {refTitle(movement.revertedBy)}
+              </Link>
+            </dd>
+          </div>
+        )}
+        {movement.reverts && (
+          <div>
+            <dt>{t("stock.details.field.reverts")}</dt>
+            <dd>
+              <Link to={`${LIST}/${movement.reverts.id}`} className={styles.link}>
+                {refTitle(movement.reverts)}
+              </Link>
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <section className={styles.lines} aria-label={t("stock.lines.caption")}>
+        <div className={styles.tableWrap}>
+          <table className={tableStyles.table}>
+            <caption className={tableStyles.visuallyHidden}>{t("stock.lines.caption")}</caption>
+            <thead>
+              <tr>
+                {lineHeaders(movement).map((header, index) => (
+                  <th
+                    key={`${header}-${index}`}
+                    scope="col"
+                    className={index > 0 ? tableStyles.numeric : undefined}
+                  >
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {movement.lines.map((line) => (
+                <tr key={line.id}>
+                  <LineCells movement={movement} line={line} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {movement.finalized && (
+        <div className={detailsStyles.stamps} role="group" aria-label={t("stock.details.stamps")}>
+          <dl className={detailsStyles.details}>
+            <div>
+              <dt>{t("stock.details.field.created")}</dt>
+              <dd>{stampText(movement.created)}</dd>
+            </div>
+            <div>
+              <dt>{t("stock.details.field.lastChanged")}</dt>
+              <dd>{stampText(movement.lastChanged)}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
+
+      <HistorySection
+        loadHistory={() => history(movement.id)}
+        refreshKey={movement.id}
+        {...movementHistoryFormat}
+      />
+
+      <ConfirmDialog
+        open={confirming}
+        title={t("stock.details.stornoTitle")}
+        body={t("stock.details.stornoBody", { title: movementTitle(movement) })}
+        confirmLabel={t("stock.details.stornoConfirm")}
+        tone="accent"
+        onCancel={() => setConfirming(false)}
+        onConfirm={revert}
+      />
+      <StatusBar message={message} onDismiss={dismiss} />
+    </section>
+  );
+}

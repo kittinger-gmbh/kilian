@@ -10,6 +10,7 @@ import { t } from "../../../src/i18n/de";
 import ProceedsAccountsPage from "../../../src/sections/admin/proceedsAccounts/ProceedsAccountsPage";
 import { SessionContext, type CurrentUser } from "../../../src/session/sessionContext";
 import { allPermissions, setViewport } from "../shellTestUtils";
+import { chooseMatching, chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Assumed contract (implemented by T058-T061), see contracts/ui-routes.md "Erlöskonten":
 //   - `ProceedsAccountsPage` is the default export of sections/admin/proceedsAccounts/ProceedsAccountsPage.tsx,
@@ -228,7 +229,9 @@ const numberField = () =>
 const nameField = (dialog: HTMLElement = addDialog()) =>
   within(dialog).getByRole("textbox", { name: t("proceedsAccounts.form.name") });
 const rateField = () =>
-  within(addDialog()).getByRole("combobox", { name: t("proceedsAccounts.form.taxRate") });
+  within(addDialog()).getByRole("combobox", {
+    name: new RegExp(`^${t("proceedsAccounts.form.taxRate")}`),
+  });
 const save = (dialog: HTMLElement = addDialog()) =>
   userEvent.click(within(dialog).getByRole("button", { name: t("proceedsAccounts.form.save") }));
 const normalise = (text: string | null) => (text ?? "").replace(/\u00a0/g, " ");
@@ -246,7 +249,7 @@ async function fillAdd(number: string, name: string, rateText?: string) {
   await userEvent.click(await addButton());
   if (number) await userEvent.type(numberField(), number);
   if (name) await userEvent.type(nameField(), name);
-  if (rateText) await userEvent.selectOptions(rateField(), rateText);
+  if (rateText) await chooseOption(rateField(), rateText);
 }
 
 describe("ProceedsAccountsPage (US2)", () => {
@@ -362,14 +365,12 @@ describe("ProceedsAccountsPage (US2)", () => {
     it("offers only active rates, highest first, without a preselection", async () => {
       renderPage();
       await userEvent.click(await addButton());
-      await waitFor(() => expect(within(rateField()).getAllByRole("option").length).toBe(4));
-      const options = within(rateField())
-        .getAllByRole("option")
-        .map((o) => normalise(o.textContent));
-      expect(options.slice(1)).toEqual(["20 %", "10 %", "7,5 %"]);
-      expect((rateField() as HTMLSelectElement).value).toBe("");
-      expect(screen.queryByRole("option", { name: /13/ })).toBeNull();
       expect(document.activeElement).toBe(numberField());
+      await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
+      const options = (await optionTextsOf(rateField())).map(normalise);
+      expect(options).toEqual(["20 %", "10 %", "7,5 %"]);
+      expect(rateField().textContent).toBe(t("proceedsAccounts.form.taxRateChoose"));
+      expect(screen.queryByRole("option", { name: /13/ })).toBeNull();
       expect(numberField().getAttribute("inputmode")).toBe("numeric");
       expect(description(numberField())).toContain(t("proceedsAccounts.form.numberHint"));
     });
@@ -406,11 +407,8 @@ describe("ProceedsAccountsPage (US2)", () => {
     it("sends number, name and tax rate, confirms and lists the new account", async () => {
       renderPage();
       await fillAdd("4040", "  Erlöse 7,5 %  ");
-      await waitFor(() => expect(within(rateField()).getAllByRole("option").length).toBe(4));
-      await userEvent.selectOptions(
-        rateField(),
-        within(rateField()).getByRole("option", { name: /7,5/ }),
-      );
+      await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
+      await chooseMatching(rateField(), /7,5/);
       await save();
 
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -428,11 +426,8 @@ describe("ProceedsAccountsPage (US2)", () => {
     it("shows a duplicate number and a duplicate name at their fields", async () => {
       renderPage();
       await fillAdd("4020", "Anders");
-      await waitFor(() => expect(within(rateField()).getAllByRole("option").length).toBe(4));
-      await userEvent.selectOptions(
-        rateField(),
-        within(rateField()).getByRole("option", { name: /^20/ }),
-      );
+      await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
+      await chooseMatching(rateField(), /^20/);
       await save();
       await waitFor(() =>
         expect(description(numberField())).toContain(t("proceedsAccounts.error.number.duplicate")),
@@ -454,11 +449,8 @@ describe("ProceedsAccountsPage (US2)", () => {
     it("explains an inactive tax rate at the select and reloads the options", async () => {
       renderPage();
       await fillAdd("4041", "Neu");
-      await waitFor(() => expect(within(rateField()).getAllByRole("option").length).toBe(4));
-      await userEvent.selectOptions(
-        rateField(),
-        within(rateField()).getByRole("option", { name: /^10/ }),
-      );
+      await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
+      await chooseMatching(rateField(), /^10/);
       rates.find((r) => r.id === "r10")!.isActive = false;
       const before = calls("GET", "/api/tax-rates").length;
       await save();
@@ -468,14 +460,10 @@ describe("ProceedsAccountsPage (US2)", () => {
       );
       expect(rateField().getAttribute("aria-invalid")).toBe("true");
       await waitFor(() => expect(calls("GET", "/api/tax-rates").length).toBeGreaterThan(before));
-      await waitFor(() =>
-        expect(
-          within(rateField())
-            .getAllByRole("option")
-            .map((o) => normalise(o.textContent)),
-        ).toEqual([expect.any(String), "20 %", "7,5 %"]),
+      await waitFor(async () =>
+        expect((await optionTextsOf(rateField())).map(normalise)).toEqual(["20 %", "7,5 %"]),
       );
-      expect((rateField() as HTMLSelectElement).value).toBe("");
+      expect(rateField().textContent).toBe(t("proceedsAccounts.form.taxRateChoose"));
     });
   });
 
@@ -683,7 +671,7 @@ describe("ProceedsAccountsPage (US2)", () => {
     expect((await axe(container)).violations).toEqual([]);
 
     await userEvent.click(await addButton());
-    await waitFor(() => expect(within(rateField()).getAllByRole("option").length).toBe(4));
+    await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
     expect((await axe(container)).violations).toEqual([]);
     await userEvent.click(within(addDialog()).getByRole("button", { name: t("common.cancel") }));
 

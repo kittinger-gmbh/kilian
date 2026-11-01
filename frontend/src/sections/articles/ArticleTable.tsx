@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { t } from "../../i18n/de";
 import tableStyles from "../../components/ListTable.module.css";
+import { formatQuantity } from "../stock/formatQuantity";
 import { formatEuro } from "./formatEuro";
 import type { Article } from "./types";
 import styles from "./ArticleTable.module.css";
@@ -12,10 +13,14 @@ interface ArticleTableProps {
   mode: "list" | "search";
   /** List mode: the content of the "Aktionen" cell of a row. */
   renderActions?: (article: Article) => ReactNode;
-  /** List mode: the "Aktionen" column is 13 rem with the delete action and 9.5 rem without. */
+  /** List mode: the "Aktionen" column is 11 rem with the delete action and 7.5 rem without. */
   withDelete?: boolean;
   /** The next page is on its way. */
   busy?: boolean;
+  /** List mode: the filter row (a `<tr>` with one cell per column) under the column headers. */
+  filterRow?: ReactNode;
+  /** Search with a location: its name for the column "Bestand {Lagerort}" (the figure is `stockAtLocation`). */
+  stockLocation?: string;
 }
 
 /** A vendor or category name; a deactivated one is followed by the muted text "(deaktiviert)". */
@@ -43,35 +48,51 @@ export function ArticleTable({
   renderActions,
   withDelete = false,
   busy = false,
+  filterRow,
+  stockLocation,
 }: ArticleTableProps) {
   const list = mode === "list";
   return (
-    <table className={tableStyles.table} aria-busy={busy || undefined}>
+    <table
+      className={`${tableStyles.table} ${stockLocation !== undefined ? styles.withLocation : ""}`}
+      aria-busy={busy || undefined}
+    >
       <caption className={tableStyles.visuallyHidden}>
         {list ? t("articles.list.title") : t("articles.search.caption")}
       </caption>
       <thead>
         <tr>
           <th scope="col">{t("articles.column.name")}</th>
-          <th scope="col" className={tableStyles.secondary}>
+          <th scope="col" className={styles.vendor}>
             {t("articles.column.vendor")}
           </th>
           <th scope="col" className={styles.category}>
             {t("articles.column.category")}
           </th>
           {!list && (
-            <th scope="col" className={tableStyles.numeric}>
+            <th scope="col" className={`${tableStyles.numeric} ${styles.compact}`}>
               {t("articles.column.buyingPrice")}
             </th>
           )}
-          <th scope="col" className={tableStyles.numeric}>
+          <th
+            scope="col"
+            className={`${tableStyles.numeric} ${list ? styles.price : styles.compact}`}
+          >
             {t("articles.column.sellingPrice")}
           </th>
+          <th
+            scope="col"
+            className={`${tableStyles.numeric} ${list ? styles.stock : styles.compact}`}
+          >
+            {t("articles.column.stock")}
+          </th>
+          {!list && stockLocation !== undefined && (
+            <th scope="col" className={`${tableStyles.numeric} ${styles.compact}`}>
+              {t("articles.column.stockAt", { location: stockLocation })}
+            </th>
+          )}
           {list ? (
-            <th
-              scope="col"
-              className={withDelete ? tableStyles.actionsHeader : styles.actionsNarrow}
-            >
+            <th scope="col" className={withDelete ? styles.actionsWide : styles.actionsNarrow}>
               {t("common.column.actions")}
             </th>
           ) : (
@@ -80,6 +101,7 @@ export function ArticleTable({
             </th>
           )}
         </tr>
+        {list && filterRow}
       </thead>
       <tbody>
         {articles.map((article) => (
@@ -99,6 +121,11 @@ export function ArticleTable({
             </td>
             <td className={tableStyles.labelled} data-label={t("articles.column.vendor")}>
               <Reference name={article.vendor.name} isActive={article.vendor.isActive} />
+              {article.manufacturerNumber && (
+                <span className={styles.manufacturerNumber}>
+                  {t("articles.manufacturerLine", { number: article.manufacturerNumber })}
+                </span>
+              )}
             </td>
             <td className={tableStyles.labelled} data-label={t("articles.column.category")}>
               <Reference name={article.category.displayName} isActive={article.category.isActive} />
@@ -111,6 +138,19 @@ export function ArticleTable({
             <td className={tableStyles.numeric} data-label={t("articles.column.sellingPrice")}>
               {formatEuro(article.sellingPrice)}
             </td>
+            <td className={tableStyles.numeric} data-label={t("articles.column.stock")}>
+              {formatQuantity(article.stockTotal)}
+            </td>
+            {!list && stockLocation !== undefined && (
+              <td
+                className={tableStyles.numeric}
+                data-label={t("articles.column.stockAt", { location: stockLocation })}
+              >
+                {article.stockAtLocation !== undefined
+                  ? formatQuantity(article.stockAtLocation)
+                  : ""}
+              </td>
+            )}
             {list ? (
               <td className={tableStyles.actions}>{renderActions?.(article) /* US4 */}</td>
             ) : (

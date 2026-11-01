@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
+import { freeAccountNumbers, freeTaxRates } from "./freeMasterData";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -32,24 +34,19 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** A rate in 0.01 .. 99.99 that is not 7,5 / 10 / 20 and is very unlikely to exist already. */
-function uniqueRate(): number {
-  let cents: number;
-  do {
-    cents = 1 + Math.floor(Math.random() * 9998);
-  } while ([750, 1000, 2000].includes(cents));
-  return cents / 100;
-}
-
 /** An account number 4000..4999 and a name that are very unlikely to exist already. */
-function uniqueAccount() {
-  const number = 4000 + Math.floor(Math.random() * 1000);
+async function uniqueAccount(page: Page) {
+  const [number] = (await freeAccountNumbers(page, 1)) as [number];
   return { number, name: `E2E Erlöse ${number}-${Math.random().toString(36).slice(2, 7)}` };
 }
 
@@ -118,25 +115,7 @@ async function addRate(page: Page, value: number) {
 async function selectRate(page: Page, value: number) {
   const select = rateSelect(page);
   const wanted = rateLabel(value).replace(NBSP, " ");
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some(
-            (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-          ),
-        wanted,
-      ),
-    )
-    .toBe(true);
-  const optionValue = await select.evaluate(
-    (el, text) =>
-      Array.from((el as HTMLSelectElement).options).find(
-        (o) => (o.textContent ?? "").replace(/\u00a0/g, " ") === text,
-      )?.value ?? "",
-    wanted,
-  );
-  await select.selectOption(optionValue);
+  await chooseSearchable(select, wanted);
 }
 
 async function addAccount(page: Page, number: number, name: string, rate: number) {
@@ -172,8 +151,8 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
   test("adds, renames, refuses bad and duplicate numbers, deactivates, reactivates and deletes", async ({
     page,
   }) => {
-    const rate = uniqueRate();
-    const { number, name } = uniqueAccount();
+    const [rate] = (await freeTaxRates(page, 1)) as [number];
+    const { number, name } = await uniqueAccount(page);
     const renamed = `${name} neu`;
 
     await signInAs(page, "admin", "/admin/steuersaetze");
@@ -185,7 +164,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     // The add dialog: focus on the number, only a placeholder preselected.
     await addButton(page).click();
     await expect(numberField(page)).toBeFocused();
-    await expect(rateSelect(page)).toHaveValue("");
+    await expect(rateSelect(page)).toContainText(t("proceedsAccounts.form.taxRateChoose"));
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
     await addDialog(page)
@@ -332,8 +311,8 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
   test("reactivation is blocked while the tax rate is deactivated and the message links to the rate", async ({
     page,
   }) => {
-    const rate = uniqueRate();
-    const { number, name } = uniqueAccount();
+    const [rate] = (await freeTaxRates(page, 1)) as [number];
+    const { number, name } = await uniqueAccount(page);
 
     await signInAs(page, "admin", "/admin/steuersaetze");
     await addRate(page, rate);

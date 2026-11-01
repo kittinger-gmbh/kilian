@@ -8,6 +8,12 @@ research R11 (server-paged list, form page, EAN list field, euro format) are wri
 in the implementing PR. All texts live in `de.ts`; the German wording below is binding, the keys are
 indicative (`articles.*`).
 
+**Amended by 005 (2026-11-01)** (change plan C2, C3, C8, C10): no article number on any screen; the optional field
+"Herstellerartikelnummer" (form after the name, details, second line of the Lieferant cell in the list, advanced search); the details page
+in labelled groups with a collapsible "Verlauf" (005 adds "Bestand" and the collapsible "Lagerbewegungen", see
+[005's UI contract](../../005-stockkeeping/contracts/ui-routes.md#articles-changed)); deactivation is refused for an article
+with stock. Statements below are replaced in place.
+
 ## Routes
 
 | Route | Permission | Renders | Title |
@@ -38,22 +44,29 @@ Shown as `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`: "
 - `h1` "Artikelliste".
 - **Toolbar** (wrapping row above the table):
   1. Search field, label (visually hidden) "Artikel suchen", placeholder "Name oder EAN", debounced 300 ms.
-  2. Quick filters (each with a visible label, compact): "Name" (text), "Lieferant" (`<select>` "Alle
-     Lieferanten" + all vendors by name, deactivated as "{name} (deaktiviert)"), "Kategorie" (`<select>`
-     "Alle Kategorien" + every category by display name, parents included, deactivated marked the same
-     way), "VK von" / "VK bis" (decimal).
-  3. Switch "Deaktivierte anzeigen" (off by default; state in the address).
-  4. Text button "Filter zurücksetzen" (outline rust), shown when any criterion is set.
-  5. Add button (green plus, 44 × 44, `aria-label` = `title` "Neuer Artikel"), a link to the form; only
+  2. Switch "Deaktivierte anzeigen" (off by default; state in the address).
+  3. Text button "Filter zurücksetzen" (outline rust), shown when any criterion is set; always here, also
+     when nothing matches.
+  4. Add button (green plus, 44 × 44, `aria-label` = `title` "Neuer Artikel"), a link to the form; only
      with `articles.edit`.
   - Phone (< 768 px): search on the first line; a button "Filter" (`aria-expanded`, text "Filter (2)"
-    with the number of set quick filters) toggles the quick filters below it; switch and add button share
+    with the number of set quick filters) toggles the quick filters below it (stacked, with visible labels,
+    no filter row); switch and add button share
     the next line.
+- **Column filters** (from 768 px): a second header row of the table with one cell per column, each
+  control directly under its column header and named "Filter {Spalte}": "Name" (text), "Lieferant"
+  (searchable dropdown "Alle Lieferanten" + all vendors by name, deactivated as "{name} (deaktiviert)"),
+  "Kategorie" (searchable dropdown "Alle Kategorien" + every category by display name, parents included,
+  deactivated marked the same way), "VK von" / "VK bis" (decimal, side by side in the VK column). The
+  table with the filter row stays visible when nothing matches. Search box in the dropdown popup: see the
+  design guidelines, section 3i.
 - **Count line** above the table, `role="status"` polite: "{match} von {total} Artikeln" (match = total →
   "{total} Artikel"; singular "1 Artikel").
 - **Table** (`table-layout: fixed`): **Name** (flexible; link to details, bold rust; "Deaktiviert" badge),
-  **Lieferant** (12 rem), **Kategorie** (14 rem, display name), **VK brutto** (8 rem, right), **Aktionen**
-  (13 rem: edit, deactivate/reactivate, delete for Admins; 9.5 rem without delete). A deactivated vendor or
+  **Lieferant** (10 rem; the manufacturer number is a muted second line "Hersteller-Nr. {number}" when set,
+  no column of its own; sorting stays by name, then id), **Kategorie** (11 rem, display name), **VK brutto** (9 rem, right; the
+  "von" and "bis" filters stacked), **Aktionen** (11 rem: edit, deactivate/reactivate, delete for Admins; 7.5 rem without
+  delete). A deactivated vendor or
   category is followed by the muted text "(deaktiviert)". Phones: cards as in guidelines 3 with
   `data-label`s.
 - **Pagination** below the table (`nav`, `aria-label` "Seitennavigation"): "Zurück", page numbers (first,
@@ -72,10 +85,13 @@ Shown as `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`: "
 - `h1` "Neuer Artikel" / "{name} bearbeiten"; edit pages start with the back link "Zurück".
 - Form max width 40 rem; fields in this order, each with a visible bold label and errors below the input
   (`aria-invalid`, `aria-describedby`); first invalid field focused on submit:
-  1. **Lieferant** (`<select>`, "Bitte wählen", active vendors by name; on edit a current deactivated
+  1. **Lieferant** (searchable dropdown, "Bitte wählen", active vendors by name; on edit a current deactivated
      vendor is listed selected as "{name} (deaktiviert)").
-  2. **Kategorie** (`<select>`, "Bitte wählen", active leaf categories by display name; same rule).
+  2. **Kategorie** (searchable dropdown, "Bitte wählen", active leaf categories by display name; same rule).
   3. **Name** (text, max 200).
+  3a. **Herstellerartikelnummer** (text, max 50, optional, hint "Optional. Pro Lieferant eindeutig."; any characters,
+     trimmed). Server refusal `manufacturerNumberAssigned` at the field: "Die Herstellerartikelnummer ist beim Artikel
+     „{name}“ bereits vergeben." (the name is a link to the details page); `tooLong`: "Höchstens 50 Zeichen."
   4. **EK netto** (decimal; disabled with the hint "Bitte zuerst einen Lieferanten wählen." until a vendor
      is chosen).
   5. **VK brutto** (decimal; same). Hint line below: "Vorschlag: {price} (EK × Kalkulation {factor})" and,
@@ -105,7 +121,7 @@ Shown as `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`: "
   - format "Eine EAN besteht nur aus Ziffern." · length "Eine EAN hat 8, 12 oder 13 Ziffern." · check digit
     "Die Prüfziffer stimmt nicht. Bitte die EAN prüfen." · duplicate in list "Diese EAN ist bereits
     eingetragen." · custom limit "Ein Artikel kann nur eine eigene EAN haben." · too many "Höchstens 20 EANs
-    pro Artikel." · assigned (server) "Die EAN {ean} gehört bereits zum Artikel „{name}“ (Nr. {number})."
+    pro Artikel." · assigned (server) "Die EAN {ean} gehört bereits zum Artikel „{name}“."
     with the name as link · exhausted "Es sind keine eigenen EANs mehr frei."
 
 Other messages: name required "Bitte geben Sie einen Namen ein."; too long "Der Name darf höchstens 200
@@ -123,16 +139,20 @@ Per guidelines 3a:
 1. "Zurück".
 2. `h1` name (+ "Deaktiviert" badge); actions "Bearbeiten" (link to the edit page), "Deaktivieren" /
    "Reaktivieren", "Löschen" (Admin).
-3. Data block: **Artikelnummer**, **Lieferant** (link for `vendors.manage`, else text; "(deaktiviert)"
-   when so), **Kategorie** (same with `categories.manage`), **EK netto**, **VK brutto**, **Status**,
-   **EANs** (list as in the form; "Keine.").
+3. Data in labelled groups in a responsive grid (one column on phones, two from 768 px, three from 1200 px):
+   **Artikel** (Name, **Lieferant** (link for `vendors.manage`, else text; "(deaktiviert)" when so),
+   **Herstellerartikelnummer** ("—" when none), **Kategorie** (same with `categories.manage`), **Status**),
+   **Preise** (**EK netto**, **VK brutto**) and **EANs** (list as in the form; "Keine."). No article number.
 4. Created / last changed block (with names for everyone).
-5. `h2` "Verlauf", `HistoryList`. Field labels: Name, Lieferant, Kategorie, EK netto, VK brutto, Status,
-   and for `ean` the lines "EAN hinzugefügt: {ean}" / "EAN entfernt: {ean}" (+ " (eigene EAN)").
+5. Feature 005 adds `h2` "Bestand" and the collapsible "Lagerbewegungen" here.
+6. Collapsible section `h2` "Verlauf" (collapsed on opening; the button with `aria-expanded` / `aria-controls` is
+   inside the heading), `HistoryList`. Field labels: Name, Herstellerartikelnummer, Lieferant, Kategorie, EK netto,
+   VK brutto, Status, and for `ean` the lines "EAN hinzugefügt: {ean}" / "EAN entfernt: {ean}" (+ " (eigene EAN)").
 
 ## Confirmations
 
-- Deactivate: title "Artikel deaktivieren?", body "„{name}“ wird deaktiviert und in der Artikelliste nur
+- Deactivate (refused while the article has stock, 409 `hasStock`: the dialog closes and the error "„{name}“ hat noch
+  Bestand ({n}) und kann nicht deaktiviert werden." is shown in the status bar): title "Artikel deaktivieren?", body "„{name}“ wird deaktiviert und in der Artikelliste nur
   noch mit „Deaktivierte anzeigen“ angezeigt. Sie können den Artikel jederzeit wieder aktivieren." Confirm
   "Deaktivieren" (rust). Success "Artikel „{name}“ wurde deaktiviert."
 - Reactivate: "Artikel reaktivieren?" / "„{name}“ wird wieder aktiviert." / "Reaktivieren" (green).
@@ -144,7 +164,8 @@ Per guidelines 3a:
 ## Erweiterte Suche (`/artikelverwaltung/suche`)
 
 - `h1` "Erweiterte Suche". Form (grid, two columns from 768 px), all optional:
-  "Name enthält" (hint "Alle Wörter müssen vorkommen, in beliebiger Reihenfolge."), "Lieferant", "Kategorie"
+  "Name enthält" (hint "Alle Wörter müssen vorkommen, in beliebiger Reihenfolge."), "Herstellerartikelnummer"
+  (hint "Enthält, Groß-/Kleinschreibung egal."; API `manufacturerNumber`), "Lieferant", "Kategorie"
   (selects as in the list filters), "VK von" / "VK bis", "EK von" / "EK bis", "EAN" (hint "Ganz oder
   teilweise; ? steht für eine unbekannte Ziffer, z. B. 400638?33393?"), "Status" (radio group "Alle",
   "Aktiv", "Deaktiviert"; default "Alle").
@@ -152,7 +173,7 @@ Per guidelines 3a:
 - Messages: "„von“ darf nicht größer als „bis“ sein."; EAN pattern "Nur Ziffern und ? erlaubt, höchstens 13
   Zeichen."; more than 10 words "Höchstens 10 Wörter."
 - Results below the form under `h2` "Ergebnis" with the count `role="status"`: "{n} Artikel gefunden"
-  ("Kein Artikel gefunden." for 0); table columns **Name**, **Lieferant**, **Kategorie**, **EK netto**,
+  ("Kein Artikel gefunden." for 0); table columns **Name**, **Lieferant** (with the manufacturer number as second line), **Kategorie**, **EK netto**,
   **VK brutto**, **Status** (text "Aktiv" / "Deaktiviert"); no row actions; pagination as the list. After a
   search, focus moves to the result heading.
 

@@ -32,7 +32,6 @@ function withCheckDigit(body: string): string {
 const ARTICLE = {
   id: "0195f6a0-0000-7000-8000-0000000000a1",
   name: "Stumpenkerze rot",
-  articleNumber: 1043,
 };
 
 interface Value {
@@ -231,7 +230,6 @@ describe("EanListField", () => {
           t("articles.ean.error.assigned", {
             ean: VALID,
             name: ARTICLE.name,
-            number: String(ARTICLE.articleNumber),
           }) && element.tagName === "P",
     );
     expect(message.getAttribute("role")).toBe("alert");

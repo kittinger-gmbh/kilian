@@ -10,6 +10,7 @@ import {
 } from "react";
 import { NotFoundError } from "../../../api/client";
 import styles from "../../../components/FormDialog.module.css";
+import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 
@@ -415,7 +416,6 @@ function CategoryForm({
   }
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const accountRef = useRef<HTMLSelectElement>(null);
   const mounted = useRef(true);
   const loadRef = useRef(loadAccounts);
   const parentRef = useRef(parent);
@@ -496,8 +496,10 @@ function CategoryForm({
   }, [loadedOptions, initialAccount]);
 
   const focusFirstInvalid = (found: FieldErrors) => {
-    // Wait for aria-invalid to render before moving focus.
-    queueMicrotask(() => (found.name ? nameRef.current : accountRef.current)?.focus());
+    // Wait for aria-invalid to render before moving focus. The searchable select has no ref: it is found by id.
+    queueMicrotask(() =>
+      (found.name ? nameRef.current : document.getElementById(`${titleId}-account`))?.focus(),
+    );
   };
 
   const submit = async (event: FormEvent) => {
@@ -605,22 +607,20 @@ function CategoryForm({
         )}
       </div>
       <div className={styles.field}>
-        <label htmlFor={`${titleId}-account`}>{t("categories.form.account")}</label>
-        <select
-          ref={accountRef}
+        <label id={`${titleId}-account-label`} htmlFor={`${titleId}-account`}>
+          {t("categories.form.account")}
+        </label>
+        <SearchableSelect
           id={`${titleId}-account`}
+          label={t("categories.form.account")}
+          labelledBy={`${titleId}-account-label`}
+          placeholder={t("categories.form.accountChoose")}
           value={accountId}
-          aria-invalid={errors.account ? true : undefined}
-          aria-describedby={errors.account ? accountErrorId : undefined}
-          onChange={(event) => setAccountId(event.target.value)}
-        >
-          <option value="">{t("categories.form.accountChoose")}</option>
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          invalid={!!errors.account}
+          describedBy={errors.account ? accountErrorId : undefined}
+          options={options.map((option) => ({ value: option.id, label: option.label }))}
+          onChange={setAccountId}
+        />
         {errors.account && (
           <p id={accountErrorId} className={styles.error}>
             {t(errors.account)}

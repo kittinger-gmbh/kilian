@@ -8,6 +8,9 @@ public enum HistoryEntityType : byte
     ProceedsAccount = 2,
     Category = 3,
     Article = 4,
+    StockLocation = 5,
+    MovementReason = 6,
+    StockMovement = 7,
 }
 
 /// <summary>The <c>HistoryEvent</c> schema.</summary>
@@ -18,6 +21,7 @@ public enum HistoryEvent : byte
     Deactivated,
     Reactivated,
     Deleted,
+    Finalized,
 }
 
 /// <summary>

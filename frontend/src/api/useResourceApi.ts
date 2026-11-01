@@ -15,8 +15,17 @@ export type ResourceResult =
   | { kind: "conflict" | "gone" | "failed" }
   | { kind: "invalid"; errors: Record<string, string[]> }
   | { kind: "inUse"; count: number }
+  /**
+   * Refused because stock is left (409 `hasStock`): articles at a location (`count` is how many) or an article's total
+   * (`stockTotal`, not 0).
+   */
+  | { kind: "hasStock"; count: number; stockTotal?: number }
+  /** Refused because the item is one of the seeded fixed reasons (409 `fixedReason`). */
+  | { kind: "fixedReason" }
   /** Refused because articles still reference the item (409 `hasArticles`); `count` is how many. */
   | { kind: "hasArticles"; count: number }
+  /** Refused because finalized stock movements refer to the article (409 `hasStockMovements`); `count` is how many. */
+  | { kind: "hasStockMovements"; count: number }
   | { kind: "blocked"; blockedBy: { type: string; id: string; label: string } };
 
 /** Single-item reads and writes of one resource (`base` such as "/api/tax-rates") for details pages. */
@@ -46,8 +55,17 @@ export function useResourceApi(base: string) {
       if (error instanceof ConflictError && error.code === "inUse") {
         return { kind: "inUse", count: error.count ?? 0 };
       }
+      if (error instanceof ConflictError && error.code === "hasStock") {
+        return { kind: "hasStock", count: error.count ?? 0, stockTotal: error.stockTotal };
+      }
+      if (error instanceof ConflictError && error.code === "fixedReason") {
+        return { kind: "fixedReason" };
+      }
       if (error instanceof ConflictError && error.code === "hasArticles") {
         return { kind: "hasArticles", count: error.count ?? 0 };
+      }
+      if (error instanceof ConflictError && error.code === "hasStockMovements") {
+        return { kind: "hasStockMovements", count: error.count ?? 0 };
       }
       if (
         error instanceof ConflictError &&

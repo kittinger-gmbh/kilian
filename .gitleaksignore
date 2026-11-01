@@ -1,0 +1,2 @@
+# False positive: the Entra tenant and client ids in the README run command are ids, not secrets (README says so).
+fc198ce83bd6156b243842e5544a4e003a013bfb:README.md:generic-api-key:62

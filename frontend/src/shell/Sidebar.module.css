@@ -10,3 +10,11 @@
   border-right: 1px solid var(--color-border);
   color: var(--color-text);
 }
+
+/* Desktop: the sidebar keeps its height beside the scrolling main; long action lists scroll inside it. */
+@media (min-width: 768px) {
+  .aside {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}

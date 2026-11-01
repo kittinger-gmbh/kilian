@@ -63,6 +63,47 @@ public sealed class ArticleHistoryTests
     }
 
     [Fact]
+    public void Created_WithManufacturerNumber_ListsItAfterTheName()
+    {
+        var article = Create();
+        article.ManufacturerNumber = "HX-100";
+
+        var changes = Wire(ArticleHistory.Created(article));
+
+        Assert.Equal(["name", "manufacturerNumber", "vendor", "category", "buyingPrice", "sellingPrice", "isActive"], changes.Select(c => c.GetProperty("field").GetString()));
+        Assert.Equal("HX-100", changes[1].GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public void Changed_ManufacturerNumber_IsListedWithOldAndNew_AndNullStandsForNone()
+    {
+        var before = Create();
+        var after = Create();
+        after.Id = before.Id;
+        after.ManufacturerNumber = "HX-100";
+
+        var set = Wire(ArticleHistory.Changed(before, after)).Single();
+        Assert.Equal("manufacturerNumber", set.GetProperty("field").GetString());
+        Assert.Equal(JsonValueKind.Null, set.GetProperty("old").ValueKind);
+        Assert.Equal("HX-100", set.GetProperty("new").GetString());
+
+        var cleared = Wire(ArticleHistory.Changed(after, before)).Single();
+        Assert.Equal("HX-100", cleared.GetProperty("old").GetString());
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("new").ValueKind);
+    }
+
+    [Fact]
+    public void Deleted_WithManufacturerNumber_ListsItAsOldValue()
+    {
+        var article = Create();
+        article.ManufacturerNumber = "HX-100";
+
+        var changes = Wire(ArticleHistory.Deleted(article));
+
+        Assert.Equal("HX-100", changes.Single(c => c.GetProperty("field").GetString() == "manufacturerNumber").GetProperty("old").GetString());
+    }
+
+    [Fact]
     public void Created_UsesJsonTypesForEveryValue()
     {
         var changes = Wire(ArticleHistory.Created(Create()));

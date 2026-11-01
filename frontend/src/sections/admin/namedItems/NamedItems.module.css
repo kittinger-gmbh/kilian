@@ -1,0 +1,33 @@
+.note {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+/* Radio group in the edit dialog: bold legend like the field labels, one option per line. */
+.choice {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.radio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.radio input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-brand);
+}

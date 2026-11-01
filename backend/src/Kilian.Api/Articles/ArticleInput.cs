@@ -10,6 +10,7 @@ namespace Kilian.Api.Articles;
 /// </summary>
 public sealed record ArticleInput(
     string? Name,
+    string? ManufacturerNumber,
     Guid? VendorId,
     Guid? CategoryId,
     decimal? BuyingPrice,
@@ -26,6 +27,10 @@ public sealed record ArticleInput(
     [JsonIgnore]
     public string? TrimmedName => Name?.Trim();
 
+    /// <summary>The trimmed manufacturer number; <c>null</c> when absent or empty.</summary>
+    [JsonIgnore]
+    public string? TrimmedManufacturerNumber => ManufacturerNumber?.Trim() is { Length: > 0 } number ? number : null;
+
     /// <summary>
     /// Reads the body leniently: missing, <c>null</c> or a value of the wrong JSON type counts as absent (a price beyond the range of
     /// <see cref="decimal"/> counts as out of range). Missing <c>eans</c> means no EANs; <c>generateCustomEan</c> defaults to false.
@@ -33,6 +38,7 @@ public sealed record ArticleInput(
     public static ArticleInput From(JsonElement root) =>
         new(
             JsonBody.GetString(root, "name"),
+            JsonBody.GetString(root, "manufacturerNumber"),
             Guid.TryParse(JsonBody.GetString(root, "vendorId"), out var vendorId) ? vendorId : null,
             Guid.TryParse(JsonBody.GetString(root, "categoryId"), out var categoryId) ? categoryId : null,
             JsonBody.GetDecimal(root, "buyingPrice"),
@@ -48,6 +54,11 @@ public sealed record ArticleInput(
         if (ValidateName(TrimmedName) is { } nameError)
         {
             errors["name"] = [nameError];
+        }
+
+        if (TrimmedManufacturerNumber is { Length: > Article.ManufacturerNumberMaxLength })
+        {
+            errors["manufacturerNumber"] = ["tooLong"];
         }
 
         if (VendorId is null)

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { freeTaxRates } from "./freeMasterData";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -30,19 +31,14 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
-}
-
-/** A rate in 0.01 .. 99.99 that is not 7,5 / 10 / 20 and is very unlikely to exist already. */
-function uniqueRate(): number {
-  let cents: number;
-  do {
-    cents = 1 + Math.floor(Math.random() * 9998);
-  } while ([750, 1000, 2000].includes(cents));
-  return cents / 100;
 }
 
 /** The German input text for a rate, e.g. 12.5 -> "12,5". */
@@ -96,9 +92,7 @@ test.describe("Tax rates US1: maintain tax rates", () => {
   });
 
   test("adds two rates, deactivates and deletes one, refuses a duplicate", async ({ page }) => {
-    const keep = uniqueRate();
-    let other = uniqueRate();
-    while (other === keep) other = uniqueRate();
+    const [keep, other] = (await freeTaxRates(page, 2)) as [number, number];
     await signInAs(page, "admin", "/admin/steuersaetze");
 
     await page.getByRole("button", { name: t("taxRates.add") }).click();

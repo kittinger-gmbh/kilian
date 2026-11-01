@@ -139,12 +139,12 @@ public sealed class ListArticlesTests : IClassFixture<KilianFactory>
         var first = Items(page)[0];
         Assert.Equal(seed.VendorId, first.GetProperty("vendor").GetProperty("id").GetGuid());
         Assert.False(string.IsNullOrEmpty(first.GetProperty("category").GetProperty("displayName").GetString()));
-        Assert.True(first.GetProperty("articleNumber").GetInt32() > 0);
+        Assert.False(first.TryGetProperty("articleNumber", out _));
         Assert.True(first.TryGetProperty("etag", out _));
     }
 
     [Fact]
-    public async Task Sort_IsByNameIgnoringCapitalisation_ThenArticleNumber()
+    public async Task Sort_IsByNameIgnoringCapitalisation_ThenId()
     {
         var seed = await Master();
         await Insert(seed.VendorId, seed.CategoryId,
@@ -159,9 +159,9 @@ public sealed class ListArticlesTests : IClassFixture<KilianFactory>
 
         var page = await List(admin, VendorQuery(seed.VendorId));
 
-        Assert.Equal(new[] { "apfel", "APFEL", "bernstein", "Birne", "Cherry" }, Names(page));
-        var numbers = Items(page).Select(item => item.GetProperty("articleNumber").GetInt32()).ToArray();
-        Assert.True(numbers[0] < numbers[1], "equal names are ordered by article number");
+        Assert.Equal(new[] { "apfel", "apfel", "bernstein", "birne", "cherry" }, Names(page).Select(name => name.ToLowerInvariant()));
+        var again = await List(admin, VendorQuery(seed.VendorId));
+        Assert.Equal(Ids(page), Ids(again));
     }
 
     [Fact]
@@ -171,21 +171,20 @@ public sealed class ListArticlesTests : IClassFixture<KilianFactory>
         await Insert(seed.VendorId, seed.CategoryId, Many(120));
         using var admin = _api.Admin();
 
-        var all = new List<(string Name, int Number)>();
+        var all = new List<(string Name, Guid Id)>();
         for (var page = 1; page <= 3; page++)
         {
             var json = await List(admin, VendorQuery(seed.VendorId, ("page", page.ToString())));
-            all.AddRange(Items(json).Select(item => (item.GetProperty("name").GetString()!, item.GetProperty("articleNumber").GetInt32())));
+            all.AddRange(Items(json).Select(item => (item.GetProperty("name").GetString()!, item.GetProperty("id").GetGuid())));
         }
 
         Assert.Equal(120, all.Count);
-        Assert.Equal(120, all.Select(article => article.Number).Distinct().Count());
+        Assert.Equal(120, all.Select(article => article.Id).Distinct().Count());
         for (var i = 1; i < all.Count; i++)
         {
-            var comparison = string.Compare(all[i - 1].Name, all[i].Name, StringComparison.OrdinalIgnoreCase);
             Assert.True(
-                comparison < 0 || (comparison == 0 && all[i - 1].Number < all[i].Number),
-                $"'{all[i - 1].Name}' ({all[i - 1].Number}) must come before '{all[i].Name}' ({all[i].Number})");
+                string.Compare(all[i - 1].Name, all[i].Name, StringComparison.OrdinalIgnoreCase) <= 0,
+                $"'{all[i - 1].Name}' must come before '{all[i].Name}'");
         }
     }
 

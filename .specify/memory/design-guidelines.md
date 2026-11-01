@@ -6,9 +6,9 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.5.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-10-31
+**Version**: 1.8.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-01
 
-**Changelog**: 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
+**Changelog**: 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
 **Reference implementation**: the "Lieferanten" page, `frontend/src/sections/admin/vendors/`.
 **Source of truth for colours**: `frontend/src/styles/tokens.css` (the only place hex/rgb values for
@@ -102,6 +102,11 @@ information with an icon and text, never an error, and it never sets `aria-inval
   format is used in hints (the price suggestion), the history (section 5a) and the details page. Price
   inputs take a comma or a point as decimal separator, at most two decimals (`parseDecimal`,
   `components/decimal.ts`); no thousands separator is accepted in input.
+- Stock quantities use `formatQuantity` (`frontend/src/sections/stock/formatQuantity.ts`):
+  `Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 })`, so 2.5 is shown as "2,5" and 1234.125 as
+  "1.234,125". A stock change carries its sign (`formatSignedQuantity`): "+3", and "−2" with a true minus
+  (U+2212). Count inputs take a comma or a point with at most three decimals (`parseQuantity`); a count
+  with decimals is confirmed first (section 5). Quantities are right-aligned with `tabular-nums`.
 - Spacing is in rem on a 0.25 rem grid: page padding 1rem (`.main`), gaps 0.5/0.75/1rem, table
   cells 0.625rem x 0.75rem, dialog padding 1.25rem, form field gap 0.25rem.
 - Radii: 0.5rem for icon buttons, list toolbar and filter inputs, pagination buttons, status bar and
@@ -195,14 +200,20 @@ Section order, top to bottom:
    delete returns to the list, which shows the status message once (router state). 412 -> conflict
    message and re-read; 404 -> back to the list with the "gone" message.
 3. Data block: semantic `<dl>` as a grid, each term above its value (term muted 0.875rem semibold),
-   two columns from 768 px, one column below, max width 48 rem, no border of its own.
+   two columns from 768 px, one column below, max width 48 rem, no border of its own. A record with many
+   facts (the article) splits the block into labelled groups instead: a responsive grid of `section`s, one
+   column below 768 px, two from 768 px, three from 1200 px (max width 72 rem), each with a short group
+   title (`h2`, 1 rem semibold) over its own `<dl>`
+   (the article: "Artikel", "Preise", "EANs"). The group titles are the only headings of the block.
    The record name is NOT repeated here (the `h1` is the name); the document title and the back link
    must not repeat it visibly either.
 4. Meta block: no visible heading; a `role="group"` with `aria-label` "Angelegt und zuletzt geändert"
    (the removed heading text) and a `<dl>` of who/when, between two 1px `--color-border` lines (top
    and bottom). These lines are the only separators between the data block, this block and the
    history, so there is exactly one line on each side.
-5. Related data as a `<section>` with an `h2` (for example the expanded history, section 5a). Lists of
+5. Related data as a `<section>` with an `h2` (for example the history, section 5a). Long or rarely needed related
+   data is a collapsible section (section 3k), collapsed on opening: the article details collapse "Verlauf" and
+   "Lagerbewegungen"; the vendor and other details pages keep the expanded history. Lists of
    related items use `RelatedLinks`: a list of item links (rust, underlined, standard focus ring), each
    with its status badge as text (section 3, "Deaktiviert"); an empty list shows the text "Keine.".
    Related items are never shown as a separate table.
@@ -252,12 +263,19 @@ responsive cards as section 3. The tree is a table with disclosure buttons, not 
   border; standard focus ring. Grid: `repeat(auto-fill, minmax(14rem, 1fr))` with 1 rem gap; one column
   on the phone, so the tiles replace opening the menu there.
 - Content, top to bottom: a 32 px icon in `--color-brand` (decorative), the page name (1.125 rem, bold),
-  and a muted count line such as "12 aktive Lieferanten" ("1 aktiver Lieferant" in the singular). The
+  and a muted count line "{n} aktiv" for every n ("0 aktiv", "1 aktiv", "12 aktiv"), the same for all tiles
+  (Lieferanten, Steuersätze, Erlöskonten, Kategorien, Lagerorte, Bewegungsgründe). The
   count line keeps its height while loading; if the list cannot be read the tile simply has no count.
 - Counts come from the existing list endpoints (items with `isActive`); the tile never blocks the page.
 - Phone menu (burger): the top level lists the sections; the links of the current section appear
   indented below it as sub-entries (`SectionLinks` with `nested`). The desktop sidebar is unchanged and
   absent on the phone.
+
+The stock entries of the start page (feature 005) use the same tiles (`StartPage.tsx`, `IndexTile`): "Lieferung
+erfassen", "Umlagern", "Korrektur" (count line: the text of the tile, muted when no active location exists:
+"Noch kein Lagerort angelegt") and "Lagerbewegungen" (count line: "{n} offen", "1 offen" or "Keine offenen", from the
+open-count endpoint). The admin tiles "Lagerorte" and "Bewegungsgründe" (`AdminPage.tsx`) are `IndexTile`s as well.
+`IndexTile` takes a `muted` flag for a note instead of a count; it reads the same, only the colour differs.
 
 ## 3d. Server-paged list (reference: "Artikelliste", `ArticleListPage`)
 
@@ -292,17 +310,25 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
 - **Focus on paging.** A page change sets a flag; when the new page has arrived the count line takes focus
   and is scrolled to the top of the viewport (`block: "start"`). The new count and "Seite x von y" are read
   out, and focus is not left on a button that may no longer exist.
-- **Filter toolbar.** The quick filters are the `filters` slot of `ListToolbar` (section 3), between the
-  search field and the switch: Name (text), Lieferant (select "Alle Lieferanten"), Kategorie (select "Alle
-  Kategorien", every category by display name, parents included, sorted with the `de` collation), VK von
-  and VK bis (decimal, 6 rem wide). Each field has a visible label above it (0.875 rem, bold). Vendors and
-  categories, deactivated ones included, are read once (`useReferenceLists`); a deactivated entry reads
-  "{name} (deaktiviert)". If they cannot be read, the selects offer only "Alle ...".
+- **Column filters (filter row).** From 768 px every column filter stands directly at its column: a
+  second `<tr class="filterRow">` in the `<thead>` with one `<td>` per column (empty where a column has no
+  filter), so each control has its column's width (cell padding 0.5 rem 0.75 rem, the control fills the
+  cell). No visible labels: each control is named "Filter {Spalte}" (`aria-label`; `FilterSelect` and
+  `FilterInput` in `components/FilterControls.tsx`). Article list: Name (text), Lieferant, Kategorie,
+  VK von and VK bis stacked in the VK column (9 rem, each as wide as the cell), Bestand. Every master-data filter and every
+  short fixed list uses the searchable dropdown (section 3i), so all selects look alike; vendors and
+  categories, deactivated ones included, are read once (`useReferenceLists`) and read "{name}
+  (deaktiviert)"; categories are sorted with the `de` collation. If they cannot be read, the dropdowns
+  offer only "Alle ...". The table, with the filter row, is shown also when nothing matches (the
+  no-match text stands below the header), so the filters never disappear. Filters that belong to no column
+  (the movement list's Status) stay in the toolbar above the table.
 - **Reset.** "Filter zurücksetzen" (outline rust, 44 px high) clears the text fields, the selects, the
-  prices, the search term and the switch, and goes back to page 1. It is shown while a criterion is set:
-  in the toolbar on desktop, as the last item of the phone panel, and, in the no-match state, inside the
-  state block instead of the toolbar.
-- **Phone (below 768 px).** The search takes the first line. The quick filters sit behind a full-width
+  prices, the search term and the switch, and goes back to page 1. It has one place whatever the list
+  shows (results, no matches, one page or many): in the toolbar (`extraButtons`, between switch and add
+  button) on desktop and as the last item of the phone panel; it is shown while a criterion is set. The
+  no-match state has no second reset button.
+- **Phone (below 768 px).** The filter row is not rendered (the header is hidden in the card layout); the
+  search takes the first line. The quick filters sit behind a full-width
   button "Filter" with `aria-expanded` and `aria-controls` for the panel; with n quick filters set it reads
   "Filter (n)". The count covers Name, Lieferant, Kategorie, VK von and VK bis, not the search term or the
   switch. The panel is hidden while closed; its state is component state only, so it is closed on every
@@ -317,18 +343,51 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
   network text, or the unexpected-error text with the trace id); no articles "Es gibt noch keine Artikel."
   with the link "Neuen Artikel anlegen" (only with `articles.edit`).
 - **Table** (`ArticleTable`, mode `list`). Columns with `table-layout: fixed`: Name (flexible; link to the
-  details page, bold rust, inline badge "Deaktiviert"), Lieferant (12 rem), Kategorie (14 rem from 768 px),
-  VK brutto (8 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2), Aktionen (13 rem with the delete
-  action, 9.5 rem for Users without it). A deactivated vendor or category is followed by the muted text
+  details page, bold rust, inline badge "Deaktiviert"), Lieferant (10 rem; when the article has a manufacturer number it is the muted second line
+  "Hersteller-Nr. {number}" in smaller text, otherwise nothing; there is no column of its own and no article number
+  column: at 1280 px the content is 62 rem wide, and a further column left the name a few rem), Kategorie (11 rem from 768 px),
+  VK brutto (9 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2, the VK filters stacked),
+  Bestand (8.5 rem), Aktionen (11 rem with the delete action, three 2.75 rem buttons; 7.5 rem for Users without it; the
+  header never wraps, `white-space: nowrap`). The name takes the rest (Admins 12.5 rem, Users 16 rem at 1280 px) and wraps
+  (`overflow-wrap: anywhere`, no truncation). In the search result the number columns are 7 rem, Status 7 rem. A deactivated vendor or category is followed by the muted text
   "(deaktiviert)". Below 768 px the rows are cards with `data-label` for Lieferant, Kategorie and VK brutto.
-- **Row actions** (`ArticleActionButtons`, section 3 pattern): edit is a link to the edit page with
+- **Row actions** (`ArticleActionButtons`, section 3 pattern): the cell is a plain table cell and links and
+  buttons alike sit on `vertical-align: middle`, so the icons line up within and across rows; edit is a link to the edit page with
   `data-tone="info"`; deactivate and reactivate are accent and success buttons; delete is a danger button for
   Admins. Each opens a `ConfirmDialog` (section 5). The list is read again after a change, so the row leaves
   the list when it was deleted or deactivated.
 - **Add button**: `ListToolbar` with `addHref` to `/artikelverwaltung/artikel/neu`, only with `articles.edit`.
 - **Advanced search** (`/artikelverwaltung/suche`) uses the same table (mode `search`: adds the EK netto and
-  Status columns, no row actions), the same count pattern ("Kein Artikel gefunden." for 0, "1 Artikel
+  Status columns, no row actions; the form has the field "Herstellerartikelnummer" after "Name enthält"), the same count pattern ("Kein Artikel gefunden." for 0, "1 Artikel
   gefunden", "{n} Artikel gefunden") and `Pagination`. After "Suchen" the result heading takes focus.
+
+## 3i. Searchable dropdown (`SearchableSelect`)
+
+The one dropdown for master-data choices (vendor, category, location, reason, Von/Nach) and for the short
+lists next to them in filters. It replaces the native `<select>` there; new forms use it for master data too
+  (article form, movement headers, category and proceeds account dialogs; `invalid` marks the button `aria-invalid`,
+  a locked choice is `disabled`, the other side of a transfer is left out of its list).
+Code: `frontend/src/components/SearchableSelect.tsx` / `.module.css`; filter wrappers in `FilterControls.tsx`.
+
+- **Look.** A button like a text field (44 px, `0.5 rem` radius, 1 px muted border, chevron right, text cut
+  with an ellipsis). The popup opens under the button (above it when there is no room), is at least 16 rem
+  wide, never wider than the viewport minus 1 rem, and scrolls inside (max. 24 rem high). It is `position:
+  fixed` and follows scrolling and resizing, so a scrolling table or a dialog does not clip it. Options are
+  44 px high; the active one has the light rust background, the chosen one is bold.
+- **Search box.** The popup starts with a text field (focused on open) that filters the options by
+  case-insensitive substring of the displayed text ("deaktiviert" included). Nothing found: one disabled
+  option "Keine Treffer.". The "Alle ..." entry (`allLabel`, value `allValue`) is first and only shown while
+  the search is empty. Groups (`groups`, like `<optgroup>`) have a muted bold header and are hidden when
+  none of their options match. A deactivated entry (`isActive: false`) reads "{name} (deaktiviert)".
+- **Keyboard (WAI-ARIA APG select-only combobox).** The button is `role="combobox"` with
+  `aria-haspopup="listbox"`, `aria-expanded`, `aria-controls`. Arrow down/up, Enter or Space open it; a
+  letter typed on the closed button opens it and starts the search. In the popup the search field keeps
+  focus and points at the active option with `aria-activedescendant`: Arrow down/up move, Page up/down move
+  by 10, Home/End jump to the first/last option while the search is empty, Enter chooses, Escape closes and
+  returns focus to the button, Tab closes. Clicking elsewhere or moving focus away closes it.
+- **Names.** `label` is required plain text (accessible name; the popup's search field is "{label}
+  durchsuchen"). With a visible `<label>` (stacked layouts, forms) pass `labelledBy` and `id`; the button's
+  name is then "{label} {current choice}". In a filter row the name is "Filter {Spalte}".
 
 ## 3e. Form page (reference: "Neuer Artikel", `ArticleFormPage`)
 
@@ -348,7 +407,8 @@ dialogs.
   radius, `0.5rem 0.625rem` padding; disabled fields at 0.7 opacity.
 - Field order: Lieferant (select, "Bitte wählen", active vendors; a deactivated vendor is offered only as the
   current value, "(deaktiviert)"), Kategorie (select, active leaf categories sorted by display name, same
-  rule), Name (text, 200 characters), EK netto, VK brutto, EANs (3f).
+  rule), Name (text, 200 characters), Herstellerartikelnummer (text, 50 characters, optional; a duplicate at the vendor
+  is said at the field with the holder's name as link), EK netto, VK brutto, EANs (3f).
 - EK netto and VK brutto are decimal text. Both are disabled until a vendor is chosen, with the hint "Bitte
   zuerst einen Lieferanten wählen." referenced by `aria-describedby`. The VK brutto field shows the price
   suggestion (EK × calculation factor) until the person types into it; the hint reads "Vorschlag: {price}
@@ -394,7 +454,7 @@ dialogs.
 - Empty list (and no placeholder): "Keine EANs." in muted text.
 - Server refusals for the EAN field are shown in the same place and stay until the list changes. A 409 for an
   EAN already carried by another article shows the article name as a link to its details, inside the sentence
-  "Die EAN {ean} gehört bereits zum Artikel „{name}“ (Nr. {number}).". The details page shows the same list
+  "Die EAN {ean} gehört bereits zum Artikel „{name}“.". The details page shows the same list
   (grouped, with the badge), or "Keine.".
 
 ## 3g. Active article count (vendor and category lists)
@@ -405,6 +465,75 @@ dialogs.
 - The count is the number of active articles only; deactivated articles are not counted. A parent category row
   shows the sum of its subcategories. The details pages show the same figure as the data item "Aktive Artikel".
 - Below 768 px the cell is a card row with its label from `data-label`, as for every numeric cell (section 3).
+
+## 3h. Movement editor (reference: `MovementEditorPage`, feature 005)
+
+Used by the entry pages of the three movement types (`/start/lieferung`, `/start/umlagern`,
+`/start/korrektur`) and by the editor of a draft (`/start/lagerbewegungen/:id`). It is a form page with its own
+address (section 3e) and a line table with inputs (section 3f style). From top to bottom:
+
+- **Header row**: one `h1` with the type ("Lieferung erfassen", "Umlagern", "Korrektur"), for a saved draft the
+  movement name "{Typ} vom {dd.MM.yyyy}, {HH:mm}" (from the creation time; movements have no number) followed by a
+  status badge in the style of the "Deaktiviert" badge (section 3): "Offen" in the editor, "Abgeschlossen" on the
+  details page of a finalized movement, "Storniert" once its revert is finalized. A revert reads "Storno zu
+  {Typ} vom {Datum}, {Uhrzeit}" and links back to the original movement. Below it the stamp line (created and last changed, as in
+  section 3a). The type fields (vendor, locations, source, destination, reason) are the fields of section 3e
+  (`DeliveryHeader`, `TransferHeader`, `CorrectionHeader`). The fixed reason of a revert is text, not a select.
+  **Locked fields**: while the draft has lines the delivery's vendor, the transfer's Von and Nach and the correction's
+  reason and location are disabled (like EK/VK in section 3e, 0.7 opacity) with a muted hint below the field, linked by
+  `aria-describedby`: "Der Lieferant kann nicht geändert werden, solange Artikel erfasst sind." for the vendor, "Kann
+  nicht geändert werden, solange Artikel erfasst sind." for the others; removing the last line unlocks them.
+- **Lookup field** (`ArticleLookupField`): one search input labelled "Artikel suchen (EAN, Herstellerartikelnummer oder
+  Name)", the button "Suchen" with the search icon. Enter starts the search. An exact EAN match is added at once;
+  several text hits open the lookup preview (section 5); in a delivery a miss offers a new article (EAN-miss dialog or
+  two create buttons, section 5), in transfers and corrections it reads "Kein Artikel gefunden.". After a miss the
+  field keeps the focus.
+- **Lines table** (`MovementLines`): one row per line. Columns: Artikel (name link, no number; a deleted article
+  reads "Artikel gelöscht – bitte entfernen."), one count column per location (a delivery) or the source and
+  destination counts (a transfer), Summe (quantity format, section 2), and the remove action (`RowActionButton`).
+  A count is a `spinbutton` with `inputMode="decimal"`. Per-line messages sit under the line's cells: errors in red
+  (`p` with the error colour), hints muted; the input refers to them with `aria-describedby`. A status line under
+  the table reads "{lines} Artikel, Summe {total}".
+- **Sticky action bar** (`position: sticky; bottom: 0` inside the scrolling `main`, section 3j): on the left the autosave status in a `role="status"`
+  region with `data-status` ("Wird gespeichert …", "Gespeichert", or "Nicht gespeichert" with the button "Erneut
+  versuchen"). On the right "Verwerfen" (outline; drafts only) and "Abschließen" (filled, opens the finalize
+  summary). On the phone the bar stacks full width. The status bar of section 4 sits above it: the editor sets
+  `--status-bar-offset` to `4.5rem`.
+- **"Abschließen" waits for a valid draft**: while the draft has a problem (a missing header field, no line, a
+  zero or invalid count, an unconfirmed decimal, a transfer above the stock at the source, a correction below 0,
+  an open server field error) the button is disabled: filled green at 0.5 opacity, `cursor: not-allowed`, no
+  hover. A muted hint (0.875 rem, `--color-text-muted`, not an alert) under the button names the first problem
+  (for example "Bitte Lieferant wählen."); a server field error is said at its field, so the hint reads "Bitte die
+  markierten Angaben prüfen.". The button refers to the hint with `aria-describedby`. The hint wraps inside the bar
+  at 360 px; a focused count is kept above the bar with `scroll-margin-bottom`.
+
+## 3j. Fixed header and sidebar (shell, reference: `AppShell`)
+
+- From 768 px the shell fills the viewport: the header and the sidebar stay in place and only the `main` element
+  scrolls (it is the scroll container, `overflow-y: auto`; the page itself does not scroll). The sidebar has its own
+  scroll when its links do not fit.
+- On phones (below 768 px) the header stays at the top and the burger menu works as before; the content scrolls
+  under it.
+- Everything that refers to scrolling refers to this container: the sticky action bar of the editors
+  (`position: sticky; bottom: 0` inside `main`), the `StatusBar` offset (section 4), focus scrolling
+  (`scroll-margin-bottom` on count inputs, the table-top scroll on page changes, section 3d), and dialogs (native
+  `<dialog>`, unaffected). No page scrolls horizontally (section 2).
+- Tests: a long page keeps the header and the sidebar in view after scrolling at 1280 px; no horizontal scrolling at
+  360 px.
+
+## 3k. Collapsible section (`Collapsible`, `frontend/src/components/Collapsible.tsx`)
+
+- A section that can be folded: the heading element keeps its level (`h2` on details pages) and contains one
+  button that spans the heading text: a chevron icon (down when expanded, right when collapsed, as the tree
+  toggles of 3b), the title, `aria-expanded` and `aria-controls` pointing at the panel's id. Button: 44 px high,
+  no border, left-aligned, the standard focus ring; the heading keeps its size and weight.
+- The panel (`role="region"` with `aria-labelledby` the heading) is hidden with `hidden` while collapsed, so
+  its content is neither focusable nor read. Sections are collapsed on opening unless stated otherwise; the state is
+  component state only, nothing is persisted.
+- Content that needs a request (the article's "Lagerbewegungen") is loaded on the first expansion, with "Wird geladen …",
+  an error with "Erneut versuchen" and the data kept when folded again.
+- Used on the article details page for "Lagerbewegungen" (table: Datum, Art, Grund, Lagerort, Änderung with sign,
+  link; 50 per request, "Weitere laden" as a text button below the table) and "Verlauf".
 
 ## 4. Feedback: status bar
 
@@ -420,6 +549,8 @@ slide-in animation 0.2s that respects reduced motion).
   or replaced by a newer message. A new message object restarts the timer even with equal text.
 - Tones: success (green), warning (amber; stale ETag/conflict), error (red; "gone", save failed).
 - Clicks pass through the empty strip around the message.
+- The bottom offset is the custom property `--status-bar-offset` (default 0). A page with a sticky action bar
+  sets it to clear the bar (the movement editor, section 3h).
 
 ## 5. Dialogs
 
@@ -437,6 +568,9 @@ Add/edit form dialog (`VendorFormDialog`):
   `noValidate` with own validation and German messages.
 - Errors appear at the field, in red, text only below the input; the input gets `aria-invalid="true"`
   and `aria-describedby` pointing at the error; the first invalid field is focused.
+- A choice of a few fixed values is a radio group: `<fieldset>` with a bold `<legend>` like the labels, one
+  option per line (native radios, 1.25rem, `accent-color` rust, 2.75rem touch height), the current value
+  preselected so the choice is always valid (movement reasons: "Erlaubt bei Korrekturen").
 - Focus on open: first input (add) or name input (edit). Edit mode loads the current record (fields
   and ETag).
 - Saving: the submit button shows "Wird gespeichert …" and is disabled, repeated submits are
@@ -458,6 +592,34 @@ Confirmation dialogs (`DeleteVendorDialog`, `kind` = delete | deactivate | react
 - Failure keeps the dialog open with an inline `role="alert"` error; success, conflict and gone close it
   and report in the status bar.
 
+`ConfirmDialog` takes `cancelLabel` when the cancel action has its own name (for example "Korrigieren" or
+"Prüfen"); the default is "Abbrechen".
+
+Dialog variants of the movement editor (feature 005):
+
+- **Lookup preview** (`LookupPreviewDialog`, native `<dialog>`, wider than the form dialog): the text hits of a lookup
+  as a table (Hersteller-Nr., Name, Kategorie, EANs, Bestand; stock right-aligned, tabular; "—" without a manufacturer
+  number; no article number). Rows are `role="row"` with `aria-selected`; the arrow keys move the selection and Enter
+  or a click adds the article and closes. Under the table the hint "Pfeiltasten wählen, Enter übernimmt."; in a
+  delivery the last actions are the two create buttons of the create prompt. There is no confirm button; Esc cancels.
+- **Decimal confirmation** (`useDecimalConfirm`, `ConfirmDialog`, tone accent): a count with decimals asks "Soll für
+  „{article}“ die Menge {value} übernommen werden?" with "Übernehmen" as the confirm button and "Korrigieren"
+  (`cancelLabel`) returning to the field. A confirmed value is not asked again for the same field.
+- **Finalize summary** (`FinalizeDialog`, `ConfirmDialog`, tone success): the title names the type ("Lieferung
+  abschließen?", "Umlagerung abschließen?", "Korrektur abschließen?"), the body gives the summary (lines, total,
+  locations) and the warning "Danach kann die Lagerbewegung nicht mehr geändert werden."; the confirm button is
+  "Abschließen".
+- **Stock refusal** (`StockRefusalDialog`, `ConfirmDialog`): title "Bestand hat sich geändert"; a list with one item
+  per article and location and its figures. For insufficient stock ("vorhanden {available}") the confirm button
+  "Prüfen" closes the dialog and the lines stay as they are. For a changed stock the confirm button "Trotzdem
+  abschließen" saves the recalculated lines and finalizes again, and "Prüfen" (`cancelLabel`) returns to the editor.
+- **Create-article prompt** (`CreateArticlePrompt`, `ConfirmDialog`, tone accent): offered by a delivery when a text
+  input finds no article, with two filled buttons "Neuer Artikel mit Name „{input}“" and "Neuer Artikel mit
+  Herstellerartikelnummer „{input}“" and "Abbrechen". A valid EAN without article opens the EAN-miss dialog instead
+  ("Keine Artikel mit der EAN {ean} bei {vendor}.") with "Nach Name oder Herstellerartikelnummer suchen" (text search with
+  the same input), "Neuen Artikel mit dieser EAN anlegen" and "Abbrechen". The new article is added to the delivery
+  after it is saved.
+
 ### 5a. History entry layout
 
 One `<ol>`, newest first, one `<li>` per action (shared `HistoryList`). Inside the `<li>`, block lines:
@@ -467,15 +629,19 @@ and struck through, the text arrow "→", new value semibold. `Created` lists th
 Entries have 0.625 rem vertical padding and a 1px `--color-border` separator; text wraps
 (`overflow-wrap: anywhere`). Colour and strike-through are never the only cue (arrow and field label
 are text). Used on the details page (expanded, under an `h2`); the edit dialog shows no history.
+`HistoryList` takes `eventLabel` to name the events of its entity; the movement history uses the stock names
+for "Deleted" and "Finalized" and the common names for the others.
 
 ## 6. Icons
 
-- Inline SVG components in `frontend/src/sections/admin/vendors/Icons.tsx`; no icon dependency
+- Inline SVG components in `frontend/src/components/Icons.tsx`; no icon dependency
   (constitution Principle II). Stroke icons on a 24 x 24 viewBox, `stroke="currentColor"`, width 2,
   round caps and joins, `aria-hidden="true"`, `focusable="false"`.
 - Default size 24 px (inside 44 x 44 buttons and in the status bar); a `size` prop exists for other
   sizes. Set: pencil (edit), pause circle (deactivate), counter-clockwise arrow (reactivate), trash
   (delete), truck, percent, book, tag (admin tiles), plus (add), check circle, alert triangle, alert circle, close.
+  Feature 005 adds seven: package (delivery tile), arrows left-right (transfer tile), sliders (correction tile),
+  list (movements tile), map pin (locations tile), bookmark (reasons tile) and search (lookup field).
 - Icons are decorative; the accessible name always sits on the button.
 
 ## 7. German texts
@@ -561,8 +727,15 @@ shared by the list and the search. A part moves to `components/` when a page out
   `.module.css`, `useArticleList.ts`, `articleQuery.ts`, `ArticleFilters.tsx` / `.module.css`, `ArticleTable.tsx` /
   `.module.css`, `Pagination.tsx` / `.module.css`, `ArticleFormPage.tsx` / `.module.css`, `EanListField.tsx` /
   `.module.css`, `ean.ts`, `formatEuro.ts`, `ArticleDetailsPage.tsx`, `ArticleSearchPage.tsx`,
-  `ArticleActionButtons.tsx`; active count column: `sections/admin/vendors/VendorList.tsx`,
+  `ArticleActionButtons.tsx`; collapsible section (3k): `components/Collapsible.tsx`; searchable dropdown and filter controls (3d, 3i): `SearchableSelect.tsx` /
+  `.module.css`, `FilterControls.tsx` / `.module.css`; active count column: `sections/admin/vendors/VendorList.tsx`,
   `sections/admin/categories/CategoryTree.tsx`
 - Contract: `specs/004-article-management/contracts/ui-routes.md`
+- Stockkeeping (feature 005): `frontend/src/sections/stock/` (`MovementEditorPage.tsx` / `.module.css`, `MovementLines.tsx`,
+  `ArticleLookupField.tsx`, `DeliveryHeader.tsx`, `TransferHeader.tsx`, `CorrectionHeader.tsx`, `LookupPreviewDialog.tsx`,
+  `FinalizeDialog.tsx`, `StockRefusalDialog.tsx`, `CreateArticlePrompt.tsx`, `useDecimalConfirm.tsx`, `useAutosave.ts`,
+  `MovementListPage.tsx`, `MovementDetailsPage.tsx`, `movementHistory.ts`, `formatQuantity.ts`), start tiles in
+  `frontend/src/sections/start/StartPage.tsx` and `frontend/src/components/IndexTile.tsx`; contract
+  `specs/005-stockkeeping/contracts/ui-routes.md`; tests `frontend/tests/unit/stock/` and `frontend/tests/e2e/stock-us*.spec.ts`
 - Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`; articles:
   `frontend/tests/unit/articles/`, `frontend/tests/e2e/articles-us*.spec.ts`

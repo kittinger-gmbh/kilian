@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**Amended by 005 (2026-11-01)**: The system-assigned article number is removed from the interface and the data interface (the database column stays for one release); articles gain the optional "Herstellerartikelnummer" (manufacturer number, unique per vendor); the article list gets the column "Hersteller-Nr."; the advanced search gets the criterion "Herstellerartikelnummer"; the details page is arranged in labelled groups with a collapsible "Verlauf" (and, from feature 005, "Lagerbewegungen"); an article with stock cannot be deactivated. See [005's change plan](../005-stockkeeping/change-plan.md), C2, C3, C8 and C10. Statements below are replaced in place.
+
 **Input**: User description: "I now want to specify articles. An article has several properties: internal ID, name, vendor, category, net buying price, gross selling price, status, EANs. Additionally, the usual history stuff. Articles are managed in the "Artikelverwaltung" view of KILIAN and can be created and updated by regular users. Articles can be active or inactive - for now, that is only display logic. It will matter once more features are added down the line. For the UI, keep the design paradigms from the admin section. The "Artikelverwaltung" view should be one big table that displays the name, vendor, category, gross selling price and has quick filters for each column (up top). Additionally, a search box should be provided that can search in name and EAN. A total count of articles and the numbers of articles shown after filtering needs to be present. Since there might be thousands of articles, there needs to be some sort of pagination. When adding articles, EANs need to be checked for proper formatting and correct checksums. An article can have zero, one, or multiple EANs. An EAN can only be assigned to one article at a time. There must be the option to add a custom EAN, those are in the 2199999... range. An article can only carry one custom EAN (but might have additional vendor EANs). EANs will become important down the line when selling goods comes into play so lookup by EAN is a key function that needs to be quick to do. When an article is created, the vendor and category need to be selected upfront. Then, the user should provide the net buying price from which a suggested gross sales price is calculated, based on the vendor's calculation factor. The calculated price is then rounded to the nearest 10 cents to avoid weird prices. In the category and vendor views, the tables need to be updated to display the total number of active articles associated. In the left sidebar on the article management pane, there should be the article list, the "new article" form and the advanced search function selectable. The advanced search is a search form that allows lookups by any combination of name (or words contained in the name), vendor, category, selling price (range), buying price (range), ean (or partial ean with support for missing digits), active/inactive state. The result should be displayed as a table with a result count."
 
 ## Clarifications
@@ -14,6 +16,11 @@
 
 - Q: Can articles be deleted, and by whom? → A: Admins only. Users can deactivate articles but not delete them; an Admin deletes articles (for example to clear a vendor or category before deleting it), after a confirmation, and the history is kept.
 - Q: Which range do custom EANs use? → A: 2100000 (13 digits: 2100000, five further digits, check digit), replacing the 2199999 range named in the input.
+
+### Amended by 005 (2026-11-01)
+
+- Q: Does an article keep the system-assigned article number ("internal ID" of the input)? → A: No. It is removed from every screen and the data interface; lists sort by name, then by id. The optional manufacturer number ("Herstellerartikelnummer", any characters, at most 50) replaces it as a human-readable identifier.
+- Q: May an article with stock be deactivated? → A: No (feature 005, FR-044).
 
 ## User Scenarios & Testing _(mandatory)_
 
@@ -37,6 +44,7 @@ A User receives new goods from a vendor and records them. In "Artikelverwaltung"
 6. **Given** the form, **When** the User leaves the name empty, enters no vendor or category, enters a buying or selling price that is not a positive amount with at most two decimal places, **Then** nothing is saved and a German message at each affected field explains the problem; the entered values are kept.
 7. **Given** the vendor was deactivated (or the category deactivated or given subcategories) by an Admin while the User filled in the form, **When** the User saves, **Then** the article is not saved and a German message says that the vendor (category) can no longer be chosen.
 8. **Given** the vendor's factor is changed by an Admin after an article was created, **When** anyone looks at the article, **Then** its selling price is unchanged; the factor only affects suggestions.
+9. **Given** the article form, **When** it is opened, **Then** the optional field "Herstellerartikelnummer" follows the name (any characters, leading and trailing spaces removed, at most 50; empty means none). **Given** the same manufacturer number (ignoring capitalisation) is already carried by another article of the same vendor, **When** the User saves, **Then** nothing is saved and the German message "Die Herstellerartikelnummer ist beim Artikel „{name}“ bereits vergeben." is shown at the field; the same number at another vendor is accepted, and changing the vendor re-checks the number at the new vendor.
 
 ---
 
@@ -63,7 +71,7 @@ Most goods carry a vendor barcode (EAN). While creating or editing an article, t
 
 ### User Story 3 - Browse, filter and search the article list (Priority: P3)
 
-A User opens "Artikelliste" to find articles. The list is one large table with the columns name, vendor, category and selling price. Above the table, a toolbar holds a search field (searching name and EAN), a quick filter for each column, and the "Deaktivierte anzeigen" switch. The User always sees how many articles exist in total and how many match the current filters. Because there may be thousands of articles, the table is split into pages.
+A User opens "Artikelliste" to find articles. The list is one large table with the columns name, manufacturer number, vendor, category and selling price. Above the table, a toolbar holds a search field (searching name and EAN), a quick filter for each column, and the "Deaktivierte anzeigen" switch. The User always sees how many articles exist in total and how many match the current filters. Because there may be thousands of articles, the table is split into pages.
 
 **Why this priority**: Once more than a handful of articles exist, finding one is the most frequent task. It depends on Story 1 for data.
 
@@ -71,7 +79,7 @@ A User opens "Artikelliste" to find articles. The list is one large table with t
 
 **Acceptance Scenarios**:
 
-1. **Given** articles exist, **When** the User opens "Artikelliste", **Then** they see a table with the columns "Name", "Lieferant", "Kategorie", "VK brutto" and "Aktionen", sorted by name (ignoring capitalisation), 50 rows per page, deactivated articles hidden, and a count line such as "38 von 120 Artikeln" (matching articles of all pages, out of all articles).
+1. **Given** articles exist, **When** the User opens "Artikelliste", **Then** they see a table with the columns "Name", "Hersteller-Nr.", "Lieferant", "Kategorie", "VK brutto" and "Aktionen", sorted by name (ignoring capitalisation), 50 rows per page, deactivated articles hidden, and a count line such as "38 von 120 Artikeln" (matching articles of all pages, out of all articles).
 2. **Given** the list, **When** the User types into the search field, **Then** the list shows articles whose name contains the text (ignoring capitalisation) or one of whose EANs contains the entered digits; the count line and the page count update and the list returns to page 1.
 3. **Given** the list, **When** the User sets the quick filters (name text, vendor, category, selling price from/to), **Then** only articles matching all set filters and the search are shown; choosing a parent category in the category filter includes all of its subcategories; the vendor and category filters also offer deactivated vendors and categories (marked as such) so existing articles can be found.
 4. **Given** filters are set, **When** the User chooses "Filter zurücksetzen", **Then** all filters and the search are cleared and the full list (deactivated hidden) is shown.
@@ -93,11 +101,11 @@ Prices change and mistakes happen. From the list (name link or edit action) the 
 
 **Acceptance Scenarios**:
 
-1. **Given** the list, **When** the User clicks an article's name, **Then** its details page opens with the name as title (with "Deaktiviert" as text badge when deactivated), the article number, vendor and category (as links where the User may open them, otherwise as text), buying price ("EK netto"), selling price ("VK brutto"), status, the EANs (custom one marked), created and last changed (date, time, by whom) and the history ("Verlauf"), newest first.
+1. **Given** the list, **When** the User clicks an article's name, **Then** its details page opens with the name as title (with "Deaktiviert" as text badge when deactivated) and its data in labelled groups in a responsive grid (one column on phones, two from 768 px, three from 1200 px): "Artikel" (Lieferant, Herstellerartikelnummer, Kategorie, Status; vendor and category as links where the User may open them, otherwise as text), "Preise" (buying price "EK netto", selling price "VK brutto") and "EANs" (custom one marked); then created and last changed (date, time, by whom) and the history ("Verlauf"), newest first, in a collapsible section that is collapsed when the page opens (feature 005 adds "Bestand" and the collapsible "Lagerbewegungen" below the groups).
 2. **Given** an article, **When** the User chooses "Bearbeiten" (list row or details page), **Then** the article form opens with the current values; saving applies the same rules as creating and shows a German confirmation.
 3. **Given** the User changes the buying price while editing, **When** the vendor's factor gives a different suggestion, **Then** the selling price is not changed automatically; the suggestion is shown next to the field with an action to take it over.
 4. **Given** an article whose vendor or category has since been deactivated, **When** the User edits other fields and saves, **Then** the save succeeds and the vendor/category stay; **When** the User picks a different vendor or category, **Then** only active vendors and active leaf categories are offered.
-5. **Given** an active article, **When** the User chooses "Deaktivieren" and confirms, **Then** it is deactivated, hidden from the list while the switch is off, and a German confirmation is shown; "Reaktivieren" works the same way in reverse; cancelling changes nothing.
+5. **Given** an active article, **When** the User chooses "Deaktivieren" and confirms, **Then** it is deactivated, hidden from the list while the switch is off, and a German confirmation is shown; "Reaktivieren" works the same way in reverse; cancelling changes nothing. **Given** the article's total stock (feature 005) is not 0, **When** the User tries to deactivate it, **Then** it is refused with "„{name}“ hat noch Bestand ({n}) und kann nicht deaktiviert werden."; reactivating and editing are unaffected.
 6. **Given** an article changed in three fields in one save, **When** the history is viewed, **Then** it shows one entry with one line per changed field (for example "VK brutto: 9,90 → 10,50"); EANs added or removed appear as their own lines ("EAN hinzugefügt: 4006381333931").
 7. **Given** two Users edit the same article at the same time, **When** the second saves, **Then** the save is refused with a German message that the article was changed in the meantime, and the current values are shown.
 8. **Given** a signed-in Admin, **When** they choose "Löschen" for an article (list row or details page), **Then** they are asked to confirm, naming the article and stating that deleting cannot be undone; after confirming, the article is gone from list and search, its EANs can be assigned to other articles, and a German confirmation is shown; cancelling changes nothing.
@@ -115,11 +123,12 @@ Sometimes the quick filters are not enough, for example to find "all candles fro
 
 **Acceptance Scenarios**:
 
-1. **Given** "Erweiterte Suche", **When** it opens, **Then** it shows a form with: name words, vendor, category, selling price from/to, buying price from/to, EAN (complete or partial), and status ("Alle", "Aktiv", "Deaktiviert"; default "Alle"); every field is optional.
+1. **Given** "Erweiterte Suche", **When** it opens, **Then** it shows a form with: name words, manufacturer number, vendor, category, selling price from/to, buying price from/to, EAN (complete or partial), and status ("Alle", "Aktiv", "Deaktiviert"; default "Alle"); every field is optional.
 2. **Given** the name words "rot kerze", **When** the User searches, **Then** articles whose name contains both words in any order and position, ignoring capitalisation, are found (for example "Stumpenkerze rot").
 3. **Given** price ranges, **When** the User enters only "von", only "bis" or both, **Then** the range is open on the other side and both ends are included; a "von" greater than "bis" is refused with a German message.
+3a. **Given** the field "Herstellerartikelnummer", **When** the User enters text, **Then** articles whose manufacturer number contains it (ignoring capitalisation) are found, combined with the other criteria.
 4. **Given** the EAN field, **When** the User enters digits with "?" for each unknown digit (for example "400638?33393?"), **Then** articles with an EAN that contains this pattern are found, each "?" standing for exactly one digit; a partial EAN without "?" ("333931") finds every EAN containing those digits.
-5. **Given** criteria are entered, **When** the User searches, **Then** a result table (columns name, vendor, category, buying price, selling price, status) with a count ("17 Artikel gefunden") is shown below the form, paged like the list; the criteria stay in the form and in the address, so the search can be refined, repeated after going back, or bookmarked.
+5. **Given** criteria are entered, **When** the User searches, **Then** a result table (columns name, manufacturer number, vendor, category, buying price, selling price, status) with a count ("17 Artikel gefunden") is shown below the form, paged like the list; the criteria stay in the form and in the address, so the search can be refined, repeated after going back, or bookmarked.
 6. **Given** no criteria are entered, **When** the User searches, **Then** all articles are shown (with the count).
 
 ---
@@ -163,15 +172,15 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 - **FR-001**: "Artikelverwaltung" MUST be available to both roles, Admin and User. Both MUST be able to list, search, view (including created/last changed with names and the history), create, edit, deactivate and reactivate articles (deleting is for Admins only, FR-003); this supersedes feature 001's rule that the section is for Admins only.
 - **FR-002**: The sidebar of "Artikelverwaltung" MUST offer the entries "Artikelliste", "Neuer Artikel" and "Erweiterte Suche", each with its own address; opening the section without a sub-address shows "Artikelliste". On phones they appear as sub-entries in the menu (design guidelines 3c).
-- **FR-003**: Only Admins MUST be able to delete an article (active or deactivated); Users MUST NOT be offered the delete action, and the data interface MUST refuse a deletion requested by a User. The interface MUST ask for confirmation first, naming the article and stating that deleting cannot be undone. Deletion is permanent: the article's EANs become free for other articles (a deleted custom EAN is still never handed out again, FR-018), its article number is never reused (FR-004), and its history is kept. This is the way to clear a vendor or category of articles before deleting it (features 002 and 003).
+- **FR-003**: Only Admins MUST be able to delete an article (active or deactivated); Users MUST NOT be offered the delete action, and the data interface MUST refuse a deletion requested by a User. The interface MUST ask for confirmation first, naming the article and stating that deleting cannot be undone. Deletion is permanent: the article's EANs become free for other articles (a deleted custom EAN is still never handed out again, FR-018), and its history is kept. This is the way to clear a vendor or category of articles before deleting it (features 002 and 003).
 
 **Article data**
 
-- **FR-004**: Every article MUST have an article number assigned by the system when it is created: a positive whole number, unique, never changed and never reused. It is shown on the details page and in the advanced search results.
+- **FR-004**: An article MUST NOT show a system-assigned article number anywhere (amended by 005; the database keeps the column for one release, never read or written). An article MAY have a manufacturer number ("Herstellerartikelnummer"): any characters, leading and trailing spaces removed, at most 50 characters; empty means none. When set it MUST be unique per vendor, ignoring capitalisation, enforced at the moment of saving even for simultaneous saves; a refusal names the article that holds it. Changing the vendor re-checks it at the new vendor. It is shown and edited in the form (after the name), on the details page, in the list ("Hersteller-Nr."), in the advanced search (criterion and result column) and in the history ("Herstellerartikelnummer").
 - **FR-005**: Every article MUST have a name of 1 to 200 characters (leading and trailing spaces removed). Names need not be unique.
 - **FR-006**: Every article MUST be assigned to exactly one vendor and exactly one category. When creating, and when changing either, only active vendors and active leaf categories (feature 003, FR-019) MUST be offered and accepted; an unchanged assignment to a since-deactivated vendor or category MUST be kept on save.
 - **FR-007**: Every article MUST have a net buying price ("EK netto") and a gross selling price ("VK brutto") in euros, each greater than 0 and at most 99.999,99, with at most two decimal places.
-- **FR-008**: Every article MUST have a status, active or deactivated. A new article is active. In this feature the status only affects display (list default, badges, counts); later features will give it further meaning.
+- **FR-008**: Every article MUST have a status, active or deactivated. A new article is active. In this feature the status only affects display (list default, badges, counts), with one exception from feature 005: an article whose total stock is not 0 MUST NOT be deactivated (refused with the stock named, checked in the same transaction).
 - **FR-009**: The system MUST record when and by whom each article was created and last changed, and exactly one history entry for every successful creation, change, deactivation, reactivation and deletion, stating what happened, when, by whom, and the old and new values of every changed attribute (including EANs added and removed). History entries MUST NOT be changeable through the application and MUST be kept when the article is deleted. Refused actions create no entries.
 - **FR-010**: Every change of an existing article MUST use the optimistic concurrency rule of the constitution; a stale change is refused with the German "changed in the meantime" message and the current state is shown.
 
@@ -193,7 +202,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 **Article list ("Artikelliste")**
 
-- **FR-021**: The list MUST be a table with the columns name (link to the details page, "Deaktiviert" badge when deactivated), vendor, category (display name), selling price (right-aligned, German format) and row actions (edit, deactivate/reactivate, and delete for Admins), sorted by name ignoring capitalisation, then by article number.
+- **FR-021**: The list MUST be a table with the columns name (link to the details page, "Deaktiviert" badge when deactivated), vendor, category (display name), selling price (right-aligned, German format) and row actions (edit, deactivate/reactivate, and delete for Admins), sorted by name ignoring capitalisation, then by id, and the manufacturer number as a column after the name ("Hersteller-Nr.").
 - **FR-022**: Above the table there MUST be: a search field matching the name (substring, ignoring capitalisation) or any EAN (digit substring); quick filters for name (substring), vendor, category (a parent category includes its subcategories) and selling price (from/to, inclusive); the "Deaktivierte anzeigen" switch (off by default); and an action to reset all filters. All set criteria combine with AND.
 - **FR-023**: The list MUST show the total number of articles and the number matching the current search, filters and switch, over all pages (for example "38 von 120 Artikeln"); changes of the count MUST be announced to screen readers.
 - **FR-024**: The list MUST be paged with 50 articles per page, with previous/next and page-number navigation and the current position ("Seite 2 von 3"). Filtering, searching or toggling the switch MUST return to page 1. Only the current page's articles are loaded.
@@ -201,17 +210,17 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 **Article form and details page**
 
-- **FR-026**: "Neuer Artikel" MUST be a page with the article form. Field order: vendor, category, name, buying price, selling price (with suggestion), EANs. After a successful save the form MUST be cleared for the next article, keeping vendor and category, and a German confirmation naming the article MUST be shown in the status bar.
+- **FR-026**: "Neuer Artikel" MUST be a page with the article form. Field order: vendor, category, name, manufacturer number (optional), buying price, selling price (with suggestion), EANs. After a successful save the form MUST be cleared for the next article, keeping vendor and category, and a German confirmation naming the article MUST be shown in the status bar.
 - **FR-027**: Editing MUST use the same form, pre-filled with the current values, reached from the list row and the details page.
-- **FR-028**: Every article MUST have a details page following the design guidelines' details page pattern (section 3a): title, row actions, data block (article number, vendor, category, buying price, selling price, status, EANs with the custom one marked), created/last-changed block and the expanded history.
+- **FR-028**: Every article MUST have a details page following the design guidelines' details page pattern (section 3a): title, row actions, data block in labelled groups ("Artikel": name, vendor, manufacturer number, category, status; "Preise": buying price, selling price; "EANs", the custom one marked) in a responsive grid, created/last-changed block and the history in a collapsible section, collapsed on opening.
 - **FR-029**: Deactivating and reactivating MUST each ask for confirmation, naming the article and its effect, and are sent only after confirming.
 - **FR-030**: When input is refused, the interface MUST show a German message at the affected field and keep the entered values.
 
 **Advanced search ("Erweiterte Suche")**
 
-- **FR-031**: The advanced search MUST offer, all optional and combined with AND: name words (each word must occur in the name, any order, ignoring capitalisation), vendor, category (a parent includes its subcategories), selling price from/to, buying price from/to (inclusive, open-ended when one side is empty), EAN pattern, and status (all / active / deactivated, default all).
+- **FR-031**: The advanced search MUST offer, all optional and combined with AND: name words (each word must occur in the name, any order, ignoring capitalisation), manufacturer number (contains, ignoring capitalisation), vendor, category (a parent includes its subcategories), selling price from/to, buying price from/to (inclusive, open-ended when one side is empty), EAN pattern, and status (all / active / deactivated, default all).
 - **FR-032**: The EAN pattern MUST match every article that has an EAN containing the pattern, where each "?" stands for exactly one digit and all other characters must be digits.
-- **FR-033**: Results MUST be shown as a table (name, vendor, category, buying price, selling price, status) with the result count, sorted and paged like the list; the criteria MUST stay in the form and in the page address.
+- **FR-033**: Results MUST be shown as a table (name, manufacturer number, vendor, category, buying price, selling price, status) with the result count, sorted and paged like the list; the criteria MUST stay in the form and in the page address.
 - **FR-034**: Invalid criteria (a "von" above its "bis", letters in a price or EAN pattern) MUST be refused with a German message at the field, without searching.
 
 **Vendors and categories**
@@ -227,7 +236,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 ### Key Entities _(include if feature involves data)_
 
-- **Article (Artikel)**: A good the business buys and sells. Attributes: article number (system-assigned, unique, never reused), name, vendor, leaf category, net buying price, gross selling price, status (active/deactivated), EANs, created and last changed (when, by whom), history.
+- **Article (Artikel)**: A good the business buys and sells. Attributes: name, manufacturer number (optional, unique per vendor), vendor, leaf category, net buying price, gross selling price, status (active/deactivated), EANs, created and last changed (when, by whom), history.
 - **EAN**: A barcode number assigned to one article. Attributes: the 13- or 8-digit number (normalised), whether it is a custom EAN (2100000 range). Unique across all articles; an article has at most one custom EAN.
 - **Custom EAN range**: The business's own numbers 2100000xxxxxC; the system keeps track of which numbers it has handed out so none is handed out twice.
 - **Article history entry**: One entry per action (created, changed, deactivated, reactivated, deleted); kept after deletion: when, by whom, old and new values per changed attribute, including EANs added and removed.
@@ -250,7 +259,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 ## Assumptions
 
 - Roles: Users (not only Admins) maintain articles, as stated; they also see who created and changed an article and its history, because they are the ones maintaining it (unlike vendors, whose history is Admin-only). Vendor and category data needed for the form and filters are already readable by Users (features 002 and 003).
-- The article number is the "internal ID": a sequential number shown to people, not used inside the custom EAN.
+- Amended by 005: there is no system-assigned article number any more; the "internal ID" of the input is the technical id, not shown. The manufacturer number is the human-readable identifier, entered by hand.
 - Prices are in euros with two decimals; the buying price is net, the selling price gross. Tax rates (via category → proceeds account) are not used by this feature.
 - Rounding to "the nearest 10 cents" means commercial rounding: x,x5 rounds up.
 - 50 rows per page is a fixed value; there is no choice of page size and no column sorting other than by name in this feature.

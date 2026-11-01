@@ -92,6 +92,11 @@
   max-width: 48rem;
 }
 
+/* Sections with wide tables (the article's movements). */
+.page > section.wide {
+  max-width: 72rem;
+}
+
 @media (max-width: 767.98px) {
   .details {
     grid-template-columns: minmax(0, 1fr);

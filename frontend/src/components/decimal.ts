@@ -20,3 +20,15 @@ export function parseDecimal(text: string): ParsedDecimal | null {
   const value = Number(trimmed.replace(",", "."));
   return Number.isFinite(value) ? { value, decimals: match[1]?.length ?? 0 } : null;
 }
+
+/**
+ * Parses a stock quantity typed by the user (comma or point, at most three decimals). Returns null for
+ * anything else; signs are not part of a quantity (a correction is entered as its sign plus a count).
+ */
+export function parseQuantity(text: string): number | null {
+  const parsed = parseDecimal(text);
+  if (parsed === null || parsed.decimals > 3) {
+    return null;
+  }
+  return parsed.value;
+}

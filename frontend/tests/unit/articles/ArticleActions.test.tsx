@@ -33,7 +33,6 @@ const changedStamp = { at: at(4, 14, 5), by: "Max Beispiel" };
 
 interface Row {
   id: string;
-  articleNumber: number;
   name: string;
   vendor: { id: string; name: string; isActive: boolean };
   category: { id: string; displayName: string; isActive: boolean };
@@ -43,9 +42,8 @@ interface Row {
   etag: string;
 }
 
-const row = (id: string, articleNumber: number, name: string, isActive: boolean): Row => ({
+const row = (id: string, name: string, isActive: boolean): Row => ({
   id,
-  articleNumber,
   name,
   vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
   category: { id: KERZEN, displayName: "Weihnachten | Kerzen", isActive: true },
@@ -92,6 +90,8 @@ const listGets = () =>
 /** The article as GET /api/articles/{id} returns it (ArticleDetails, no EANs in these tests). */
 const details = (r: Row) => ({
   ...r,
+  stockTotal: 0,
+  stock: { total: 0, locations: [] },
   eans: [],
   created: stamp,
   lastChanged: changedStamp,
@@ -192,10 +192,7 @@ describe("Article list: row actions (US4)", () => {
   beforeEach(() => {
     setViewport(false);
     document.body.innerHTML = "";
-    rows = [
-      row(STUMPENKERZE, 1042, "Stumpenkerze rot", true),
-      row(HALTER, 1043, "Kerzenhalter alt", false),
-    ];
+    rows = [row(STUMPENKERZE, "Stumpenkerze rot", true), row(HALTER, "Kerzenhalter alt", false)];
     vi.stubGlobal("fetch", fetchMock);
     serve();
   });
@@ -232,7 +229,7 @@ describe("Article list: row actions (US4)", () => {
     expect(actionButton("Stumpenkerze rot löschen")).toBeTruthy();
     expect(
       screen.getByRole("columnheader", { name: t("common.column.actions") }).className,
-    ).toMatch(/actionsHeader/);
+    ).toMatch(/actionsWide/);
     cleanup();
 
     renderList(editor);
@@ -335,6 +332,83 @@ describe("Article list: row actions (US4)", () => {
     await waitFor(() => expect(screen.queryByRole("row", { name: /Stumpenkerze rot/ })).toBeNull());
   });
 
+  it("on 409 hasStock closes the dialog, names the stock and keeps the row active", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList();
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "PUT" && /\/active$/.test(url)
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStock", stockTotal: 2.5 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot deaktivieren"));
+    await userEvent.click(
+      within(await dialog("Artikel deaktivieren?")).getByRole("button", { name: "Deaktivieren" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ hat noch Bestand (2,5) und kann nicht deaktiviert werden.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("row", { name: /Stumpenkerze rot/ })).toBeTruthy();
+    expect(rows[0]!.isActive).toBe(true);
+  });
+
+  it("on 409 hasStockMovements closes the dialog, names the count and keeps the row", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStockMovements", count: 2 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ hat 2 abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("row", { name: /Stumpenkerze rot/ })).toBeTruthy();
+  });
+
+  it("on 409 hasStockMovements with one movement uses the singular text", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStockMovements", count: 1 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ hat 1 abgeschlossene Lagerbewegung und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("Admin deletes after an irreversible confirmation and the row is gone", async () => {
     renderList(admin);
     await screen.findByRole("row", { name: /Stumpenkerze rot/ });
@@ -388,7 +462,7 @@ describe("Article details: header actions (US4)", () => {
   beforeEach(() => {
     setViewport(false);
     document.body.innerHTML = "";
-    rows = [row(STUMPENKERZE, 1042, "Stumpenkerze rot", true)];
+    rows = [row(STUMPENKERZE, "Stumpenkerze rot", true)];
     vi.stubGlobal("fetch", fetchMock);
     serve();
   });
@@ -505,10 +579,64 @@ describe("Article details: header actions (US4)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(LIST));
   });
 
+  it("on 409 hasStock stays on the details page with the refusal message", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderAt(path, admin);
+    await screen.findByRole("heading", { level: 1, name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "PUT" && /\/active$/.test(url)
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStock", stockTotal: 12 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot deaktivieren"));
+    await userEvent.click(
+      within(await dialog("Artikel deaktivieren?")).getByRole("button", { name: "Deaktivieren" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ hat noch Bestand (12) und kann nicht deaktiviert werden.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: /Stumpenkerze rot/ })).toBeTruthy();
+    expect(actionButton("Stumpenkerze rot deaktivieren")).toBeTruthy();
+  });
+
+  it("on 409 hasStockMovements stays on the details page with the refusal message", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderAt(path, admin);
+    await screen.findByRole("heading", { level: 1, name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStockMovements", count: 2 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ hat 2 abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: /Stumpenkerze rot/ })).toBeTruthy();
+  });
+
   it("has no axe violations on the details page with its actions", async () => {
     renderAt(path, admin);
     await screen.findByRole("heading", { level: 1, name: /Stumpenkerze rot/ });
     await screen.findByRole("heading", { level: 2, name: t("common.history.title") });
+    await userEvent.click(screen.getByRole("button", { name: t("common.history.title") }));
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });

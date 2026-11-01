@@ -9,8 +9,14 @@ import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { ArticleActionButtons } from "./ArticleActionButtons";
+import { formatQuantity } from "../stock/formatQuantity";
 import { handedOver } from "./handedOver";
-import { ArticleFilters, useReferenceLists } from "./ArticleFilters";
+import {
+  ArticleFilterRow,
+  ArticleFilters,
+  ArticleToolbarFilters,
+  useReferenceLists,
+} from "./ArticleFilters";
 import { ArticleTable } from "./ArticleTable";
 import {
   articleConfirmTexts,
@@ -82,12 +88,34 @@ export function ArticleListPage() {
       kind === "delete"
         ? await remove(article.id, article.etag)
         : await setActive(article.id, kind === "reactivate", article.etag);
-    if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {
+    if (
+      result.kind !== "saved" &&
+      result.kind !== "conflict" &&
+      result.kind !== "gone" &&
+      result.kind !== "hasStock" &&
+      result.kind !== "hasStockMovements"
+    ) {
       return true;
     }
     setPending(null);
     if (result.kind === "saved") {
       setMessage({ tone: "success", text: articleDoneText(kind, article.name) });
+    } else if (result.kind === "hasStock") {
+      setMessage({
+        tone: "error",
+        text: t("articles.hasStock", {
+          name: article.name,
+          count: formatQuantity(result.stockTotal ?? 0),
+        }),
+      });
+    } else if (result.kind === "hasStockMovements") {
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
+          { name: article.name, count: result.count },
+        ),
+      });
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("articles.conflict") });
     } else {
@@ -109,7 +137,8 @@ export function ArticleListPage() {
       {t("articles.filter.reset")}
     </button>
   );
-  const showReset = list.hasCriteria && !noMatchesText;
+  // The reset button has one place, the toolbar (on phones the end of the filter disclosure), whatever the list shows.
+  const showReset = list.hasCriteria;
 
   const changePage = (page: number) => {
     focusCount.current = true;
@@ -129,17 +158,28 @@ export function ArticleListPage() {
         addLabel={canEdit ? t("articles.add") : undefined}
         addHref={NEW_ARTICLE}
         filters={
-          <ArticleFilters
-            drafts={list.drafts}
-            criteria={criteria}
-            vendors={lists.vendors}
-            categories={lists.categories}
-            onDraftChange={list.setDraft}
-            onApply={list.apply}
-            phone={phone}
-            filterCount={list.filterCount}
-            phoneExtra={phone && showReset ? resetButton : undefined}
-          />
+          phone ? (
+            <ArticleFilters
+              drafts={list.drafts}
+              criteria={criteria}
+              vendors={lists.vendors}
+              categories={lists.categories}
+              onDraftChange={list.setDraft}
+              onApply={list.apply}
+              filterCount={list.filterCount}
+              extra={showReset ? resetButton : undefined}
+            />
+          ) : error ? (
+            // Without the table there is no filter row: the quick filters stay in the toolbar.
+            <ArticleToolbarFilters
+              drafts={list.drafts}
+              criteria={criteria}
+              vendors={lists.vendors}
+              categories={lists.categories}
+              onDraftChange={list.setDraft}
+              onApply={list.apply}
+            />
+          ) : undefined
         }
         extraButtons={!phone && showReset ? resetButton : undefined}
       />
@@ -172,6 +212,35 @@ export function ArticleListPage() {
           <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>
             {countText(data.matchCount, data.totalCount, data.page, data.pageCount)}
           </p>
+          <ArticleTable
+            articles={data.items}
+            mode="list"
+            withDelete={canDelete}
+            busy={loading}
+            filterRow={
+              phone ? undefined : (
+                <ArticleFilterRow
+                  drafts={list.drafts}
+                  criteria={criteria}
+                  vendors={lists.vendors}
+                  categories={lists.categories}
+                  onDraftChange={list.setDraft}
+                  onApply={list.apply}
+                />
+              )
+            }
+            renderActions={
+              canEdit
+                ? (article) => (
+                    <ArticleActionButtons
+                      article={article}
+                      canDelete={canDelete}
+                      onAction={(kind) => setPending({ kind, article })}
+                    />
+                  )
+                : undefined
+            }
+          />
           {onlyInactive ? (
             <div className={styles.state}>
               <p>{t("articles.onlyInactive")}</p>
@@ -184,33 +253,11 @@ export function ArticleListPage() {
               </button>
             </div>
           ) : noMatchesText ? (
-            <div className={styles.state}>
-              <p>{t("articles.noMatches")}</p>
-              {resetButton}
-            </div>
+            <p>{t("articles.noMatches")}</p>
           ) : noMatches ? (
             <p>{t("loading")}</p>
           ) : (
-            <>
-              <ArticleTable
-                articles={data.items}
-                mode="list"
-                withDelete={canDelete}
-                busy={loading}
-                renderActions={
-                  canEdit
-                    ? (article) => (
-                        <ArticleActionButtons
-                          article={article}
-                          canDelete={canDelete}
-                          onAction={(kind) => setPending({ kind, article })}
-                        />
-                      )
-                    : undefined
-                }
-              />
-              <Pagination page={data.page} pageCount={data.pageCount} onPageChange={changePage} />
-            </>
+            <Pagination page={data.page} pageCount={data.pageCount} onPageChange={changePage} />
           )}
         </>
       )}

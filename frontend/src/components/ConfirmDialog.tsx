@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { t } from "../i18n/de";
 import styles from "./ConfirmDialog.module.css";
 
-/** Colour of the confirm button: delete is danger, deactivate accent, reactivate success. */
-export type ConfirmTone = "danger" | "accent" | "success";
+/** Colour of the confirm button: delete is danger, deactivate accent, reactivate success; neutral is the outline cancel style. */
+export type ConfirmTone = "danger" | "accent" | "success" | "neutral";
 
 export interface ConfirmDialogProps {
   /** `false` keeps the dialog closed; the texts below are only rendered while it is open. */
@@ -11,6 +11,8 @@ export interface ConfirmDialogProps {
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  /** The label of the second button; "Abbrechen" when omitted. Esc does the same. */
+  cancelLabel?: string;
   tone: ConfirmTone;
   /** Cancel or Esc. */
   onCancel: () => void;
@@ -25,6 +27,7 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel,
   tone,
   onCancel,
   onConfirm,
@@ -133,9 +136,9 @@ export function ConfirmDialog({
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
-          <p id={bodyId} className={styles.body}>
+          <div id={bodyId} className={styles.body}>
             {body}
-          </p>
+          </div>
           {failed && (
             <p role="alert" className={styles.error}>
               {t("common.saveFailed")}
@@ -143,11 +146,11 @@ export function ConfirmDialog({
           )}
           <div className={styles.actions}>
             <button ref={cancelRef} type="button" onClick={cancel}>
-              {t("common.cancel")}
+              {cancelLabel ?? t("common.cancel")}
             </button>
             <button
               type="button"
-              className={styles[tone]}
+              className={tone === "neutral" ? undefined : styles[tone]}
               disabled={busy}
               onClick={() => void confirm()}
             >

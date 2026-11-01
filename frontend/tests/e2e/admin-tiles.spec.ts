@@ -24,12 +24,15 @@ test.describe("Admin index tiles", () => {
       await expect(main.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
     }
     // The count depends on the data of the persistent E2E database.
-    await expect(
-      main.getByRole("link", { name: /^Lieferanten\s*\d+ aktiv(e|er) Lieferant(en)?$/ }),
-    ).toBeVisible();
+    await expect(main.getByRole("link", { name: /^Lieferanten\s*\d+ aktiv$/ })).toBeVisible();
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    // From 768 px the main element scrolls on its own, so its overflow counts too.
+    const overflow = await page.evaluate(() =>
+      Math.max(
+        ...[document.documentElement, document.querySelector("main")].map((el) =>
+          el ? el.scrollWidth - el.clientWidth : 0,
+        ),
+      ),
     );
     expect(overflow).toBeLessThanOrEqual(0);
     const results = await new AxeBuilder({ page })

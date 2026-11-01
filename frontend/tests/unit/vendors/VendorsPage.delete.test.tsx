@@ -232,7 +232,7 @@ describe("VendorsPage: delete confirmation (US4)", () => {
     await userEvent.click(confirmIn(await dialogOf()));
 
     await waitFor(() => expect(screen.queryByRole("row", { name: /Aktiv GmbH/ })).toBeNull());
-    expect(screen.getByRole("row", { name: /Alt KG/ })).toBeTruthy();
+    expect(screen.getByRole("row", { name: /Bunt AG/ })).toBeTruthy();
     await userEvent.click(box);
     await userEvent.click(box);
     expect(screen.queryByRole("row", { name: /Aktiv GmbH/ })).toBeNull();
@@ -325,6 +325,31 @@ describe("VendorsPage: delete confirmation (US4)", () => {
         "Der Lieferant „Bunt AG“ hat noch 1 Artikel und kann nicht gelöscht werden.",
       ),
     );
+  });
+
+  it("refuses a vendor in a delivery: 409 hasStockMovements closes the dialog, names the count and keeps the row", async () => {
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStockMovements", count: 2 }),
+          )
+        : base(url, init),
+    );
+    renderPage();
+    const dialog = await openFor("Bunt AG");
+
+    await userEvent.click(confirmIn(dialog));
+
+    await waitFor(() =>
+      expect(alertRegion().textContent).toContain(
+        "Der Lieferant „Bunt AG“ kommt in 2 Lieferungen vor und kann nicht gelöscht werden.",
+      ),
+    );
+    expect(deletes()).toHaveLength(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("row", { name: /Bunt AG/ })).toBeTruthy();
+    expect(statusRegion().textContent).toBe("");
   });
 
   it("keeps the dialog open and shows saveFailed after a network failure, then allows a retry", async () => {

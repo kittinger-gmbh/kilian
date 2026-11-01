@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../i18n/de";
+import { Collapsible } from "./Collapsible";
 import { formatDate, formatTime } from "./formatStamp";
 import styles from "./HistoryList.module.css";
 
@@ -14,7 +15,7 @@ export interface HistoryChange {
 /** Mirrors the OpenAPI schema HistoryEntry. */
 export interface HistoryEntry {
   id: number;
-  event: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted";
+  event: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized";
   occurredAt: string;
   by: string;
   /** Cascaded status changes: the category the Admin acted on, as named at that time. */
@@ -35,6 +36,8 @@ export interface HistoryFormat {
   formatValue?: (field: string, value: HistoryValue) => string;
   /** Whole text of one change line when it does not read as "label: value" (e.g. "EAN hinzugefügt: …"). */
   formatLine?: (entry: HistoryEntry, change: HistoryChange) => string | undefined;
+  /** The text of an event; the default is the shared `common.history.event.*` text. */
+  eventLabel?: (event: HistoryEntry["event"]) => string;
 }
 
 export interface HistorySectionProps extends HistoryFormat {
@@ -42,6 +45,8 @@ export interface HistorySectionProps extends HistoryFormat {
   loadHistory: () => Promise<HistoryEntry[]>;
   /** When it changes, the history is loaded again. */
   refreshKey?: string | number;
+  /** Folded on opening (guidelines 3k); the history is still loaded with the page. */
+  collapsible?: boolean;
 }
 
 type State =
@@ -121,7 +126,7 @@ function FieldLine({
   return (
     <div className={styles.line}>
       <span className={styles.field}>{field}</span>{" "}
-      {entry.event === "Created" ? (
+      {entry.event === "Created" || entry.event === "Finalized" ? (
         <span className={styles.new}>{show(change.field, change.new)}</span>
       ) : (
         <>
@@ -155,7 +160,11 @@ export function HistoryList({
               })}
             </span>{" "}
             <span aria-hidden="true">{t("common.history.entry.separator")}</span>{" "}
-            <span className={styles.event}>{t(`common.history.event.${entry.event}`)}</span>{" "}
+            <span className={styles.event}>
+              {format.eventLabel
+                ? format.eventLabel(entry.event)
+                : t(`common.history.event.${entry.event}`)}
+            </span>{" "}
             <span>{t("common.history.entry.by", { name: entry.by })}</span>
           </div>
           {entry.causedBy && (
@@ -172,15 +181,20 @@ export function HistoryList({
   );
 }
 
-/** Details page: the history is always shown (h2 + list) and loaded as soon as it is mounted. */
-export function HistorySection({ loadHistory, refreshKey, ...format }: HistorySectionProps) {
+/**
+ * Details page: the history is loaded as soon as it is mounted. By default it is always shown (h2 + list); with `collapsible` it is a
+ * collapsed section (guidelines 3k).
+ */
+export function HistorySection({
+  loadHistory,
+  refreshKey,
+  collapsible = false,
+  ...format
+}: HistorySectionProps) {
   const headingId = useId();
   const { state, loading, retry } = useHistory(true, loadHistory, refreshKey);
-  return (
-    <section className={styles.section} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.sectionTitle}>
-        {t("common.history.title")}
-      </h2>
+  const content = (
+    <>
       {loading && <p className={styles.status}>{t("loading")}</p>}
       {state.kind === "failed" && (
         <div className={styles.status}>
@@ -191,6 +205,17 @@ export function HistorySection({ loadHistory, refreshKey, ...format }: HistorySe
         </div>
       )}
       {state.kind === "loaded" && <HistoryList entries={state.entries} {...format} />}
+    </>
+  );
+  if (collapsible) {
+    return <Collapsible title={t("common.history.title")}>{content}</Collapsible>;
+  }
+  return (
+    <section className={styles.section} aria-labelledby={headingId}>
+      <h2 id={headingId} className={styles.sectionTitle}>
+        {t("common.history.title")}
+      </h2>
+      {content}
     </section>
   );
 }

@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US2 of feature 004: EANs of an article. A User adds EANs through the form (typed or scanned, Enter
 // adds), a refused check digit or length and an EAN another article carries are shown at the field, one
@@ -25,24 +27,19 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const overflow = await page.evaluate(() =>
+    Math.max(
+      ...[document.documentElement, document.querySelector("main")].map((el) =>
+        el ? el.scrollWidth - el.clientWidth : 0,
+      ),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
 /** Picks an option by its text once the options have been loaded into the select. */
 async function choose(select: Locator, label: string) {
-  await expect
-    .poll(() =>
-      select.evaluate(
-        (el, text) =>
-          Array.from((el as HTMLSelectElement).options).some((o) => o.textContent === text),
-        label,
-      ),
-    )
-    .toBe(true);
-  await select.selectOption({ label });
+  await chooseSearchable(select, label);
 }
 
 const random = () => Math.random().toString(36).slice(2, 7);
@@ -101,9 +98,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
@@ -184,7 +179,7 @@ test.describe("Articles US2: EANs of an article", () => {
     const headers = await adminHeaders(request);
     // A second article that already carries the EAN the User is going to type.
     const taken = randomEan();
-    const owner = await create<{ articleNumber: number }>(request, headers, "/api/articles", {
+    const owner = await create<{ id: string }>(request, headers, "/api/articles", {
       name: `Kerzen Vorlage ${tag}`,
       vendorId: seeded.vendorId,
       categoryId: seeded.leafId,
@@ -278,7 +273,6 @@ test.describe("Articles US2: EANs of an article", () => {
         t("articles.ean.error.assigned", {
           ean: taken,
           name: `Kerzen Vorlage ${tag}`,
-          number: String(owner.articleNumber),
         }),
       );
       await expect(refusal.getByRole("link", { name: `Kerzen Vorlage ${tag}` })).toHaveAttribute(

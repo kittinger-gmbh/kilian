@@ -1,3 +1,52 @@
+/* The labelled groups of the data block: one column on phones, two from 768 px, three from 1200 px. */
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem 2rem;
+  width: 100%;
+  max-width: 72rem;
+}
+
+@media (min-width: 768px) {
+  .groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .groups {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.groupTitle {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+}
+
+.terms dt {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.terms dd {
+  margin: 0.125rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.none {
+  margin: 0;
+}
+
 .eans {
   display: flex;
   flex-direction: column;
@@ -9,4 +58,9 @@
 
 .eans li {
   font-variant-numeric: tabular-nums;
+}
+
+/* A deactivated location in the stock table ("(deaktiviert)"). */
+.muted {
+  color: var(--color-text-muted);
 }
