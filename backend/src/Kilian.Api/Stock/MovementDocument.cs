@@ -489,7 +489,8 @@ public sealed class MovementDocument
                 return new HeaderDiff(
                     Vendor: false,
                     Locations: false,
-                    Reason: stored.ReasonId != ReasonId,
+                    // A revert draft's reason is "Storno" and cannot be changed: a reasonId in a later save is ignored (research R7).
+                    Reason: stored.RevertsMovementId is null && stored.ReasonId != ReasonId,
                     Source: false,
                     Destination: false);
             default:

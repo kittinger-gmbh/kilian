@@ -14,7 +14,7 @@ export interface HistoryChange {
 /** Mirrors the OpenAPI schema HistoryEntry. */
 export interface HistoryEntry {
   id: number;
-  event: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted";
+  event: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized";
   occurredAt: string;
   by: string;
   /** Cascaded status changes: the category the Admin acted on, as named at that time. */
@@ -35,6 +35,8 @@ export interface HistoryFormat {
   formatValue?: (field: string, value: HistoryValue) => string;
   /** Whole text of one change line when it does not read as "label: value" (e.g. "EAN hinzugefügt: …"). */
   formatLine?: (entry: HistoryEntry, change: HistoryChange) => string | undefined;
+  /** The text of an event; the default is the shared `common.history.event.*` text. */
+  eventLabel?: (event: HistoryEntry["event"]) => string;
 }
 
 export interface HistorySectionProps extends HistoryFormat {
@@ -121,7 +123,7 @@ function FieldLine({
   return (
     <div className={styles.line}>
       <span className={styles.field}>{field}</span>{" "}
-      {entry.event === "Created" ? (
+      {entry.event === "Created" || entry.event === "Finalized" ? (
         <span className={styles.new}>{show(change.field, change.new)}</span>
       ) : (
         <>
@@ -155,7 +157,11 @@ export function HistoryList({
               })}
             </span>{" "}
             <span aria-hidden="true">{t("common.history.entry.separator")}</span>{" "}
-            <span className={styles.event}>{t(`common.history.event.${entry.event}`)}</span>{" "}
+            <span className={styles.event}>
+              {format.eventLabel
+                ? format.eventLabel(entry.event)
+                : t(`common.history.event.${entry.event}`)}
+            </span>{" "}
             <span>{t("common.history.entry.by", { name: entry.by })}</span>
           </div>
           {entry.causedBy && (

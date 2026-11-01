@@ -763,6 +763,7 @@ components:
         totalQuantity: { $ref: "#/components/schemas/Quantity", description: Sum of counts; corrections sum absolute changes }
         createdBy: { type: string, description: Drafts only }
         lastChangedBy: { type: string, description: Drafts only }
+        revertedBy: { $ref: "#/components/schemas/MovementRef", description: "Finalized movements only: the revert draft or revert (the \"storniert\" marker of the list)" }
         etag: { type: string }
     StockMovementList:
       type: object

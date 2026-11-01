@@ -30,6 +30,7 @@ import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { ArticleLookupField } from "./ArticleLookupField";
 import { FinalizeDialog } from "./FinalizeDialog";
+import { MovementDetailsPage } from "./MovementDetailsPage";
 import { MovementLines } from "./MovementLines";
 import {
   cellKey,
@@ -167,6 +168,9 @@ export function MovementEditorPage() {
         </p>
       </>
     );
+  } else if (state.status === "ready" && state.movement.status === "finalized") {
+    // A finalized movement shows its details page (US7); the details need none of the editor's lists.
+    body = <MovementDetailsPage movement={state.movement} />;
   } else if (state.status === "error" || lists.status === "error") {
     body = (
       <>
@@ -182,16 +186,6 @@ export function MovementEditorPage() {
         <h1>{t("stock.movement.title")}</h1>
         <p>{t("loading")}</p>
       </>
-    );
-  } else if (state.status === "ready" && state.movement.status === "finalized") {
-    // The details page of finalized movements (US7, T089) takes over here.
-    body = (
-      <h1>
-        {t("stock.title.draft", {
-          type: t(`stock.type.${state.movement.type}`),
-          number: Number(state.movement.number),
-        })}
-      </h1>
     );
   } else {
     body = (
@@ -312,6 +306,23 @@ function MovementEditor({
 
   const kind = movementKinds[state.type];
   const draftId = movement?.id ?? createdId;
+  // A revert draft is titled after the movement it reverts (US7): its type is read once from that movement.
+  const revertOf = movement?.reverts ?? null;
+  const revertOfId = revertOf?.id ?? null;
+  const [revertedType, setRevertedType] = useState<MovementType | null>(null);
+  useEffect(() => {
+    if (revertOfId === null) return;
+    let cancelled = false;
+    api.getJson<StockMovement>(`/api/stock-movements/${encodeURIComponent(revertOfId)}`).then(
+      (original) => {
+        if (!cancelled) setRevertedType(original.type);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, revertOfId]);
 
   const autosave = useAutosave<StockMovementDocument>({
     type: state.type,
@@ -400,11 +411,18 @@ function MovementEditor({
 
   const typeName = t(`stock.type.${state.type}`);
   const title =
-    number !== null
-      ? t("stock.title.draft", { type: typeName, number })
-      : kind
-        ? t(kind.titleKey)
-        : typeName;
+    revertOf !== null
+      ? revertedType !== null
+        ? t("stock.revert.title", {
+            type: t(`stock.type.${revertedType}`),
+            number: revertOf.number,
+          })
+        : t("stock.revert.titleShort", { number: revertOf.number })
+      : number !== null
+        ? t("stock.title.draft", { type: typeName, number })
+        : kind
+          ? t(kind.titleKey)
+          : typeName;
 
   // The shell sets the title from the route; the movement's number comes later and wins (effects run after the shell's).
   useEffect(() => {
@@ -721,7 +739,15 @@ function MovementEditor({
 
   return (
     <div ref={rootRef} className={styles.editor}>
-      <h1>{title}</h1>
+      <h1>
+        {revertOf !== null ? (
+          <Link to={`/start/lagerbewegungen/${revertOf.id}`} className={styles.revertLink}>
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
+      </h1>
       {draftId !== null && stamps && (
         <p className={styles.stamp}>
           {t("stock.draft.stamp", {
@@ -738,6 +764,7 @@ function MovementEditor({
         locations={locations}
         reasons={reasons}
         canManageReasons={session.hasPermission("movementReasons.manage")}
+        revert={revertOf !== null}
         disabled={false}
         problems={problems.filter((p) => p.code === "incomplete")}
         onChange={patchHeader}

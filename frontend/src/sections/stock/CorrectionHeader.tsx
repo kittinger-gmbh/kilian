@@ -14,6 +14,7 @@ export function CorrectionHeader({
   locations,
   reasons,
   canManageReasons,
+  revert = false,
   disabled,
   problems,
   onChange,
@@ -35,7 +36,9 @@ export function CorrectionHeader({
     <div className={styles.header}>
       <div className={styles.field}>
         <label htmlFor={reasonId}>{t("stock.correction.reason")}</label>
-        {available.length === 0 && state.reasonId === "" ? (
+        {revert ? (
+          <p className={styles.fixedReason}>{t("stock.revert.reason")}</p>
+        ) : available.length === 0 && state.reasonId === "" ? (
           <p>
             {t("stock.correction.noReason")}
             {canManageReasons && (

@@ -267,7 +267,8 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["eanAssigned", "customRangeExhausted"]),
+                                    ["code"] = EnumSchema(["eanAssigned", "customRangeExhausted", "hasStockMovements"]),
+                                    ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String },
                                     ["article"] = new OpenApiSchema
                                     {
@@ -510,8 +511,33 @@ public static class OpenApiExtensions
             ("created", "MovementStamp"),
             ("lastChanged", "MovementStamp"),
             ("finalized", "MovementStamp"));
+        // The list (research R11): a row and the two sections; the row's vendor, creator and revert are optional.
+        Shape(
+            "StockMovementListItem",
+            ["id", "number", "type", "status", "date", "reason", "sources", "destinations", "totalQuantity"],
+            ("type", "MovementType"),
+            ("status", "MovementStatus"),
+            ("vendor", "VendorRef"),
+            ("totalQuantity", "Quantity"),
+            ("revertedBy", "MovementRef"));
+        Shape("StockMovementList", ["open", "finalized"]);
         Shape("StockMovementDocument", ["lines"]);
         Shape("StockMovementCreate", ["type", "lines"], ("type", "MovementType"));
+        // The article's stock (feature 005, US4): the total and, with a location, the stock there, both as Quantity.
+        // ArticleDetails is generated flat (not as an allOf of Article), so both get the property.
+        foreach (var articleName in new[] { "Article", "ArticleDetails" })
+        {
+            if (schemas.TryGetValue(articleName, out var article) && article is OpenApiSchema articleSchema && articleSchema.Properties is { } articleProperties)
+            {
+                if (articleProperties.ContainsKey("stockTotal"))
+                {
+                    articleProperties["stockTotal"] = new OpenApiSchemaReference("Quantity", document);
+                }
+
+                articleProperties["stockAtLocation"] = new OpenApiSchemaReference("Quantity", document);
+            }
+        }
+
         Shape(
             "LookupArticle",
             ["id", "articleNumber", "name", "vendor", "isActive", "eans", "stockTotal"],

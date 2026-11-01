@@ -209,3 +209,19 @@
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }
+
+/* The title of a revert draft links to the movement it reverts; the link keeps the heading's colour. */
+.revertLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* The fixed reason of a revert draft: plain text, no select. */
+.fixedReason {
+  margin: 0;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+}

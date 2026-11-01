@@ -2,7 +2,6 @@ import type { components } from "../../api/schema";
 
 /**
  * Shapes of the stockkeeping API, aliased from the generated `api/schema.d.ts` (no hand-written copies).
- * `StockMovementListItem` is added with the list endpoint (US7).
  */
 export type StockLocation = components["schemas"]["StockLocation"];
 export type StockLocationDetails = components["schemas"]["StockLocationDetails"];
@@ -24,6 +23,8 @@ export type StockMovement = components["schemas"]["StockMovement"];
 export type StockMovementLine = components["schemas"]["StockMovementLine"];
 export type StockMovementCreate = components["schemas"]["StockMovementCreate"];
 export type StockMovementDocument = components["schemas"]["StockMovementDocument"];
+export type StockMovementListItem = components["schemas"]["StockMovementListItem"];
+export type StockMovementList = components["schemas"]["StockMovementList"];
 /** One line of a save body (`StockMovementDocument["lines"]`). */
 export type StockMovementDocumentLine = StockMovementDocument["lines"][number];
 export type MovementRefusal = components["schemas"]["MovementRefusal"];

@@ -4282,6 +4282,55 @@
       }
     },
     "/api/stock-movements": {
+      "get": {
+        "tags": [
+          "StockMovementEndpoints"
+        ],
+        "summary": "Open drafts and one page of finalized movements",
+        "operationId": "listStockMovements",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovementList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "StockMovementEndpoints"
@@ -4351,6 +4400,27 @@
           },
           "413": {
             "description": "Payload Too Large"
+          }
+        }
+      }
+    },
+    "/api/stock-movements/open-count": {
+      "get": {
+        "tags": [
+          "StockMovementEndpoints"
+        ],
+        "summary": "Number of drafts, for the start tile",
+        "operationId": "getOpenStockMovementCount",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenMovementCount"
+                }
+              }
+            }
           }
         }
       }
@@ -4693,6 +4763,58 @@
         }
       }
     },
+    "/api/stock-movements/{id}/revert": {
+      "post": {
+        "tags": [
+          "StockMovementEndpoints"
+        ],
+        "summary": "Create the \"Storno\" correction draft",
+        "operationId": "revertStockMovement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockMovement"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stock-movements/{id}/history": {
       "get": {
         "tags": [
@@ -4869,24 +4991,13 @@
             "type": "boolean"
           },
           "stockTotal": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Quantity"
           },
           "etag": {
             "type": "string"
           },
           "stockAtLocation": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Quantity"
           }
         }
       },
@@ -4950,12 +5061,7 @@
             "type": "boolean"
           },
           "stockTotal": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Quantity"
           },
           "etag": {
             "type": "string"
@@ -4974,6 +5080,9 @@
           },
           "stock": {
             "$ref": "#/components/schemas/ArticleStockDetails"
+          },
+          "stockAtLocation": {
+            "$ref": "#/components/schemas/Quantity"
           }
         }
       },
@@ -5160,9 +5269,13 @@
               "code": {
                 "enum": [
                   "eanAssigned",
-                  "customRangeExhausted"
+                  "customRangeExhausted",
+                  "hasStockMovements"
                 ],
                 "type": "string"
+              },
+              "count": {
+                "type": "integer"
               },
               "ean": {
                 "type": "string"
@@ -5574,6 +5687,56 @@
             "items": {
               "$ref": "#/components/schemas/Permission"
             }
+          }
+        }
+      },
+      "FinalizedMovementPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "pageCount",
+          "matchCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockMovementListItem"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "matchCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6071,6 +6234,22 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OpenMovementCount": {
+        "required": [
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6803,6 +6982,108 @@
           },
           "available": {
             "$ref": "#/components/schemas/Quantity"
+          }
+        }
+      },
+      "StockMovementList": {
+        "required": [
+          "open",
+          "finalized"
+        ],
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockMovementListItem"
+            }
+          },
+          "finalized": {
+            "$ref": "#/components/schemas/FinalizedMovementPage"
+          }
+        }
+      },
+      "StockMovementListItem": {
+        "required": [
+          "id",
+          "number",
+          "type",
+          "status",
+          "date",
+          "reason",
+          "sources",
+          "destinations",
+          "totalQuantity"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "type": {
+            "$ref": "#/components/schemas/MovementType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MovementStatus"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasonRef"
+              }
+            ]
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorRef"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationRef"
+            }
+          },
+          "destinations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationRef"
+            }
+          },
+          "totalQuantity": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "createdBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastChangedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "revertedBy": {
+            "$ref": "#/components/schemas/MovementRef"
+          },
+          "etag": {
+            "type": "string"
           }
         }
       },

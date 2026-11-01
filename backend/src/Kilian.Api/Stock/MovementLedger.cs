@@ -54,6 +54,23 @@ public static class MovementLedger
             .ToList();
 
     /// <summary>
+    /// The lines of a revert (research R7): one line per ledger row of the original, with the opposite change at the row's article and
+    /// location, entered as a change against the current stock of that pair. A transfer's revert therefore adds back at the source and
+    /// takes from the destination.
+    /// </summary>
+    public static IReadOnlyList<DocumentLine> RevertLines(IEnumerable<StockEntry> entries, Func<Guid, Guid, decimal> currentStock) =>
+        entries
+            .Select(entry => new DocumentLine(
+                Guid.CreateVersion7(),
+                entry.ArticleId,
+                entry.LocationId,
+                -entry.Delta,
+                EnteredAs.Change,
+                currentStock(entry.ArticleId, entry.LocationId),
+                []))
+            .ToList();
+
+    /// <summary>
     /// The <c>Finalized</c> history changes: the number of lines and the total quantity (data-model "History"). A delivery's total is the
     /// sum of its counts, a transfer's the sum of its counts, a correction's the sum of the absolute changes.
     /// </summary>

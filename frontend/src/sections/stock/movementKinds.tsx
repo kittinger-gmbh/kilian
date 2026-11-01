@@ -22,6 +22,8 @@ export interface HeaderProps {
   reasons: readonly MovementReason[];
   /** Correction: whether the person may manage reasons (the header links to them when none exists). */
   canManageReasons: boolean;
+  /** Correction: the draft reverts another movement, so its reason is the fixed "Storno" (no choice). */
+  revert?: boolean;
   /** True while the lists load. */
   disabled: boolean;
   /** The `incomplete` problems to show (empty until the first attempt to finalize). */

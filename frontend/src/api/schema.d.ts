@@ -573,10 +573,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Open drafts and one page of finalized movements */
+        get: operations["listStockMovements"];
         put?: never;
         /** Start a draft */
         post: operations["createStockMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-movements/open-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Number of drafts, for the start tile */
+        get: operations["getOpenStockMovementCount"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -613,6 +631,23 @@ export interface paths {
         put?: never;
         /** Book the draft into stock */
         post: operations["finalizeStockMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stock-movements/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the "Storno" correction draft */
+        post: operations["revertStockMovement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -698,11 +733,9 @@ export interface components {
             /** Format: double */
             sellingPrice: number | string;
             isActive: boolean;
-            /** Format: double */
-            stockTotal: number | string;
+            stockTotal: components["schemas"]["Quantity"];
             etag: string;
-            /** Format: double */
-            stockAtLocation?: null | number | string;
+            stockAtLocation?: components["schemas"]["Quantity"];
         };
         ArticleDetails: {
             /** Format: uuid */
@@ -717,13 +750,13 @@ export interface components {
             /** Format: double */
             sellingPrice: number | string;
             isActive: boolean;
-            /** Format: double */
-            stockTotal: number | string;
+            stockTotal: components["schemas"]["Quantity"];
             etag: string;
             eans: components["schemas"]["ArticleEan"][];
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
             stock: components["schemas"]["ArticleStockDetails"];
+            stockAtLocation?: components["schemas"]["Quantity"];
         };
         ArticleEan: {
             ean: string;
@@ -765,7 +798,8 @@ export interface components {
         };
         ArticleRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "eanAssigned" | "customRangeExhausted";
+            code: "eanAssigned" | "customRangeExhausted" | "hasStockMovements";
+            count?: number;
             ean?: string;
             article?: {
                 /** Format: uuid */
@@ -867,6 +901,17 @@ export interface components {
             displayName: string;
             role: components["schemas"]["Role"] | null;
             permissions: components["schemas"]["Permission"][];
+        };
+        FinalizedMovementPage: {
+            items: components["schemas"]["StockMovementListItem"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            pageCount: number | string;
+            /** Format: int32 */
+            matchCount: number | string;
         };
         /** @enum {null|string} */
         FixedKind: "purchase" | "sale" | "transfer" | "reversal" | null;
@@ -990,6 +1035,10 @@ export interface components {
         MovementType: "delivery" | "transfer" | "correction";
         NameInput: {
             name: null | string;
+        };
+        OpenMovementCount: {
+            /** Format: int32 */
+            count: number | string;
         };
         /** @enum {string} */
         Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit";
@@ -1164,6 +1213,29 @@ export interface components {
             enteredAs?: null | string;
             baseStock?: components["schemas"]["Quantity"];
             available?: components["schemas"]["Quantity"];
+        };
+        StockMovementList: {
+            open: components["schemas"]["StockMovementListItem"][];
+            finalized: components["schemas"]["FinalizedMovementPage"];
+        };
+        StockMovementListItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+            type: components["schemas"]["MovementType"];
+            status: components["schemas"]["MovementStatus"];
+            /** Format: date-time */
+            date: string;
+            reason: null | components["schemas"]["ReasonRef"];
+            vendor?: components["schemas"]["VendorRef"];
+            sources: components["schemas"]["LocationRef"][];
+            destinations: components["schemas"]["LocationRef"][];
+            totalQuantity: components["schemas"]["Quantity"];
+            createdBy?: null | string;
+            lastChangedBy?: null | string;
+            revertedBy?: components["schemas"]["MovementRef"];
+            etag?: string;
         };
         TaxRate: {
             /** Format: uuid */
@@ -4809,6 +4881,53 @@ export interface operations {
             };
         };
     };
+    listStockMovements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovementList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     createStockMovement: {
         parameters: {
             query?: never;
@@ -4873,6 +4992,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getOpenStockMovementCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenMovementCount"];
+                };
             };
         };
     };
@@ -5122,6 +5261,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revertStockMovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
         };

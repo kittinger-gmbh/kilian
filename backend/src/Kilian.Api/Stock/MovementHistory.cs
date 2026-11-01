@@ -66,7 +66,7 @@ public static class MovementHistory
     /// <summary>The header after a save: what the document sets; the reason of a delivery or transfer is set by the server and stays.</summary>
     public static MovementHeader HeaderAfter(StockMovement movement, MovementDocument document, MovementNames names) =>
         new(
-            names.Reason(document.Type == MovementType.Correction ? document.ReasonId : movement.ReasonId),
+            names.Reason(document.Type == MovementType.Correction && movement.RevertsMovementId is null ? document.ReasonId : movement.ReasonId),
             names.Vendor(document.VendorId),
             document.LocationIds.Select(id => names.Location(id)!).ToList(),
             names.Location(document.SourceLocationId),

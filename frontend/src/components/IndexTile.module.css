@@ -39,3 +39,8 @@
   min-height: 1.5em;
   color: var(--color-text-muted);
 }
+
+/* A note in the place of a count (no location yet): the same muted colour, but italic so it is not read as a count. */
+.muted {
+  font-style: italic;
+}

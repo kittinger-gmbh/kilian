@@ -29,6 +29,21 @@ public static class StockMovementEndpoints
     {
         var group = endpoints.MapGroup("/api/stock-movements");
 
+        group.MapGet("/", ListMovements)
+            .WithName("listStockMovements")
+            .WithSummary("Open drafts and one page of finalized movements")
+            .Produces<StockMovementList>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .RequireAuthorization(Permissions.StockMovementsView);
+
+        group.MapGet("/open-count", OpenCount)
+            .WithName("getOpenStockMovementCount")
+            .WithSummary("Number of drafts, for the start tile")
+            .Produces<OpenMovementCount>()
+            .RequireAuthorization(Permissions.StockMovementsView);
+
         group.MapPost("/", CreateMovement)
             .WithName("createStockMovement")
             .WithSummary("Start a draft")
@@ -83,6 +98,14 @@ public static class StockMovementEndpoints
             .Produces<MovementResponse>(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .WithMetadata(new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.StockMovementsEdit);
+
+        group.MapPost("/{id:guid}/revert", RevertMovement)
+            .WithName("revertStockMovement")
+            .WithSummary("Create the \"Storno\" correction draft")
+            .Produces<MovementResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
             .RequireAuthorization(Permissions.StockMovementsEdit);
 
         group.MapGet("/{id:guid}/history", (Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
@@ -489,6 +512,182 @@ public static class StockMovementEndpoints
         return result;
     }
 
+    // ------------------------------------------------------------------ list and open count
+
+    private static async Task<IResult> ListMovements(HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var query = MovementQuery.Parse(context.Request.Query);
+        if (!query.IsValid)
+        {
+            return Results.ValidationProblem(query.Errors.ToDictionary(e => e.Key, e => e.Value));
+        }
+
+        return Results.Ok(await MovementPage.ReadAsync(db, query.Criteria, cancellationToken));
+    }
+
+    private static async Task<IResult> OpenCount(KilianDbContext db, CancellationToken cancellationToken) =>
+        Results.Ok(new OpenMovementCount(await db.StockMovements.AsNoTracking().CountAsync(m => m.Status == MovementStatus.Draft, cancellationToken)));
+
+    // ------------------------------------------------------------------ revert
+
+    /// <summary>The outcome of the revert transaction: a refusal, the new draft's id, or <see cref="Raced"/> when the unique index refused it.</summary>
+    private sealed record RevertOutcome(IResult? Refusal = null, Guid? Id = null, bool Raced = false);
+
+    /// <summary>
+    /// <c>POST …/{id}/revert</c> (research R7): a finalized movement gets one "Storno" correction draft with the opposite of every ledger
+    /// row, entered against the current stock. The original is locked first, so two reverts of one movement queue up; the unique index on
+    /// <c>RevertsMovementId</c> is the backstop (2601 → <c>alreadyReverted</c>).
+    /// </summary>
+    private static async Task<IResult> RevertMovement(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        var logger = loggers.CreateLogger(LogCategory);
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var now = time.GetUtcNow();
+
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            var original = await db.LockAsync<StockMovement>(id, cancellationToken);
+            if (original is null)
+            {
+                return new RevertOutcome(Refusal: Preconditions.NotFound());
+            }
+
+            if (original.Status != MovementStatus.Finalized)
+            {
+                return new RevertOutcome(Refusal: Refusal("notFinalized"));
+            }
+
+            if (await ExistingRevertAsync(db, id, cancellationToken) is { } existing)
+            {
+                return new RevertOutcome(Refusal: AlreadyReverted(existing));
+            }
+
+            var entries = await db.StockEntries.AsNoTracking().Where(e => e.MovementId == id).OrderBy(e => e.Id).ToListAsync(cancellationToken);
+            var currentStock = await CurrentStockAsync(db, entries, cancellationToken);
+            var lines = MovementLedger.RevertLines(entries, (article, location) => currentStock.GetValueOrDefault((article, location)));
+
+            var names = await LoadNames(db, [], lines.Select(l => (Guid?)l.LocationId), [MovementReason.ReversalId], cancellationToken);
+            var articleIds = lines.Select(l => l.ArticleId).Distinct().ToList();
+            foreach (var article in await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id)).Select(a => new { a.Id, a.Name }).ToListAsync(cancellationToken))
+            {
+                names.Articles[article.Id] = article.Name;
+            }
+
+            var movement = new StockMovement
+            {
+                Type = MovementType.Correction,
+                Status = MovementStatus.Draft,
+                ReasonId = MovementReason.ReversalId,
+                RevertsMovementId = id,
+                CreatedAt = now,
+                CreatedById = actor.Id,
+                CreatedByName = actor.DisplayName,
+                LastChangedAt = now,
+                LastChangedById = actor.Id,
+                LastChangedByName = actor.DisplayName,
+            };
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                movement.Lines.Add(new StockMovementLine
+                {
+                    Id = line.Id,
+                    MovementId = movement.Id,
+                    Position = (short)i,
+                    ArticleId = line.ArticleId,
+                    ArticleName = names.Articles.GetValueOrDefault(line.ArticleId, string.Empty),
+                    LocationId = line.LocationId,
+                    Quantity = line.Quantity,
+                    EnteredAs = line.EnteredAs,
+                    BaseStock = line.BaseStock,
+                });
+            }
+
+            db.StockMovements.Add(movement);
+            var header = new MovementHeader(
+                names.Reason(MovementReason.ReversalId),
+                null,
+                [],
+                null,
+                null,
+                new NamedRef(original.Id, $"Nr. {original.Number}"));
+            db.HistoryEntries.Add(NewEntry(actor, now, movement.Id, HistoryEvent.Created, MovementHistory.Created(MovementType.Correction, header, lines, names)));
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
+            {
+                // Another revert of this movement was committed first; the transaction is rolled back and answered below.
+                return new RevertOutcome(Raced: true);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return new RevertOutcome(Id: movement.Id);
+        });
+
+        if (outcome.Raced)
+        {
+            db.ChangeTracker.Clear();
+            return await ExistingRevertAsync(db, id, cancellationToken) is { } raced
+                ? AlreadyReverted(raced)
+                : Refusal("alreadyReverted");
+        }
+
+        if (outcome.Refusal is not null)
+        {
+            return outcome.Refusal;
+        }
+
+        db.ChangeTracker.Clear();
+        var body = (await MovementResponse.ReadAsync(db, outcome.Id!.Value, cancellationToken))!;
+        logger.LogInformation("Stock movement {Id} {Event}, number {Number}", body.Id, HistoryEvent.Created, body.Number);
+        context.Response.Headers.ETag = body.Etag;
+        return Results.Created($"/api/stock-movements/{body.Id}", body);
+    }
+
+    /// <summary>The revert draft or the revert of a movement, if there is one.</summary>
+    private static async Task<MovementRef?> ExistingRevertAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken)
+    {
+        var row = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
+            .Select(m => new { m.Id, m.Number, m.Status }).FirstOrDefaultAsync(cancellationToken);
+        return row is null ? null : new MovementRef(row.Id, row.Number, MovementResponse.StatusName(row.Status));
+    }
+
+    private static IResult AlreadyReverted(MovementRef existing) =>
+        Refusal("alreadyReverted", new Dictionary<string, object?> { ["movement"] = existing });
+
+    /// <summary>The current stock per (article, location) of the ledger rows, in one grouped query.</summary>
+    private static async Task<Dictionary<(Guid ArticleId, Guid LocationId), decimal>> CurrentStockAsync(
+        KilianDbContext db,
+        IReadOnlyList<StockEntry> entries,
+        CancellationToken cancellationToken)
+    {
+        if (entries.Count == 0)
+        {
+            return [];
+        }
+
+        var articleIds = entries.Select(e => e.ArticleId).Distinct().ToList();
+        var locationIds = entries.Select(e => e.LocationId).Distinct().ToList();
+        var sums = await db.StockEntries.AsNoTracking()
+            .Where(e => articleIds.Contains(e.ArticleId) && locationIds.Contains(e.LocationId))
+            .GroupBy(e => new { e.ArticleId, e.LocationId })
+            .Select(g => new { g.Key.ArticleId, g.Key.LocationId, Total = g.Sum(e => e.Delta) })
+            .ToListAsync(cancellationToken);
+        return sums.ToDictionary(s => (s.ArticleId, s.LocationId), s => s.Total);
+    }
+
     // ------------------------------------------------------------------ references and writes
 
     private sealed record References(Dictionary<string, string[]> Conflicts, MovementNames Names, Dictionary<Guid, string> ArticleNames);
@@ -543,7 +742,7 @@ public static class StockMovementEndpoints
         }
 
         // Corrections: a chosen or changed reason exists, is an Admin-created reason (not fixed) and is active.
-        if (document.Type == MovementType.Correction && document.ReasonId is { } reasonId && reasonId != movement.ReasonId)
+        if (document.Type == MovementType.Correction && movement.RevertsMovementId is null && document.ReasonId is { } reasonId && reasonId != movement.ReasonId)
         {
             var reason = await db.MovementReasons.AsNoTracking().Where(r => r.Id == reasonId)
                 .Select(r => new { r.IsActive, r.FixedKind }).FirstOrDefaultAsync(cancellationToken);
