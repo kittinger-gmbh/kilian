@@ -95,7 +95,16 @@ async function expectOnlyGermanTexts(page: Page) {
     t("start.welcome", { name: ADMIN_NAME }),
     ADMIN_NAME,
   ]);
-  const lines = (await page.locator("body").innerText())
+  // Table rows hold data that earlier specs seeded (article names, prices), not UI text.
+  const text = await page.evaluate(() => {
+    const body = document.body.cloneNode(true) as HTMLElement;
+    body.querySelectorAll("tbody").forEach((rows) => rows.remove());
+    document.body.after(body);
+    const visible = body.innerText;
+    body.remove();
+    return visible;
+  });
+  const lines = text
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
@@ -108,7 +117,12 @@ async function expectOnlyGermanTexts(page: Page) {
   const countTexts = Object.entries(de)
     .filter(([key]) => key.startsWith("adminTiles.") || key.startsWith("stock.tile."))
     .map(([, text]) => text.replace("{count}", "\\d+"));
-  const countLine = new RegExp(`^(?:${countTexts.join("|")})$`);
+  // The article list counts its rows ("130 von 131 Artikeln · Seite 1 von 3").
+  const number = (text: string) => text.replace(/\{\w+\}/g, "\\d+");
+  const articleCount = `(?:${["articles.count.all", "articles.count.one", "articles.count.some"]
+    .map((key) => number(de[key as keyof typeof de]))
+    .join("|")})(?: · ${number(de["articles.count.page"])})?`;
+  const countLine = new RegExp(`^(?:${[...countTexts, articleCount].join("|")})$`);
   const unknown = lines.filter(
     (line) => !allowed.has(line) && !versionLine.test(line) && !countLine.test(line),
   );
