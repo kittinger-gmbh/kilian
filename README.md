@@ -59,7 +59,7 @@ Then either:
 **The container image**
 
 - Build: `podman build -t kilian:local .`
-- Run: `podman run -p 8080:8080 -e Auth__TenantId=3ea334c0-18d4-4a6a-89cf-3e4ac271aaf7 -e Auth__ClientId=405967ee-cd65-43d1-991a-797e0d245424 -e ConnectionStrings__Kilian=… kilian:local` (the database is in [Database](#database))
+- Run: `podman run -p 8080:8080 -e Auth__TenantId=3ea334c0-18d4-4a6a-89cf-3e4ac271aaf7 -e Auth__ClientId=405967ee-cd65-43d1-991a-797e0d245424 -e ConnectionStrings__Kilian=… kilian:local` (the database is in [Database](#database)) <!-- gitleaks:allow (tenant and client ids, not secrets) -->
 - Open http://localhost:8080
 
 ## Checks
