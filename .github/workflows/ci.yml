@@ -166,6 +166,12 @@ jobs:
           docker run -d --name kilian-sql --network kilian-net \
             -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQL_PASSWORD" \
             mcr.microsoft.com/mssql/server:2022-latest
+          # Wait until SQL Server accepts logins; the app migrates at startup and would fail otherwise.
+          for i in $(seq 1 60); do
+            docker exec kilian-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SQL_PASSWORD" -Q "SELECT 1" -b -o /dev/null && break
+            [ "$i" = 60 ] && { echo "SQL Server did not become ready"; docker logs kilian-sql; exit 1; }
+            sleep 2
+          done
           echo "E2E_SQL_CONNECTION=Server=kilian-sql,1433;Database=kilian_e2e;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
       - name: Start the image in E2E mode
         # E2E-only switches (research R15). Dummy ids: the E2E test-auth adapter replaces Entra.
