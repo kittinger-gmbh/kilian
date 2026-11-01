@@ -383,7 +383,7 @@ export interface paths {
         /** Replace name, vendor, category, prices and EAN list of an article */
         put: operations["updateArticle"];
         post?: never;
-        /** Permanently delete an article with its EANs */
+        /** Permanently delete an article with its EANs; refused while finalized stock movements refer to it */
         delete: operations["deleteArticle"];
         options?: never;
         head?: never;
@@ -3715,6 +3715,15 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ArticleRefusal"];
                 };
             };
             /** @description Precondition Failed */

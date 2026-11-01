@@ -147,6 +147,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Refused while finalized stock movements refer to the article (feature 005, `hasStockMovements`)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ArticleRefusal" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /api/articles/{id}/active:

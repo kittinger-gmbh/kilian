@@ -39,6 +39,8 @@ export const de = {
   "articles.conflict":
     "Der Artikel wurde inzwischen geändert. Die aktuellen Werte werden angezeigt.",
   "articles.gone": "Der Artikel existiert nicht mehr.",
+  "articles.hasStockMovements":
+    "„{name}“ hat {count} abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
   "articles.search.title": "Erweiterte Suche",
   "articles.search.name": "Name enthält",
   "articles.search.name.hint": "Alle Wörter müssen vorkommen, in beliebiger Reihenfolge.",

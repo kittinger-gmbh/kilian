@@ -101,11 +101,12 @@ public static class ArticleEndpoints
 
         group.MapDelete("/{id:guid}", DeleteArticle)
             .WithName("deleteArticle")
-            .WithSummary("Permanently delete an article with its EANs")
+            .WithSummary("Permanently delete an article with its EANs; refused while finalized stock movements refer to it")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .WithMetadata(new IfMatchDocumentation())
@@ -487,6 +488,15 @@ public static class ArticleEndpoints
         return eans.Select(ean => owners.FirstOrDefault(o => o.Ean == ean)).FirstOrDefault(o => o is not null);
     }
 
+    /// <summary>409 <c>hasStockMovements</c> with the number of finalized movements that refer to the article (contract <c>ArticleRefusal</c>).</summary>
+    private static IResult HasStockMovements(ILogger logger, Guid id, int count)
+    {
+        logger.LogInformation("Article {Id} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasStockMovements");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasStockMovements", ["count"] = count });
+    }
+
     private static IResult EanAssigned(ILogger logger, HistoryEvent historyEvent, EanOwner owner)
     {
         logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "eanAssigned");
@@ -866,6 +876,14 @@ public static class ArticleEndpoints
                 return stale!;
             }
 
+            // Research R9: a ledger row of the article (any finalized movement) refuses the delete. The foreign key of the ledger is the
+            // backstop (see the catch below); the article lock above keeps a finalization of the article out until this ends.
+            var movements = await MovementReferences.CountForArticle(db, id, cancellationToken);
+            if (movements > 0)
+            {
+                return HasStockMovements(logger, id, movements);
+            }
+
             db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ArticleHistory.Deleted(article)));
             db.Articles.Remove(article);
             try
@@ -877,6 +895,18 @@ public static class ArticleEndpoints
             {
                 db.ChangeTracker.Clear();
                 return await Gone(db, id, cancellationToken);
+            }
+            catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
+            {
+                // A movement was finalized between the count and the delete: the foreign key refuses it and nothing is written.
+                db.ChangeTracker.Clear();
+                var count = await MovementReferences.CountForArticle(db, id, cancellationToken);
+                if (count == 0)
+                {
+                    throw;
+                }
+
+                return HasStockMovements(logger, id, count);
             }
 
             logger.LogInformation("Article {Id} {Event}", id, HistoryEvent.Deleted);

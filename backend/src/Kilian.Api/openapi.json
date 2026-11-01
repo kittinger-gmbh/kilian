@@ -2840,7 +2840,7 @@
         "tags": [
           "ArticleEndpoints"
         ],
-        "summary": "Permanently delete an article with its EANs",
+        "summary": "Permanently delete an article with its EANs; refused while finalized stock movements refer to it",
         "operationId": "deleteArticle",
         "parameters": [
           {
@@ -2892,6 +2892,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleRefusal"
                 }
               }
             }

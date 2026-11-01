@@ -19,6 +19,14 @@ public static class MovementReferences
             || db.StockEntries.Any(e => e.MovementId == m.Id && e.LocationId == locationId),
             cancellationToken);
 
+    /// <summary>The movements with a ledger row of the article: the finalized movements that refuse its deletion (<c>hasStockMovements</c>).</summary>
+    public static Task<int> CountForArticle(KilianDbContext db, Guid articleId, CancellationToken cancellationToken) =>
+        db.StockEntries.AsNoTracking()
+            .Where(e => e.ArticleId == articleId)
+            .Select(e => e.MovementId)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
     public static Task<int> CountForReason(KilianDbContext db, Guid reasonId, CancellationToken cancellationToken) =>
         db.StockMovements.AsNoTracking().CountAsync(m => m.ReasonId == reasonId, cancellationToken);
 }

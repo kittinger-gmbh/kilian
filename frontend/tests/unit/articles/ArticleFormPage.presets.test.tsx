@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../../src/i18n/de";
 import type { CurrentUser } from "../../../src/session/sessionContext";
@@ -191,6 +192,17 @@ describe("Article form page: presets from a delivery (US2)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(RETURN_TO));
     expect(router.state.location.search).toBe("");
     expect(posts()).toHaveLength(0);
+  });
+
+  it("has no axe violations with the presets and the delivery note", async () => {
+    renderAt(
+      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
+      user,
+    );
+    await waitForVendors();
+    await screen.findByText(t("articles.form.presetInfo", { n: "1042" }));
+
+    expect((await axe(document.body)).violations).toEqual([]);
   });
 
   it("ignores a returnTo outside the deliveries", async () => {

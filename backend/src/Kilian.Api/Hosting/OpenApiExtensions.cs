@@ -316,6 +316,19 @@ public static class OpenApiExtensions
                     activeInputSchema.Required = new HashSet<string> { "isActive" };
                 }
 
+                // Deleting an article is refused with an ArticleRefusal on 409 (hasStockMovements, contract: ArticleRefusal).
+                foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                {
+                    if (operation.OperationId is "deleteArticle"
+                        && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+                    {
+                        conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("ArticleRefusal", document) },
+                        };
+                    }
+                }
+
                 // VendorDetails is a Vendor plus two stamps (contract: allOf), and a change lists one of the tracked fields.
                 if (schemas.TryGetValue("VendorDetails", out var details) && details.Properties is { } detailProperties)
                 {

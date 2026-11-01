@@ -88,6 +88,14 @@ export function ArticleDetailsPage() {
     const kind = pending;
     const result =
       kind === "delete" ? await remove(id, etag) : await setActive(id, kind === "reactivate", etag);
+    if (result.kind === "hasStockMovements") {
+      setPending(null);
+      setMessage({
+        tone: "error",
+        text: t("articles.hasStockMovements", { name: article.name, count: result.count }),
+      });
+      return false;
+    }
     if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {
       return true;
     }

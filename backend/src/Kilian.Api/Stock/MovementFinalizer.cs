@@ -27,7 +27,7 @@ public static class MovementFinalizer
 {
     private const string LogCategory = "Kilian.Api.Stock";
 
-    private sealed record Outcome(IResult? Refusal);
+    private sealed record Outcome(IResult? Refusal, int Number = 0, MovementType Type = MovementType.Delivery, int LineCount = 0);
 
     public static async Task<IResult> Finalize(
         Guid id,
@@ -109,16 +109,16 @@ public static class MovementFinalizer
             db.HistoryEntries.Add(StockMovementEndpoints.NewEntry(actor, now, id, HistoryEvent.Finalized, changes));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new Outcome(null);
+            return new Outcome(null, movement.Number, movement.Type, movement.Lines.Count);
         });
 
         if (outcome.Refusal is { } refused)
         {
-            logger.LogInformation("Stock movement {Id} {Event} refused", id, HistoryEvent.Finalized);
+            StockLog.Refused(logger, id, HistoryEvent.Finalized, refused);
             return await StockMovementEndpoints.WithCurrentMovement(context, db, id, refused, cancellationToken) ?? refused;
         }
 
-        logger.LogInformation("Stock movement {Id} {Event}", id, HistoryEvent.Finalized);
+        StockLog.Action(logger, id, outcome.Number, outcome.Type, outcome.LineCount, HistoryEvent.Finalized);
         return await StockMovementEndpoints.Ok(context, db, id, cancellationToken);
     }
 

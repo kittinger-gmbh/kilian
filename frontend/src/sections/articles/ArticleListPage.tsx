@@ -82,12 +82,22 @@ export function ArticleListPage() {
       kind === "delete"
         ? await remove(article.id, article.etag)
         : await setActive(article.id, kind === "reactivate", article.etag);
-    if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {
+    if (
+      result.kind !== "saved" &&
+      result.kind !== "conflict" &&
+      result.kind !== "gone" &&
+      result.kind !== "hasStockMovements"
+    ) {
       return true;
     }
     setPending(null);
     if (result.kind === "saved") {
       setMessage({ tone: "success", text: articleDoneText(kind, article.name) });
+    } else if (result.kind === "hasStockMovements") {
+      setMessage({
+        tone: "error",
+        text: t("articles.hasStockMovements", { name: article.name, count: result.count }),
+      });
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("articles.conflict") });
     } else {

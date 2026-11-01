@@ -287,13 +287,13 @@ public static class StockMovementEndpoints
 
         if (outcome.Conflicts is { } conflicts)
         {
-            logger.LogInformation("Stock movement {Event} refused, {Code}", HistoryEvent.Created, DescribeConflicts(conflicts));
+            StockLog.Refused(logger, null, HistoryEvent.Created, DescribeConflicts(conflicts));
             return Results.ValidationProblem(conflicts, statusCode: StatusCodes.Status409Conflict);
         }
 
         db.ChangeTracker.Clear();
         var body = (await MovementResponse.ReadAsync(db, outcome.Id!.Value, cancellationToken))!;
-        logger.LogInformation("Stock movement {Id} {Event}, number {Number}", body.Id, HistoryEvent.Created, body.Number);
+        StockLog.Action(logger, body.Id, body.Number, type, document.Lines.Count, HistoryEvent.Created);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/stock-movements/{body.Id}", body);
     }
@@ -316,7 +316,7 @@ public static class StockMovementEndpoints
             return refusal;
         }
 
-        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Type, m.Status }).FirstAsync(cancellationToken);
+        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Number, m.Type, m.Status }).FirstAsync(cancellationToken);
         if (stored.Status != MovementStatus.Draft)
         {
             return NotDraft();
@@ -400,16 +400,17 @@ public static class StockMovementEndpoints
 
         if (outcome.Refusal is not null)
         {
+            StockLog.Refused(logger, id, HistoryEvent.Changed, outcome.Refusal);
             return await WithCurrentMovement(context, db, id, outcome.Refusal, cancellationToken) ?? outcome.Refusal;
         }
 
         if (outcome.Conflicts is { } conflicts)
         {
-            logger.LogInformation("Stock movement {Event} refused, {Code}", HistoryEvent.Changed, DescribeConflicts(conflicts));
+            StockLog.Refused(logger, id, HistoryEvent.Changed, DescribeConflicts(conflicts));
             return Results.ValidationProblem(conflicts, statusCode: StatusCodes.Status409Conflict);
         }
 
-        logger.LogInformation("Stock movement {Id} {Event}", id, HistoryEvent.Changed);
+        StockLog.Action(logger, id, stored.Number, stored.Type, document.Lines.Count, HistoryEvent.Changed);
         return await Ok(context, db, id, cancellationToken);
     }
 
@@ -466,6 +467,9 @@ public static class StockMovementEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
+        // The deleted movement and its line count, for the log line after the transaction (set when the delete is written).
+        StockMovement? deleted = null;
+        var deletedLines = 0;
         var result = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
@@ -500,15 +504,22 @@ public static class StockMovementEndpoints
             db.StockMovements.Remove(movement);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            deleted = movement;
+            deletedLines = movement.Lines.Count;
             return Results.NoContent();
         });
 
         if (result is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status204NoContent })
         {
+            StockLog.Refused(logger, id, HistoryEvent.Deleted, result);
             return await WithCurrentMovement(context, db, id, result, cancellationToken) ?? result;
         }
 
-        logger.LogInformation("Stock movement {Id} {Event}", id, HistoryEvent.Deleted);
+        if (deleted is not null)
+        {
+            StockLog.Action(logger, deleted.Id, deleted.Number, deleted.Type, deletedLines, HistoryEvent.Deleted);
+        }
+
         return result;
     }
 
@@ -531,7 +542,7 @@ public static class StockMovementEndpoints
     // ------------------------------------------------------------------ revert
 
     /// <summary>The outcome of the revert transaction: a refusal, the new draft's id, or <see cref="Raced"/> when the unique index refused it.</summary>
-    private sealed record RevertOutcome(IResult? Refusal = null, Guid? Id = null, bool Raced = false);
+    private sealed record RevertOutcome(IResult? Refusal = null, Guid? Id = null, bool Raced = false, int LineCount = 0);
 
     /// <summary>
     /// <c>POST …/{id}/revert</c> (research R7): a finalized movement gets one "Storno" correction draft with the opposite of every ledger
@@ -633,12 +644,13 @@ public static class StockMovementEndpoints
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return new RevertOutcome(Id: movement.Id);
+            return new RevertOutcome(Id: movement.Id, LineCount: lines.Count);
         });
 
         if (outcome.Raced)
         {
             db.ChangeTracker.Clear();
+            StockLog.Refused(logger, id, HistoryEvent.Created, "alreadyReverted");
             return await ExistingRevertAsync(db, id, cancellationToken) is { } raced
                 ? AlreadyReverted(raced)
                 : Refusal("alreadyReverted");
@@ -646,12 +658,13 @@ public static class StockMovementEndpoints
 
         if (outcome.Refusal is not null)
         {
+            StockLog.Refused(logger, id, HistoryEvent.Created, outcome.Refusal);
             return outcome.Refusal;
         }
 
         db.ChangeTracker.Clear();
         var body = (await MovementResponse.ReadAsync(db, outcome.Id!.Value, cancellationToken))!;
-        logger.LogInformation("Stock movement {Id} {Event}, number {Number}", body.Id, HistoryEvent.Created, body.Number);
+        StockLog.Action(logger, body.Id, body.Number, MovementType.Correction, outcome.LineCount, HistoryEvent.Created);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/stock-movements/{body.Id}", body);
     }

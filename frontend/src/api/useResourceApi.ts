@@ -21,6 +21,8 @@ export type ResourceResult =
   | { kind: "fixedReason" }
   /** Refused because articles still reference the item (409 `hasArticles`); `count` is how many. */
   | { kind: "hasArticles"; count: number }
+  /** Refused because finalized stock movements refer to the article (409 `hasStockMovements`); `count` is how many. */
+  | { kind: "hasStockMovements"; count: number }
   | { kind: "blocked"; blockedBy: { type: string; id: string; label: string } };
 
 /** Single-item reads and writes of one resource (`base` such as "/api/tax-rates") for details pages. */
@@ -58,6 +60,9 @@ export function useResourceApi(base: string) {
       }
       if (error instanceof ConflictError && error.code === "hasArticles") {
         return { kind: "hasArticles", count: error.count ?? 0 };
+      }
+      if (error instanceof ConflictError && error.code === "hasStockMovements") {
+        return { kind: "hasStockMovements", count: error.count ?? 0 };
       }
       if (
         error instanceof ConflictError &&
