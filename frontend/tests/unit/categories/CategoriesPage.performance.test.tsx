@@ -14,7 +14,8 @@ import { allPermissions, setViewport } from "../shellTestUtils";
 // "Deaktivierte anzeigen" switch, "Alle einklappen", "Alle ausklappen" and the search take effect
 // without a further request and well within a generous budget (jsdom is much slower than a browser).
 
-const BUDGET_MS = 1000;
+// 2000 ms: shared CI runners vary by about 2x in jsdom (steps measured between 470 and 1100 ms).
+const BUDGET_MS = 2000;
 const PARENTS = 50;
 const CHILDREN = 9;
 const TOTAL = PARENTS * (1 + CHILDREN);
