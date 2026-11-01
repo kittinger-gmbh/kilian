@@ -208,7 +208,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 
 - [X] T071 [US5] Extend `backend/src/Kilian.Api/Stock/MovementFinalizer.cs` and `StockMovementEndpoints.cs` for transfers: server-set reason "Umlagerung"; after locking articles and locations, read the stock sums of all affected (article, location) pairs in one grouped query; any resulting stock below 0 → 409 `insufficientStock`; `available` in reads. Until T068 passes. — Model: Sonnet
 - [X] T072 [US5] Implement `frontend/src/sections/stock/TransferHeader.tsx`, the transfer columns in `MovementLines.tsx`, `frontend/src/sections/stock/StockRefusalDialog.tsx` (insufficient stock part), and wire the transfer type into `MovementEditorPage.tsx`, until T069 passes. — Model: Haiku
-- [ ] T073 [US5] Make T070 pass against the locally built image. — Model: Haiku
+- [X] T073 [US5] Make T070 pass against the locally built image. — Model: Haiku
 
 **Checkpoint**: Stock can be moved safely between locations.
 
@@ -231,7 +231,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 
 - [X] T078 [US6] Extend `backend/src/Kilian.Api/Stock/MovementFinalizer.cs` for corrections: reason required and allowed; the `stockChanged` check (step 5 of research R6) before the non-negative check; reuse the transfer's sums and `insufficientStock`. Until T075 passes; then run T023. — Model: Sonnet
 - [X] T079 [US6] Implement `frontend/src/sections/stock/CorrectionHeader.tsx`, the correction columns in `MovementLines.tsx`, the `stockChanged` part of `StockRefusalDialog.tsx`, and wire the correction type into `MovementEditorPage.tsx`, until T076 passes. — Model: Haiku
-- [ ] T080 [US6] Make T077 pass against the locally built image. — Model: Haiku
+- [X] T080 [US6] Make T077 pass against the locally built image. — Model: Haiku
 
 **Checkpoint**: All three movement types work.
 
@@ -258,7 +258,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 - [X] T088 [P] [US7] Implement `frontend/src/sections/stock/MovementListPage.tsx` (reusing `ListToolbar`, `Pagination`, the phone filter disclosure of 004) and `frontend/src/sections/stock/movementHistory.ts` (field labels and line entry texts for `HistoryList`), until the list part of T084 passes. — Model: Haiku
 - [X] T089 [P] [US7] Implement `frontend/src/sections/stock/MovementDetailsPage.tsx` (details page pattern 3a, `BackLink`, `RelatedLinks` for `reverts`/`revertedBy`, "Stornieren" with `ConfirmDialog`), and the revert title "Storno zu {Typ} Nr. {n}" plus the fixed reason text in `MovementEditorPage.tsx`/`CorrectionHeader.tsx`, until the details part of T084 passes. — Model: Haiku
 - [X] T090 [P] [US7] Extend `frontend/src/sections/start/StartPage.tsx` with the four `IndexTile`s (icons package, arrows left-right, sliders, list; lines per UI contract; open count from `/api/stock-movements/open-count`; "Noch kein Lagerort angelegt" when `/api/stock-locations` has no active location), until the start part of T084 passes. — Model: Haiku
-- [ ] T091 [US7] Make T085 pass against the locally built image. — Model: Haiku
+- [X] T091 [US7] Make T085 pass against the locally built image. — Model: Haiku
 
 **Checkpoint**: All seven stories complete.
 
@@ -271,7 +271,7 @@ description: "Task list for stockkeeping (Lagerhaltung)"
 - [X] T094 [P] Verify the personal-data and logging rules (Principles III/IV) with tests in `backend/tests/Kilian.Api.IntegrationTests/Stock/StockPrivacyAndLoggingTests.cs` (pattern: `Articles/ArticlePrivacyAndLoggingTests.cs`): `ActorId`/`CreatedById`/`LastChangedById` never serialized; one structured log line per action (`StockMovement {Id} {Number} {Event}` with `Type`, `LineCount`, refusal `Code`); no names, EANs or quantities of individual articles in logs. — Model: Haiku
 - [X] T095 [P] Amend `.specify/memory/design-guidelines.md` to 1.6.0 (research R13): start page tiles from `IndexTile` (3c), new section 3h "Movement editor" (header row, lookup field, lines table with inputs, per-line messages, sticky action bar with autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal), quantity format (2), the six new icons (6); changelog entry and reference files under `frontend/src/sections/stock/`. — Model: Haiku
 - [X] T096 [P] Review `frontend/src/sections/stock/`, `frontend/src/sections/admin/stockLocations/`, `frontend/src/sections/admin/movementReasons/` and the changed article files for user-facing strings outside `de.ts` and English text; confirm every new unit and E2E test runs axe. — Model: Haiku
-- [ ] T097 Performance check per [quickstart.md](./quickstart.md) scenario 13: write a throwaway Python script in the scratchpad (run in `docker.io/library/python:3`) that generates SQL for 5.000 articles with 10.000 EANs, 5 locations and 10.000 finalized movements (~150.000 ledger rows); load it into the local `kilian-sql` database; time the listed requests with `curl -w '%{time_total}'` in a container and a 300-line delivery autosave in the browser; record the numbers for the PR description; if a goal (SC-001 < 1 s, SC-003 < 2 s, SC-007 < 1 s) is missed, inspect the query plan and adjust indexes or the query shape in a separate commit (escalate to Sonnet after two failed Haiku attempts, to the maintainer after two failed Sonnet attempts); drop the seeded rows afterwards. Do not commit the script or the data. — Model: Haiku
+- [X] T097 Performance check per [quickstart.md](./quickstart.md) scenario 13: write a throwaway Python script in the scratchpad (run in `docker.io/library/python:3`) that generates SQL for 5.000 articles with 10.000 EANs, 5 locations and 10.000 finalized movements (~150.000 ledger rows); load it into the local `kilian-sql` database; time the listed requests with `curl -w '%{time_total}'` in a container and a 300-line delivery autosave in the browser; record the numbers for the PR description; if a goal (SC-001 < 1 s, SC-003 < 2 s, SC-007 < 1 s) is missed, inspect the query plan and adjust indexes or the query shape in a separate commit (escalate to Sonnet after two failed Haiku attempts, to the maintainer after two failed Sonnet attempts); drop the seeded rows afterwards. Do not commit the script or the data. — Model: Haiku
 
 ---
 

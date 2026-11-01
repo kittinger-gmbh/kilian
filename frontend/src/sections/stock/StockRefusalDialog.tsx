@@ -70,7 +70,7 @@ export function StockRefusalDialog({
       body={body}
       confirmLabel={changed ? t("stock.refusal.recalculate") : t("stock.refusal.check")}
       cancelLabel={changed ? t("stock.refusal.check") : undefined}
-      tone={changed ? "accent" : "danger"}
+      tone={changed ? "accent" : "neutral"}
       onCancel={onCheck}
       onConfirm={async () => {
         if (changed) {

@@ -332,7 +332,11 @@ export type Problem =
   | { code: "invalidNumber" | "tooManyDecimals" | "outOfRange"; lineId: string; locationId: string }
   /** A decimal count that was not confirmed yet, so it is not part of the draft. */
   | { code: "unconfirmed"; lineId: string; locationId: string }
-  | { code: "zeroQuantity" | "articleDeleted"; lineId: string };
+  | { code: "zeroQuantity" | "articleDeleted"; lineId: string }
+  /** The server refused a quantity below or at zero (`lines[i].quantity`, `notPositive`); shown at the line. */
+  | { code: "notPositive"; lineId: string; locationId: string }
+  /** The server refused the reason of a correction (`reasonId`, `notAllowed`). */
+  | { code: "reasonNotAllowed" };
 
 /**
  * Everything that keeps the movement from being finalized, in screen order (header, lines top to bottom, left to right). A
@@ -440,5 +444,32 @@ export function problemMessage(problem: Problem): MessageKey {
       return "stock.error.zeroQuantity";
     case "articleDeleted":
       return "stock.error.articleDeleted";
+    case "notPositive":
+      return "stock.error.notPositive";
+    case "reasonNotAllowed":
+      return "stock.error.reasonNotAllowed";
   }
+}
+
+/**
+ * The field errors of a refused save or finalize (ValidationProblem `errors`) that the editor shows at its fields.
+ * `lines[i].quantity` = `notPositive` belongs to the line at index `i` of `lineIds`; other fields are left to the caller.
+ */
+export function problemsFromServer(
+  errors: Record<string, readonly string[]>,
+  lineIds: readonly string[],
+): Problem[] {
+  const problems: Problem[] = [];
+  for (const [field, codes] of Object.entries(errors)) {
+    if (field === "reasonId" && codes.includes("notAllowed")) {
+      problems.push({ code: "reasonNotAllowed" });
+      continue;
+    }
+    const match = /^lines\[(\d+)\]\.quantity$/.exec(field);
+    const lineId = match ? lineIds[Number(match[1])] : undefined;
+    if (lineId !== undefined && codes.includes("notPositive")) {
+      problems.push({ code: "notPositive", lineId, locationId: "quantity" });
+    }
+  }
+  return problems;
 }

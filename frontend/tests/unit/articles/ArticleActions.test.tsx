@@ -363,6 +363,30 @@ describe("Article list: row actions (US4)", () => {
     expect(screen.getByRole("row", { name: /Stumpenkerze rot/ })).toBeTruthy();
   });
 
+  it("on 409 hasStockMovements with one movement uses the singular text", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasStockMovements", count: 1 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ hat 1 abgeschlossene Lagerbewegung und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("Admin deletes after an irreversible confirmation and the row is gone", async () => {
     renderList(admin);
     await screen.findByRole("row", { name: /Stumpenkerze rot/ });

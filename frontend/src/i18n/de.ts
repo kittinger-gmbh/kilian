@@ -41,6 +41,8 @@ export const de = {
   "articles.gone": "Der Artikel existiert nicht mehr.",
   "articles.hasStockMovements":
     "„{name}“ hat {count} abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+  "articles.hasStockMovements.one":
+    "„{name}“ hat 1 abgeschlossene Lagerbewegung und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
   "articles.search.title": "Erweiterte Suche",
   "articles.search.name": "Name enthält",
   "articles.search.name.hint": "Alle Wörter müssen vorkommen, in beliebiger Reihenfolge.",
@@ -748,6 +750,8 @@ export const de = {
   "stock.error.tooManyDecimals": "Höchstens drei Nachkommastellen.",
   "stock.error.unconfirmed": "Bitte die Kommazahl bestätigen.",
   "stock.error.zeroQuantity": "Bitte mindestens eine Menge größer als 0 eingeben.",
+  "stock.error.notPositive": "Die Menge muss größer als 0 sein.",
+  "stock.error.reasonNotAllowed": "Dieser Grund kann für Korrekturen nicht gewählt werden.",
   "stock.error.articleDeleted": "Artikel gelöscht – bitte entfernen.",
   "stock.transfer.incompleteHint": "Bitte zuerst beide Lagerorte wählen.",
   "stock.transfer.from": "Von",

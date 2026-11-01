@@ -96,7 +96,10 @@ export function ArticleListPage() {
     } else if (result.kind === "hasStockMovements") {
       setMessage({
         tone: "error",
-        text: t("articles.hasStockMovements", { name: article.name, count: result.count }),
+        text: t(
+          result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
+          { name: article.name, count: result.count },
+        ),
       });
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("articles.conflict") });

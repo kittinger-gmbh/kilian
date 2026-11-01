@@ -257,7 +257,10 @@ test.describe("Stock US6: correct stock", () => {
 
       // Reload in the middle: both lines are still there.
       await page.reload();
-      await expect(page.getByRole("cell", { name: seeded.locationNames[1]! })).toBeVisible();
+      // One line per location: a table row on desktop, a card on phones; both carry one "Neuer Bestand" field each.
+      await expect(
+        page.getByRole("spinbutton", { name: `Neuer Bestand ${seeded.articleName}` }),
+      ).toHaveCount(2);
 
       // Finalize: the summary names the lines and the reason.
       await page.getByRole("button", { name: "Abschließen" }).click();

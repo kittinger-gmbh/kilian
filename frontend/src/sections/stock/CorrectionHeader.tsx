@@ -22,7 +22,9 @@ export function CorrectionHeader({
   const reasonId = useId();
   const locationId = useId();
   const reasonErrorId = useId();
-  const reasonProblem = problems.find((p) => p.code === "incomplete" && p.field === "reason");
+  const reasonProblem = problems.find(
+    (p) => (p.code === "incomplete" && p.field === "reason") || p.code === "reasonNotAllowed",
+  );
 
   // Admin-created reasons that are active, and a since-deactivated one that is still chosen.
   const adminReasons = reasons.filter((reason) => reason.fixedKind == null);

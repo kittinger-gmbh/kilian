@@ -232,8 +232,10 @@ test.describe("US2 shell", () => {
     // Admin is left out on purpose: its index tiles load their counts.
     expect(Date.now() - started).toBeLessThan(2000);
     // Switching itself loads nothing; only the article list fetches its own data (the list, the
-    // vendor and category filters) and the test-auth adapter its tokens for those calls.
-    const ownData = /\/api\/(articles|vendors|categories)(\?|$)|\/test-auth\/token\?/;
+    // vendor and category filters), the Start tiles their counts (open movements, locations) and the
+    // test-auth adapter its tokens for those calls.
+    const ownData =
+      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count)(\?|$)|\/test-auth\/token\?/;
     expect(requests.filter((url) => !ownData.test(url))).toEqual([]);
   });
 

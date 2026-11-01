@@ -178,8 +178,10 @@ Per guidelines 3a: "Zurück"; `h1` "{Typ} Nr. {n}"; action "Stornieren" (rust, w
   footer **Gesamt**; deactivated locations "(deaktiviert)"; empty "Kein Bestand."
 - **Article form**: presets from `vendorId` (vendor select disabled with hint "Lieferant der Lieferung"),
   `ean`, `name`; "Abbrechen" and "Speichern" return to `returnTo` when given.
-- Delete refusal `hasStockMovements`: "„{name}“ hat {n} abgeschlossene Lagerbewegungen und kann nicht
-  gelöscht werden. Sie können den Artikel stattdessen deaktivieren."
+- Delete refusal `hasStockMovements`: for n > 1 "„{name}“ hat {n} abgeschlossene Lagerbewegungen und kann
+  nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren."; for n = 1 "„{name}“ hat 1
+  abgeschlossene Lagerbewegung und kann nicht gelöscht werden. Sie können den Artikel stattdessen
+  deaktivieren."
 
 ## Admin: Lagerorte and Bewegungsgründe
 

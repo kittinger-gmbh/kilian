@@ -216,7 +216,7 @@ test.describe("Stock US5: transfer goods between locations", () => {
       await page.keyboard.type(seeded.articleName);
       await page.keyboard.press("Enter");
       const preview = page.getByRole("dialog");
-      await expect(preview.getByRole("gridcell", { name: "5" })).toBeVisible();
+      await expect(preview.getByRole("gridcell", { name: "5", exact: true })).toBeVisible();
       await preview.getByRole("row", { name: new RegExp(seeded.articleName) }).press("Enter");
 
       // Seven are refused at the field, the stock is named; three are fine.

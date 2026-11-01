@@ -19,6 +19,7 @@ import {
   ConflictError,
   NotFoundError,
   PreconditionFailedError,
+  ValidationError,
   createApiClient,
   type ApiClient,
 } from "../../api/client";
@@ -37,6 +38,7 @@ import {
   countsAt,
   emptyState,
   newLine,
+  problemsFromServer,
   correctionChange,
   quantityText,
   readCell,
@@ -48,6 +50,7 @@ import {
   type EditorLine,
   type EditorState,
   type HeaderPatch,
+  type Problem,
 } from "./movementDocument";
 import { movementKinds, type FinalizeNames } from "./movementKinds";
 import { StockRefusalDialog, type StockRefusal } from "./StockRefusalDialog";
@@ -303,6 +306,8 @@ function MovementEditor({
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [refusal, setRefusal] = useState<StockRefusal | null>(null);
+  /** Field errors of the last refused save or finalize; any change of the document clears them. */
+  const [serverProblems, setServerProblems] = useState<Problem[]>([]);
 
   const kind = movementKinds[state.type];
   const draftId = movement?.id ?? createdId;
@@ -343,7 +348,16 @@ function MovementEditor({
       }
       if (data) mergeAvailable(data);
     },
-    onError: onRefusal,
+    onError: (error) => {
+      if (error instanceof ValidationError) {
+        const found = problemsFromServer(
+          error.errors,
+          stateRef.current.lines.map((line) => line.id),
+        );
+        if (found.length > 0) setServerProblems(found);
+      }
+      return onRefusal(error);
+    },
   });
   const { change, dirty } = autosave;
 
@@ -381,6 +395,7 @@ function MovementEditor({
       const next = update(stateRef.current);
       stateRef.current = next;
       setState(next);
+      setServerProblems((previous) => (previous.length === 0 ? previous : []));
       const document = toDocument(next, isConfirmed);
       const json = JSON.stringify(document);
       if (json !== pushed.current) {
@@ -525,7 +540,7 @@ function MovementEditor({
   }
 
   const complete = kind.isReady(state);
-  const problems = showProblems ? validate(state, isConfirmed) : [];
+  const problems = [...(showProblems ? validate(state, isConfirmed) : []), ...serverProblems];
 
   const patchHeader = (patch: HeaderPatch) => apply((previous) => ({ ...previous, ...patch }));
 
@@ -699,6 +714,18 @@ function MovementEditor({
         setRefusal({ code, lines: error.lines ?? [] });
         return false;
       }
+      if (error instanceof ValidationError) {
+        const found = problemsFromServer(
+          error.errors,
+          stateRef.current.lines.map((line) => line.id),
+        );
+        if (found.length > 0) {
+          setFinalizeOpen(false);
+          setServerProblems(found);
+          setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+          return false;
+        }
+      }
       if (error instanceof ConflictError && error.code && FIXABLE.has(error.code)) {
         setFinalizeOpen(false);
         setShowProblems(true);
@@ -766,7 +793,7 @@ function MovementEditor({
         canManageReasons={session.hasPermission("movementReasons.manage")}
         revert={revertOf !== null}
         disabled={false}
-        problems={problems.filter((p) => p.code === "incomplete")}
+        problems={problems.filter((p) => p.code === "incomplete" || p.code === "reasonNotAllowed")}
         onChange={patchHeader}
         onToggleLocation={toggleLocation}
       />
@@ -794,7 +821,7 @@ function MovementEditor({
       <MovementLines
         state={state}
         locationName={locationName}
-        problems={problems.filter((p) => p.code !== "incomplete")}
+        problems={problems.filter((p) => p.code !== "incomplete" && p.code !== "reasonNotAllowed")}
         focusRequest={focusRequest}
         onCellChange={changeCell}
         onCellCommit={commitCell}

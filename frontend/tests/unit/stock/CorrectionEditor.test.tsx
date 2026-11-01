@@ -110,6 +110,7 @@ function serve(
     reasons?: unknown[];
     lookup?: unknown;
     finalize?: Array<{ status: number; body: unknown }>;
+    save?: { status: number; body: unknown };
   } = {},
 ) {
   const finalizeAnswers = [...(options.finalize ?? [])];
@@ -137,7 +138,11 @@ function serve(
         }),
       );
     if (method === "PUT" && path === `/api/stock-movements/${MOVEMENT}`)
-      return Promise.resolve(json(200, options.draft ?? correctionDraft([]), { ETag: '"d2"' }));
+      return Promise.resolve(
+        options.save
+          ? json(options.save.status, options.save.body)
+          : json(200, options.draft ?? correctionDraft([]), { ETag: '"d2"' }),
+      );
     if (method === "POST" && path === `/api/stock-movements/${MOVEMENT}/finalize`) {
       const answer = finalizeAnswers.length > 1 ? finalizeAnswers.shift()! : finalizeAnswers[0];
       return Promise.resolve(json(answer?.status ?? 200, answer?.body ?? {}));
@@ -244,6 +249,24 @@ describe("Correction editor (US6)", () => {
 
     await waitFor(() => expect(change().value).toBe("−2"));
     expect(within(candleRow()).getByText("eingegeben")).toBeTruthy();
+  });
+
+  it("a reason the server does not allow says so at the reason field", async () => {
+    serve({
+      draft: correctionDraft([line(LINE_CANDLE, null, null, 10)]),
+      save: {
+        status: 409,
+        body: { status: 409, traceId: "t", errors: { reasonId: ["notAllowed"] } },
+      },
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.type(change(), "3");
+
+    expect(
+      await screen.findByText("Dieser Grund kann für Korrekturen nicht gewählt werden."),
+    ).toBeTruthy();
   });
 
   it("typing a change fills the new count", async () => {

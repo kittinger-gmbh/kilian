@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { t } from "../i18n/de";
 import styles from "./ConfirmDialog.module.css";
 
-/** Colour of the confirm button: delete is danger, deactivate accent, reactivate success. */
-export type ConfirmTone = "danger" | "accent" | "success";
+/** Colour of the confirm button: delete is danger, deactivate accent, reactivate success; neutral is the outline cancel style. */
+export type ConfirmTone = "danger" | "accent" | "success" | "neutral";
 
 export interface ConfirmDialogProps {
   /** `false` keeps the dialog closed; the texts below are only rendered while it is open. */
@@ -150,7 +150,7 @@ export function ConfirmDialog({
             </button>
             <button
               type="button"
-              className={styles[tone]}
+              className={tone === "neutral" ? undefined : styles[tone]}
               disabled={busy}
               onClick={() => void confirm()}
             >

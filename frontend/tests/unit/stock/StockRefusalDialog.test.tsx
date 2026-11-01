@@ -70,6 +70,18 @@ describe("StockRefusalDialog", () => {
     expect(onRecalculate).not.toHaveBeenCalled();
   });
 
+  it("Prüfen of an insufficient stock refusal is a neutral outline button, not danger", async () => {
+    renderDialog({
+      code: "insufficientStock",
+      lines: [{ lineId: LINE_A, locationId: LOCATION, available: 2.5 }],
+    });
+
+    const dialog = await screen.findByRole("alertdialog", { name: t("stock.refusal.title") });
+    const check = within(dialog).getByRole("button", { name: t("stock.refusal.check") });
+    expect(check.className).not.toMatch(/danger/);
+    expect(check.className).not.toMatch(/accent|success/);
+  });
+
   it("shows base stock, current stock and the recalculated change for a changed stock", async () => {
     const { onCheck, onRecalculate } = renderDialog({
       code: "stockChanged",
