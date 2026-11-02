@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kilian.Api.Hosting.TestAuth;
 using Kilian.Api.Labels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +15,9 @@ public sealed class LabelRelayTests
             .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value))
             .Build();
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<FakeLabelConnector>();
         services.AddLabelPrintingOptions(testAuthEnabled: true);
         services.AddLabelPrinting();
         return services.BuildServiceProvider().GetRequiredService<ILabelRelay>();

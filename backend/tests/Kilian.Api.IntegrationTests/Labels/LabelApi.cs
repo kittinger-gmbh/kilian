@@ -27,8 +27,20 @@ internal sealed class LabelApi(KilianFactory factory)
 
     public ArticleApi Articles { get; } = new(factory);
 
-    /// <summary>The factory of the connector tests: E2E with the test-auth switch, and the test relay that rings the in-process connector.</summary>
+    /// <summary>
+    /// The factory of the connector tests: E2E with the test-auth switch and the test relay. The in-process fake connector is off here
+    /// (<c>Testing:FakeLabelConnector=false</c>), because these tests play the connector themselves.
+    /// </summary>
     public static KilianFactory NewRelayFactory() =>
+        new("E2E", new Dictionary<string, string?>
+        {
+            ["Testing:EnableTestAuth"] = "true",
+            ["LabelPrinting:Relay"] = "Test",
+            ["Testing:FakeLabelConnector"] = "false",
+        });
+
+    /// <summary>E2E with the test-auth switch and the test relay, with the in-process fake connector on (research R12).</summary>
+    public static KilianFactory NewFakeConnectorFactory() =>
         new("E2E", new Dictionary<string, string?>
         {
             ["Testing:EnableTestAuth"] = "true",

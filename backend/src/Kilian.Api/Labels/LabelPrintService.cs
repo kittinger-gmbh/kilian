@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kilian.Api.Data;
+using Kilian.Api.Hosting.TestAuth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -326,7 +327,7 @@ public static class LabelPrintingServiceExtensions
             return options.EffectiveRelay switch
             {
                 LabelRelay.WebPubSub => new WebPubSubLabelRelay(options),
-                LabelRelay.Test => new TestLabelRelay(),
+                LabelRelay.Test => new TestLabelRelay(provider.GetRequiredService<FakeLabelConnector>()),
                 _ => new NoLabelRelay(),
             };
         });

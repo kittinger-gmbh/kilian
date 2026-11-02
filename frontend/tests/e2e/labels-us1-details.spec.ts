@@ -8,12 +8,25 @@ import { t } from "../../src/i18n/de";
 // confirms them. The printer is the in-process fake connector of the E2E mode (`LabelPrinting__Relay=Test`): its
 // decoded labels are read at `GET /api/test/label-jobs`, and `POST /api/test/label-printer {state}` makes it answer
 // `offline`, `paused`, `noResult` or `ok`. Keyboard only, axe at every step; runs once per project (phone 360x740,
-// desktop 1280x800). Set-up and clean-up go through the API as Admin.
+// desktop 1280x800). Set-up and clean-up go through the API as Admin. The phone and desktop projects run in parallel,
+// so the article has an EAN of its own per run (a duplicate EAN would answer 409).
 
-/** The EAN of the printed article: a fixed valid EAN-13, the one the fake connector's assertions name. */
-const EAN = "4006381333931";
+/** A valid EAN-13 of its own: the article's main EAN, and the EAN the recorded labels are asserted against. */
+function ean13(): string {
+  const body = `${Math.floor(Math.random() * 1e12)}`.padStart(12, "0");
+  const sum = [...body].reduce(
+    (total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3),
+    0,
+  );
+  return body + ((10 - (sum % 10)) % 10);
+}
+const EAN = ean13();
+/** The EAN as the details page shows it: 4 006381 333931. */
+const EAN_DISPLAY = `${EAN[0]} ${EAN.slice(1, 7)} ${EAN.slice(7)}`;
 const NAME = "Stumpenkerze rot";
 const PRICE = "€ 9,90";
+/** The label price as the fake connector records it (the snapshot price, a JSON number). */
+const PRICE_NUMBER = 9.9;
 const tag = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 
 const PRINT_ACTION = `Etiketten drucken für „${NAME}“`;
@@ -24,7 +37,7 @@ const RANGE_ERROR = "Bitte geben Sie eine ganze Zahl von 1 bis 50 ein.";
 /** One label as the fake connector records it (the fields the journey asserts). */
 interface RecordedLabel {
   ean: string;
-  price: string;
+  price: number;
 }
 /** The shape `GET /api/test/label-jobs` answers with; the fake connector (T042) defines the real one. */
 interface LabelJobs {
@@ -203,7 +216,7 @@ test.describe("Labels US1: print the labels of an article from its details page"
       // Keyboard only: Tab to the print action of the header, Enter opens the quantity dialog.
       const dialog = await openPrintDialogByKeyboard(page);
       const count = dialog.getByRole("textbox", { name: t("labels.dialog.count") });
-      await expect(dialog.getByText("Haupt-EAN: 4 006381 333931")).toBeVisible();
+      await expect(dialog.getByText(`Haupt-EAN: ${EAN_DISPLAY}`)).toBeVisible();
       await expect(dialog.getByText(`Preis auf dem Etikett: ${PRICE}`)).toBeVisible();
       await expect(count).toBeFocused();
       await expect(count).toHaveValue("1");
@@ -234,7 +247,7 @@ test.describe("Labels US1: print the labels of an article from its details page"
       const labels = await recordedLabels(request, EAN);
       expect(labels).toHaveLength(3);
       for (const label of labels) {
-        expect(label.price).toBe(PRICE);
+        expect(label.price).toBe(PRICE_NUMBER);
       }
       await expectNoAxeViolations(page);
     } finally {

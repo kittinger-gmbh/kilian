@@ -4,11 +4,12 @@ using System.Text;
 namespace Kilian.Api.UnitTests.Labels;
 
 /// <summary>
-/// Test helper: reads a binary PBM (<c>P4</c>) and decodes the EAN-13 or EAN-8 barcode in it, the way a scanner would. It works on the
+/// Reads a binary PBM (<c>P4</c>) and decodes the EAN-13 or EAN-8 barcode in it, the way a scanner would. It works on the
 /// pixels only and does not use the encoder, so the golden images are checked by what they read back to, not by their bytes alone.
-/// The code tables are written out again here on purpose.
+/// The code tables are written out again here on purpose. Compiled into the API for the E2E fake connector (research R12) and
+/// referenced by the unit tests from here.
 /// </summary>
-internal static class EanImageDecoder
+public static class EanImageDecoder
 {
     private const int Ean13BarModules = 95;
     private const int Ean8BarModules = 67;
