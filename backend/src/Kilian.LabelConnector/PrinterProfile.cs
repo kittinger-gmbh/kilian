@@ -20,8 +20,8 @@ public sealed class PrinterProfile
     public int LabelLines { get; set; } = 300;
 
     /// <summary>
-    /// The widest label the head can take. TODO(T045): confirm against DYMO's LabelWriter 450 reference; 25.4 is a placeholder
-    /// so that the S0929120 label fits.
+    /// The widest label the head can take: the LW450 prints 56 bytes = 448 dots per line, 448 / 300 inch, about 37.9 mm. The
+    /// S0929120 label (25.4 mm = 300 dots = 38 bytes) fits.
     /// </summary>
-    public double MaxLabelWidthMm { get; set; } = 25.4;
+    public double MaxLabelWidthMm { get; set; } = 448 * 25.4 / 300;
 }
