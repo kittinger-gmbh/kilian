@@ -325,6 +325,7 @@ export function MovementLines(props: MovementLinesProps) {
     const noEan = !line.article?.mainEan;
     const running = printingLine === line.id;
     const reason = noEan ? t("labels.line.noEan") : undefined;
+    const describedBy = noEan ? eanHintId(line) : undefined;
     return (
       <>
         <RowActionButton
@@ -333,6 +334,7 @@ export function MovementLines(props: MovementLinesProps) {
           icon={<PrinterIcon />}
           disabled={noEan || running}
           disabledReason={reason}
+          describedBy={describedBy}
           onClick={() =>
             line.article && setDialog({ articleId: line.article.id, prefill: Math.max(1, rounded) })
           }
@@ -347,11 +349,20 @@ export function MovementLines(props: MovementLinesProps) {
           icon={<PrinterStackIcon />}
           disabled={noEan || running || total <= 0}
           disabledReason={reason}
+          describedBy={describedBy}
           onClick={() => void printTotal(line, total)}
         />
       </>
     );
   };
+
+  /** The visible hint of a delivery line without a main EAN (ui-routes "No main EAN"); the print buttons describe themselves by it. */
+  const noEanHint = (line: EditorLine) =>
+    canPrint && !line.article?.mainEan ? (
+      <p id={eanHintId(line)} className={styles.noEanHint}>
+        {t("labels.line.noEan")}
+      </p>
+    ) : null;
 
   const removeButton = (line: EditorLine) => (
     <button
@@ -414,7 +425,10 @@ export function MovementLines(props: MovementLinesProps) {
             return (
               <li key={line.id} className={styles.card}>
                 <div className={styles.cardHead}>
-                  <div className={styles.cardTitle}>{articleName(line)}</div>
+                  <div className={styles.cardTitle}>
+                    {articleName(line)}
+                    {noEanHint(line)}
+                  </div>
                   <div className={styles.cardActions}>
                     {printButtons(line)}
                     {removeButton(line)}
@@ -481,6 +495,7 @@ export function MovementLines(props: MovementLinesProps) {
               <tr key={line.id}>
                 <td className={styles.article}>
                   {articleName(line)}
+                  {noEanHint(line)}
                   {list}
                 </td>
                 {state.type === "delivery" &&
@@ -526,6 +541,11 @@ export function MovementLines(props: MovementLinesProps) {
       </table>
     </div>
   );
+}
+
+/** The id of the visible "no main EAN" hint of a line. */
+function eanHintId(line: EditorLine): string {
+  return `${line.id}-no-ean`;
 }
 
 /** The header cells between the article and the actions, per type. */

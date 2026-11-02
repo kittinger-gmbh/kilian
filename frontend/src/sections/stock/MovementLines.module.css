@@ -135,6 +135,14 @@
   margin-top: 0.25rem;
 }
 
+/** The visible hint of a delivery line without a main EAN (section 3h): muted, 0.875 rem. */
+.noEanHint {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
 .messages p,
 .empty p {
   margin: 0;

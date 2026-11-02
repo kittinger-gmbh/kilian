@@ -7,8 +7,9 @@ import { chooseSearchable } from "./searchableSelect";
 // US2 of feature 006 (label printing): the main EAN of an article. The main EAN is the one printed on
 // labels. A User chooses it on the form (radio group with two or more EANs), the details page lists it first
 // with the badge "Haupt-EAN", and the history names the change. Removing the main EAN makes the first
-// remaining EAN main again. Keyboard only, axe at every step; runs once per project (phone 360x740,
-// desktop 1280x800). The printed-label assertion is added with the printing journey (T067).
+// remaining EAN main again. Once the custom EAN is main, one label printed from the details page carries it
+// (checked at the fake connector's `GET /api/test/label-jobs`). Keyboard only, axe at every step; runs once per
+// project (phone 360x740, desktop 1280x800).
 // Runs against the container in environment E2E with the test-auth adapter (research R15). The persona
 // comes from `?as=user`. EANs are unique across articles, so every run draws its own random EAN; everything
 // is deleted again.
@@ -185,6 +186,19 @@ const eanRows = (page: Page) =>
     .filter({ has: page.getByRole("heading", { level: 2, name: t("articles.ean.label") }) })
     .getByRole("listitem");
 
+/** The EANs of every label the fake connector recorded (`GET /api/test/label-jobs`, all jobs). */
+async function recordedEans(
+  request: APIRequestContext,
+): Promise<{ ean: string; price: unknown }[]> {
+  const headers = await adminHeaders(request);
+  const response = await request.get("/api/test/label-jobs", { headers });
+  expect(response.status(), "/api/test/label-jobs").toBe(200);
+  const jobs = (await response.json()) as {
+    jobs: { jobId: string; labels: { ean: string; price: unknown }[] }[];
+  };
+  return jobs.jobs.flatMap((job) => job.labels);
+}
+
 /** The EANs the server holds for the article, with their custom and main flags. */
 async function eansOf(request: APIRequestContext, id: string) {
   const headers = await adminHeaders(request);
@@ -290,6 +304,25 @@ test.describe("Labels US2: the main EAN of an article", () => {
         ),
       ).toBeVisible();
       await expectNoHorizontalScroll(page);
+      await expectNoAxeViolations(page);
+
+      // The main EAN is now the custom one: one label printed from the details page carries it.
+      await activate(
+        page,
+        page.getByRole("button", { name: t("labels.details.action", { name }) }),
+      );
+      const dialog = page.getByRole("dialog", { name: t("labels.dialog.title") });
+      await expect(
+        dialog.getByText(t("labels.dialog.mainEan", { ean: printed(custom) })),
+      ).toBeVisible();
+      await activate(page, dialog.getByRole("button", { name: t("labels.print") }));
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("status")).toContainText(
+        t("labels.sent.one", { count: 1, name }),
+      );
+      const labels = (await recordedEans(request)).filter((label) => label.ean === custom);
+      expect(labels).toHaveLength(1);
+      expect(typeof labels[0]!.price).toBe("number");
       await expectNoAxeViolations(page);
 
       // Step 3: removing the main EAN (the custom one) makes the first remaining EAN main again.

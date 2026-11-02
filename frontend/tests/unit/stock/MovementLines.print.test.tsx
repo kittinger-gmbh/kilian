@@ -459,6 +459,13 @@ describe("Delivery line print actions (US3, T063)", () => {
       expect(isDisabled(button)).toBe(true);
       expect(hintOf(button)).toBe(NO_EAN);
     }
+    // The hint is visible on the page (muted, next to the article), not only announced to assistive technology.
+    const hint = screen.getByText(NO_EAN);
+    expect(hint.isConnected).toBe(true);
+    expect(getComputedStyle(hint).display).not.toBe("none");
+    expect(getComputedStyle(hint).visibility).not.toBe("hidden");
+    expect(hint.id).toBe(first.getAttribute("aria-describedby"));
+    expect(hint.id).toBe(second.getAttribute("aria-describedby"));
     await userEvent.click(second);
     expect(printBodies()).toHaveLength(0);
     expect(screen.queryByRole("dialog")).toBeNull();
