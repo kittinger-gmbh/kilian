@@ -206,17 +206,26 @@ export function ArticleDetailsPage() {
             <p className={articleStyles.none}>{t("common.none")}</p>
           ) : (
             <ul className={articleStyles.eans}>
-              {article.eans.map((ean) => (
-                <li key={ean.ean}>
-                  {formatForDisplay(ean.ean)}
-                  {ean.isCustom && (
-                    <>
-                      {" "}
-                      <span className={styles.badge}>{t("articles.ean.custom")}</span>
-                    </>
-                  )}
-                </li>
-              ))}
+              {/* The main EAN first; the others keep the order they were added in (the sort is stable). */}
+              {[...article.eans]
+                .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+                .map((ean) => (
+                  <li key={ean.ean}>
+                    {formatForDisplay(ean.ean)}
+                    {ean.isMain && (
+                      <>
+                        {" "}
+                        <span className={styles.badge}>{t("articles.ean.main.badge")}</span>
+                      </>
+                    )}
+                    {ean.isCustom && (
+                      <>
+                        {" "}
+                        <span className={styles.badge}>{t("articles.ean.custom")}</span>
+                      </>
+                    )}
+                  </li>
+                ))}
             </ul>
           )}
         </Group>

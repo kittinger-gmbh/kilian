@@ -522,7 +522,7 @@ function MovementEditor({
     if (addId === null || handledAdd.current === addId) return;
     handledAdd.current = addId;
     api
-      .getJson<{ id: string; name: string; isActive: boolean }>(
+      .getJson<{ id: string; name: string; isActive: boolean; mainEan?: string | null }>(
         `/api/articles/${encodeURIComponent(addId)}`,
       )
       .then(
@@ -531,6 +531,7 @@ function MovementEditor({
             id: article.id,
             name: article.name,
             isActive: article.isActive,
+            mainEan: article.mainEan ?? null,
           });
           setMessage({ tone: "success", text: t("stock.articleCreated", { name: article.name }) });
         },
@@ -908,6 +909,7 @@ function MovementEditor({
               id: article.id,
               name: article.name,
               isActive: article.isActive,
+              mainEan: article.mainEan,
             },
             article.stockAtLocation ?? null,
           )

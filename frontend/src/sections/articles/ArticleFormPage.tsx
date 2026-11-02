@@ -97,6 +97,8 @@ interface FormValues {
   sellingTouched: boolean;
   eans: string[];
   generateCustomEan: boolean;
+  /** The checked main EAN; null for an empty list (the field resolves it otherwise). */
+  mainEan: string | null;
 }
 
 const EMPTY: FormValues = {
@@ -109,6 +111,7 @@ const EMPTY: FormValues = {
   sellingTouched: false,
   eans: [],
   generateCustomEan: false,
+  mainEan: null,
 };
 
 const MAX_NAME_LENGTH = 200;
@@ -181,6 +184,9 @@ const EAN_CODES: Record<string, MessageKey> = {
 
 function mapEanErrors(serverErrors: Record<string, string[]>): EanFieldError | null {
   for (const [name, codes] of Object.entries(serverErrors)) {
+    if (name === "mainEan" && codes.includes("notInList")) {
+      return { kind: "text", key: "articles.ean.main.notInList" };
+    }
     if (name !== "eans" && !/^eans\[\d+\]$/.test(name)) continue;
     const key = codes.map((code) => EAN_CODES[code]).find(Boolean);
     if (key) return { kind: "text", key };
@@ -257,6 +263,7 @@ function valuesOf(article: ArticleDetails): FormValues {
     sellingTouched: true,
     eans: article.eans.map((ean) => ean.ean),
     generateCustomEan: false,
+    mainEan: (article.eans.find((ean) => ean.isMain) ?? article.eans[0])?.ean ?? null,
   };
 }
 
@@ -287,6 +294,7 @@ function CreateArticle() {
     name: presetName ?? "",
     manufacturerNumber: presetManufacturerNumber ?? "",
     eans: presetEan ? [normalise(presetEan)] : [],
+    mainEan: presetEan ? normalise(presetEan) : null,
   };
   const lists = useFormLists(api);
   const [message, setMessage] = useState<StatusMessage | null>(null);
@@ -567,6 +575,12 @@ function ArticleForm({
         sellingPrice: selling.value,
         eans: values.eans,
         generateCustomEan: values.generateCustomEan,
+        mainEan:
+          values.eans.length === 0
+            ? null
+            : values.mainEan !== null && values.eans.includes(values.mainEan)
+              ? values.mainEan
+              : values.eans[0]!,
       },
     };
   };
@@ -828,6 +842,7 @@ function ArticleForm({
         inputRef={eansRef}
         eans={values.eans}
         generateCustomEan={values.generateCustomEan}
+        mainEan={values.mainEan}
         serverError={eanError}
         onChange={(next) => {
           setEanError(null);

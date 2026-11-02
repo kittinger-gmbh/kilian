@@ -27,9 +27,13 @@ export type EanFieldError =
 export interface EanListValue {
   eans: string[];
   generateCustomEan: boolean;
+  /** The checked main EAN; null when the list is empty. */
+  mainEan: string | null;
 }
 
-interface EanListFieldProps extends EanListValue {
+interface EanListFieldProps extends Omit<EanListValue, "mainEan"> {
+  /** The stored main EAN; when it is not in the list the first EAN counts as main. */
+  mainEan?: string | null;
   onChange: (next: EanListValue) => void;
   /** A refusal from the server; it stays until the list changes. */
   serverError?: EanFieldError | null;
@@ -61,6 +65,7 @@ function AssignedText({ error }: { error: Extract<EanFieldError, { kind: "assign
 export function EanListField({
   eans,
   generateCustomEan,
+  mainEan = null,
   onChange,
   serverError = null,
   inputRef,
@@ -69,18 +74,21 @@ export function EanListField({
   const idOf = (suffix: string) => `${baseId}-${suffix}`;
   const [draft, setDraft] = useState("");
   const [clientError, setClientError] = useState<EanFieldError | null>(null);
+  /** The "Neue Haupt-EAN" text; it stays until the list changes again. */
+  const [announcement, setAnnouncement] = useState<string | null>(null);
   const ownInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownInput;
 
   const error = clientError ?? serverError;
   const hasCustom = generateCustomEan || eans.some(isCustom);
-  // Custom EANs first, then ascending, as the server returns them.
-  const sorted = [...eans].sort(
-    (a, b) => Number(isCustom(b)) - Number(isCustom(a)) || a.localeCompare(b),
-  );
+  const main = mainEan !== null && eans.includes(mainEan) ? mainEan : (eans[0] ?? null);
+  // The main EAN first, then the others in the order they were added.
+  const sorted = main === null ? eans : [main, ...eans.filter((ean) => ean !== main)];
+  const showRadios = eans.length >= 2;
 
   const change = (next: EanListValue) => {
     setClientError(null);
+    setAnnouncement(null);
     onChange(next);
   };
 
@@ -97,7 +105,7 @@ export function EanListField({
     }
     if (isCustom(ean) && hasCustom) return refuse("articles.ean.error.customLimit");
     setDraft("");
-    change({ eans: [...eans, ean], generateCustomEan });
+    change({ eans: [...eans, ean], generateCustomEan, mainEan: main ?? ean });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -109,12 +117,17 @@ export function EanListField({
   };
 
   const remove = (ean: string) => {
-    change({ eans: eans.filter((listed) => listed !== ean), generateCustomEan });
+    const remaining = eans.filter((listed) => listed !== ean);
+    const next = ean === main ? (remaining[0] ?? null) : main;
+    change({ eans: remaining, generateCustomEan, mainEan: next });
+    if (ean === main && next !== null) {
+      setAnnouncement(t("articles.ean.main.changed", { ean: formatForDisplay(next) }));
+    }
     input.current?.focus();
   };
 
   const removePlaceholder = () => {
-    change({ eans, generateCustomEan: false });
+    change({ eans, generateCustomEan: false, mainEan: main });
     input.current?.focus();
   };
 
@@ -122,7 +135,7 @@ export function EanListField({
     if (hasCustom) return;
     if (eans.length >= MAX_EANS)
       return setClientError({ kind: "text", key: "articles.ean.error.tooMany" });
-    change({ eans, generateCustomEan: true });
+    change({ eans, generateCustomEan: true, mainEan: main });
   };
 
   const errorId = idOf("error");
@@ -168,31 +181,57 @@ export function EanListField({
       {sorted.length === 0 && !generateCustomEan ? (
         <p className={styles.hint}>{t("articles.ean.empty")}</p>
       ) : (
-        <ul className={styles.list}>
-          {generateCustomEan && (
-            <li className={styles.item}>
-              <span className={styles.pending}>{t("articles.ean.pending")}</span>
-              <RowActionButton
-                label={t("articles.ean.removePending")}
-                tone="danger"
-                icon={<TrashIcon size={20} />}
-                onClick={removePlaceholder}
-              />
-            </li>
+        <fieldset className={styles.group}>
+          {showRadios && (
+            <legend className={styles.visuallyHidden}>{t("articles.ean.main.legend")}</legend>
           )}
-          {sorted.map((ean) => (
-            <li key={ean} className={styles.item}>
-              <span className={styles.code}>{formatForDisplay(ean)}</span>
-              {isCustom(ean) && <span className={styles.badge}>{t("articles.ean.custom")}</span>}
-              <RowActionButton
-                label={t("articles.ean.remove", { ean })}
-                tone="danger"
-                icon={<TrashIcon size={20} />}
-                onClick={() => remove(ean)}
-              />
-            </li>
-          ))}
-        </ul>
+          <ul className={styles.list}>
+            {sorted.map((ean) => (
+              <li key={ean} className={styles.item}>
+                {showRadios && (
+                  <input
+                    type="radio"
+                    className={styles.radio}
+                    name={idOf("main")}
+                    aria-label={t("articles.ean.main.radio", { ean: formatForDisplay(ean) })}
+                    checked={ean === main}
+                    onChange={() => change({ eans, generateCustomEan, mainEan: ean })}
+                  />
+                )}
+                <span className={styles.code}>{formatForDisplay(ean)}</span>
+                {ean === main && (
+                  <span className={styles.badge}>{t("articles.ean.main.badge")}</span>
+                )}
+                {isCustom(ean) && <span className={styles.badge}>{t("articles.ean.custom")}</span>}
+                <RowActionButton
+                  label={t("articles.ean.remove", { ean })}
+                  tone="danger"
+                  icon={<TrashIcon size={20} />}
+                  onClick={() => remove(ean)}
+                />
+              </li>
+            ))}
+            {generateCustomEan && (
+              <li className={styles.item}>
+                <span className={styles.pending}>{t("articles.ean.pending")}</span>
+                {main === null && (
+                  <span className={styles.badge}>{t("articles.ean.main.pending")}</span>
+                )}
+                <RowActionButton
+                  label={t("articles.ean.removePending")}
+                  tone="danger"
+                  icon={<TrashIcon size={20} />}
+                  onClick={removePlaceholder}
+                />
+              </li>
+            )}
+          </ul>
+        </fieldset>
+      )}
+      {announcement && (
+        <p role="status" className={styles.hint}>
+          {announcement}
+        </p>
       )}
       <div className={styles.generate}>
         <button

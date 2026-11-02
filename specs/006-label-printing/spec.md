@@ -61,7 +61,7 @@ An article carries a vendor EAN and a custom EAN ("Eigene EAN"). The User decide
 1. **Given** an article with exactly one EAN, **When** it is shown in the form or on the details page, **Then** that EAN is marked as main EAN ("Haupt-EAN") and the mark cannot be removed.
 2. **Given** an article without EANs, **When** the User adds the first EAN (typed, scanned or generated), **Then** it becomes the main EAN.
 3. **Given** an article with a main EAN, **When** the User adds a further EAN, **Then** the main EAN stays unchanged.
-4. **Given** an article with several EANs, **When** the User marks another EAN as main in the article form and saves, **Then** that EAN is the main EAN, exactly one EAN is marked, and the history shows one line for the change ("Haupt-EAN: 4006381333931 → 2100000000014").
+4. **Given** an article with several EANs, **When** the User marks another EAN as main in the article form and saves, **Then** that EAN is the main EAN, exactly one EAN is marked, and the history shows one line for the change ("Haupt-EAN: 4006381333931 → 2100000000012").
 5. **Given** an article with several EANs, **When** the User removes the main EAN, **Then** the EAN that was added earliest among the remaining ones becomes the main EAN, visibly marked in the form before saving, and the User can choose another one before saving.
 6. **Given** an article whose only EAN is removed, **When** it is saved, **Then** it has no main EAN and labels can no longer be printed for it.
 7. **Given** the details page, **When** an article has EANs, **Then** the "EANs" group lists the main EAN first, marked "Haupt-EAN" in text (not only by colour), followed by the others.

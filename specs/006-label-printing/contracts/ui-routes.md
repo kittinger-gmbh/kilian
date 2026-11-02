@@ -97,7 +97,7 @@ This is a native `<dialog>` following section 5, as a form dialog.
 - **Actions**: a `RowActionButton` with the printer icon, tone info, label "Etiketten drucken für „{name}“", placed
   before the edit action. It opens the quantity dialog (prefill 1). When unavailable it is disabled with
   `disabledReason`, and the no-EAN hint appears as muted text under the action row.
-- **History**: field label "Haupt-EAN", for example "Haupt-EAN: 4 006381 333931 → 2 100000 000014". `null` reads
+- **History**: field label "Haupt-EAN", for example "Haupt-EAN: 4 006381 333931 → 2 100000 000012". `null` reads
   "—".
 
 ## Delivery editor (`MovementLines`, deliveries in status draft)
