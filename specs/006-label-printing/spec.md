@@ -18,7 +18,7 @@ The printer stands in the shop and is reachable only from the shop's network, wh
 
 ### Session 2026-11-02
 
-- Q: Should Users be able to print labels from any signed-in device, only from devices in the shop, or only from one set-up shop computer? → A: Only from devices on the shop network (in the shop), any of them.
+- Q: Should Users be able to print labels from any signed-in device, only from devices in the shop, or only from one set-up shop computer? → A: Only from devices on the shop network (in the shop), any of them. *(Revised by the maintainer on 2026-11-02 during planning: the restriction is dropped; any signed-in device can print.)*
 - Q: When a delivery line's total count has decimal places, how many labels should "Etiketten für Liefermenge drucken" print? → A: None directly; it opens the quantity dialog pre-filled with the total rounded up, and the User decides.
 - Q: Should the print buttons also be available on a finalized delivery's page, or only while it is a draft? → A: Drafts keep the two buttons per line; a finalized delivery offers one "Alle Etiketten drucken" action for the whole delivery.
 - Q: Should KILIAN keep a visible record of print jobs? → A: No; outcomes are written to operational logs only (who, article, count, outcome), no screen shows them.
@@ -132,7 +132,7 @@ A shipment from "Dekowelt" is being entered in "Lieferung erfassen". The User ha
 - **FR-014**: The User MUST be told in German whether the labels were handed to the printer successfully, failed (with the reason as far as known), or have an unknown outcome; a failure MUST leave all entered data unchanged and allow a retry.
 - **FR-015**: One confirmed print action MUST print each label exactly once; repeated clicks while a request is running MUST NOT print additional labels.
 - **FR-016**: Signed-in Users and Admins MUST be able to print labels; requests without sign-in MUST be refused.
-- **FR-016a**: Printing MUST be available from any device connected to the shop network (computer, tablet or phone) and MUST NOT depend on one particular computer or browser being set up or open. On a device outside the shop network, the print actions MUST be unavailable with the German hint "Etiketten können nur im Geschäft gedruckt werden.", and no print request is sent.
+- **FR-016a**: Printing MUST be available from any signed-in device (computer, tablet or phone), wherever it is, and MUST NOT depend on one particular computer or browser being set up or open.
 - **FR-017**: Printing MUST NOT change the article, its stock or any movement, and creates no entry in the article's history. There is no screen showing past print jobs; each print request and its outcome (who, article, number of labels, sent/failed/unknown) MUST be written to the operational logs.
 
 **Quantity dialog**
@@ -176,7 +176,7 @@ A shipment from "Dekowelt" is being entered in "Lieferung erfassen". The User ha
 ## Assumptions
 
 - There is one label printer (Dymo LabelWriter 450 in the shop, behind the shop's print server) and one label type (S0929120); choosing among several printers or label sizes is out of scope.
-- How print requests reach the printer from the cloud-hosted KILIAN (automated browser printing on a shop computer, or a small connector running in the shop) is decided in `/speckit-plan`, including setup, security of the connection, how a device is recognised as being on the shop network, and cost. It must satisfy FR-016a: any device on the shop network can print.
+- How print requests reach the printer from the cloud-hosted KILIAN (automated browser printing on a shop computer, or a small connector running in the shop) is decided in `/speckit-plan`, including setup, security of the connection and cost. It must satisfy FR-016a: any signed-in device can print.
 - The label shows only barcode, EAN digits and price; no article name, vendor or logo.
 - The price format on the label ("€ 9,90", leading euro sign) intentionally differs from the format inside KILIAN ("9,90 €").
 - The limit of 50 labels per article and request protects against typing mistakes (for example 100 instead of 10); larger quantities are printed in several requests.
