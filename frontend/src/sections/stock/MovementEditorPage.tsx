@@ -931,6 +931,7 @@ function MovementEditor({
         onCellChange={changeCell}
         onCellCommit={commitCell}
         onRemove={removeLine}
+        onPrintMessage={setMessage}
       />
 
       <div className={styles.actionBar}>
