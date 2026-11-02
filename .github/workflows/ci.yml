@@ -105,8 +105,8 @@ jobs:
           done
       - name: No E2E test-auth switches in infrastructure
         run: |
-          if grep -rEn "Testing__EnableTestAuth|ASPNETCORE_ENVIRONMENT" infra/ --include='*.bicep' --include='*.bicepparam' | grep -v '^\S*:[0-9]*:\s*//'; then
-            echo "::error::Infrastructure must not set E2E/test-auth switches"
+          if grep -rEn "Testing__EnableTestAuth|ASPNETCORE_ENVIRONMENT|LabelPrinting__Relay" infra/ --include='*.bicep' --include='*.bicepparam' | grep -v '^\S*:[0-9]*:\s*//'; then
+            echo "::error::Infrastructure must not set E2E/test-auth switches or the label relay (the default is WebPubSub)"
             exit 1
           fi
 
