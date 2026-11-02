@@ -251,3 +251,23 @@ export const SearchIcon = (p: IconProps) => (
     <line x1="21" y1="21" x2="16.65" y2="16.65" />
   </Icon>
 );
+
+/** Printer with a sheet coming out: "Etiketten drucken" (one label or one article). */
+export const PrinterIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="6 9 6 2 18 2 18 9" />
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <rect x="6" y="14" width="12" height="8" />
+  </Icon>
+);
+
+/** Three stacked labels with a down arrow: "Alle Etiketten drucken" (a whole delivery). */
+export const PrinterStackIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2" y="3" width="12" height="4" rx="1" />
+    <rect x="2" y="9" width="12" height="4" rx="1" />
+    <rect x="2" y="15" width="12" height="4" rx="1" />
+    <line x1="20" y1="3" x2="20" y2="20" />
+    <polyline points="16 16 20 20 24 16" />
+  </Icon>
+);
