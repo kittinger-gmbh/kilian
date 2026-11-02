@@ -5193,7 +5193,8 @@
       "ArticleEan": {
         "required": [
           "ean",
-          "isCustom"
+          "isCustom",
+          "isMain"
         ],
         "type": "object",
         "properties": {
@@ -5201,6 +5202,9 @@
             "type": "string"
           },
           "isCustom": {
+            "type": "boolean"
+          },
+          "isMain": {
             "type": "boolean"
           }
         }
@@ -5268,6 +5272,12 @@
           },
           "generateCustomEan": {
             "type": "boolean"
+          },
+          "mainEan": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5970,7 +5980,8 @@
               "accountNumber",
               "taxRate",
               "parent",
-              "proceedsAccount"
+              "proceedsAccount",
+              "mainEan"
             ],
             "type": "string"
           },
@@ -6044,7 +6055,8 @@
         "required": [
           "id",
           "name",
-          "isActive"
+          "isActive",
+          "mainEan"
         ],
         "type": "object",
         "properties": {
@@ -6057,6 +6069,12 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "mainEan": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6108,6 +6126,7 @@
           "vendor",
           "isActive",
           "eans",
+          "mainEan",
           "stockTotal"
         ],
         "type": "object",
@@ -6139,6 +6158,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "mainEan": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "stockTotal": {
             "$ref": "#/components/schemas/Quantity"
@@ -6494,7 +6519,8 @@
           "movementReasons.view",
           "movementReasons.manage",
           "stockMovements.view",
-          "stockMovements.edit"
+          "stockMovements.edit",
+          "labels.print"
         ],
         "type": "string"
       },

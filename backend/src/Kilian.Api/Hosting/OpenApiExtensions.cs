@@ -389,7 +389,7 @@ public static class OpenApiExtensions
                 if (schemas.TryGetValue("HistoryChange", out var historyChange) && historyChange.Properties is { } changeProperties)
                 {
                     changeProperties["field"] = EnumSchema(
-                    ["name", "calculationFactor", "isActive", "percentage", "accountNumber", "taxRate", "parent", "proceedsAccount"]);
+                    ["name", "calculationFactor", "isActive", "percentage", "accountNumber", "taxRate", "parent", "proceedsAccount", "mainEan"]);
                     var any = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Number | JsonSchemaType.Boolean | JsonSchemaType.Object | JsonSchemaType.Null };
                     changeProperties["old"] = any;
                     changeProperties["new"] = any;
@@ -517,7 +517,7 @@ public static class OpenApiExtensions
         Shape("LocationRef", ["id", "name", "isActive"]);
         Shape("ReasonRef", ["id", "name", "fixedKind"], ("fixedKind", "FixedKind"));
         Shape("MovementRef", ["id", "type", "status", "createdAt"], ("type", "MovementType"), ("status", "MovementStatus"));
-        Shape("LineArticle", ["id", "name", "isActive"]);
+        Shape("LineArticle", ["id", "name", "isActive", "mainEan"]);
         Shape("MovementStamp", ["at", "by"]);
         Shape(
             "StockMovementLine",
@@ -568,7 +568,7 @@ public static class OpenApiExtensions
 
         Shape(
             "LookupArticle",
-            ["id", "name", "vendor", "isActive", "eans", "stockTotal"],
+            ["id", "name", "vendor", "isActive", "eans", "mainEan", "stockTotal"],
             ("stockTotal", "Quantity"),
             ("stockAtLocation", "Quantity"));
         // The movements of an article (feature 005, C8): every property is required, the change is a Quantity.

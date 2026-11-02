@@ -16,6 +16,7 @@ public sealed record LookupArticle(
     string CategoryDisplayName,
     bool IsActive,
     IReadOnlyList<string> Eans,
+    string? MainEan,
     decimal StockTotal,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation);
 
@@ -203,6 +204,7 @@ public static class ArticleLookup
             CategoryDisplayName.Of(a.Category!.Name, a.Category.Parent?.Name),
             a.IsActive,
             a.Eans.Select(e => e.Ean).OrderBy(e => e, StringComparer.Ordinal).ToList(),
+            a.Eans.FirstOrDefault(e => e.IsMain)?.Ean,
             totals.GetValueOrDefault(a.Id),
             atLocation is null ? null : atLocation.GetValueOrDefault(a.Id)))
             .ToList();

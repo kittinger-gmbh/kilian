@@ -101,7 +101,7 @@ public sealed class ArticleEanTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task Create_WithEans_StoresNormalised_AndReturnsCustomFirstThenAscending()
+    public async Task Create_WithEans_StoresNormalised_AndReturnsMainFirstThenInAddedOrder()
     {
         using var admin = Admin();
         var seed = await _api.SeedMasterData(admin);
@@ -112,13 +112,17 @@ public sealed class ArticleEanTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var article = await ReadJson(response);
         var id = article.GetProperty("id").GetGuid();
-        Assert.Equal([custom, "0036000291452", "4006381333931", "96385074"], EanValues(article));
+        // The first listed EAN becomes the main EAN and comes first; the others follow in the order they were added (list order).
+        string[] expected = ["96385074", "4006381333931", "0036000291452", custom];
+        Assert.Equal(expected, EanValues(article));
         var eans = article.GetProperty("eans").EnumerateArray().ToArray();
-        Assert.True(eans[0].GetProperty("isCustom").GetBoolean());
-        Assert.All(eans.Skip(1), e => Assert.False(e.GetProperty("isCustom").GetBoolean()));
+        Assert.True(eans[0].GetProperty("isMain").GetBoolean());
+        Assert.All(eans.Skip(1), e => Assert.False(e.GetProperty("isMain").GetBoolean()));
+        Assert.True(eans[3].GetProperty("isCustom").GetBoolean());
+        Assert.All(eans.Take(3), e => Assert.False(e.GetProperty("isCustom").GetBoolean()));
 
         var details = await ReadJson(await admin.GetAsync($"{Url}/{id}"));
-        Assert.Equal([custom, "0036000291452", "4006381333931", "96385074"], EanValues(details));
+        Assert.Equal(expected, EanValues(details));
         Assert.Equal(4, await EanRows(id));
     }
 
@@ -282,7 +286,7 @@ public sealed class ArticleEanTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task Create_GenerateCustomEan_WithAnotherEan_ReturnsTheCustomEanFirst()
+    public async Task Create_GenerateCustomEan_WithAnotherEan_ReturnsTheListedEanFirstAsMain_AndTheCustomEanLast()
     {
         using var admin = Admin();
         var seed = await _api.SeedMasterData(admin);
@@ -292,8 +296,11 @@ public sealed class ArticleEanTests : IClassFixture<KilianFactory>
 
         var values = EanValues(article);
         Assert.Equal(2, values.Length);
-        Assert.StartsWith("2100000", values[0]);
-        Assert.Equal(ean, values[1]);
+        Assert.Equal(ean, values[0]);
+        Assert.StartsWith("2100000", values[1]);
+        var eans = article.GetProperty("eans").EnumerateArray().ToArray();
+        Assert.True(eans[0].GetProperty("isMain").GetBoolean());
+        Assert.False(eans[1].GetProperty("isMain").GetBoolean());
     }
 
     [Fact]

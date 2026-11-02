@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Kilian.Api/Kilian.Api.csproj" />
+    <Project Path="src/Kilian.LabelConnector/Kilian.LabelConnector.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kilian.Api.UnitTests/Kilian.Api.UnitTests.csproj" />
     <Project Path="tests/Kilian.Api.IntegrationTests/Kilian.Api.IntegrationTests.csproj" />
+    <Project Path="tests/Kilian.LabelConnector.Tests/Kilian.LabelConnector.Tests.csproj" />
   </Folder>
 </Solution>

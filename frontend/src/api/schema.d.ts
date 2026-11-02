@@ -776,6 +776,7 @@ export interface components {
         ArticleEan: {
             ean: string;
             isCustom: boolean;
+            isMain: boolean;
         };
         ArticleInput: {
             name: null | string;
@@ -790,6 +791,7 @@ export interface components {
             sellingPrice: null | number | string;
             eans: string[];
             generateCustomEan?: boolean;
+            mainEan?: null | string;
         };
         ArticleLookupResult: {
             kind: string;
@@ -955,7 +957,7 @@ export interface components {
         FixedKind: "purchase" | "sale" | "transfer" | "reversal" | null;
         HistoryChange: {
             /** @enum {string} */
-            field: "name" | "calculationFactor" | "isActive" | "percentage" | "accountNumber" | "taxRate" | "parent" | "proceedsAccount";
+            field: "name" | "calculationFactor" | "isActive" | "percentage" | "accountNumber" | "taxRate" | "parent" | "proceedsAccount" | "mainEan";
             old: null | boolean | number | string | Record<string, never>;
             new: null | boolean | number | string | Record<string, never>;
         };
@@ -976,6 +978,7 @@ export interface components {
             id: string;
             name: string;
             isActive: boolean;
+            mainEan: null | string;
         };
         LineCountResponse: {
             /** Format: uuid */
@@ -998,6 +1001,7 @@ export interface components {
             categoryDisplayName?: string;
             isActive: boolean;
             eans: string[];
+            mainEan: null | string;
             stockTotal: components["schemas"]["Quantity"];
             stockAtLocation?: components["schemas"]["Quantity"];
         };
@@ -1084,7 +1088,7 @@ export interface components {
             count: number | string;
         };
         /** @enum {string} */
-        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit";
+        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;

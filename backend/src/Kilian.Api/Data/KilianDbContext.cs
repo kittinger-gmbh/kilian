@@ -1,6 +1,7 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Categories;
 using Kilian.Api.History;
+using Kilian.Api.Labels;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Stock;
@@ -44,6 +45,8 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
     public DbSet<StockEntry> StockEntries => Set<StockEntry>();
 
     public DbSet<HistoryEntry> HistoryEntries => Set<HistoryEntry>();
+
+    public DbSet<LabelPrintJob> LabelPrintJobs => Set<LabelPrintJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +100,10 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             category.HasOne(c => c.ProceedsAccount).WithMany().HasForeignKey(c => c.ProceedsAccountId).OnDelete(DeleteBehavior.NoAction);
         });
 
+        // The migration makes this sequence NO CACHE (EF has no API for it): a restart must not leave large gaps, and the order must be
+        // strictly increasing (gaps after a rollback are harmless).
+        modelBuilder.HasSequence<long>("ArticleEanOrder").StartsAt(1).IncrementsBy(1).IsCyclic(false);
+
         modelBuilder.HasSequence<int>("CustomEanNumbers").StartsAt(0).IncrementsBy(1).HasMin(0).HasMax(99999).IsCyclic(false);
 
         modelBuilder.Entity<Article>(article =>
@@ -131,12 +138,19 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             ean.HasKey(e => e.Ean);
             ean.Property(e => e.Ean).HasMaxLength(ArticleEan.EanMaxLength).IsUnicode(false).ValueGeneratedNever();
             ean.Property(e => e.IsCustom).HasComputedColumnSql("CASE WHEN LEN([Ean]) = 13 AND LEFT([Ean], 7) = '2100000' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END", stored: true);
-            ean.HasIndex(e => e.ArticleId);
+            ean.HasIndex(e => e.ArticleId, "IX_ArticleEans_ArticleId");
             // A filtered index cannot use a computed column, so the "one custom EAN per article" rule is a unique index over
             // (ArticleId, CustomSlot): custom EANs all have the empty slot, every other EAN is already unique by itself.
             ean.Property(e => e.CustomSlot).HasMaxLength(ArticleEan.EanMaxLength).IsUnicode(false)
                 .HasComputedColumnSql("CASE WHEN LEN([Ean]) = 13 AND LEFT([Ean], 7) = '2100000' THEN CAST('' AS varchar(13)) ELSE [Ean] END", stored: true);
             ean.HasIndex(e => new { e.ArticleId, e.CustomSlot }).IsUnique().HasDatabaseName("UX_ArticleEans_OneCustom");
+            // Main EAN and insertion order (feature 006, data-model.md): IsMain is unique per article (filtered index); AddedOrder comes from the
+            // sequence in insertion order and is never changed afterwards.
+            ean.Property(e => e.IsMain).HasDefaultValue(false);
+            ean.HasIndex(e => e.ArticleId, "UX_ArticleEans_OneMain").IsUnique().HasFilter("[IsMain] = 1");
+            ean.Property(e => e.AddedOrder).HasDefaultValueSql("NEXT VALUE FOR ArticleEanOrder")
+                .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
+            ean.HasIndex(e => new { e.ArticleId, e.AddedOrder }, "IX_ArticleEans_ArticleId_AddedOrder");
             ean.HasOne(e => e.Article).WithMany(a => a.Eans).HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -247,6 +261,24 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             entry.HasOne<StockMovement>().WithMany().HasForeignKey(e => e.MovementId).OnDelete(DeleteBehavior.NoAction);
             entry.HasOne<Article>().WithMany().HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.NoAction);
             entry.HasOne<StockLocation>().WithMany().HasForeignKey(e => e.LocationId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<LabelPrintJob>(job =>
+        {
+            job.ToTable("LabelPrintJobs", table =>
+            {
+                table.HasCheckConstraint("CK_LabelPrintJobs_ArticleCount", "[ArticleCount] BETWEEN 1 AND 500");
+                table.HasCheckConstraint("CK_LabelPrintJobs_LabelCount", "[LabelCount] BETWEEN 1 AND 25000");
+                table.HasCheckConstraint("CK_LabelPrintJobs_Status", "[Status] BETWEEN 0 AND 4");
+            });
+            job.HasKey(j => j.Id);
+            job.Property(j => j.Id).ValueGeneratedNever();
+            job.Property(j => j.ActorId).HasMaxLength(HistoryEntry.ActorIdMaxLength).IsRequired();
+            job.Property(j => j.Items).IsRequired();
+            job.Property(j => j.ItemsHash).HasColumnType("binary(32)").IsRequired();
+            job.Property(j => j.Status).HasConversion<byte>();
+            job.Property(j => j.Reason).HasMaxLength(32).IsUnicode(false);
+            job.HasIndex(j => j.CreatedAt).HasDatabaseName("IX_LabelPrintJobs_CreatedAt");
         });
 
         modelBuilder.Entity<HistoryEntry>(entry =>
