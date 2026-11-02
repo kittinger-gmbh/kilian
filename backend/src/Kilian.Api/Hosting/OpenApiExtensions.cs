@@ -422,6 +422,7 @@ public static class OpenApiExtensions
             options.AddDocumentTransformer((document, _, _) =>
             {
                 ShapeStockSchemas(document);
+                ShapeLabelSchemas(document);
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer(async (operation, context, cancellationToken) =>
@@ -479,6 +480,109 @@ public static class OpenApiExtensions
             });
         });
         return services;
+    }
+
+    /// <summary>
+    /// Label printing schemas (feature 006): the refusal of a print (<c>LabelPrintRefusal</c>) on 404 and 409, the job document the
+    /// connector fetches (a gzip body the generator cannot see), and the required properties of the hand-read connector result.
+    /// </summary>
+    private static void ShapeLabelSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        if (schemas.TryGetValue("ConnectorJobResult", out var result) && result is OpenApiSchema resultSchema)
+        {
+            resultSchema.Required = new HashSet<string> { "outcome" };
+            resultSchema.Properties!["outcome"] = EnumSchema(["sent", "failed"]);
+            resultSchema.Properties["reason"] = EnumSchema(["printerOffline", "printerPaused", "paperOut", "printerError"]);
+        }
+
+        // The reason is only present with "failed" (it is omitted from the JSON otherwise).
+        if (schemas.TryGetValue("LabelPrintResult", out var printResult) && printResult is OpenApiSchema printResultSchema)
+        {
+            printResultSchema.Required?.Remove("reason");
+        }
+
+        schemas["LabelJobDocument"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "format", "labels" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["format"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Required = new HashSet<string> { "widthMm", "heightMm", "dpi" },
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["widthMm"] = new OpenApiSchema { Type = JsonSchemaType.Number },
+                        ["heightMm"] = new OpenApiSchema { Type = JsonSchemaType.Number },
+                        ["dpi"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                    },
+                },
+                ["labels"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Array,
+                    Items = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.Object,
+                        Required = new HashSet<string> { "copies", "image" },
+                        Properties = new Dictionary<string, IOpenApiSchema>
+                        {
+                            ["copies"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                            ["image"] = new OpenApiSchema { Type = JsonSchemaType.String, Description = "Binary PBM (P4), 300 x 300 px, 1 = black; base64" },
+                        },
+                    },
+                },
+            },
+        };
+
+        if (!schemas.ContainsKey("ProblemDetails"))
+        {
+            return;
+        }
+
+        schemas["LabelPrintRefusal"] = new OpenApiSchema
+        {
+            AllOf =
+            [
+                new OpenApiSchemaReference("ProblemDetails", document),
+                new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Required = new HashSet<string> { "code" },
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["code"] = EnumSchema(["articleNotFound", "noEan", "jobIdReused"]),
+                        ["articleId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                    },
+                },
+            ],
+        };
+
+        foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+        {
+            if (operation.OperationId == "createLabelPrint")
+            {
+                foreach (var status in new[] { "404", "409" })
+                {
+                    if (operation.Responses?.TryGetValue(status, out var refusal) == true && refusal is OpenApiResponse refusalResponse)
+                    {
+                        refusalResponse.Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("LabelPrintRefusal", document) },
+                        };
+                    }
+                }
+            }
+            else if (operation.OperationId == "fetchLabelJob"
+                && operation.Responses?.TryGetValue("200", out var fetched) == true && fetched is OpenApiResponse fetchedResponse)
+            {
+                fetchedResponse.Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/json"] = new() { Schema = new OpenApiSchemaReference("LabelJobDocument", document) },
+                };
+            }
+        }
     }
 
     /// <summary>

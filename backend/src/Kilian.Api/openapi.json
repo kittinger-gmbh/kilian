@@ -56,6 +56,93 @@
         }
       }
     },
+    "/api/label-prints": {
+      "post": {
+        "tags": [
+          "LabelPrintingEndpoints"
+        ],
+        "summary": "Print labels for one or more articles as one job and wait for the outcome",
+        "operationId": "createLabelPrint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelPrintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelPrintResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelPrintRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelPrintRefusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
+          }
+        }
+      }
+    },
     "/api/client-errors": {
       "post": {
         "tags": [
@@ -4968,6 +5055,183 @@
         }
       }
     },
+    "/api/label-connector/negotiate": {
+      "get": {
+        "tags": [
+          "LabelConnectorEndpoints"
+        ],
+        "summary": "Web PubSub client URL for the connector",
+        "operationId": "negotiateLabelConnector",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorNegotiation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/label-connector/jobs/{id}": {
+      "get": {
+        "tags": [
+          "LabelConnectorEndpoints"
+        ],
+        "summary": "Take a pending job and get its label images (single use)",
+        "operationId": "fetchLabelJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelJobDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone"
+          }
+        }
+      }
+    },
+    "/api/label-connector/jobs/{id}/result": {
+      "post": {
+        "tags": [
+          "LabelConnectorEndpoints"
+        ],
+        "summary": "Report the outcome of a fetched job",
+        "operationId": "reportLabelJobResult",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorJobResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "413": {
+            "description": "Payload Too Large"
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "getLiveness",
@@ -5858,6 +6122,42 @@
           }
         }
       },
+      "ConnectorJobResult": {
+        "required": [
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "sent",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "printerOffline",
+              "printerPaused",
+              "paperOut",
+              "printerError"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "ConnectorNegotiation": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
       "CorrectionDirection": {
         "enum": [
           "both",
@@ -6050,6 +6350,152 @@
           "Finalized"
         ],
         "type": "string"
+      },
+      "LabelJobDocument": {
+        "required": [
+          "format",
+          "labels"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "required": [
+              "widthMm",
+              "heightMm",
+              "dpi"
+            ],
+            "type": "object",
+            "properties": {
+              "widthMm": {
+                "type": "number"
+              },
+              "heightMm": {
+                "type": "number"
+              },
+              "dpi": {
+                "type": "integer"
+              }
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "required": [
+                "copies",
+                "image"
+              ],
+              "type": "object",
+              "properties": {
+                "copies": {
+                  "type": "integer"
+                },
+                "image": {
+                  "type": "string",
+                  "description": "Binary PBM (P4), 300 x 300 px, 1 = black; base64"
+                }
+              }
+            }
+          }
+        }
+      },
+      "LabelPrintRefusal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemDetails"
+          },
+          {
+            "required": [
+              "code"
+            ],
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "articleNotFound",
+                  "noEan",
+                  "jobIdReused"
+                ],
+                "type": "string"
+              },
+              "articleId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "LabelPrintRequest": {
+        "required": [
+          "jobId",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "required": [
+                "articleId",
+                "count"
+              ],
+              "type": "object",
+              "properties": {
+                "articleId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "count": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      },
+      "LabelPrintResult": {
+        "required": [
+          "outcome",
+          "articleCount",
+          "labelCount"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "articleCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "labelCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "LineArticle": {
         "required": [
@@ -7642,6 +8088,9 @@
       "name": "Kilian.Api"
     },
     {
+      "name": "LabelPrintingEndpoints"
+    },
+    {
       "name": "VendorEndpoints"
     },
     {
@@ -7673,6 +8122,9 @@
     },
     {
       "name": "MovementFinalizer"
+    },
+    {
+      "name": "LabelConnectorEndpoints"
     }
   ]
 }

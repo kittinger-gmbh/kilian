@@ -26,6 +26,7 @@ builder.Services.AddKilianOpenApi();
 builder.Services.AddClientErrorReporting();
 var testAuthEnabled = TestAuthExtensions.AddTestAuth(builder.Services, builder.Configuration, builder.Environment.EnvironmentName);
 builder.Services.AddLabelPrintingOptions(testAuthEnabled);
+builder.Services.AddLabelPrinting();
 
 var app = builder.Build();
 
@@ -58,6 +59,8 @@ app.MapArticles();
 app.MapStockLocations();
 app.MapMovementReasons();
 app.MapStockMovements();
+app.MapLabelPrinting();
+app.MapLabelConnector();
 app.MapClientErrors();
 if (testAuthEnabled)
 {
