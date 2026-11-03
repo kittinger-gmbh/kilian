@@ -282,7 +282,9 @@ test.describe("Labels US2: the main EAN of an article", () => {
       await expectNoAxeViolations(page);
 
       await activate(page, page.getByRole("button", { name: t("articles.form.save") }));
-      await expect(page.getByRole("status").first()).toBeVisible();
+      await expect(
+        page.getByRole("status").filter({ hasText: t("articles.saved", { name }) }),
+      ).toBeVisible();
 
       // The details page lists the new main EAN first with the badge; the history names the change.
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
@@ -334,15 +336,25 @@ test.describe("Labels US2: the main EAN of an article", () => {
         page,
         page.getByRole("button", { name: t("articles.ean.remove", { ean: custom }) }),
       );
-      await expect(page.getByRole("status")).toContainText(
-        t("articles.ean.main.changed", { ean: printed(ownEan) }),
-      );
       await expect(
-        page.getByRole("radio", { name: t("articles.ean.main.radio", { ean: printed(ownEan) }) }),
-      ).toBeChecked();
+        page
+          .getByRole("status")
+          .filter({ hasText: t("articles.ean.main.changed", { ean: printed(ownEan) }) }),
+      ).toBeVisible();
+      // A single EAN left: no choice to make (no radios), it is the main EAN and carries the badge.
+      await expect(page.getByRole("radio")).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("listitem")
+          .filter({ hasText: printed(ownEan) })
+          .getByText(t("articles.ean.main.badge"), { exact: true }),
+      ).toBeVisible();
       await expectNoAxeViolations(page);
 
       await activate(page, page.getByRole("button", { name: t("articles.form.save") }));
+      await expect(
+        page.getByRole("status").filter({ hasText: t("articles.saved", { name }) }),
+      ).toBeVisible();
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
       const remaining = eanRows(page).filter({ hasText: printed(ownEan) });
       await expect(remaining).toHaveCount(1);

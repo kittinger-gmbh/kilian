@@ -401,7 +401,7 @@ test.describe("Labels US3: print the labels of a delivery", () => {
     }
   });
 
-  test("a failed print reports the printer reason in the status bar and leaves the delivery and its counts unchanged", async ({
+  test("@printer-state a failed print reports the printer reason in the status bar and leaves the delivery and its counts unchanged", async ({
     page,
     request,
   }) => {
@@ -422,7 +422,12 @@ test.describe("Labels US3: print the labels of a delivery", () => {
         page.getByRole("button", { name: new RegExp(`${PRINT_TOTAL(24, name)}$`) }),
       );
 
-      await expect(statusBar(page, `„${name}“: ${NOT_REACHABLE}`)).toBeVisible();
+      // Errors are announced as an alert (successes as a status).
+      await expect(
+        page
+          .getByRole("alert")
+          .filter({ hasText: `„${name}“: ${t("labels.failed", { reason: "" })}${NOT_REACHABLE}` }),
+      ).toBeVisible();
       await expect(countField(page, seeded.locationNames[0]!, name)).toHaveValue("6");
       await expect(countField(page, seeded.locationNames[1]!, name)).toHaveValue("18");
       // Retry is possible: the buttons are available again.

@@ -255,7 +255,7 @@ test.describe("Labels US1: print the labels of an article from its details page"
     }
   });
 
-  test("an offline printer keeps the dialog open with the reason, and an article without EAN shows the hint", async ({
+  test("@printer-state an offline printer keeps the dialog open with the reason, and an article without EAN shows the hint", async ({
     page,
     request,
   }) => {
@@ -268,6 +268,9 @@ test.describe("Labels US1: print the labels of an article from its details page"
       await setPrinter(request, "offline");
       await signInAs(page, detailsPath(withEan.id));
       const dialog = await openPrintDialogByKeyboard(page);
+      // "Drucken" stays disabled until the article is loaded, and Enter submits nothing before that.
+      await expect(dialog.getByText(`Haupt-EAN: ${EAN_DISPLAY}`)).toBeVisible();
+      await expect(dialog.getByRole("textbox", { name: t("labels.dialog.count") })).toBeFocused();
       await page.keyboard.press("ControlOrMeta+A");
       await page.keyboard.type("3");
       await page.keyboard.press("Enter");

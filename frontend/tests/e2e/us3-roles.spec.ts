@@ -155,6 +155,7 @@ test.describe("US3 roles", () => {
           "movementReasons.manage",
           "stockMovements.view",
           "stockMovements.edit",
+          "labels.print",
         ],
       },
       user: {
@@ -172,6 +173,7 @@ test.describe("US3 roles", () => {
           "movementReasons.view",
           "stockMovements.view",
           "stockMovements.edit",
+          "labels.print",
         ],
       },
       norole: { role: null, permissions: [] },

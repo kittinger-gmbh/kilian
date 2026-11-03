@@ -246,7 +246,7 @@ test.describe("Articles US2: EANs of an article", () => {
       // The details page shows the EANs as printed; the custom one carries its badge.
       const id = await articleIdOf(request, seeded.vendorId, "Stumpenkerze rot");
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
-      await expect(page.getByText(printed(ownEan), { exact: true })).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: printed(ownEan) })).toBeVisible();
       const customEan = page.getByRole("listitem").filter({ hasText: /^2 100000 \d{6}/ });
       await expect(customEan).toBeVisible();
       await expect(customEan.getByText(t("articles.ean.custom"), { exact: true })).toBeVisible();
