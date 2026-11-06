@@ -15,6 +15,8 @@ interface ArticleTableProps {
   renderActions?: (article: Article) => ReactNode;
   /** List mode: the "Aktionen" column is 11 rem with the delete action and 7.5 rem without. */
   withDelete?: boolean;
+  /** The rows also carry the print action (`labels.print`): one more icon button in the actions column. */
+  withPrint?: boolean;
   /** The next page is on its way. */
   busy?: boolean;
   /** List mode: the filter row (a `<tr>` with one cell per column) under the column headers. */
@@ -47,11 +49,17 @@ export function ArticleTable({
   mode,
   renderActions,
   withDelete = false,
+  withPrint = false,
   busy = false,
   filterRow,
   stockLocation,
 }: ArticleTableProps) {
   const list = mode === "list";
+  // Edit and deactivate, plus delete (Admins) and print: the column is sized for the buttons it holds.
+  const buttonCount = 2 + (withDelete ? 1 : 0) + (withPrint ? 1 : 0);
+  const actionsClass = [styles.actionsNarrow, styles.actionsWide, styles.actionsWidest][
+    buttonCount - 2
+  ];
   return (
     <table
       className={`${tableStyles.table} ${stockLocation !== undefined ? styles.withLocation : ""}`}
@@ -92,7 +100,7 @@ export function ArticleTable({
             </th>
           )}
           {list ? (
-            <th scope="col" className={withDelete ? styles.actionsWide : styles.actionsNarrow}>
+            <th scope="col" className={actionsClass}>
               {t("common.column.actions")}
             </th>
           ) : (
@@ -152,7 +160,11 @@ export function ArticleTable({
               </td>
             )}
             {list ? (
-              <td className={tableStyles.actions}>{renderActions?.(article) /* US4 */}</td>
+              <td
+                className={`${tableStyles.actions} ${buttonCount === 4 ? styles.actionsWrap : ""}`}
+              >
+                {renderActions?.(article) /* US4 */}
+              </td>
             ) : (
               <td className={tableStyles.labelled} data-label={t("articles.column.status")}>
                 {article.isActive ? t("common.status.active") : t("common.status.inactive")}

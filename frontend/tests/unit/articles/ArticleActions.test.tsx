@@ -224,6 +224,28 @@ describe("Article list: row actions (US4)", () => {
     expect(await screen.findByRole("dialog", { name: "Etiketten drucken" })).toBeTruthy();
   });
 
+  it("sizes the Aktionen column for the print action as well", async () => {
+    const adminPrinter: CurrentUser = {
+      ...admin,
+      permissions: [...admin.permissions, "labels.print"] as CurrentUser["permissions"],
+    };
+    renderList(adminPrinter);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    expect(
+      screen.getByRole("columnheader", { name: t("common.column.actions") }).className,
+    ).toMatch(/actionsWidest/);
+    cleanup();
+
+    renderList({
+      ...editor,
+      permissions: [...editor.permissions, "labels.print"] as CurrentUser["permissions"],
+    });
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    expect(
+      screen.getByRole("columnheader", { name: t("common.column.actions") }).className,
+    ).toMatch(/actionsWide(?!st)/);
+  });
+
   it("hides the print action without labels.print", async () => {
     renderList(editor);
     await screen.findByRole("row", { name: /Stumpenkerze rot/ });

@@ -220,6 +220,7 @@ export function ArticleListPage() {
             articles={data.items}
             mode="list"
             withDelete={canDelete}
+            withPrint={canPrint}
             busy={loading}
             filterRow={
               phone ? undefined : (
