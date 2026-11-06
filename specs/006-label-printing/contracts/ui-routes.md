@@ -90,6 +90,12 @@ This is a native `<dialog>` following section 5, as a form dialog.
 - **Saving** sends `mainEan` (the checked EAN, or `null` when the list is empty). A 400 `mainEan: notInList` (not
   reachable from the UI) shows "Bitte wählen Sie eine Haupt-EAN." at the list.
 
+## Article list
+
+Every row has the same printer action as the details page (label "Etiketten drucken für „{name}“", before the edit action), for
+everyone with `labels.print`, also without `articles.edit`. The list rows do not carry the EAN, so the action is always
+enabled and the quantity dialog (prefill 1) says "Für Etiketten wird eine EAN benötigt." for an article without one.
+
 ## Article details page
 
 - **EANs group**: the main EAN first with the badge "Haupt-EAN" (text), then the others in added order, with

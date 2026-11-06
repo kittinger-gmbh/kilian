@@ -211,6 +211,25 @@ describe("Article list: row actions (US4)", () => {
     expect(screen.queryByRole("button", { name: "Stumpenkerze rot reaktivieren" })).toBeNull();
   });
 
+  it("offers a print action per row with labels.print, also without articles.edit", async () => {
+    const printer: CurrentUser = {
+      ...viewer,
+      permissions: [...viewer.permissions, "labels.print"] as CurrentUser["permissions"],
+    };
+    renderList(printer);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+
+    expect(screen.queryByRole("link", { name: /bearbeiten/ })).toBeNull();
+    await userEvent.click(actionButton("Etiketten drucken für „Stumpenkerze rot“"));
+    expect(await screen.findByRole("dialog", { name: "Etiketten drucken" })).toBeTruthy();
+  });
+
+  it("hides the print action without labels.print", async () => {
+    renderList(editor);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    expect(screen.queryByRole("button", { name: /Etiketten drucken/ })).toBeNull();
+  });
+
   it("offers reactivate for deactivated rows only while the switch shows them", async () => {
     renderList();
     await screen.findByRole("row", { name: /Stumpenkerze rot/ });
