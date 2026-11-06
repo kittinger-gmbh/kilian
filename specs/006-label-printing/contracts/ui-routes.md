@@ -124,6 +124,10 @@ and `printerStack`.
 
 ## Finalized delivery (`MovementDetailsPage`)
 
+The same "Alle Etiketten drucken" action and bulk dialog are also offered in the action bar of a delivery draft
+(`MovementEditorPage`), next to "Verwerfen", using the line totals as currently entered. It is disabled with the
+hint "Keine Artikel mit EAN." when no line has a main EAN.
+
 - **Action**: a button "Alle Etiketten drucken" (outline rust, printer icon and text) in the header actions. It is
   shown for finalized deliveries, also after revert, and never for transfers, corrections or discarded drafts. It is
   disabled when no line has a main EAN, with the hint "Keine Artikel mit EAN."

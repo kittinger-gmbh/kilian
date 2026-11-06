@@ -26,11 +26,13 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { PrinterIcon } from "../../components/Icons";
 import detailsStyles from "../../components/DetailsPage.module.css";
 import { formatDate } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
 import { ArticleLookupField } from "./ArticleLookupField";
 import type { ArticlePrefill } from "./CreateArticlePrompt";
 import { FinalizeDialog } from "./FinalizeDialog";
@@ -41,6 +43,7 @@ import {
   cellKey,
   countsAt,
   emptyState,
+  lineTotal,
   newLine,
   problemText,
   problemsFromServer,
@@ -339,6 +342,8 @@ function MovementEditor({
   /** The hint under "Abschließen" that names what is still missing. */
   const finalizeHintId = useId();
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [printingAll, setPrintingAll] = useState(false);
+  const printHintId = useId();
   const [refusal, setRefusal] = useState<StockRefusal | null>(null);
   /** Field errors of the last refused save or finalize; any change of the document clears them. */
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
@@ -863,6 +868,22 @@ function MovementEditor({
 
   const { Header } = kind;
   const status = autosave.status;
+  // FR-021a: the bulk print is also offered while the delivery is still a draft, with the counts as entered.
+  const canPrintAll = state.type === "delivery" && session.hasPermission("labels.print");
+  const printLines = state.lines.flatMap((line) =>
+    line.article
+      ? [
+          {
+            id: line.id,
+            articleId: line.article.id,
+            articleName: line.articleName,
+            quantity: lineTotal(line, state.locationIds),
+            mainEan: line.article.mainEan ?? null,
+          },
+        ]
+      : [],
+  );
+  const anyEan = printLines.some((line) => line.mainEan !== null);
 
   return (
     <div ref={rootRef} className={styles.editor}>
@@ -952,6 +973,18 @@ function MovementEditor({
         </div>
         <div className={styles.finalizeGroup}>
           <div className={styles.actions}>
+            {canPrintAll && (
+              <button
+                type="button"
+                className={styles.printAll}
+                disabled={!anyEan}
+                aria-describedby={anyEan ? undefined : printHintId}
+                onClick={() => setPrintingAll(true)}
+              >
+                <PrinterIcon size={20} />
+                {t("labels.bulk.action")}
+              </button>
+            )}
             {draftId !== null && (
               <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
                 {t("stock.action.discard")}
@@ -967,6 +1000,11 @@ function MovementEditor({
               {t("stock.action.finalize")}
             </button>
           </div>
+          {canPrintAll && !anyEan && (
+            <p id={printHintId} className={styles.finalizeHint}>
+              {t("labels.bulk.noEan")}
+            </p>
+          )}
           {finalizeHint !== null && (
             <p id={finalizeHintId} className={styles.finalizeHint}>
               {finalizeHint}
@@ -976,6 +1014,19 @@ function MovementEditor({
       </div>
 
       {decimals.dialog}
+      {printingAll && (
+        <BulkLabelPrintDialog
+          lines={printLines}
+          onClose={() => setPrintingAll(false)}
+          onPrinted={({ labelCount, articleCount }) => {
+            setPrintingAll(false);
+            setMessage({
+              tone: "success",
+              text: t("labels.bulk.sent", { labels: labelCount, articles: articleCount }),
+            });
+          }}
+        />
+      )}
       <ConfirmDialog
         open={blocker.state === "blocked"}
         title={t("stock.leave.title")}
