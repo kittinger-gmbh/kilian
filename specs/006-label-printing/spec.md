@@ -102,7 +102,7 @@ A shipment from "Dekowelt" is being entered in "Lieferung erfassen". The User ha
 - The printer is out of labels or paused: if the printing path reports this, the German error says so; otherwise KILIAN reports the job as sent and the remaining labels print once the printer is ready again.
 - Two Users print at the same time: both jobs are printed completely, one after the other, without labels of the two jobs being mixed.
 - The connection to the printer is lost while a job runs: the User is told that the result is unknown and should check the printer before printing again, so labels are not printed twice by accident.
-- A delivery draft is finalized or discarded: labels already printed are not affected; a finalized delivery offers "Alle Etiketten drucken" instead of the per-line actions (FR-021a), a discarded draft offers nothing.
+- A delivery draft is finalized or discarded: labels already printed are not affected; a finalized delivery offers "Alle Etiketten drucken" instead of the per-line actions (FR-021a; the draft offers it too), a discarded draft offers nothing.
 
 ## Requirements *(mandatory)*
 
