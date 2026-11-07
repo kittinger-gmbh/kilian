@@ -952,7 +952,7 @@ export interface components {
             matchCount: number | string;
         };
         /** @enum {null|string} */
-        FixedKind: "purchase" | "sale" | "transfer" | "reversal" | null;
+        FixedKind: "purchase" | "sale" | "transfer" | "reversal" | "inventory" | null;
         HistoryChange: {
             /** @enum {string} */
             field: "name" | "calculationFactor" | "isActive" | "percentage" | "accountNumber" | "taxRate" | "parent" | "proceedsAccount";
@@ -970,7 +970,14 @@ export interface components {
             changes: components["schemas"]["HistoryChange"][];
         };
         /** @enum {string} */
-        HistoryEvent: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized";
+        HistoryEvent: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized" | "Closed" | "Reopened" | "Booked";
+        InventoryRunRef: {
+            /** Format: uuid */
+            id: string;
+            location: components["schemas"]["LocationRef"];
+            /** Format: date */
+            inventoryDate: string;
+        };
         LineArticle: {
             /** Format: uuid */
             id: string;
@@ -1046,6 +1053,9 @@ export interface components {
             status: components["schemas"]["MovementStatus"];
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            effectiveAt: null | string;
+            inventoryRun: null | components["schemas"]["InventoryRunRef"];
         };
         MovementRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
@@ -1084,7 +1094,7 @@ export interface components {
             count: number | string;
         };
         /** @enum {string} */
-        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit";
+        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;

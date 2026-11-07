@@ -14,6 +14,9 @@ import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
 import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
 import { ArticleListPage } from "./sections/articles/ArticleListPage";
 import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
+import { InventoryCapturePage } from "./sections/inventory/InventoryCapturePage";
+import { InventoryEvaluationPage } from "./sections/inventory/InventoryEvaluationPage";
+import { InventoryRunListPage } from "./sections/inventory/InventoryRunListPage";
 import MovementReasonDetailsPage from "./sections/admin/movementReasons/MovementReasonDetailsPage";
 import MovementReasonsPage from "./sections/admin/movementReasons/MovementReasonsPage";
 import StockLocationDetailsPage from "./sections/admin/stockLocations/StockLocationDetailsPage";
@@ -263,6 +266,35 @@ export const routes: RouteObject[] = [
         ),
         // The page replaces this with the item's name once it is loaded.
         handle: { title: t("movementReasons.details.title") },
+      },
+      {
+        path: "/inventur",
+        element: (
+          <RequirePermission permission="inventory.view">
+            <InventoryRunListPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("inventory.list.title") },
+      },
+      {
+        path: "/inventur/:id",
+        element: (
+          <RequirePermission permission="inventory.view">
+            <InventoryCapturePage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Inventur} – KILIAN" once the run is loaded.
+        handle: { title: t("inventory.capture.title") },
+      },
+      {
+        path: "/inventur/:id/auswertung",
+        element: (
+          <RequirePermission permission="inventory.view">
+            <InventoryEvaluationPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "Auswertung {Inventur} – KILIAN" once the run is loaded.
+        handle: { title: t("inventory.evaluation.title") },
       },
       { path: "*", element: <NotFound />, handle: { title: t("error.notFound.title") } },
     ],

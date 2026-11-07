@@ -5946,6 +5946,7 @@
           "sale",
           "transfer",
           "reversal",
+          "inventory",
           null
         ],
         "type": [
@@ -6036,9 +6037,33 @@
           "Deactivated",
           "Reactivated",
           "Deleted",
-          "Finalized"
+          "Finalized",
+          "Closed",
+          "Reopened",
+          "Booked"
         ],
         "type": "string"
+      },
+      "InventoryRunRef": {
+        "required": [
+          "id",
+          "location",
+          "inventoryDate"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "inventoryDate": {
+            "type": "string",
+            "format": "date"
+          }
+        }
       },
       "LineArticle": {
         "required": [
@@ -6300,7 +6325,9 @@
           "id",
           "type",
           "status",
-          "createdAt"
+          "createdAt",
+          "effectiveAt",
+          "inventoryRun"
         ],
         "type": "object",
         "properties": {
@@ -6317,6 +6344,23 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "inventoryRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InventoryRunRef"
+              }
+            ]
           }
         }
       },
@@ -6494,7 +6538,11 @@
           "movementReasons.view",
           "movementReasons.manage",
           "stockMovements.view",
-          "stockMovements.edit"
+          "stockMovements.edit",
+          "sections.inventory.view",
+          "inventory.view",
+          "inventory.count",
+          "inventory.manage"
         ],
         "type": "string"
       },

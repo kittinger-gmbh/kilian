@@ -17,6 +17,7 @@ public sealed record MovementReasonResponse(Guid Id, string Name, bool IsActive,
         MovementReasonKind.Sale => "sale",
         MovementReasonKind.Transfer => "transfer",
         MovementReasonKind.Reversal => "reversal",
+        MovementReasonKind.Inventory => "inventory",
         _ => null,
     };
 }

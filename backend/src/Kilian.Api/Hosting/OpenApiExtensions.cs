@@ -146,7 +146,7 @@ public static class OpenApiExtensions
                 schemas["FixedKind"] = new OpenApiSchema
                 {
                     Type = JsonSchemaType.String | JsonSchemaType.Null,
-                    Enum = [JsonValue.Create("purchase"), JsonValue.Create("sale"), JsonValue.Create("transfer"), JsonValue.Create("reversal"), null!],
+                    Enum = [JsonValue.Create("purchase"), JsonValue.Create("sale"), JsonValue.Create("transfer"), JsonValue.Create("reversal"), JsonValue.Create("inventory"), null!],
                 };
                 foreach (var reasonName in new[] { "MovementReason", "MovementReasonDetails" })
                 {
@@ -516,7 +516,7 @@ public static class OpenApiExtensions
 
         Shape("LocationRef", ["id", "name", "isActive"]);
         Shape("ReasonRef", ["id", "name", "fixedKind"], ("fixedKind", "FixedKind"));
-        Shape("MovementRef", ["id", "type", "status", "createdAt"], ("type", "MovementType"), ("status", "MovementStatus"));
+        Shape("MovementRef", ["id", "type", "status", "createdAt", "effectiveAt", "inventoryRun"], ("type", "MovementType"), ("status", "MovementStatus"));
         Shape("LineArticle", ["id", "name", "isActive"]);
         Shape("MovementStamp", ["at", "by"]);
         Shape(

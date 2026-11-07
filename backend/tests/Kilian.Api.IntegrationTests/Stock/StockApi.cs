@@ -268,8 +268,8 @@ internal sealed class StockApi(KilianFactory factory)
         {
             movement.CommandText = """
                 INSERT INTO StockMovements (Id, Type, Status, ReasonId, VendorId, CreatedAt, CreatedById, CreatedByName,
-                    LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName)
-                VALUES (@id, 1, 2, @reason, @vendor, @at, 'seed', 'Seed', @at, 'seed', 'Seed', @at, 'Seed')
+                    LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName, EffectiveAt)
+                VALUES (@id, 1, 2, @reason, @vendor, @at, 'seed', 'Seed', @at, 'seed', 'Seed', @at, 'Seed', @at)
                 """;
             movement.Parameters.AddWithValue("@id", movementId);
             movement.Parameters.AddWithValue("@reason", MovementReason.PurchaseId);

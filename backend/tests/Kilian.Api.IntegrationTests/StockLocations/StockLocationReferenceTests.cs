@@ -94,8 +94,8 @@ public sealed class StockLocationReferenceTests : IClassFixture<KilianFactory>
         await Execute(
             """
             INSERT INTO StockMovements (Id, Type, Status, ReasonId, SourceLocationId, DestinationLocationId, CreatedAt, CreatedById, CreatedByName,
-                LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName)
-            VALUES (@id, @type, @status, @reason, @source, @destination, @now, 'test', 'Test', @now, 'test', 'Test', @finalizedAt, @finalizedBy)
+                LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName, EffectiveAt)
+            VALUES (@id, @type, @status, @reason, @source, @destination, @now, 'test', 'Test', @now, 'test', 'Test', @finalizedAt, @finalizedBy, @finalizedAt)
             """,
             ("@id", id),
             ("@type", type),

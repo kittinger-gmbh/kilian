@@ -1,5 +1,9 @@
+using Kilian.Api.Data;
 using Kilian.Api.IntegrationTests.Support;
+using Kilian.Api.MovementReasons;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kilian.Api.IntegrationTests.Data;
 
@@ -457,9 +461,9 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public void MigrationSeedsTheFourFixedReasons_ActiveWithCreatedHistory()
+    public void MigrationSeedsTheFiveFixedReasons_ActiveWithCreatedHistory()
     {
-        var expected = new (byte Kind, string Name)[] { (1, "Einkauf"), (2, "Verkauf"), (3, "Umlagerung"), (4, "Storno") };
+        var expected = new (byte Kind, string Name)[] { (1, "Einkauf"), (2, "Verkauf"), (3, "Umlagerung"), (4, "Storno"), (5, "Inventur") };
         foreach (var (kind, name) in expected)
         {
             Assert.Equal(1, Scalar<int>(
@@ -473,7 +477,7 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
                 ("@k", kind)));
         }
 
-        Assert.Equal(4, Scalar<int>("SELECT COUNT(*) FROM MovementReasons WHERE FixedKind IS NOT NULL"));
+        Assert.Equal(5, Scalar<int>("SELECT COUNT(*) FROM MovementReasons WHERE FixedKind IS NOT NULL"));
     }
 
     [Fact]
@@ -619,5 +623,293 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
 
         var second = InsertLine(movement, 1, InsertArticle(vendor, category), quantity: null);
         Assert.Contains(Fails(() => Run("UPDATE StockMovementLines SET Quantity = 100000 WHERE Id = @id", ("@id", second))).Number, new[] { CheckViolation, ArithmeticOverflow });
+    }
+    // ---- Inventory (feature 006, data-model.md) ----
+
+    /// <summary>The fixed reason "Inventur" (<c>FixedKind = 5</c>), seeded by the migration.</summary>
+    private static readonly Guid InventoryReasonId = Guid.Parse("00000000-0000-7000-8000-000000000005");
+
+    private Guid InsertRun(Guid location, byte status = 1, Guid? movement = null, DateTimeOffset? bookedAt = null)
+    {
+        var id = Guid.NewGuid();
+        Run(
+            """
+            INSERT INTO InventoryRuns (Id, LocationId, InventoryDate, CutoffAt, Status, MovementId,
+                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName, BookedAt, BookedByName)
+            VALUES (@id, @location, '2026-12-31', @cutoff, @status, @movement,
+                SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', @bookedAt, @bookedByName)
+            """,
+            ("@id", id), ("@location", location), ("@cutoff", new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.FromHours(1))),
+            ("@status", status), ("@movement", (object?)movement ?? DBNull.Value),
+            ("@bookedAt", (object?)bookedAt ?? DBNull.Value), ("@bookedByName", bookedAt is null ? DBNull.Value : "Erika Test"));
+        return id;
+    }
+
+    private Guid InsertInventoryEntry(Guid run, Guid article, string quantity = "1", string valuation = "1.00")
+    {
+        var id = Guid.NewGuid();
+        Run(
+            $"""
+            INSERT INTO InventoryEntries (Id, RunId, ArticleId, Quantity, Valuation, IsValuationAdjusted,
+                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName)
+            VALUES (@id, @run, @article, {quantity}, {valuation}, 0, SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test')
+            """,
+            ("@id", id), ("@run", run), ("@article", article));
+        return id;
+    }
+
+    /// <summary>The precision and scale of a column as <c>p,s</c>.</summary>
+    private string Precision(string table, string column) =>
+        Scalar<string>(
+            "SELECT CONCAT(c.precision, ',', c.scale) FROM sys.columns c WHERE c.object_id = OBJECT_ID(@table) AND c.name = @column",
+            ("@table", table), ("@column", column));
+
+    /// <summary>The key columns of every index of a table, in key order, as comma-separated lists (included columns excluded).</summary>
+    private List<string> IndexKeys(string table)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT STRING_AGG(c.name, ',') WITHIN GROUP (ORDER BY ic.key_ordinal)
+            FROM sys.indexes i
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
+            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            WHERE i.object_id = OBJECT_ID(@table)
+            GROUP BY i.object_id, i.index_id
+            """;
+        command.Parameters.AddWithValue("@table", table);
+        using var reader = command.ExecuteReader();
+        var keys = new List<string>();
+        while (reader.Read())
+        {
+            keys.Add(reader.GetString(0));
+        }
+
+        return keys;
+    }
+
+    [Fact]
+    public void InventoryRun_OnlyOneUnbookedRunPerLocation_BookedRunsDoNotCount()
+    {
+        var location = InsertLocation("Inventur Eins " + Guid.NewGuid().ToString("N")[..8]);
+        var open = InsertRun(location);
+
+        AssertUnique(Fails(() => InsertRun(location)));
+        AssertUnique(Fails(() => InsertRun(location, status: 2)));
+
+        var correction = InsertMovement(type: 3, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+        Run(
+            "UPDATE InventoryRuns SET Status = 3, MovementId = @movement, BookedAt = SYSDATETIMEOFFSET(), BookedByName = 'Erika Test' WHERE Id = @id",
+            ("@id", open), ("@movement", correction));
+
+        InsertRun(location);
+    }
+
+    [Fact]
+    public void InventoryRun_BookedExactlyWhenMovementAndBookedAtAreSet()
+    {
+        var location = InsertLocation("Inventur Status " + Guid.NewGuid().ToString("N")[..8]);
+        var correction = InsertMovement(type: 3, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+
+        Assert.Equal(CheckViolation, Fails(() => InsertRun(location, status: 3)).Number);
+        Assert.Equal(CheckViolation, Fails(() => InsertRun(location, status: 1, movement: correction)).Number);
+        Assert.Equal(CheckViolation, Fails(() => InsertRun(location, status: 3, movement: correction)).Number);
+
+        InsertRun(location, status: 3, movement: correction, bookedAt: DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public void InventoryRun_DateCutoffAndStatusHaveTheDocumentedTypes()
+    {
+        Assert.Equal("date", Scalar<string>("SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID('InventoryRuns') AND c.name = 'InventoryDate'"));
+        Assert.Equal("datetimeoffset", Scalar<string>("SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID('InventoryRuns') AND c.name = 'CutoffAt'"));
+        Assert.Equal("tinyint", Scalar<string>("SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID('InventoryRuns') AND c.name = 'Status'"));
+    }
+
+    [Fact]
+    public void InventoryEntryQuantity_IsDecimal8Point3_PositiveUpTo99999Point999()
+    {
+        Assert.Equal("8,3", Precision("InventoryEntries", "Quantity"));
+        var (vendor, category) = InsertArticleParents();
+        var location = InsertLocation("Inventur Menge " + Guid.NewGuid().ToString("N")[..8]);
+        var run = InsertRun(location);
+        var article = InsertArticle(vendor, category);
+
+        Assert.Equal(CheckViolation, Fails(() => InsertInventoryEntry(run, article, quantity: "0")).Number);
+        Assert.Equal(CheckViolation, Fails(() => InsertInventoryEntry(run, article, quantity: "-1")).Number);
+        Assert.Contains(Fails(() => InsertInventoryEntry(run, article, quantity: "100000")).Number, new[] { CheckViolation, ArithmeticOverflow });
+
+        InsertInventoryEntry(run, article, quantity: "99999.999");
+    }
+
+    [Fact]
+    public void InventoryEntryValuation_IsDecimal7Point2_NonNegativeUpTo99999Point99()
+    {
+        Assert.Equal("7,2", Precision("InventoryEntries", "Valuation"));
+        var (vendor, category) = InsertArticleParents();
+        var location = InsertLocation("Inventur Wert " + Guid.NewGuid().ToString("N")[..8]);
+        var run = InsertRun(location);
+        var article = InsertArticle(vendor, category);
+
+        Assert.Equal(CheckViolation, Fails(() => InsertInventoryEntry(run, article, valuation: "-0.01")).Number);
+        Assert.Contains(Fails(() => InsertInventoryEntry(run, article, valuation: "100000.00")).Number, new[] { CheckViolation, ArithmeticOverflow });
+
+        InsertInventoryEntry(run, article, valuation: "0.00");
+        InsertInventoryEntry(run, article, valuation: "99999.99");
+    }
+
+    [Fact]
+    public void DeletingARun_CascadesToItsEntries()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var location = InsertLocation("Inventur Kaskade " + Guid.NewGuid().ToString("N")[..8]);
+        var run = InsertRun(location);
+        InsertInventoryEntry(run, InsertArticle(vendor, category));
+        InsertInventoryEntry(run, InsertArticle(vendor, category));
+
+        Run("DELETE FROM InventoryRuns WHERE Id = @id", ("@id", run));
+
+        Assert.Equal(0, Scalar<int>("SELECT COUNT(*) FROM InventoryEntries WHERE RunId = @id", ("@id", run)));
+    }
+
+    [Fact]
+    public void DeletingAnArticleWithAnEntry_IsRefused()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var location = InsertLocation("Inventur Artikel " + Guid.NewGuid().ToString("N")[..8]);
+        var run = InsertRun(location);
+        var article = InsertArticle(vendor, category);
+        InsertInventoryEntry(run, article);
+
+        Assert.Equal(ForeignKeyViolation, Fails(() => Run("DELETE FROM Articles WHERE Id = @id", ("@id", article))).Number);
+    }
+
+    [Fact]
+    public void InventoryBookingLines_KeyIsRunAndArticle_WithoutAForeignKeyOnTheArticle()
+    {
+        var location = InsertLocation("Inventur Snapshot " + Guid.NewGuid().ToString("N")[..8]);
+        var run = InsertRun(location);
+        var article = Guid.NewGuid();
+        const string Insert = """
+            INSERT INTO InventoryBookingLines (RunId, ArticleId, ArticleName, ManufacturerNumber, VendorName, CalculationFactor, UnitValue,
+                ValueBasis, StockBefore, Counted, CountedValue, Change)
+            VALUES (@run, @article, 'Gelöschter Artikel', NULL, 'Lieferant', 2.00, 1.50, 1, 3.000, 2.000, 3.00, -1.000)
+            """;
+
+        Run(Insert, ("@run", run), ("@article", article));
+
+        AssertUnique(Fails(() => Run(Insert, ("@run", run), ("@article", article))));
+        Assert.Equal(0, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.foreign_key_columns fk JOIN sys.columns c ON c.object_id = fk.parent_object_id AND c.column_id = fk.parent_column_id WHERE fk.parent_object_id = OBJECT_ID('InventoryBookingLines') AND c.name = 'ArticleId'"));
+    }
+
+    [Fact]
+    public void InventoryBookingLines_HaveTheDocumentedPrecisions()
+    {
+        Assert.Equal("3,2", Precision("InventoryBookingLines", "CalculationFactor"));
+        Assert.Equal("7,2", Precision("InventoryBookingLines", "UnitValue"));
+        Assert.Equal("9,3", Precision("InventoryBookingLines", "StockBefore"));
+        Assert.Equal("9,3", Precision("InventoryBookingLines", "Counted"));
+        Assert.Equal("12,2", Precision("InventoryBookingLines", "CountedValue"));
+        Assert.Equal("9,3", Precision("InventoryBookingLines", "Change"));
+    }
+
+    [Fact]
+    public void ArticleValuation_IsDecimal7Point2_NullableAndNoneByDefault()
+    {
+        Assert.Equal("7,2", Precision("Articles", "Valuation"));
+        Assert.Equal(1, Scalar<int>("SELECT CAST(is_nullable AS int) FROM sys.columns WHERE object_id = OBJECT_ID('Articles') AND name = 'Valuation'"));
+
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        Assert.Equal(DBNull.Value, Scalar<object>("SELECT Valuation FROM Articles WHERE Id = @id", ("@id", article)));
+
+        Run("UPDATE Articles SET Valuation = 99999.99 WHERE Id = @id", ("@id", article));
+    }
+
+    [Fact]
+    public void StockEntriesEffectiveAt_IsNotNullWithADefault_AndTheIndexIncludesIt()
+    {
+        Assert.Equal(0, Scalar<int>("SELECT CAST(is_nullable AS int) FROM sys.columns WHERE object_id = OBJECT_ID('StockEntries') AND name = 'EffectiveAt'"));
+        Assert.Equal("datetimeoffset", Scalar<string>("SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID('StockEntries') AND c.name = 'EffectiveAt'"));
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.default_constraints d JOIN sys.columns c ON c.default_object_id = d.object_id WHERE d.parent_object_id = OBJECT_ID('StockEntries') AND c.name = 'EffectiveAt'"));
+
+        var (vendor, category) = InsertArticleParents();
+        var location = InsertLocation("Wirksam " + Guid.NewGuid().ToString("N")[..8]);
+        var movement = InsertMovement(type: 1, status: 2, finalizedAt: DateTimeOffset.UtcNow, vendor: vendor);
+        InsertEntry(movement, InsertArticle(vendor, category), location, "1");
+
+        var keys = IndexKeys("StockEntries");
+        Assert.Contains("LocationId,ArticleId,EffectiveAt", keys);
+        Assert.DoesNotContain("LocationId,ArticleId", keys);
+    }
+
+    [Fact]
+    public void StockMovementsEffectiveAt_IsNullable_AndTheListIndexIsByEffectiveAt()
+    {
+        Assert.Equal(1, Scalar<int>("SELECT CAST(is_nullable AS int) FROM sys.columns WHERE object_id = OBJECT_ID('StockMovements') AND name = 'EffectiveAt'"));
+        Assert.Equal("datetimeoffset", Scalar<string>("SELECT t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID('StockMovements') AND c.name = 'EffectiveAt'"));
+        Assert.Contains("Status,EffectiveAt,Id", IndexKeys("StockMovements"));
+        Assert.DoesNotContain("Status,FinalizedAt,Id", IndexKeys("StockMovements"));
+    }
+
+    [Fact]
+    public void StockMovementInventoryRunId_IsUniqueWhereNotNull_AndReferencesARun()
+    {
+        var location = InsertLocation("Inventur Buchung " + Guid.NewGuid().ToString("N")[..8]);
+        var run = InsertRun(location);
+        var first = InsertMovement(type: 3, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+        var second = InsertMovement(type: 3, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+        var unrelated = Guid.NewGuid();
+
+        Assert.Equal(ForeignKeyViolation, Fails(() => Run("UPDATE StockMovements SET InventoryRunId = @run WHERE Id = @id", ("@run", unrelated), ("@id", first))).Number);
+        Run("UPDATE StockMovements SET InventoryRunId = @run WHERE Id = @id", ("@run", run), ("@id", first));
+        AssertUnique(Fails(() => Run("UPDATE StockMovements SET InventoryRunId = @run WHERE Id = @id", ("@run", run), ("@id", second))));
+        InsertMovement(type: 3, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public void InventoryReason_IsSeededAsFixedKind5_ActiveWithACreatedEntryByTheSystem()
+    {
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM MovementReasons WHERE Id = @id AND Name = 'Inventur' AND FixedKind = 5 AND IsActive = 1",
+            ("@id", InventoryReasonId)));
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM HistoryEntries WHERE EntityType = 6 AND EntityId = @id AND Event = 0 AND ActorId = 'system' AND ActorName = 'System'",
+            ("@id", InventoryReasonId)));
+    }
+
+    [Fact]
+    public async Task Migration_BackFillsEffectiveAtFromFinalizedAt_ForRowsWrittenBefore()
+    {
+        // Roll the database back to the migration before AddInventory, write rows as feature 005 did, apply the migrations again.
+        var finalizedAt = new DateTimeOffset(2026, 2, 3, 10, 15, 0, TimeSpan.Zero);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(m => m.EndsWith("_AddInventory", StringComparison.Ordinal)) - 1];
+        await db.Database.MigrateAsync(before);
+        try
+        {
+            var (vendor, category) = InsertArticleParents();
+            var location = InsertLocation("Backfill " + Guid.NewGuid().ToString("N")[..8]);
+            var article = InsertArticle(vendor, category);
+            var finalized = InsertMovement(type: 1, status: 2, reason: MovementReason.PurchaseId, vendor: vendor, finalizedAt: finalizedAt);
+            InsertEntry(finalized, article, location, "2");
+            var draft = InsertMovement(type: 1, status: 1, vendor: vendor);
+
+            await db.Database.MigrateAsync();
+
+            Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM StockMovements WHERE Id = @id AND EffectiveAt = FinalizedAt", ("@id", finalized)));
+            Assert.Equal(1, Scalar<int>(
+                "SELECT COUNT(*) FROM StockEntries e JOIN StockMovements m ON m.Id = e.MovementId WHERE m.Id = @id AND e.EffectiveAt = m.FinalizedAt",
+                ("@id", finalized)));
+            Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM StockMovements WHERE Id = @id AND EffectiveAt IS NULL", ("@id", draft)));
+        }
+        finally
+        {
+            await db.Database.MigrateAsync();
+        }
     }
 }

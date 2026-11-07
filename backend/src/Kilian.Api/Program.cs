@@ -4,6 +4,7 @@ using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Stock;
@@ -21,11 +22,16 @@ builder.AddKilianTelemetry();
 builder.Services.AddKilianAuth();
 builder.Services.AddKilianHealth();
 builder.Services.AddKilianData();
+builder.Services.AddOptions<ShopOptions>().BindConfiguration(ShopOptions.SectionName);
+builder.Services.AddSingleton<ShopClock>();
 builder.Services.AddKilianOpenApi();
 builder.Services.AddClientErrorReporting();
 var testAuthEnabled = TestAuthExtensions.AddTestAuth(builder.Services, builder.Configuration, builder.Environment.EnvironmentName);
 
 var app = builder.Build();
+
+// Fail fast: an unknown Shop:TimeZone stops the application at start.
+_ = app.Services.GetRequiredService<ShopClock>();
 
 // Fail fast: if migration throws, the process exits and the previous revision keeps serving.
 await app.Services.MigrateKilianDataAsync();
@@ -56,6 +62,8 @@ app.MapArticles();
 app.MapStockLocations();
 app.MapMovementReasons();
 app.MapStockMovements();
+app.MapInventoryRuns();
+app.MapInventoryEntries();
 app.MapClientErrors();
 if (testAuthEnabled)
 {

@@ -3,6 +3,7 @@ using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.StockLocations;
 using Kilian.Api.Vendors;
@@ -645,7 +646,7 @@ public static class StockMovementEndpoints
                 [],
                 null,
                 null,
-                new MovementRef(original.Id, MovementResponse.TypeName(original.Type), MovementResponse.StatusName(original.Status), original.CreatedAt));
+                MovementRef.Of(original.Id, original.Type, original.Status, original.CreatedAt, original.EffectiveAt, (await InventoryRunRef.LoadAsync(db, [original.InventoryRunId], cancellationToken)).GetValueOrDefault(original.InventoryRunId ?? Guid.Empty)));
             db.HistoryEntries.Add(NewEntry(actor, now, movement.Id, HistoryEvent.Created, MovementHistory.Created(MovementType.Correction, header, lines, names)));
 
             try
@@ -688,8 +689,8 @@ public static class StockMovementEndpoints
     private static async Task<MovementRef?> ExistingRevertAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken)
     {
         var row = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
-            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
-        return row is null ? null : new MovementRef(row.Id, MovementResponse.TypeName(row.Type), MovementResponse.StatusName(row.Status), row.CreatedAt);
+            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt }).FirstOrDefaultAsync(cancellationToken);
+        return row is null ? null : MovementRef.Of(row.Id, row.Type, row.Status, row.CreatedAt, row.EffectiveAt, null);
     }
 
     private static IResult AlreadyReverted(MovementRef existing) =>

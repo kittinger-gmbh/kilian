@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Vendors;
 using Microsoft.EntityFrameworkCore;
@@ -76,7 +77,7 @@ public static class MovementPage
             : await ItemsAsync(
                 db,
                 await finalized
-                    .OrderByDescending(m => m.FinalizedAt).ThenByDescending(m => m.Id)
+                    .OrderByDescending(m => m.EffectiveAt).ThenByDescending(m => m.Id)
                     .Skip((page - 1) * FinalizedMovementPage.Size)
                     .Take(FinalizedMovementPage.Size)
                     .ToListAsync(cancellationToken),
@@ -174,9 +175,9 @@ public static class MovementPage
 
         var reverts = (await db.StockMovements.AsNoTracking()
                 .Where(m => m.RevertsMovementId.HasValue && ids.Contains(m.RevertsMovementId.Value))
-                .Select(m => new { Original = m.RevertsMovementId, m.Id, m.Type, m.Status, m.CreatedAt })
+                .Select(m => new { Original = m.RevertsMovementId, m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt })
                 .ToListAsync(cancellationToken))
-            .ToDictionary(r => r.Original!.Value, r => new MovementRef(r.Id, MovementResponse.TypeName(r.Type), MovementResponse.StatusName(r.Status), r.CreatedAt));
+            .ToDictionary(r => r.Original!.Value, r => MovementRef.Of(r.Id, r.Type, r.Status, r.CreatedAt, r.EffectiveAt, null));
 
         var locationIds = deliveryLocations.Select(l => l.LocationId)
             .Concat(lineLocations.Where(l => l.LocationId is not null).Select(l => l.LocationId!.Value))
@@ -239,7 +240,7 @@ public static class MovementPage
                 MovementResponse.TypeName(movement.Type),
                 MovementResponse.StatusName(movement.Status),
                 movement.CreatedAt,
-                isDraft ? movement.CreatedAt : movement.FinalizedAt!.Value,
+                isDraft ? movement.CreatedAt : movement.EffectiveAt!.Value,
                 movement.ReasonId is { } reasonId && reasons.TryGetValue(reasonId, out var reason) ? reason : null,
                 movement.Type == MovementType.Delivery && movement.VendorId is { } vendorId && vendors.TryGetValue(vendorId, out var vendor) ? vendor : null,
                 sources,

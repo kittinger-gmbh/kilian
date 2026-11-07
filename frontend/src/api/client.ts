@@ -2,6 +2,7 @@ import { InteractionRequiredAuthError } from "@azure/msal-browser";
 import type { AccountInfo, AuthClient } from "../auth/authClient";
 import { currentPath } from "../auth/authClient";
 import { formatPercentage } from "../sections/admin/taxRates/formatPercentage";
+import type { BookingPreview, InventoryRunRef } from "../sections/inventory/types";
 
 /** The server answered with a non-success status other than 401. */
 export class ApiError extends Error {
@@ -127,6 +128,26 @@ function toMovementRef(value: unknown): MovementRef | undefined {
   };
 }
 
+/** The run of a `runExists` refusal; `undefined` unless it has the run's id, location and Stichtag. */
+function toInventoryRunRef(value: unknown): InventoryRunRef | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const run = value as Partial<Record<keyof InventoryRunRef, unknown>>;
+  const location = run.location as Partial<Record<"id" | "name", unknown>> | null | undefined;
+  if (
+    typeof run.id !== "string" ||
+    typeof run.inventoryDate !== "string" ||
+    typeof location !== "object" ||
+    location === null ||
+    typeof location.id !== "string" ||
+    typeof location.name !== "string"
+  ) {
+    return undefined;
+  }
+  return run as InventoryRunRef;
+}
+
 function toStockConflictLines(value: unknown): StockConflictLine[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
@@ -147,14 +168,29 @@ function toStockConflictLines(value: unknown): StockConflictLine[] | undefined {
   return lines;
 }
 
+/** The inventory refusal codes (`InventoryRefusal` in the contract). */
+const INVENTORY_LOOKUP_CODES = ["noArticle", "invalidEan"];
+
 /**
  * 409 without `errors`: a business conflict identified by `code` (`inUse`, `reactivationBlocked`,
  * `hasArticles`, `eanAssigned`, `manufacturerNumberAssigned`, `customRangeExhausted`, and the stockkeeping refusals `hasStock`, `fixedReason`,
  * `hasStockMovements`, `notDraft`, `notFinalized`, `alreadyReverted`, `noLines`, `incomplete`, `zeroQuantity`,
- * `articleDeleted`, `locationInactive`, `stockChanged`, `insufficientStock`, `directionNotAllowed`, `vendorMismatch`, `headerLocked`, `articleInactive`).
+ * `articleDeleted`, `locationInactive`, `stockChanged`, `insufficientStock`, `directionNotAllowed`, `vendorMismatch`, `headerLocked`, `articleInactive`,
+ * and the inventory refusals `runExists`, `dateNotAfterBooked`, `locked`, `booked`, `hasEntries`, `notOpen`, `notClosed`, `tooEarly`, `bookingChanged`).
+ * The lookup refusals `noArticle` and `invalidEan` come with 422 instead of 409; they are also a `ConflictError`, with `status` 422.
  */
 export class ConflictError extends ApiError {
   readonly code?: string;
+  /** For `runExists`: the run that exists for the location and date. */
+  readonly run?: InventoryRunRef;
+  /** For `dateNotAfterBooked`: the Stichtag of the last booked run of the location. */
+  readonly lastBookedDate?: string;
+  /** For `tooEarly`: the first day the run can be closed. */
+  readonly closableFrom?: string;
+  /** For `bookingChanged`: the preview as it is now; the booking has not been written. */
+  readonly preview?: BookingPreview;
+  /** For `invalidEan`: the input as sent. */
+  readonly input?: string;
   /** For `inUse`: how many items use the resource. For `hasArticles`: how many articles. */
   readonly count?: number;
   /** For `reactivationBlocked`: the deactivated item that blocks it. */
@@ -180,6 +216,8 @@ export class ConflictError extends ApiError {
 
   constructor(
     detail: {
+      /** 409, or 422 for the lookup refusals `noArticle` and `invalidEan`. */
+      status?: 409 | 422;
       code?: string;
       count?: number;
       stockTotal?: number;
@@ -192,10 +230,15 @@ export class ConflictError extends ApiError {
       direction?: string;
       movement?: MovementRef;
       lines?: StockConflictLine[];
+      run?: InventoryRunRef;
+      lastBookedDate?: string;
+      closableFrom?: string;
+      preview?: BookingPreview;
+      input?: string;
     },
     traceId?: string,
   ) {
-    super(409, traceId);
+    super(detail.status ?? 409, traceId);
     this.name = "ConflictError";
     this.code = detail.code;
     this.count = detail.count;
@@ -209,20 +252,29 @@ export class ConflictError extends ApiError {
     this.direction = detail.direction;
     this.movement = detail.movement;
     this.lines = detail.lines;
+    this.run = detail.run;
+    this.lastBookedDate = detail.lastBookedDate;
+    this.closableFrom = detail.closableFrom;
+    this.preview = detail.preview;
+    this.input = detail.input;
   }
 }
 
 /**
  * 412: the resource changed since the ETag was read. Movement endpoints answer with the current movement (`current`), so the
  * editor can show it without another request; other resources send no body and `current` stays `undefined`.
+ * `refusal` is the `X-Kilian-Refusal` header: `articleChanged` when an inventory entry's `articleEtag` is stale, and `current`
+ * is then the current article.
  */
 export class PreconditionFailedError extends ApiError {
   readonly current?: unknown;
+  readonly refusal?: string;
 
-  constructor(traceId?: string, current?: unknown) {
+  constructor(traceId?: string, current?: unknown, refusal?: string) {
     super(412, traceId);
     this.name = "PreconditionFailedError";
     this.current = current;
+    this.refusal = refusal;
   }
 }
 
@@ -380,6 +432,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         movement?: unknown;
         lines?: unknown;
         etag?: unknown;
+        run?: unknown;
+        lastBookedDate?: unknown;
+        closableFrom?: unknown;
+        preview?: unknown;
+        input?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -387,11 +444,26 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         // No ProblemDetails body.
       }
       const traceId = typeof problem.traceId === "string" ? problem.traceId : undefined;
-      if (response.status === 409 && problem.errors === undefined) {
+      const lookupRefusal =
+        response.status === 422 &&
+        typeof problem.code === "string" &&
+        INVENTORY_LOOKUP_CODES.includes(problem.code);
+      if ((response.status === 409 && problem.errors === undefined) || lookupRefusal) {
         const blocked = problem.blockedBy as BlockedByWire | null | undefined;
         throw new ConflictError(
           {
+            status: response.status as 409 | 422,
             code: typeof problem.code === "string" ? problem.code : undefined,
+            run: toInventoryRunRef(problem.run),
+            lastBookedDate:
+              typeof problem.lastBookedDate === "string" ? problem.lastBookedDate : undefined,
+            closableFrom:
+              typeof problem.closableFrom === "string" ? problem.closableFrom : undefined,
+            preview:
+              typeof problem.preview === "object" && problem.preview !== null
+                ? (problem.preview as BookingPreview)
+                : undefined,
+            input: typeof problem.input === "string" ? problem.input : undefined,
             count: typeof problem.count === "number" ? problem.count : undefined,
             stockTotal: typeof problem.stockTotal === "number" ? problem.stockTotal : undefined,
             blockedBy: toBlockedBy(blocked),
@@ -411,9 +483,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         throw new ValidationError(response.status, toFieldErrors(problem.errors), traceId);
       }
       if (response.status === 412) {
+        const refusal = response.headers.get("X-Kilian-Refusal") ?? undefined;
         throw new PreconditionFailedError(
           traceId,
-          typeof problem.etag === "string" ? problem : undefined,
+          refusal !== undefined || typeof problem.etag === "string" ? problem : undefined,
+          refusal,
         );
       }
       if (response.status === 404) {

@@ -36,6 +36,12 @@ public sealed class StockMovement
 
     public string? FinalizedByName { get; set; }
 
+    /// <summary>The effective time (research R3): the finalization time, or the booking time of an inventory. <c>null</c> for drafts.</summary>
+    public DateTimeOffset? EffectiveAt { get; set; }
+
+    /// <summary>Set on the correction that an inventory booking created; at most one per run.</summary>
+    public Guid? InventoryRunId { get; set; }
+
     /// <summary>SQL Server <c>rowversion</c>; concurrency token and source of the ETag.</summary>
     public byte[] RowVersion { get; set; } = [];
 
@@ -127,4 +133,7 @@ public sealed class StockEntry
 
     /// <summary>Never zero; the stock of a pair is the sum of its deltas.</summary>
     public decimal Delta { get; set; }
+
+    /// <summary>The effective time of the ledger row: the movement's <c>EffectiveAt</c>. Stock at a moment is the sum of the rows effective before it (research R3).</summary>
+    public DateTimeOffset EffectiveAt { get; set; }
 }
