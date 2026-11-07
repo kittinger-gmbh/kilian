@@ -15,7 +15,8 @@ import { chooseSearchable } from "./searchableSelect";
 
 const tag = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 const CAMERA_EAN = "4006381333931";
-const ARTICLE = `E2E Kamera ${tag}`;
+// The fixed EAN exists once per database: after a worker restart beforeAll finds the article of the earlier run and reuses it.
+let ARTICLE = `E2E Kamera ${tag}`;
 
 async function signInAs(page: Page, path: string, persona: "admin" | "user" = "user") {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}as=${persona}`);
@@ -70,7 +71,20 @@ interface Shared {
 /** Vendor, category and the article that the fixture clip shows; created once per file. */
 async function seedShared(request: APIRequestContext): Promise<Shared> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", { percentage: 19 });
+  const existing = await request.get(`/api/articles?q=${CAMERA_EAN}`, { headers });
+  expect(existing.status(), "article lookup").toBe(200);
+  const found = (
+    (await existing.json()) as {
+      items: { id: string; name: string; vendor: { name: string }; category: { id: string } }[];
+    }
+  ).items[0];
+  if (found) {
+    ARTICLE = found.name;
+    return { vendorName: found.vendor.name, categoryId: found.category.id, articleId: found.id };
+  }
+  const rate = await create(request, headers, "/api/tax-rates", {
+    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+  });
   // The proceeds account numbers are shared with parallel tests: retry on a clash.
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
@@ -187,8 +201,10 @@ test.describe("Inventory US7: camera scan", () => {
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
 
-    await page.getByRole("button", { name: "Kamera schließen" }).click();
-    await expect(page.getByRole("dialog", { name: "Kamera-Scanner" })).toHaveCount(0);
+    // The clip keeps showing the same barcode, so the reopened camera reads it again and the count dialog returns.
+    await expect(page.getByRole("heading", { level: 2, name: ARTICLE })).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   test("a delivery: the camera adds the line and focuses its count", async ({ page, request }) => {
@@ -214,18 +230,21 @@ test.describe("Inventory US7: camera scan", () => {
   });
 
   test.describe("without camera permission", () => {
-    test.use({ permissions: [] });
-
     test("a refused camera explains it in German and the field keeps working", async ({
       page,
       request,
     }) => {
+      // --use-fake-ui-for-media-stream grants every request, so the refusal is simulated as the browser reports it.
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = () =>
+          Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+      });
       const { runId } = await seedRun(request, "Verweigert");
 
       await signInAs(page, `/inventur/${runId}`, "user");
       await page.getByRole("button", { name: "Mit Kamera scannen" }).click();
 
-      await expect(page.getByRole("alert")).toHaveText(
+      await expect(page.getByRole("alert").filter({ hasText: "Kamerazugriff" })).toHaveText(
         "Kein Kamerazugriff. Bitte den Zugriff in den Browsereinstellungen erlauben.",
       );
       const field = page.getByRole("textbox", { name: "EAN scannen oder eingeben" });

@@ -17,7 +17,15 @@ import { chooseSearchable } from "./searchableSelect";
 // Today, after the close, a transfer of 3 × D from "Laden" to "Keller" is finalized: D at the cutoff is 3, the count 2
 // makes −1 by the booking, the transfer makes −3 later, so the lowest stock is −1.
 
-const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+let suffix = newSuffix();
+// Every test gets its own suffix: vendor, category, location and account names are unique in the database.
+test.beforeEach(() => {
+  suffix = newSuffix();
+});
+
+function newSuffix() {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
 
 /** The close button: "Inventur schließen" on the evaluation page; the run header names it "Schließen" (both accepted). */
 const CLOSE = /^(Inventur )?schließen$/i;
@@ -133,7 +141,9 @@ test.describe("Inventory US6: close, reopen, book", () => {
     const headers = await adminHeaders(request);
 
     // ---- Seed --------------------------------------------------------------------------------------------------
-    const rate = await create(request, headers, "/api/tax-rates", { percentage: 19 });
+    const rate = await create(request, headers, "/api/tax-rates", {
+      percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+    });
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {
@@ -249,7 +259,10 @@ test.describe("Inventory US6: close, reopen, book", () => {
       categoryId: category.id,
     };
     const runName = `Inventur ${journey.laden} zum ${deDate(inventoryDate)}`;
-    const cutoffLink = `Zur Korrektur vom ${deDate(inventoryDate)}, 23:59`;
+    // The time is the browser's local clock (formatTime): 23:59 in Berlin, 22:59 in a UTC browser. Only the date is fixed.
+    const cutoffLink = new RegExp(
+      `^Zur Korrektur vom ${deDate(inventoryDate).replace(/\./g, "\\.")}, \\d{2}:\\d{2}$`,
+    );
     const evaluationPath = `/inventur/${journey.runId}/auswertung`;
 
     // ---- Scenario 7a: close as Admin ----------------------------------------------------------------------------
@@ -419,7 +432,9 @@ test.describe("Inventory US6: close, reopen, book", () => {
       await page.goto(`/start/lagerbewegungen?from=location:${journey.locationIds.laden}&as=admin`);
       await expect(page.getByText("Wird geladen …")).toHaveCount(0);
       const entry = page.getByRole("link", {
-        name: `Korrektur vom ${deDate(inventoryDate)}, 23:59 ansehen`,
+        name: new RegExp(
+          `^Korrektur vom ${deDate(inventoryDate).replace(/\./g, "\\.")}, \\d{2}:\\d{2} ansehen$`,
+        ),
       });
       await expect(entry).toBeVisible();
       expect(await entry.getAttribute("href")).toBe(correctionHref);
@@ -446,7 +461,11 @@ test.describe("Inventory US6: close, reopen, book", () => {
           {
             id: crypto.randomUUID(),
             articleId: d.id,
-            counts: [{ locationId: journey.locationIds.keller, quantity: 0 }],
+            locationId: journey.locationIds.keller,
+            // The transfer put 3 × D into Keller; "new count 0" is the signed change −3 against that base stock.
+            quantity: -3,
+            enteredAs: "newCount",
+            baseStock: 3,
           },
         ],
       });
@@ -456,7 +475,7 @@ test.describe("Inventory US6: close, reopen, book", () => {
       await signInAs(page, "/artikelverwaltung/artikel", "admin");
       const toggle = page.getByRole("button", { name: "Filter", exact: true });
       if (await toggle.isVisible()) await toggle.click();
-      const stock = page.getByRole("combobox", { name: /^(Filter )?Bestand$/ });
+      const stock = page.getByRole("combobox", { name: /^(Filter )?Bestand( |$)/ });
 
       await chooseSearchable(stock, "Negativer Bestand");
       await expect(page).toHaveURL(/stock=negative/);

@@ -10,7 +10,15 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 // cannot be deleted, so the run and the articles it counted stay behind (as in the other inventory specs); their names
 // carry the suffix. The texts without a key are the binding German texts of contracts/ui-routes.md.
 
-const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+let suffix = newSuffix();
+// Every test gets its own suffix: vendor, category, location and account names are unique in the database.
+test.beforeEach(() => {
+  suffix = newSuffix();
+});
+
+function newSuffix() {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
 
 /** `yyyy-MM-dd` of today, in the browser's time zone. */
 function isoToday(): string {
@@ -124,7 +132,9 @@ test.describe("Inventory US3: manual count", () => {
     articles: { key: string; buyingPrice: number }[],
   ) {
     const headers = await adminHeaders(request);
-    const rate = await create(request, headers, "/api/tax-rates", { percentage: 19 });
+    const rate = await create(request, headers, "/api/tax-rates", {
+      percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+    });
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {
@@ -270,15 +280,18 @@ test.describe("Inventory US3: manual count", () => {
 
     await signInAs(page, `/inventur/${runId}`, "user");
     const field = page.getByRole("textbox", { name: "EAN scannen oder eingeben" });
+    await expect(field).toBeFocused();
 
     // A: one count at the default valuation (EK netto 3,98 €).
     await scan(page, a.ean);
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "Anzahl" })).toBeFocused();
     await page.keyboard.type("1");
     await page.keyboard.press("Enter");
     await expect(rowsOf(page, a.name)).toContainText(euro("3,98"));
 
     // B: one count with a changed valuation 1,00 € that is not remembered: the row is adjusted.
     await scan(page, b.ean);
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "Anzahl" })).toBeFocused();
     await page.keyboard.type("1");
     await page.keyboard.press("Tab");
     await page.keyboard.type("1,00");
@@ -288,6 +301,7 @@ test.describe("Inventory US3: manual count", () => {
 
     // A again: 2 pieces, valuation 1,80 € remembered. The non-adjusted A row takes 1,80 €, the adjusted B row keeps 1,00 €.
     await scan(page, a.ean);
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "Anzahl" })).toBeFocused();
     await page.keyboard.type("2");
     await page.keyboard.press("Tab");
     await page.keyboard.type("1,80");

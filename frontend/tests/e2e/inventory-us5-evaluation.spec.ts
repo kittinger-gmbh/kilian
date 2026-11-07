@@ -10,7 +10,15 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 // per-run suffix. A run with entries cannot be deleted, so the run and the articles stay behind (as in the other inventory
 // specs); their names carry the suffix. The texts without a key are the binding German texts of contracts/ui-routes.md.
 
-const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+let suffix = newSuffix();
+// Every test gets its own suffix: vendor, category, location and account names are unique in the database.
+test.beforeEach(() => {
+  suffix = newSuffix();
+});
+
+function newSuffix() {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
 
 /** `yyyy-MM-dd` of the day `days` days before today, in the browser's time zone. */
 function isoDaysAgo(days: number): string {
@@ -145,7 +153,9 @@ test.describe("Inventory US5: evaluation", () => {
    */
   async function seedEvaluation(request: APIRequestContext) {
     const headers = await adminHeaders(request);
-    const rate = await create(request, headers, "/api/tax-rates", { percentage: 19 });
+    const rate = await create(request, headers, "/api/tax-rates", {
+      percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+    });
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {
@@ -294,7 +304,8 @@ test.describe("Inventory US5: evaluation", () => {
     expect(await cellOf(page, a.name, "Bestand")).toBe("0");
     expect(await cellOf(page, a.name, "Gezählt")).toBe("3");
     expect(await cellOf(page, a.name, "Differenz")).toBe("+3");
-    expect(await cellOf(page, a.name, "Wert")).toMatch(euro("12,60"));
+    // "Wert" is the unit value (contracts/ui-routes.md), here the buying price 4,20 € EK netto.
+    expect(await cellOf(page, a.name, "Wert")).toMatch(euro("4,20"));
     expect(await cellOf(page, a.name, "Wert")).toContain("EK netto");
 
     // B: no stock, counted 1, valued at EK netto 3,00 €.

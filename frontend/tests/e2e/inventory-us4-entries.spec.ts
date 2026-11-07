@@ -10,7 +10,15 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 // run and the articles it counted stay behind (as in the other inventory specs); their names carry the suffix. The texts
 // without a key are the binding German texts of contracts/ui-routes.md.
 
-const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+let suffix = newSuffix();
+// Every test gets its own suffix: vendor, category, location and account names are unique in the database.
+test.beforeEach(() => {
+  suffix = newSuffix();
+});
+
+function newSuffix() {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
 
 /** `yyyy-MM-dd` of today, in the browser's time zone. */
 function isoToday(): string {
@@ -129,7 +137,9 @@ test.describe("Inventory US4: entries", () => {
     articles: { key: string; buyingPrice: number; quantity: number }[],
   ) {
     const headers = await adminHeaders(request);
-    const rate = await create(request, headers, "/api/tax-rates", { percentage: 19 });
+    const rate = await create(request, headers, "/api/tax-rates", {
+      percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+    });
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {
@@ -264,7 +274,8 @@ test.describe("Inventory US4: entries", () => {
     await signInAs(page, "/inventur", "user");
     const runRow = page
       .getByRole("row")
-      .filter({ hasText: `Inventur ${location} zum ${deDate(isoToday())}` });
+      .filter({ hasText: location })
+      .filter({ hasText: deDate(isoToday()) });
     await expect(runRow).toContainText(euro("21,00"));
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
@@ -291,6 +302,10 @@ test.describe("Inventory US4: entries", () => {
       .getByRole("button", { name: `Eintrag ${article.name} bearbeiten` })
       .focus();
     await other.keyboard.press("Enter");
+    const otherCount = other
+      .getByRole("dialog", { name: article.name })
+      .getByRole("textbox", { name: "Anzahl" });
+    await expect(otherCount).toBeFocused();
     await other.keyboard.type("3");
     await other.keyboard.press("Enter");
     await expect(quantityOf(other, article.name)).toHaveText("3");

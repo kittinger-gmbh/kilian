@@ -263,6 +263,10 @@ export function InventoryCapturePage() {
         return { kind: "failed" };
       }
       addSaved(data);
+      if (data.revaluedCount > 0) {
+        // Remembering the valuation revalued other rows: read the list again so they show the new value.
+        entries.reload();
+      }
       return { kind: "saved", revaluedCount: data.revaluedCount };
     } catch (error) {
       return entryWriteFailed(error);

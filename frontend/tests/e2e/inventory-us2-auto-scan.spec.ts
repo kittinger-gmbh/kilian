@@ -9,7 +9,15 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 // other inventory and stock specs); their names carry the suffix. The texts without a key are the binding German texts
 // of contracts/ui-routes.md.
 
-const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+let suffix = newSuffix();
+// Every test gets its own suffix: vendor, category, location and account names are unique in the database.
+test.beforeEach(() => {
+  suffix = newSuffix();
+});
+
+function newSuffix() {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
 const COUNT = 30;
 
 /** `yyyy-MM-dd` of today, in the browser's time zone. */
@@ -112,7 +120,9 @@ test.describe("Inventory US2: auto scan", () => {
   /** An open run for a fresh location, with COUNT articles of one vendor, each with its own EAN. */
   async function seedOpenRun(request: APIRequestContext) {
     const headers = await adminHeaders(request);
-    const rate = await create(request, headers, "/api/tax-rates", { percentage: 19 });
+    const rate = await create(request, headers, "/api/tax-rates", {
+      percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
+    });
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {

@@ -50,7 +50,7 @@ async function expectForbidden(page: Page) {
 test.describe("US3 roles", () => {
   test("admin sees all three tabs and every section", async ({ page }) => {
     await signInAs(page, "admin", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.admin")]);
+    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.inventory"), t("nav.admin")]);
 
     for (const path of ["/artikelverwaltung/artikel", "/admin"]) {
       await page.goto(path);
@@ -62,14 +62,14 @@ test.describe("US3 roles", () => {
 
   test("user sees the Start and Artikelverwaltung tabs and the greeting", async ({ page }) => {
     await signInAs(page, "user", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
+    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.inventory")]);
     await expect(page.getByText(t("start.welcome", { name: "Test User" }))).toBeVisible();
   });
 
   test('user gets "Kein Zugriff" on /admin inside the shell', async ({ page }) => {
     await signInAs(page, "user", "/admin");
     await expectForbidden(page);
-    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
+    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.inventory")]);
   });
 
   test("user sees the article list on /artikelverwaltung", async ({ page }) => {
@@ -87,8 +87,9 @@ test.describe("US3 roles", () => {
             t("nav.articles.list"),
             t("nav.articles.new"),
             t("nav.articles.search"),
+            t("nav.inventory"),
           ]
-        : [t("nav.start"), t("nav.articles")],
+        : [t("nav.start"), t("nav.articles"), t("nav.inventory")],
     );
   });
 
@@ -155,6 +156,10 @@ test.describe("US3 roles", () => {
           "movementReasons.manage",
           "stockMovements.view",
           "stockMovements.edit",
+          "inventory.count",
+          "inventory.manage",
+          "inventory.view",
+          "sections.inventory.view",
         ],
       },
       user: {
@@ -172,6 +177,9 @@ test.describe("US3 roles", () => {
           "movementReasons.view",
           "stockMovements.view",
           "stockMovements.edit",
+          "inventory.count",
+          "inventory.view",
+          "sections.inventory.view",
         ],
       },
       norole: { role: null, permissions: [] },

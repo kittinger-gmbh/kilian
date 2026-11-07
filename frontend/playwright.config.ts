@@ -32,6 +32,8 @@ export default defineConfig({
         launchOptions: {
           args: [
             "--use-fake-device-for-media-stream",
+            // Without this flag headless Chromium rejects getUserMedia with NotSupportedError even with the permission granted.
+            "--use-fake-ui-for-media-stream",
             `--use-file-for-fake-video-capture=${cameraClip}`,
           ],
         },

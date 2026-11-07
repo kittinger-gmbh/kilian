@@ -10,7 +10,15 @@ import { chooseSearchable } from "./searchableSelect";
 // at the end. Runs are dated in the past (the day before yesterday) so they can be closed on the same day.
 // The texts without a key yet are the binding German texts of contracts/ui-routes.md.
 
-const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+let suffix = newSuffix();
+// Every test gets its own suffix: vendor, category, location and account names are unique in the database.
+test.beforeEach(() => {
+  suffix = newSuffix();
+});
+
+function newSuffix() {
+  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
 
 /** `yyyy-MM-dd` of the day `days` days before today, in the browser's time zone. */
 function isoDaysAgo(days: number): string {
@@ -184,7 +192,8 @@ test.describe("Inventory US1: runs", () => {
     // Close is disabled on the Stichtag itself, with the hint naming the first closable day.
     const close = page.getByRole("button", { name: `${name} schließen` });
     await expect(close).toHaveAttribute("aria-disabled", "true");
-    await close.click();
+    // Forced: Playwright would wait for an enabled button; the click must do nothing.
+    await close.click({ force: true });
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);

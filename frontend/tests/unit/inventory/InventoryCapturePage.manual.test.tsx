@@ -124,6 +124,8 @@ const categories = [
 ];
 
 const fetchMock = vi.fn();
+let revalued = 0;
+let entryReads = 0;
 let saved: { id: string; articleId: string; quantity: number; valuation: number }[];
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -143,6 +145,7 @@ function serve(options: { ean: "found" | "miss" }) {
       return Promise.resolve(json(200, run, { ETag: run.etag }));
     }
     if (path === `/api/inventory-runs/${RUN}/entries` && method === "GET") {
+      entryReads += 1;
       const items = saved.map((entry) => ({
         ...entry,
         article: { id: entry.articleId, name: kaffee.name, isActive: true },
@@ -194,7 +197,7 @@ function serve(options: { ean: "found" | "miss" }) {
             created: stamp,
             lastChanged: stamp,
             etag: `"e-${body.id}"`,
-            revaluedCount: 0,
+            revaluedCount: revalued,
           },
           { ETag: `"e-${body.id}"` },
         ),
@@ -244,6 +247,8 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.clearAllMocks();
   saved = [];
+  revalued = 0;
+  entryReads = 0;
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -277,6 +282,22 @@ describe("InventoryCapturePage: manual mode", () => {
     const rows = await screen.findAllByRole("row");
     expect(within(rows[1]!).getByText("Kaffeebohnen")).toBeTruthy();
     expect(within(rows[1]!).getByText("Neu")).toBeTruthy();
+  });
+
+  it("reads the entries again when the save revalued other entries", async () => {
+    const user = userEvent.setup();
+    revalued = 1;
+    serve({ ean: "found" });
+    renderPage();
+    await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
+    await waitFor(() => expect(entryReads).toBe(1));
+
+    await user.type(field(), `${EAN}{Enter}`);
+    await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" });
+    await user.type(countField(), "3");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(entryReads).toBe(2));
   });
 
   it("offers the no-match dialog for a miss, then the advanced search, and counts the picked article", async () => {
