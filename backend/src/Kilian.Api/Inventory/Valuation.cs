@@ -1,8 +1,10 @@
 using Kilian.Api.Articles;
+using Kilian.Api.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Inventory;
 
-/// <summary>The valuation rules of the count (research R6). Later tasks add the revaluation of open runs.</summary>
+/// <summary>The valuation rules of the count (research R6): the default valuation, the adjusted flag of an entry, and the revaluation of open runs.</summary>
 public static class Valuation
 {
     /// <summary>
@@ -13,4 +15,32 @@ public static class Valuation
         article.Valuation is { } valuation
             ? (valuation, ValueBasis.Valuation)
             : (article.BuyingPrice, ValueBasis.BuyingPrice);
+
+    /// <summary>
+    /// The adjusted flag of an entry (<c>IsValuationAdjusted</c>): set when the entered valuation differs from the default and the
+    /// valuation is not remembered in the article ("Bewertung merken"). An entry edited back to the default is no longer adjusted.
+    /// </summary>
+    public static bool IsAdjusted(decimal entered, decimal defaultValue, bool rememberValuation) =>
+        !rememberValuation && entered != defaultValue;
+
+    /// <summary>
+    /// Whether the default valuation of an article changed, so that the open runs take the new default: the stored valuation changed, or
+    /// the buying price changed while no valuation is stored.
+    /// </summary>
+    public static bool DefaultChanged(Article before, Article after) =>
+        before.Valuation != after.Valuation
+        || (after.Valuation is null && before.BuyingPrice != after.BuyingPrice);
+
+    /// <summary>
+    /// Gives every entry of the article that is not adjusted and lies in an open run the new default valuation, in one set-based update.
+    /// Returns the number of entries changed. The caller runs it in the transaction of the change of the article or of the entry.
+    /// </summary>
+    public static Task<int> RevalueOpenRunsAsync(KilianDbContext db, Guid articleId, decimal newDefault, CancellationToken cancellationToken = default)
+    {
+        var openRuns = db.InventoryRuns.Where(r => r.Status == InventoryStatus.Open).Select(r => r.Id);
+
+        return db.InventoryEntries
+            .Where(e => e.ArticleId == articleId && !e.IsValuationAdjusted && openRuns.Contains(e.RunId))
+            .ExecuteUpdateAsync(entries => entries.SetProperty(e => e.Valuation, newDefault), cancellationToken);
+    }
 }

@@ -810,6 +810,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-runs/{id}/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manual mode: the article for the count dialog */
+        get: operations["lookupInventoryArticle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory-runs/{id}/entries": {
         parameters: {
             query?: never;
@@ -820,7 +837,8 @@ export interface paths {
         /** Entries, newest first, 25 per page */
         get: operations["listInventoryEntries"];
         put?: never;
-        post?: never;
+        /** Manual mode: save an entry from the count dialog */
+        post: operations["createInventoryEntry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -903,6 +921,8 @@ export interface components {
             buyingPrice: number | string;
             /** Format: double */
             sellingPrice: number | string;
+            /** Format: double */
+            valuation: null | number | string;
             isActive: boolean;
             stockTotal: components["schemas"]["Quantity"];
             etag: string;
@@ -927,6 +947,8 @@ export interface components {
             buyingPrice: null | number | string;
             /** Format: double */
             sellingPrice: null | number | string;
+            /** Format: double */
+            valuation: null | number | string;
             eans: string[];
             generateCustomEan?: boolean;
         };
@@ -1154,6 +1176,29 @@ export interface components {
         };
         /** @enum {string} */
         HistoryEvent: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized" | "Closed" | "Reopened" | "Booked";
+        InventoryArticle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            manufacturerNumber: null | string;
+            vendor: components["schemas"]["InventoryArticleVendor"];
+            categoryDisplayName: string;
+            buyingPrice: components["schemas"]["Money"];
+            sellingPrice: components["schemas"]["Money"];
+            /** Format: double */
+            valuation: null | number | string;
+            defaultValuation: components["schemas"]["Money"];
+            valueBasis: components["schemas"]["ValueBasis"];
+            isActive: boolean;
+            etag: string;
+        };
+        InventoryArticleVendor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            calculationFactor: number | string;
+        };
         InventoryEntry: {
             /** Format: uuid */
             id: string;
@@ -1172,6 +1217,18 @@ export interface components {
             id: string;
             name: string;
             isActive: boolean;
+        };
+        InventoryEntryCreate: components["schemas"]["InventoryEntryInput"] & {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            articleId: string;
+        };
+        InventoryEntryInput: {
+            quantity: components["schemas"]["Quantity"];
+            valuation: components["schemas"]["Money"];
+            rememberValuation?: boolean;
+            articleEtag?: string;
         };
         InventoryEntryPage: {
             items: components["schemas"]["InventoryEntry"][];
@@ -6356,6 +6413,60 @@ export interface operations {
             };
         };
     };
+    lookupInventoryArticle: {
+        parameters: {
+            query?: {
+                /** @description The EAN as typed or scanned; exactly one of `ean` and `articleId`. */
+                ean?: string;
+                /** @description The article id (after the advanced search); exactly one of `ean` and `articleId`. */
+                articleId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryArticle"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     listInventoryEntries: {
         parameters: {
             query?: {
@@ -6395,6 +6506,86 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createInventoryEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEntrySaved"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEntrySaved"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryArticle"];
                 };
             };
         };

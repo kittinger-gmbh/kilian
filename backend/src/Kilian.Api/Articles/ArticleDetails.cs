@@ -19,6 +19,7 @@ public sealed record ArticleDetails(
     CategoryRef Category,
     decimal BuyingPrice,
     decimal SellingPrice,
+    decimal? Valuation,
     bool IsActive,
     decimal StockTotal,
     string Etag,
@@ -30,6 +31,7 @@ public sealed record ArticleDetails(
     /// <summary>The custom EAN first, then the others ascending.</summary>
     public static ArticleDetails From(
         ArticleResponse article,
+        decimal? valuation,
         IEnumerable<ArticleEanResponse> eans,
         ChangeStamp created,
         ChangeStamp lastChanged,
@@ -42,6 +44,7 @@ public sealed record ArticleDetails(
             article.Category,
             article.BuyingPrice,
             article.SellingPrice,
+            valuation,
             article.IsActive,
             article.StockTotal,
             article.Etag,

@@ -19,6 +19,10 @@ internal static class InventoryLog
     public static void Scanned(ILogger logger, Guid id, string outcome) =>
         logger.LogInformation("InventoryRun {Id} Scanned {Outcome}", id, outcome);
 
+    /// <summary>A manual entry in a run with its outcome (for example <c>saved</c> or <c>articleChanged</c>): <c>InventoryRun {Id} Entered {Outcome}</c>.</summary>
+    public static void Entered(ILogger logger, Guid id, string outcome) =>
+        logger.LogInformation("InventoryRun {Id} Entered {Outcome}", id, outcome);
+
     /// <summary>A refusal with its code; <paramref name="id"/> is <c>null</c> when the run is not stored yet (a create).</summary>
     public static void Refused(ILogger logger, Guid? id, HistoryEvent historyEvent, string code)
     {

@@ -4,6 +4,7 @@ using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.Stock;
 using Kilian.Api.Vendors;
 using Microsoft.AspNetCore.Mvc;
@@ -308,7 +309,7 @@ public static class ArticleEndpoints
         // Articles are maintained by Users and Admins alike, so both see who changed them (spec assumption).
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Valuation, article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -396,6 +397,7 @@ public static class ArticleEndpoints
                 Category = category,
                 BuyingPrice = input.BuyingPrice!.Value,
                 SellingPrice = input.SellingPrice!.Value,
+                Valuation = input.Valuation,
             };
 
             if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
@@ -447,7 +449,7 @@ public static class ArticleEndpoints
 
         var (createdStamp, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, created.Id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, created.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), created.Valuation, created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/articles/{created.Id}", body);
     }
@@ -581,7 +583,7 @@ public static class ArticleEndpoints
         await db.Articles.AsNoTracking().AnyAsync(a => a.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
 
     /// <summary>A detached copy for the history diff; the tracked entity is changed afterwards. Vendor, category (with parent) and EANs must be loaded.</summary>
-    private static Article Copy(Article article) => new()
+    internal static Article Copy(Article article) => new()
     {
         Id = article.Id,
         Name = article.Name,
@@ -592,6 +594,7 @@ public static class ArticleEndpoints
         Category = article.Category,
         BuyingPrice = article.BuyingPrice,
         SellingPrice = article.SellingPrice,
+        Valuation = article.Valuation,
         IsActive = article.IsActive,
         RowVersion = article.RowVersion,
         Eans = article.Eans.Select(e => new ArticleEan { Ean = e.Ean, ArticleId = e.ArticleId }).ToList(),
@@ -638,7 +641,7 @@ public static class ArticleEndpoints
     {
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, article.Id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Valuation, article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -778,6 +781,7 @@ public static class ArticleEndpoints
             article.ManufacturerNumber = input.TrimmedManufacturerNumber;
             article.BuyingPrice = input.BuyingPrice!.Value;
             article.SellingPrice = input.SellingPrice!.Value;
+            article.Valuation = input.Valuation;
             if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
             {
                 return new WriteOutcome(null, null, eanRefusal, false);
@@ -796,6 +800,13 @@ public static class ArticleEndpoints
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
+
+                // A changed default valuation reaches the open inventory runs in the same transaction (inventory research R6).
+                if (Valuation.DefaultChanged(before, article))
+                {
+                    await Valuation.RevalueOpenRunsAsync(db, id, Valuation.DefaultFor(article).Value, cancellationToken);
+                }
+
                 await transaction.CommitAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
@@ -1004,7 +1015,7 @@ public static class ArticleEndpoints
         return result;
     }
 
-    private static HistoryEntry NewEntry(
+    internal static HistoryEntry NewEntry(
         HttpContext context,
         ILoggerFactory loggers,
         TimeProvider time,

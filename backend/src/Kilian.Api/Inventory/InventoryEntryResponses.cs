@@ -83,3 +83,44 @@ public sealed record InventoryEntryPageResponse(
     /// <summary>The number of pages for <paramref name="matchCount"/> entries: at least 1.</summary>
     public static int PageCountOf(int matchCount) => Math.Max(1, (matchCount + Size - 1) / Size);
 }
+
+/// <summary>The vendor of an <see cref="InventoryArticleResponse"/> with the calculation factor shown in the count dialog ("Kalkulation").</summary>
+public sealed record InventoryArticleVendor(Guid Id, string Name, decimal CalculationFactor);
+
+/// <summary>
+/// The <c>InventoryArticle</c> schema: the article for the count dialog with its stored valuation, its default valuation and the basis of
+/// that default (<c>valuation</c> or <c>buyingPrice</c>). <see cref="Etag"/> is sent back as <c>articleEtag</c> with "Bewertung merken".
+/// </summary>
+public sealed record InventoryArticleResponse(
+    Guid Id,
+    string Name,
+    string? ManufacturerNumber,
+    InventoryArticleVendor Vendor,
+    string CategoryDisplayName,
+    decimal BuyingPrice,
+    decimal SellingPrice,
+    decimal? Valuation,
+    decimal DefaultValuation,
+    string ValueBasis,
+    bool IsActive,
+    string Etag)
+{
+    /// <param name="article">The article with its vendor, its category and the category's parent loaded.</param>
+    public static InventoryArticleResponse From(Article article)
+    {
+        var (value, basis) = Inventory.Valuation.DefaultFor(article);
+        return new InventoryArticleResponse(
+            article.Id,
+            article.Name,
+            article.ManufacturerNumber,
+            new InventoryArticleVendor(article.Vendor!.Id, article.Vendor.Name, article.Vendor.CalculationFactor),
+            Categories.CategoryDisplayName.Of(article.Category!.Name, article.Category.Parent?.Name),
+            article.BuyingPrice,
+            article.SellingPrice,
+            article.Valuation,
+            value,
+            InventoryEvaluationResponse.BasisName(basis),
+            article.IsActive,
+            ETags.Format(article.RowVersion));
+    }
+}

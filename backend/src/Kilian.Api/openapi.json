@@ -5813,7 +5813,185 @@
         }
       }
     },
+    "/api/inventory-runs/{id}/lookup": {
+      "get": {
+        "tags": [
+          "InventoryEntryEndpoints"
+        ],
+        "summary": "Manual mode: the article for the count dialog",
+        "operationId": "lookupInventoryArticle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ean",
+            "in": "query",
+            "description": "The EAN as typed or scanned; exactly one of `ean` and `articleId`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "articleId",
+            "in": "query",
+            "description": "The article id (after the advanced search); exactly one of `ean` and `articleId`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryArticle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inventory-runs/{id}/entries": {
+      "post": {
+        "tags": [
+          "InventoryEntryEndpoints"
+        ],
+        "summary": "Manual mode: save an entry from the count dialog",
+        "operationId": "createInventoryEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryEntryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntrySaved"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntrySaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryArticle"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "tags": [
           "InventoryEntryEndpoints"
@@ -6021,6 +6199,7 @@
           "category",
           "buyingPrice",
           "sellingPrice",
+          "valuation",
           "isActive",
           "stockTotal",
           "etag",
@@ -6061,6 +6240,15 @@
           "sellingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "valuation": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
               "number",
               "string"
             ],
@@ -6117,6 +6305,7 @@
           "categoryId",
           "buyingPrice",
           "sellingPrice",
+          "valuation",
           "eans"
         ],
         "type": "object",
@@ -6157,6 +6346,15 @@
             "format": "double"
           },
           "sellingPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "valuation": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
               "null",
@@ -7127,6 +7325,96 @@
         ],
         "type": "string"
       },
+      "InventoryArticle": {
+        "required": [
+          "id",
+          "name",
+          "manufacturerNumber",
+          "vendor",
+          "categoryDisplayName",
+          "buyingPrice",
+          "sellingPrice",
+          "valuation",
+          "defaultValuation",
+          "valueBasis",
+          "isActive",
+          "etag"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "manufacturerNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/InventoryArticleVendor"
+          },
+          "categoryDisplayName": {
+            "type": "string"
+          },
+          "buyingPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sellingPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "valuation": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "defaultValuation": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "valueBasis": {
+            "$ref": "#/components/schemas/ValueBasis"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "InventoryArticleVendor": {
+        "required": [
+          "id",
+          "name",
+          "calculationFactor"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "calculationFactor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "InventoryEntry": {
         "required": [
           "id",
@@ -7192,6 +7480,51 @@
           },
           "isActive": {
             "type": "boolean"
+          }
+        }
+      },
+      "InventoryEntryCreate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/InventoryEntryInput"
+          },
+          {
+            "required": [
+              "id",
+              "articleId"
+            ],
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "articleId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "InventoryEntryInput": {
+        "required": [
+          "quantity",
+          "valuation"
+        ],
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "valuation": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "rememberValuation": {
+            "type": "boolean"
+          },
+          "articleEtag": {
+            "type": "string"
           }
         }
       },

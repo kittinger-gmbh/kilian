@@ -15,6 +15,7 @@ public sealed record ArticleInput(
     Guid? CategoryId,
     decimal? BuyingPrice,
     decimal? SellingPrice,
+    decimal? Valuation,
     IReadOnlyList<string> Eans,
     bool GenerateCustomEan)
 {
@@ -43,6 +44,7 @@ public sealed record ArticleInput(
             Guid.TryParse(JsonBody.GetString(root, "categoryId"), out var categoryId) ? categoryId : null,
             JsonBody.GetDecimal(root, "buyingPrice"),
             JsonBody.GetDecimal(root, "sellingPrice"),
+            JsonBody.GetDecimal(root, "valuation"),
             ReadEans(root),
             JsonBody.GetBoolean(root, "generateCustomEan") ?? false);
 
@@ -79,6 +81,11 @@ public sealed record ArticleInput(
         if (ValidatePrice(SellingPrice) is { } sellingError)
         {
             errors["sellingPrice"] = [sellingError];
+        }
+
+        if (ValidateValuation(Valuation) is { } valuationError)
+        {
+            errors["valuation"] = [valuationError];
         }
 
         ValidateEans(errors);
@@ -139,6 +146,22 @@ public sealed record ArticleInput(
         }
 
         if (value is <= 0 or > MaxPrice)
+        {
+            return "outOfRange";
+        }
+
+        return value * 100 % 1 != 0 ? "tooManyDecimals" : null;
+    }
+
+    /// <summary>The optional "Bewertung": absent is valid; otherwise 0.00 to <see cref="MaxPrice"/>, at most two decimal places.</summary>
+    private static string? ValidateValuation(decimal? valuation)
+    {
+        if (valuation is not { } value)
+        {
+            return null;
+        }
+
+        if (value is < 0 or > MaxPrice)
         {
             return "outOfRange";
         }

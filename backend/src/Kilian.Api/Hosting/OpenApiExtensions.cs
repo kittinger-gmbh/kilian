@@ -78,6 +78,11 @@ public static class OpenApiExtensions
                     return "InventoryEntry";
                 }
 
+                if (type.Type == typeof(Inventory.InventoryArticleResponse))
+                {
+                    return "InventoryArticle";
+                }
+
                 if (type.Type == typeof(Inventory.InventoryEntrySavedResponse))
                 {
                     return "InventoryEntrySaved";
@@ -399,6 +404,47 @@ public static class OpenApiExtensions
                     }
                 }
 
+                if (schemas.TryGetValue("InventoryArticle", out var inventoryArticle) && inventoryArticle is OpenApiSchema { Properties: { } articleProperties })
+                {
+                    foreach (var moneyName in new[] { "buyingPrice", "sellingPrice", "defaultValuation" })
+                    {
+                        articleProperties[moneyName] = new OpenApiSchemaReference("Money", document);
+                    }
+
+                    articleProperties["valueBasis"] = new OpenApiSchemaReference("ValueBasis", document);
+                }
+
+                // The body of createInventoryEntry (contract: InventoryEntryInput, InventoryEntryCreate = Input + id and articleId).
+                schemas["InventoryEntryInput"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Required = new HashSet<string> { "quantity", "valuation" },
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["quantity"] = new OpenApiSchemaReference("Quantity", document),
+                        ["valuation"] = new OpenApiSchemaReference("Money", document),
+                        ["rememberValuation"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                        ["articleEtag"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                    },
+                };
+                schemas["InventoryEntryCreate"] = new OpenApiSchema
+                {
+                    AllOf =
+                    [
+                        new OpenApiSchemaReference("InventoryEntryInput", document),
+                        new OpenApiSchema
+                        {
+                            Type = JsonSchemaType.Object,
+                            Required = new HashSet<string> { "id", "articleId" },
+                            Properties = new Dictionary<string, IOpenApiSchema>
+                            {
+                                ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                                ["articleId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                            },
+                        },
+                    ],
+                };
+
                 if (schemas.ContainsKey("ProblemDetails") && schemas.ContainsKey("InventoryRunRef"))
                 {
                     schemas["InventoryRefusal"] = new OpenApiSchema
@@ -556,6 +602,18 @@ public static class OpenApiExtensions
                         Content = new Dictionary<string, OpenApiMediaType>
                         {
                             ["application/json"] = new() { Schema = new OpenApiSchemaReference(name, context.Document) },
+                        },
+                    };
+                }
+
+                if (operation.OperationId == "createInventoryEntry")
+                {
+                    operation.RequestBody = new OpenApiRequestBody
+                    {
+                        Required = true,
+                        Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/json"] = new() { Schema = new OpenApiSchemaReference("InventoryEntryCreate", context.Document!) },
                         },
                     };
                 }
