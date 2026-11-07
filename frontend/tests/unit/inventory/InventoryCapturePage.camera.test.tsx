@@ -15,6 +15,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AccountInfo } from "@azure/msal-browser";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../../../src/auth/authContext";
 import type { AuthClient } from "../../../src/auth/authClient";
@@ -320,5 +321,15 @@ describe("InventoryCapturePage: camera (US7)", () => {
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("erfasst"));
     expect(cameraDialog()).toBeNull();
+  });
+
+  it("has no accessibility violations with the camera dialog open", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
+    await user.click(cameraButton());
+    expect(cameraDialog()).not.toBeNull();
+
+    expect((await axe(document.body)).violations).toEqual([]);
   });
 });

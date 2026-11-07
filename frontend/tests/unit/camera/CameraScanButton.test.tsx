@@ -14,6 +14,7 @@
 import { act } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CameraScanButton } from "../../../src/components/camera/CameraScanButton";
 
@@ -164,5 +165,14 @@ describe("CameraScanButton", () => {
 
     await waitFor(() => expect(onCode).toHaveBeenCalledWith(EAN));
     expect(screen.getByRole("dialog", { name: "Kamera-Scanner" })).toBeTruthy();
+  });
+
+  it("has no accessibility violations with the camera dialog open", async () => {
+    const user = userEvent.setup();
+    render(<CameraScanButton mode="session" onCode={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Mit Kamera scannen" }));
+    expect(screen.getByRole("dialog", { name: "Kamera-Scanner" })).toBeTruthy();
+
+    expect((await axe(document.body)).violations).toEqual([]);
   });
 });

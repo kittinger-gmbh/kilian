@@ -6,6 +6,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AccountInfo } from "@azure/msal-browser";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../../../src/auth/authContext";
 import type { AuthClient } from "../../../src/auth/authClient";
@@ -296,5 +297,17 @@ describe("InventoryCapturePage: manual mode", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" })).toBeTruthy();
     expect(saved).toHaveLength(0);
+  });
+
+  it("has no accessibility violations with the count dialog open", async () => {
+    const user = userEvent.setup();
+    serve({ ean: "found" });
+    renderPage();
+    await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
+
+    await user.type(field(), `${EAN}{Enter}`);
+    expect(await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" })).toBeTruthy();
+
+    expect((await axe(document.body)).violations).toEqual([]);
   });
 });

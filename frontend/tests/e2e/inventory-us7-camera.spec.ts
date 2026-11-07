@@ -184,6 +184,7 @@ test.describe("Inventory US7: camera scan", () => {
     await page.getByRole("button", { name: "Speichern" }).click();
 
     await expect(page.getByRole("dialog", { name: "Kamera-Scanner" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
 
     await page.getByRole("button", { name: "Kamera schließen" }).click();
@@ -209,6 +210,7 @@ test.describe("Inventory US7: camera scan", () => {
       page.getByRole("spinbutton", { name: `${location}: Menge ${ARTICLE}` }),
     ).toBeFocused();
     await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
   });
 
   test.describe("without camera permission", () => {
@@ -232,6 +234,7 @@ test.describe("Inventory US7: camera scan", () => {
       await page.keyboard.press("Enter");
       await expect(page.getByRole("heading", { level: 2, name: ARTICLE })).toBeVisible();
 
+      await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);
     });
   });

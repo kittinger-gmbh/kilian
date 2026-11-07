@@ -10,6 +10,7 @@
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, useRef } from "react";
+import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import { useStickyFocus } from "../../../src/sections/inventory/useStickyFocus";
 
@@ -117,5 +118,16 @@ describe("useStickyFocus", () => {
     await settle();
 
     expect(document.activeElement).toBe(editButton());
+  });
+
+  it("the harness markup has no accessibility violations", async () => {
+    // A page has a landmark around its content; the bare harness has none, which axe reports as "region".
+    render(
+      <main>
+        <Harness />
+      </main>,
+    );
+
+    expect((await axe(document.body)).violations).toEqual([]);
   });
 });
