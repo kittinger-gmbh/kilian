@@ -18,6 +18,11 @@ export interface EntryTableProps {
   busy?: boolean;
 }
 
+/** Anzahl × Bewertung, rounded to whole cents so binary fractions never show up. */
+export function totalValue(quantity: number, valuation: number): number {
+  return Math.round(quantity * Math.round(valuation * 100)) / 100;
+}
+
 /** The entries of a run, newest first: read-only columns of the capture page (UI contract "Entries table"). */
 export function EntryTable({ entries, newIds, showActions, renderActions, busy }: EntryTableProps) {
   return (
@@ -39,6 +44,9 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
           </th>
           <th scope="col" className={`${tableStyles.numeric} ${styles.quantity}`}>
             {t("inventory.capture.column.quantity")}
+          </th>
+          <th scope="col" className={`${tableStyles.numeric} ${styles.total}`}>
+            {t("inventory.capture.column.total")}
           </th>
           {showActions && (
             <th scope="col" className={tableStyles.actionsHeader}>
@@ -78,19 +86,21 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
               {formatEuro(entry.buyingPrice)}
             </td>
             <td
-              className={tableStyles.numeric}
+              className={`${tableStyles.numeric} ${tableStyles.hasAmount}`}
               data-label={t("inventory.capture.column.valuation")}
             >
-              <span>{formatEuro(entry.valuation)}</span>
-              {entry.isValuationAdjusted && (
-                <>
-                  {" "}
-                  <span className={styles.muted}>{t("inventory.capture.adjusted")}</span>
-                </>
-              )}
+              <span className={tableStyles.amountCell}>
+                {entry.isValuationAdjusted && (
+                  <span className={tableStyles.badge}>{t("inventory.capture.adjusted")}</span>
+                )}
+                <span className={tableStyles.amount}>{formatEuro(entry.valuation)}</span>
+              </span>
             </td>
             <td className={tableStyles.numeric} data-label={t("inventory.capture.column.quantity")}>
               {formatQuantity(entry.quantity)}
+            </td>
+            <td className={tableStyles.numeric} data-label={t("inventory.capture.column.total")}>
+              {formatEuro(totalValue(entry.quantity, entry.valuation))}
             </td>
             {showActions && (
               <td

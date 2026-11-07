@@ -117,16 +117,32 @@
 }
 
 @media (min-width: 768px) {
+  /* Fixed widths sum to 51.5rem (824 px), as before the Gesamtwert column: 12+9.5+9.5+7.5+13 then, 9+6.5+9.5+5.5+8+13 now. */
   th.vendor {
-    width: 12rem;
+    width: 9rem;
   }
 
-  th.price,
+  th.price {
+    width: 6.5rem;
+  }
+
   th.valuation {
     width: 9.5rem;
   }
 
+  th.total {
+    width: 8rem;
+  }
+
   th.quantity {
-    width: 7.5rem;
+    width: 5.5rem;
+  }
+
+  /* Numeric headers stay on one line instead of breaking mid-word. */
+  th.price,
+  th.valuation,
+  th.total,
+  th.quantity {
+    white-space: nowrap;
   }
 }

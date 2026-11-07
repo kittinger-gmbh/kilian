@@ -409,8 +409,10 @@ describe("Auswertung page: table", () => {
         "Bestand",
         "Gezählt",
         "Differenz",
+        "Gesamtwert",
       ]),
     );
+    expect(headers.at(-1)).toBe("Gesamtwert");
     expect(headers).not.toContain("Bestand alt");
   });
 
@@ -422,6 +424,19 @@ describe("Auswertung page: table", () => {
     expect(within(rowOf("Kerzen Stumpen rot")).getByText("Bewertung")).toBeTruthy();
     expect(within(rowOf("Teelicht weiß")).getByText("1,50 €")).toBeTruthy();
     expect(within(rowOf("Teelicht weiß")).getByText("EK netto")).toBeTruthy();
+    // The basis is a pill on the left, the amount follows it in the same cell.
+    const pill = within(rowOf("Kerzen Stumpen rot")).getByText("Bewertung");
+    const amount = within(rowOf("Kerzen Stumpen rot")).getByText("4,20 €");
+    expect(pill.parentElement).toBe(amount.parentElement);
+    expect(pill.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows Gesamtwert, the counted quantity times the unit value", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(within(rowOf("Kerzen Stumpen rot")).getByText("50,40 €")).toBeTruthy();
+    expect(within(rowOf("Teelicht weiß")).getByText("4,50 €")).toBeTruthy();
   });
 
   it("shows the signed differences", async () => {

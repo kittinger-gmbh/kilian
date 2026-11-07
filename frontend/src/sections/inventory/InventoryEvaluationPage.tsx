@@ -322,6 +322,9 @@ export function InventoryEvaluationPage() {
                       : "inventory.evaluation.column.difference",
                   )}
                 </th>
+                <th scope="col" className={`${tableStyles.numeric} ${styles.total}`}>
+                  {t("inventory.evaluation.column.total")}
+                </th>
               </tr>
               {!phone && filterProps && <EvaluationFilterRow {...filterProps} />}
             </thead>
@@ -428,10 +431,15 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
       <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.factor")}>
         {factorFormat.format(row.calculationFactor)}
       </td>
-      <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.value")}>
-        <span>{formatEuro(row.unitValue)}</span>{" "}
-        <span className={styles.mutedInline}>
-          {t(`inventory.evaluation.basis.${row.valueBasis}`)}
+      <td
+        className={`${tableStyles.numeric} ${tableStyles.hasAmount}`}
+        data-label={t("inventory.evaluation.column.value")}
+      >
+        <span className={tableStyles.amountCell}>
+          <span className={tableStyles.badge}>
+            {t(`inventory.evaluation.basis.${row.valueBasis}`)}
+          </span>
+          <span className={tableStyles.amount}>{formatEuro(row.unitValue)}</span>
         </span>
       </td>
       <td className={tableStyles.numeric} data-label={labels[0]}>
@@ -442,6 +450,9 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
       </td>
       <td className={tableStyles.numeric} data-label={labels[2]}>
         {formatSignedQuantity(row.difference)}
+      </td>
+      <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.total")}>
+        {formatEuro(row.countedValue)}
       </td>
     </tr>
   );

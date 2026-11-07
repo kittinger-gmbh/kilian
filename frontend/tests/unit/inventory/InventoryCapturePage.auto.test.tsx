@@ -328,6 +328,7 @@ describe("InventoryCapturePage: entries table", () => {
       "EK netto",
       "Bewertung",
       "Anzahl",
+      "Gesamtwert",
       "Aktionen",
     ]);
     expect(screen.getByText("3 Einträge")).toBeTruthy();
@@ -335,7 +336,27 @@ describe("InventoryCapturePage: entries table", () => {
     expect(within(rows[1]!).getByText("Filterkaffee")).toBeTruthy();
     expect(within(rows[1]!).getByText("Müller Großhandel")).toBeTruthy();
     expect(within(rows[1]!).getByText(formatEuro(3.98).replace(/\s/g, " "))).toBeTruthy();
-    expect(within(rows[1]!).getByText(formatEuro(4.2).replace(/\s/g, " "))).toBeTruthy();
+    // Quantity 1: the valuation and the Gesamtwert are the same amount.
+    expect(within(rows[1]!).getAllByText(formatEuro(4.2).replace(/\s/g, " "))).toHaveLength(2);
+  });
+
+  it("shows Gesamtwert as Anzahl × Bewertung and the adjusted label as a pill left of the amount", async () => {
+    entries = [
+      { ...entryFixture("e1", "Filterkaffee"), quantity: 3, valuation: 1.1 },
+      { ...entryFixture("e2", "Kakao"), quantity: 2.5, valuation: 2, isValuationAdjusted: true },
+    ];
+    renderPage();
+    await screen.findByRole("table");
+
+    const rows = screen.getAllByRole("row");
+    const plain = within(rows[1]!);
+    expect(plain.getByText("3,30 €")).toBeTruthy();
+    expect(plain.queryByText("angepasst")).toBeNull();
+    const adjusted = within(rows[2]!);
+    expect(adjusted.getByText("5,00 €")).toBeTruthy();
+    const pill = adjusted.getByText("angepasst");
+    const amount = within(pill.parentElement!).getByText("2,00 €");
+    expect(pill.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("pages the entries of more than 25 with the pagination", async () => {

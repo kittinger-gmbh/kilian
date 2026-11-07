@@ -1,7 +1,13 @@
 import { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ConfirmDialog, type ConfirmTone } from "../../components/ConfirmDialog";
-import { PauseCircleIcon, PencilIcon, PlusIcon, RotateCcwIcon } from "../../components/Icons";
+import {
+  EyeIcon,
+  PauseCircleIcon,
+  PencilIcon,
+  PlusIcon,
+  RotateCcwIcon,
+} from "../../components/Icons";
 import listStyles from "../../components/ListPage.module.css";
 import rowStyles from "../../components/RowActionButton.module.css";
 import tableStyles from "../../components/ListTable.module.css";
@@ -153,10 +159,13 @@ export function InventoryRunListPage() {
             <tbody>
               {state.runs.map((run) => {
                 const name = runName(run);
-                const href =
-                  run.status === "open"
-                    ? `/inventur/${encodeURIComponent(run.id)}`
-                    : `/inventur/${encodeURIComponent(run.id)}/auswertung`;
+                const open = run.status === "open";
+                const href = open
+                  ? `/inventur/${encodeURIComponent(run.id)}`
+                  : `/inventur/${encodeURIComponent(run.id)}/auswertung`;
+                const actionLabel = open
+                  ? t("inventory.action.open", { name })
+                  : t("inventory.action.view", { name });
                 // The server's first closable day decides; without it the run is not closable from the browser.
                 const closableDay = run.closableFrom;
                 const closable = closableDay !== undefined && isClosableToday(closableDay);
@@ -179,11 +188,11 @@ export function InventoryRunListPage() {
                       <Link
                         to={href}
                         className={rowStyles.button}
-                        data-tone="info"
-                        aria-label={t("inventory.action.open", { name })}
-                        title={t("inventory.action.open", { name })}
+                        data-tone={open ? "info" : "neutral"}
+                        aria-label={actionLabel}
+                        title={actionLabel}
                       >
-                        <PencilIcon />
+                        {open ? <PencilIcon /> : <EyeIcon />}
                       </Link>
                       {canManage && run.status === "open" && (
                         <RowActionButton
@@ -230,6 +239,17 @@ export function InventoryRunListPage() {
           open={adding}
           mode="add"
           locations={locations}
+          unbookedRuns={
+            state.status === "ready"
+              ? state.runs
+                  .filter((run) => run.status !== "booked")
+                  .map((run) => ({
+                    locationId: run.location.id,
+                    locationName: run.location.name,
+                    inventoryDate: run.inventoryDate,
+                  }))
+              : []
+          }
           onClose={() => setAdding(false)}
           onSubmit={submitRun}
         />

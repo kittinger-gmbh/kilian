@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
-import { describe, expect, it, vi } from "vitest";
-import { ConflictError } from "../../../src/api/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AccountInfo } from "@azure/msal-browser";
+import { ConflictError, createApiClient } from "../../../src/api/client";
+import type { AuthClient } from "../../../src/auth/authClient";
 import type { InventoryRunDetails } from "../../../src/sections/inventory/types";
 import { InventoryRunDialog } from "../../../src/sections/inventory/InventoryRunDialog";
+import { writeRun, type RunInput } from "../../../src/sections/inventory/runApi";
 import { chooseOption } from "../selectHelpers";
 import { setViewport } from "../shellTestUtils";
 
@@ -139,6 +142,72 @@ describe("InventoryRunDialog (US1)", () => {
     );
   });
 
+  // The real wire shape: the server's 409 ProblemDetails (contract InventoryRefusal) through the API client and writeRun.
+  describe("with the server's 409 ProblemDetails", () => {
+    const problemResponse = (body: unknown) =>
+      new Response(JSON.stringify({ status: 409, traceId: "t", ...(body as object) }), {
+        status: 409,
+        headers: { "Content-Type": "application/problem+json" },
+      });
+
+    function submitVia(body: unknown) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(problemResponse(body)));
+      const auth = {
+        acquireTokenSilent: vi.fn().mockResolvedValue({ accessToken: "tok" }),
+        loginRedirect: vi.fn(),
+      } as unknown as AuthClient;
+      const api = createApiClient({
+        auth,
+        account: { homeAccountId: "h" } as AccountInfo,
+        scopes: ["scope"],
+        onSessionExpired: vi.fn(),
+      });
+      return vi.fn((input: RunInput) => writeRun(api, "POST", "/api/inventory-runs", input));
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("shows the runExists message, not the Stichtag field error", async () => {
+      setViewport(false);
+      const onSubmit = submitVia({
+        code: "runExists",
+        run: { id: "r-9", location: locations[0], inventoryDate: "2026-12-31" },
+      });
+      const { container, onClose } = renderDialog({ onSubmit });
+
+      await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Laden");
+      fireEvent.change(dateField(container)!, { target: { value: "2026-12-31" } });
+      await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toContain(
+          "Für „Laden“ gibt es bereits die Inventur zum 31.12.2026.",
+        ),
+      );
+      expect(screen.queryByText("Bitte einen Stichtag eingeben.")).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("shows the dateNotAfterBooked message with the last booked Stichtag", async () => {
+      setViewport(false);
+      const onSubmit = submitVia({ code: "dateNotAfterBooked", lastBookedDate: "2026-11-30" });
+      const { container } = renderDialog({ onSubmit });
+
+      await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Laden");
+      fireEvent.change(dateField(container)!, { target: { value: "2026-11-15" } });
+      await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toContain(
+          "Der Stichtag muss nach dem 30.11.2026 liegen, dem Stichtag der letzten ausgebuchten Inventur für „Laden“.",
+        ),
+      );
+      expect(screen.queryByText("Bitte einen Stichtag eingeben.")).toBeNull();
+    });
+  });
+
   it("shows location and Stichtag read-only with the locked note once the run has entries", async () => {
     setViewport(false);
     const { container } = renderDialog({
@@ -170,6 +239,45 @@ describe("InventoryRunDialog (US1)", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0]![1]).toBe('"r-1-v1"');
+  });
+
+  it("shows the existing run at the location as soon as it is chosen, even without a date, and sends nothing", async () => {
+    setViewport(false);
+    const { onSubmit } = renderDialog({
+      unbookedRuns: [{ locationId: "s1", locationName: "Laden", inventoryDate: "2026-12-31" }],
+    });
+
+    await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Laden");
+
+    expect(
+      screen.getByText("Für „Laden“ gibt es bereits die Inventur zum 31.12.2026."),
+    ).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /Lagerort/ }).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Für „Laden“ gibt es bereits die Inventur zum 31.12.2026."),
+    ).toBeTruthy();
+  });
+
+  it("does not block a location without an unbooked run", async () => {
+    setViewport(false);
+    const { container, onSubmit, onClose } = renderDialog({
+      unbookedRuns: [{ locationId: "s1", locationName: "Laden", inventoryDate: "2026-12-31" }],
+    });
+
+    await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Lager");
+
+    expect(screen.queryByText(/gibt es bereits die Inventur/)).toBeNull();
+    fireEvent.change(dateField(container)!, { target: { value: "2026-12-31" } });
+    await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0]).toEqual({ locationId: "s2", inventoryDate: "2026-12-31" });
   });
 
   it("cancels with Escape and sends nothing", async () => {

@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { adminHeaders, freeAccountNumbers } from "./support/accounts";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -52,10 +53,13 @@ function uniqueRate(): number {
   return cents / 100;
 }
 
-/** An account number 4000..4999 and a name that are very unlikely to exist already. */
-function uniqueAccount() {
-  const number = 4000 + Math.floor(Math.random() * 1000);
-  return { number, name: `E2E Erlöse ${number}-${Math.random().toString(36).slice(2, 7)}` };
+/** A free account number 4000..4999 and a name that is very unlikely to exist already. */
+async function uniqueAccount(request: APIRequestContext) {
+  const [number] = await freeAccountNumbers(request, await adminHeaders(request), 1);
+  return {
+    number: number!,
+    name: `E2E Erlöse ${number}-${Math.random().toString(36).slice(2, 7)}`,
+  };
 }
 
 const asInput = (value: number) => String(value).replace(".", ",");
@@ -160,7 +164,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     page,
   }) => {
     const rate = uniqueRate();
-    const { number, name } = uniqueAccount();
+    const { number, name } = await uniqueAccount(page.request);
     const renamed = `${name} neu`;
 
     await signInAs(page, "admin", "/admin/steuersaetze");
@@ -320,7 +324,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     page,
   }) => {
     const rate = uniqueRate();
-    const { number, name } = uniqueAccount();
+    const { number, name } = await uniqueAccount(page.request);
 
     await signInAs(page, "admin", "/admin/steuersaetze");
     await addRate(page, rate);

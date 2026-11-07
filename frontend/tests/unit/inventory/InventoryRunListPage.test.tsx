@@ -16,7 +16,7 @@ import { setViewport } from "../shellTestUtils";
 //   - Admin (`inventory.manage`) sees all runs; columns Stichtag, Lagerort, Artikel, Inventurwert, Status, Aktionen.
 //   - Status texts "Offen", "Geschlossen", "Ausgebucht". The name of a row action names the run:
 //     "Inventur {Lagerort} zum {dd.MM.yyyy}".
-//   - Pencil link to the capture page (open) or to the evaluation (closed and booked).
+//   - Pencil link to the capture page (open); eye link "… ansehen" to the evaluation (closed and booked).
 //   - Deactivate icon "… schließen" on open runs only; disabled before the day after the Stichtag, with the
 //     hint "Schließen ist ab dem {dd.MM.yyyy} möglich.". The day comes from the server's `closableFrom`
 //     (T071): the browser date is not used to decide (see the tests at the end of the Admin block).
@@ -260,7 +260,7 @@ describe("InventoryRunListPage: Admin (US1)", () => {
     expect(screen.getByRole("row", { name: /Hof/ }).textContent).toContain("Ausgebucht");
   });
 
-  it("links open runs to the capture page and closed and booked runs to the evaluation", async () => {
+  it("links open runs to the capture page with the pencil, and closed and booked runs to the evaluation with the eye", async () => {
     renderPage(admin);
     await screen.findByRole("row", { name: /Laden/ });
 
@@ -268,11 +268,13 @@ describe("InventoryRunListPage: Admin (US1)", () => {
       screen.getByRole("link", { name: `${runName(pastOpen())} öffnen` }).getAttribute("href"),
     ).toBe("/inventur/r-open");
     expect(
-      screen.getByRole("link", { name: `${runName(closed())} öffnen` }).getAttribute("href"),
+      screen.getByRole("link", { name: `${runName(closed())} ansehen` }).getAttribute("href"),
     ).toBe("/inventur/r-closed/auswertung");
     expect(
-      screen.getByRole("link", { name: `${runName(booked())} öffnen` }).getAttribute("href"),
+      screen.getByRole("link", { name: `${runName(booked())} ansehen` }).getAttribute("href"),
     ).toBe("/inventur/r-booked/auswertung");
+    expect(screen.queryByRole("link", { name: `${runName(closed())} öffnen` })).toBeNull();
+    expect(screen.queryByRole("link", { name: `${runName(booked())} öffnen` })).toBeNull();
   });
 
   it("offers close on open runs and reopen on closed runs only, none on booked runs", async () => {
@@ -348,7 +350,7 @@ describe("InventoryRunListPage: Admin (US1)", () => {
     expect((init.headers as Record<string, string>)["If-Match"]).toBe('"r-open-v1"');
     await waitFor(() =>
       expect(
-        screen.getByRole("link", { name: `${runName(pastOpen())} öffnen` }).getAttribute("href"),
+        screen.getByRole("link", { name: `${runName(pastOpen())} ansehen` }).getAttribute("href"),
       ).toBe("/inventur/r-open/auswertung"),
     );
     expect(screen.getByRole("row", { name: /Laden/ }).textContent).toContain("Geschlossen");
@@ -401,37 +403,28 @@ describe("InventoryRunListPage: Admin (US1)", () => {
     });
   });
 
-  it("shows the runExists message in the dialog and keeps it open", async () => {
-    createRefusal = {
-      status: 409,
-      body: {
-        status: 409,
-        code: "runExists",
-        run: {
-          id: "r-open",
-          location: { id: "s1", name: "Laden", isActive: true },
-          inventoryDate: isoDay(-2),
-        },
-        traceId: "t",
-      },
-    };
+  it("shows the existing run at the location as soon as it is chosen and sends nothing", async () => {
     renderPage(admin);
     await screen.findByRole("row", { name: /Laden/ });
 
     await userEvent.click(screen.getByRole("button", { name: "Neue Inventur" }));
     const dialog = await screen.findByRole("dialog", { name: "Neue Inventur" });
     await chooseOption(within(dialog).getByRole("combobox", { name: /Lagerort/ }), "Laden");
-    fireEvent.change(within(dialog).getByLabelText("Stichtag"), {
-      target: { value: isoDay(-2) },
-    });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
 
-    await waitFor(() =>
-      expect(within(dialog).getByRole("alert").textContent).toContain(
+    expect(
+      within(dialog).getByText(
         `Für „Laden“ gibt es bereits die Inventur zum ${deDate(isoDay(-2))}.`,
       ),
-    );
+    ).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+
+    expect(calls("POST")).toHaveLength(0);
     expect(screen.queryByRole("heading", { level: 1, name: "Erfassung" })).toBeNull();
+    expect(
+      within(dialog).getByText(
+        `Für „Laden“ gibt es bereits die Inventur zum ${deDate(isoDay(-2))}.`,
+      ),
+    ).toBeTruthy();
   });
 
   it("has no axe violations on the list, in the dialog and in a confirmation", async () => {

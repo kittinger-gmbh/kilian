@@ -28,18 +28,6 @@
   color: var(--color-success);
 }
 
-/* The filled button of the irreversible booking. */
-.book {
-  border-color: var(--color-danger);
-  background: var(--color-danger);
-  color: var(--color-on-brand);
-}
-
-.book:hover {
-  background: var(--color-danger);
-  filter: brightness(0.92);
-}
-
 .action[aria-disabled="true"],
 .action[aria-disabled="true"]:hover {
   border-color: var(--color-text-muted);

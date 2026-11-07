@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { adminHeaders, freeAccountNumbers } from "./support/accounts";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -60,13 +61,13 @@ function uniqueRate(): number {
   return cents / 100;
 }
 
-/** Two different account numbers 4000..4999 and unique names. */
-function uniqueAccounts() {
-  const first = 4000 + Math.floor(Math.random() * 999);
+/** Two different free account numbers 4000..4999 in a row, and unique names. */
+async function uniqueAccounts(request: APIRequestContext) {
+  const [first, second] = await freeAccountNumbers(request, await adminHeaders(request), 2, true);
   const tag = random();
   return [
-    { number: first, name: `E2E Konto A ${first}-${tag}` },
-    { number: first + 1, name: `E2E Konto B ${first + 1}-${tag}` },
+    { number: first!, name: `E2E Konto A ${first}-${tag}` },
+    { number: second!, name: `E2E Konto B ${second}-${tag}` },
   ];
 }
 
@@ -197,7 +198,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     page,
   }) => {
     const rate = uniqueRate();
-    const [a, b] = uniqueAccounts() as [
+    const [a, b] = (await uniqueAccounts(page.request)) as [
       { number: number; name: string },
       { number: number; name: string },
     ];

@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -66,6 +67,30 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The page cannot scroll beyond its last content element (no reserved empty strip below it). */
+async function expectNoScrollPastContent(page: Page) {
+  const slack = await page.evaluate(() => {
+    const main = document.querySelector("main");
+    const scroller =
+      main && getComputedStyle(main).overflowY === "auto" ? main : document.scrollingElement;
+    if (!main || !scroller) {
+      return 0;
+    }
+    const top = scroller === main ? main.getBoundingClientRect().top - main.scrollTop : 0;
+    const offset = scroller === main ? 0 : window.scrollY;
+    let bottom = 0;
+    for (const el of main.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && getComputedStyle(el).position !== "fixed" && !el.closest("table")) {
+        bottom = Math.max(bottom, r.bottom - top + offset);
+      }
+    }
+    const end = bottom + parseFloat(getComputedStyle(main).paddingBottom);
+    return scroller.scrollHeight - Math.max(end, scroller.clientHeight);
+  });
+  expect(slack).toBeLessThanOrEqual(1);
+}
+
 /** Set-up and clean-up only, as Admin, through the API. */
 async function adminHeaders(request: APIRequestContext) {
   const token = (await (await request.get("/test-auth/token?as=admin")).json()) as {
@@ -126,7 +151,7 @@ test.describe("Inventory US2: auto scan", () => {
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {
-      const accountNumber = 4000 + Math.floor(Math.random() * 1000);
+      const accountNumber = await freeAccountNumber(request, headers);
       const response = await request.post("/api/proceeds-accounts", {
         headers,
         data: {
@@ -269,6 +294,7 @@ test.describe("Inventory US2: auto scan", () => {
     await expect(field).toBeFocused();
 
     await expectNoHorizontalScroll(page);
+    await expectNoScrollPastContent(page);
     await expectNoAxeViolations(page);
   });
 });

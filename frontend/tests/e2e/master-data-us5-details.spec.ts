@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { adminHeaders, freeAccountNumbers } from "./support/accounts";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
 // US5: details pages of tax rates, accounts and categories.
@@ -49,13 +50,13 @@ function uniqueRate(): number {
   return cents / 100;
 }
 
-/** Two different account numbers 4000..4999 and unique names. */
-function uniqueAccounts() {
-  const first = 4000 + Math.floor(Math.random() * 999);
+/** Two different free account numbers 4000..4999 in a row, and unique names. */
+async function uniqueAccounts(request: APIRequestContext) {
+  const [first, second] = await freeAccountNumbers(request, await adminHeaders(request), 2, true);
   const tag = random();
   return [
-    { number: first, name: `E2E Konto A ${first}-${tag}` },
-    { number: first + 1, name: `E2E Konto B ${first + 1}-${tag}` },
+    { number: first!, name: `E2E Konto A ${first}-${tag}` },
+    { number: second!, name: `E2E Konto B ${second}-${tag}` },
   ];
 }
 
@@ -157,7 +158,7 @@ const inactiveSwitch = (page: Page) => page.getByRole("switch", { name: t("commo
 /** Sets up one rate, one account and (in the page) a parent with three subcategories. */
 async function setUp(page: Page) {
   const rate = uniqueRate();
-  const [a] = uniqueAccounts() as [{ number: number; name: string }, unknown];
+  const [a] = (await uniqueAccounts(page.request)) as [{ number: number; name: string }, unknown];
   const tag = random();
   const parent = `E2E Weihnachten ${tag}`;
   const subs = [`Kerzen ${tag}`, `Kugeln ${tag}`, `Sterne ${tag}`];

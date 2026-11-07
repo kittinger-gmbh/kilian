@@ -33,7 +33,6 @@ export function MainNav({ variant = "tabs", onNavigate }: MainNavProps) {
                 isActive ? `${styles.link} ${styles.active}` : styles.link
               }
             >
-              {item.icon && <item.icon size={18} />}
               {t(item.label)}
             </NavLink>
             {variant === "menu" && isActiveSection(item.path) && (

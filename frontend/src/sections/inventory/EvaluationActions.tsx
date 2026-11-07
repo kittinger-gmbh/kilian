@@ -171,7 +171,7 @@ export function EvaluationActions({
         </button>
       )}
       {canManage && run.status === "closed" && (
-        <button type="button" className={styles.book} onClick={() => void openBooking()}>
+        <button type="button" className={styles.action} onClick={() => void openBooking()}>
           {t("inventory.evaluation.action.book")}
         </button>
       )}

@@ -11,7 +11,7 @@ import { setViewport } from "../shellTestUtils";
 //       open run   → "Inventur schließen" (disabled with the hint "Schließen ist ab dem {dd.MM.yyyy} möglich." before the
 //                    server's `closableFrom`; the browser date is NOT used), confirm dialog "{Inventur} schließen?",
 //                    body "Danach kann nicht mehr gezählt werden, bis die Inventur wieder geöffnet wird.", confirm "Schließen";
-//       closed run → "Wieder öffnen" (reopen dialog, see ReopenDialog.test.tsx) and the filled "Differenzen ausbuchen"
+//       closed run → "Wieder öffnen" (reopen dialog, see ReopenDialog.test.tsx) and the "Differenzen ausbuchen" button
 //                    (booking dialog, see BookingDialog.test.tsx);
 //       booked     → no close, reopen or booking action; the header shows "Ausgebucht" and the link
 //                    "Zur Korrektur vom {dd.MM.yyyy}, {HH:mm}" to the movement.
@@ -251,7 +251,7 @@ describe("Auswertung page, closed run (admin)", () => {
     current.run = runOf({ status: "closed", closableFrom: isoDay(-1), etag: '"r1"' });
   });
 
-  it("offers Wieder öffnen and the filled Differenzen ausbuchen, and no close action", async () => {
+  it("offers Wieder öffnen and Differenzen ausbuchen, and no close action", async () => {
     renderAt(PATH, inventoryAdmin);
     await screen.findByText("Kerzen Stumpen rot");
 

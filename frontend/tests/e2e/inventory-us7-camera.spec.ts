@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -88,7 +89,7 @@ async function seedShared(request: APIRequestContext): Promise<Shared> {
   // The proceeds account numbers are shared with parallel tests: retry on a clash.
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    const accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    const accountNumber = await freeAccountNumber(request, headers);
     const response = await request.post("/api/proceeds-accounts", {
       headers,
       data: {

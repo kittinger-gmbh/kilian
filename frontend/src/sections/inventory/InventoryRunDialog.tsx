@@ -20,6 +20,15 @@ export interface InventoryRunDialogProps {
   onClose: () => void;
   /** Resolves with the outcome; `etag` (the run's ETag) is passed in edit mode. */
   onSubmit: (input: RunInput, etag?: string) => Promise<RunWriteResult>;
+  /** Add mode: the runs not booked yet. Choosing a location that has one shows it at the location field; nothing is sent. */
+  unbookedRuns?: readonly UnbookedRun[];
+}
+
+/** A run that is not booked yet (open or closed); a second run for its location is refused. */
+export interface UnbookedRun {
+  locationId: string;
+  locationName: string;
+  inventoryDate: string;
 }
 
 type FieldKey = "location" | "date";
@@ -41,6 +50,7 @@ export function InventoryRunDialog({
   locations,
   onClose,
   onSubmit,
+  unbookedRuns,
 }: InventoryRunDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -125,6 +135,7 @@ export function InventoryRunDialog({
               locations={locations}
               initial={{ locationId: "", inventoryDate: "" }}
               locked={false}
+              unbookedRuns={unbookedRuns}
               onClose={onClose}
               onSubmit={onSubmit}
             />
@@ -212,6 +223,7 @@ interface RunFormProps {
   /** The run has entries: location and Stichtag are shown read-only. */
   locked: boolean;
   notice?: string;
+  unbookedRuns?: readonly UnbookedRun[];
   onClose: () => void;
   onSubmit: (input: RunInput, etag?: string) => Promise<RunWriteResult>;
   onConflict?: () => void;
@@ -225,6 +237,7 @@ function RunForm({
   etag,
   locked,
   notice,
+  unbookedRuns,
   onClose,
   onSubmit,
   onConflict,
@@ -255,10 +268,25 @@ function RunForm({
     locations.find((l) => l.id === locationId)?.name ??
     (currentLocation?.id === locationId ? currentLocation.name : undefined);
 
+  // Add mode only: the location's existing unbooked run, shown at the location field whatever the date is.
+  const existingRun =
+    mode === "add" && locationId !== ""
+      ? unbookedRuns?.find((run) => run.locationId === locationId)
+      : undefined;
+  const existingRunText = existingRun
+    ? t("inventory.refusal.runExists", {
+        location: existingRun.locationName,
+        date: formatCalendarDate(existingRun.inventoryDate),
+      })
+    : undefined;
+  const locationError = existingRunText ?? errors.location;
+
   const validate = (): FieldErrors => {
     const next: FieldErrors = {};
     if (locationId === "") {
       next.location = t("inventory.dialog.error.location");
+    } else if (existingRunText !== undefined) {
+      next.location = existingRunText;
     }
     if (!ISO_DATE.test(inventoryDate)) {
       next.date = t("inventory.dialog.error.date");
@@ -355,12 +383,12 @@ function RunForm({
           value={locationId}
           onChange={setLocationId}
           options={options}
-          invalid={errors.location !== undefined}
-          describedBy={describedBy(errors.location ? locationErrorId : undefined)}
+          invalid={locationError !== undefined}
+          describedBy={describedBy(locationError ? locationErrorId : undefined)}
         />
-        {errors.location && (
+        {locationError && (
           <p id={locationErrorId} className={styles.error}>
-            {errors.location}
+            {locationError}
           </p>
         )}
       </div>

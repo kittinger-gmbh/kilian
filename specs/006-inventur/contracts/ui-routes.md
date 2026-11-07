@@ -19,7 +19,7 @@ format ("4,20 €").
 | `/inventur/:id` | `inventory.view` | capture page ("Erfassung") | "{Inventur} – KILIAN" |
 | `/inventur/:id/auswertung` | `inventory.view` | evaluation page ("Auswertung") | "Auswertung {Inventur} – KILIAN" |
 
-- Header section "Inventur" (`sections.inventory.view`) after "Artikelverwaltung", icon clipboard-check; its sidebar
+- Header section "Inventur" (`sections.inventory.view`) after "Artikelverwaltung" (no icon, like every section); its sidebar
   has one entry **Inventuren** (the list). On phones as menu entry with sub-entry (guidelines 3c).
 - A User opening a closed or booked run (404): "Diese Inventur ist nicht geöffnet." with the link "Zur Inventur-Übersicht".
 - Query string of the evaluation: `view`, `article`, `vendorId`, `calculationFactor`, `valueBasis`, `stockFrom`,
@@ -31,8 +31,8 @@ format ("4,20 €").
   no search and no "Deaktivierte anzeigen" switch.
 - Columns: **Stichtag** (`dd.MM.yyyy`), **Lagerort**, **Artikel** (right), **Inventurwert** (right, euro), **Status**
   (text: "Offen", "Geschlossen", "Ausgebucht"), actions.
-- Actions per row: pencil link "{Inventur} öffnen" → `/inventur/{id}` for open runs, `/inventur/{id}/auswertung` for
-  closed and booked runs; Admin on an open run: deactivate icon "{Inventur} schließen" (disabled before
+- Actions per row: open runs a pencil link "{Inventur} öffnen" → `/inventur/{id}`; closed and booked runs an eye link
+  "{Inventur} ansehen" → `/inventur/{id}/auswertung`; Admin on an open run: deactivate icon "{Inventur} schließen" (disabled before
   `closableFrom`, `title`/hint "Schließen ist ab dem {closableFrom} möglich."); on a closed run: reactivate icon
   "{Inventur} wieder öffnen". Both open the dialogs below.
 - Empty: Admin "Noch keine Inventur angelegt."; User "Zurzeit ist keine Inventur geöffnet."
@@ -76,8 +76,9 @@ Entries table below ("Erfasste Artikel", count line "{n} Einträge"), newest fir
 | Artikel | name as link to the article ("Deaktiviert" badge where it applies); new rows: text badge "Neu" for 2 s |
 | Lieferant | vendor name |
 | EK netto | right, euro |
-| Bewertung | right, euro; when adjusted: followed by text "angepasst" (muted) |
+| Bewertung | right, euro; when adjusted: the pill "angepasst" at the left of the cell, the amount right-aligned (amount cell) |
 | Anzahl | right, quantity |
+| Gesamtwert | right, euro, Anzahl × Bewertung (computed in the client, rounded to cents) |
 | Aktionen | pencil "Eintrag {Artikel} bearbeiten" (count dialog with values), bin "Eintrag {Artikel} löschen" (confirmation "Eintrag „{Artikel}“ ({Anzahl}) löschen?") |
 
 Closed or booked run: no field, checkbox and actions; note "Die Inventur ist geschlossen." / "Die Inventur ist
@@ -125,13 +126,14 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
 | Artikel | name (link) and manufacturer number muted |
 | Lieferant | |
 | Kalkulation | right, "2,50" |
-| Wert | right, euro, followed by text "Bewertung" or "EK netto" (muted) |
+| Wert | right, euro (unit value); the basis "Bewertung" or "EK netto" is a pill at the left of the cell, the amount right-aligned |
 | Bestand / **Bestand alt** (booked) | right, quantity, negative with "−" |
 | Gezählt / **Bestand neu** (booked) | right |
 | Differenz / **Korrektur** (booked) | right, signed ("+2", "−5", "0") |
+| Gesamtwert | right, euro, counted quantity × unit value (`countedValue` of the row; for a booked run the value of Bestand neu) |
 
 - Admin actions at the top: open run → "Inventur schließen" (deactivate icon/colour; disabled with hint before
-  `closableFrom`); closed run → "Wieder öffnen" and the filled button **Differenzen ausbuchen**; booked → link "Zur
+  `closableFrom`); closed run → "Wieder öffnen" and the button **Differenzen ausbuchen** (outline rust like the other two); booked → link "Zur
   Korrektur vom 31.12.2026, 23:59".
 
 ### Dialogs

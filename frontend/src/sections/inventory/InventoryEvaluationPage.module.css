@@ -38,11 +38,6 @@
   font-weight: 400;
 }
 
-.mutedInline {
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-}
-
 .link {
   color: var(--color-brand);
   text-decoration: underline;
@@ -82,10 +77,14 @@
   }
 
   th.value {
-    width: 9.5rem;
+    width: 12rem;
   }
 
   th.quantity {
     width: 7.5rem;
+  }
+
+  th.total {
+    width: 8.5rem;
   }
 }

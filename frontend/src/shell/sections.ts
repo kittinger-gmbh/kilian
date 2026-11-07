@@ -1,6 +1,4 @@
-import type { ComponentType } from "react";
 import type { MessageKey } from "../i18n/de";
-import { ClipboardCheckIcon } from "../components/Icons";
 import type { Permission } from "../session/hasPermission";
 
 export interface SectionLink {
@@ -13,8 +11,6 @@ export interface Section {
   path: string;
   label: MessageKey;
   requiredPermission: Permission;
-  /** Decorative icon shown before the label in the header and the phone menu. */
-  icon?: ComponentType<{ size?: number }>;
   /** Links shown in the section's sidebar ("Aktionen"). */
   links?: readonly SectionLink[];
 }
@@ -74,7 +70,6 @@ export const sections: readonly Section[] = [
     path: "/inventur",
     label: "nav.inventory",
     requiredPermission: "sections.inventory.view",
-    icon: ClipboardCheckIcon,
     links: [
       {
         path: "/inventur",
