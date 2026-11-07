@@ -6976,7 +6976,8 @@
                   "manufacturerNumberAssigned",
                   "customRangeExhausted",
                   "hasStock",
-                  "hasStockMovements"
+                  "hasStockMovements",
+                  "hasInventoryEntries"
                 ],
                 "type": "string"
               },
@@ -9299,6 +9300,8 @@
           "lines",
           "created",
           "lastChanged",
+          "effectiveAt",
+          "inventoryRun",
           "etag"
         ],
         "type": "object",
@@ -9353,6 +9356,16 @@
           "revertedBy": {
             "$ref": "#/components/schemas/MovementRef"
           },
+          "inventoryRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InventoryRunRef"
+              }
+            ]
+          },
           "created": {
             "$ref": "#/components/schemas/MovementStamp"
           },
@@ -9361,6 +9374,13 @@
           },
           "finalized": {
             "$ref": "#/components/schemas/MovementStamp"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "etag": {
             "type": "string"

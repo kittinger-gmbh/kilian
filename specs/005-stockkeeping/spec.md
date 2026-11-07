@@ -31,6 +31,17 @@
 - Q: How is the state of a movement shown? → A: A badge next to the title: "Offen", "Abgeschlossen" or "Storniert" (C9).
 - Q: May an article with stock be deactivated? → A: No (C10).
 
+### Amended by 006 (2026-11-07)
+
+Feature 006 (inventory count) changes these statements of 005. Where the text above and this note differ, this note wins.
+
+- Q: When does a movement take effect? → A: Every movement has an **effective time** (`effectiveAt`): a finalized movement's is its finalization time; an inventory booking's is the run's Stichzeitpunkt (inventory date, 23:59:59 shop time). Stock "at a moment" is the sum of the ledger rows effective before it (research R3). The finalized section of "Lagerbewegungen" and the article's "Lagerbewegungen" are ordered and dated by the effective time, newest first (FR-035, FR-041).
+- Q: How is an inventory booking named? → A: "Korrektur vom {effectiveAt dd.MM.yyyy}, {HH:mm}" on the details page, the list and the references (`movementRefName`), instead of the creation time (FR-017). Its details page links the run ("Aus Inventur …") to its evaluation for Admins.
+- Q: What reason does an inventory booking have? → A: The fixed reason "Inventur" (FixedKind `inventory`, system-set, not changeable, not selectable for corrections, refused for rename, deactivate and delete with `fixedReason`). It is the fifth fixed reason, next to "Einkauf", "Verkauf", "Umlagerung" and "Storno" (FR-009).
+- Q: May stock become negative? → A: Transfers and manual corrections (including reverts) are still refused when a count would go below 0 (FR-016). An **inventory booking may leave stock negative** (the count is the truth); the booking preview warns about it ("Bei folgenden Artikeln wird der Bestand … negativ"). The article list offers the quick filter "Bestand" → "Negativer Bestand" (`stock=negative`, total stock below 0); negative totals are shown with "−" (FR-015). "Mit Bestand" stays total `> 0`.
+- Q: Can a movement be found by camera? → A: The EAN lookup field of the movement editors (005 lookup) gets the camera button "Mit Kamera scannen" when the page is secure and a camera exists; the camera closes on the first code and the editor's Enter flow continues.
+- Q: How many lines may a revert have? → A: A revert draft of an inventory booking may have as many lines as the booking (more than the 500 of other drafts) and its save body up to 4 MB; all other drafts keep the 500-line limit.
+
 ## User Scenarios & Testing _(mandatory)_
 
 The business keeps goods at several places (for example "Laden", "Lager Keller", "Schaufenster"). This feature lets the shop record how many pieces of each article are at each place. Stock is never typed in directly: it is always the sum of finalized stock movements. A stock movement ("Lagerbewegung") has one of three types:

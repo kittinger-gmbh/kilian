@@ -174,10 +174,10 @@ Field errors (`ValidationProblemDetails.errors`, 400) and refusals (409, `code`)
 | Reopen | 409 `notClosed`, `booked` |
 | Book | 409 `notClosed`, `booked`, `tooEarly {closableFrom}`, `bookingChanged {preview BookingPreview}`; body `expectedArticleCount`: `required`; `expectedValueChange`: `required` |
 | Scan | `entryId`: `required`, `invalidEntryId`; `ean`: `required`, `tooLong`; 409 `notOpen`; result `noArticle {ean}` and `invalidEan {input}` are 422 with code (nothing saved) |
-| Lookup | `ean` or `articleId` (exactly one): `required`, `tooLong`, `invalidValue`; not found → 404 with code `noArticle`; invalid EAN → 422 `invalidEan` |
+| Lookup | `ean` or `articleId` (exactly one): both given → `exclusive` on both fields (400); neither → `required` on both (400); `ean`: `tooLong` (400); `articleId`: `invalidValue` (400); not found → 422 `noArticle` (`ean` or `articleId` member); invalid EAN → 422 `invalidEan {input}` |
 | Entry create / change | `id`: `required`, `invalidEntryId`; `articleId`: `required`, `notFound`; `quantity`: `required`, `invalidNumber`, `notPositive`, `outOfRange`, `tooManyDecimals`; `valuation`: `required`, `invalidNumber`, `outOfRange`, `tooManyDecimals`; `articleEtag`: `required` when `rememberValuation`; 409 `notOpen`; 412 stale entry ETag (body: current entry) or stale `articleEtag` (body: current `InventoryArticle`, code `articleChanged`) |
 | Entry delete | 409 `notOpen`; 412 |
 | Evaluation query | `view`: `invalidValue`; `vendorId`, `valueBasis`, `calculationFactor`: `invalidValue`; range bounds: `invalidNumber`, `invalidRange`; `article`: `tooLong`; `page`: `outOfRange` |
-| Article (004) | `valuation`: `invalidNumber`, `outOfRange`, `tooManyDecimals` |
+| Article (004) | `valuation`: `invalidNumber`, `outOfRange`, `tooManyDecimals`; delete: 409 `hasInventoryEntries {count}` (count entries of any run) besides `hasStockMovements` |
 | Article list (004/005) | `stock`: `invalidValue` (now `all`, `inStock`, `noStock`, `negative`) |
 | Movement reason (005) | the fixed reason "Inventur" as the other fixed reasons: `fixedReason`, and `notAllowed` as a correction's reason |

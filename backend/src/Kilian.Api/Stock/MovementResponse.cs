@@ -58,9 +58,11 @@ public sealed record MovementResponse(
     IReadOnlyList<MovementLineResponse> Lines,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? Reverts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? RevertedBy,
+    InventoryRunRef? InventoryRun,
     MovementStamp Created,
     MovementStamp LastChanged,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementStamp? Finalized,
+    DateTimeOffset? EffectiveAt,
     string Etag)
 {
     public static string TypeName(MovementType type) => type switch
@@ -178,6 +180,11 @@ public sealed record MovementResponse(
         var revert = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
             .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt }).FirstOrDefaultAsync(cancellationToken);
 
+        // The run an inventory booking came from (feature 006): the details title it by its effective time and link the run.
+        var inventoryRun = movement.InventoryRunId is { } runId
+            ? (await InventoryRunRef.LoadAsync(db, [runId], cancellationToken)).GetValueOrDefault(runId)
+            : null;
+
         var available = await AvailableAsync(db, movement, cancellationToken);
         var isDelivery = movement.Type == MovementType.Delivery;
         var lines = movement.Lines.OrderBy(l => l.Position).Select(line => new MovementLineResponse(
@@ -206,9 +213,11 @@ public sealed record MovementResponse(
             lines,
             reverts,
             revert is null ? null : MovementRef.Of(revert.Id, revert.Type, revert.Status, revert.CreatedAt, revert.EffectiveAt, null),
+            inventoryRun,
             new MovementStamp(movement.CreatedAt, movement.CreatedByName),
             new MovementStamp(movement.LastChangedAt, movement.LastChangedByName),
             movement.FinalizedAt is { } finalizedAt ? new MovementStamp(finalizedAt, movement.FinalizedByName ?? string.Empty) : null,
+            movement.EffectiveAt,
             ETags.Format(movement.RowVersion));
     }
 }

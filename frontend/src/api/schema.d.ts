@@ -1063,7 +1063,7 @@ export interface components {
         };
         ArticleRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "eanAssigned" | "manufacturerNumberAssigned" | "customRangeExhausted" | "hasStock" | "hasStockMovements";
+            code: "eanAssigned" | "manufacturerNumberAssigned" | "customRangeExhausted" | "hasStock" | "hasStockMovements" | "hasInventoryEntries";
             count?: number;
             stockTotal?: components["schemas"]["Quantity"];
             ean?: string;
@@ -1651,9 +1651,12 @@ export interface components {
             lines: components["schemas"]["StockMovementLine"][];
             reverts?: components["schemas"]["MovementRef"];
             revertedBy?: components["schemas"]["MovementRef"];
+            inventoryRun: null | components["schemas"]["InventoryRunRef"];
             created: components["schemas"]["MovementStamp"];
             lastChanged: components["schemas"]["MovementStamp"];
             finalized?: components["schemas"]["MovementStamp"];
+            /** Format: date-time */
+            effectiveAt: null | string;
             etag: string;
         };
         StockMovementCreate: {

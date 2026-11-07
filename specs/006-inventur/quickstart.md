@@ -19,7 +19,7 @@ and booked, and one dated **today** for the time rules.
 
 | Command (see 002's quickstart for the full invocations) | Covers |
 |---|---|
-| `dotnet test backend` in the SDK container with `KILIAN_TEST_SQL` | Unit: `ShopClock` (CET/CEST, year end), default valuation and adjusted flag, revaluation selection, evaluation view/filters/totals, booking deltas, lowest stock. Integration: permission matrix (User: open runs only, 404 otherwise); runs (one unbooked per location, date after last booked, lock after first entry, close before `closableFrom`); scans and entries (idempotent ids, unknown/invalid EAN, deactivated article, closed run, ETags, stale `articleEtag`); revaluation on remember, on article update and on reopen; evaluation with movements after the cutoff; booking (exactly once in parallel, `bookingChanged`, negative warning, frozen lines, ledger at the cutoff, movement list order); migration back-fill; OpenAPI contract (001–006 merged) |
+| `dotnet test backend` in the SDK container with `KILIAN_TEST_SQL` | Unit: `ShopClock` (CET/CEST, year end), default valuation and adjusted flag, revaluation selection, evaluation view/filters/totals, booking deltas, lowest stock. Integration: logging and privacy (`InventoryPrivacyAndLoggingTests`: no actor ids, one line per action and refusal, no names, EANs or quantities); references (`InventoryReferenceTests`: article with entries refused with `hasInventoryEntries`, run of a later deactivated location closed and booked, `inactive`); permission matrix (User: open runs only, 404 otherwise); runs (one unbooked per location, date after last booked, lock after first entry, close before `closableFrom`); scans and entries (idempotent ids, unknown/invalid EAN, deactivated article, closed run, ETags, stale `articleEtag`); revaluation on remember, on article update and on reopen; evaluation with movements after the cutoff; booking (exactly once in parallel, `bookingChanged`, negative warning, frozen lines, ledger at the cutoff, movement list order); migration back-fill; OpenAPI contract (001–006 merged) |
 | `npm ci && npm test && npm run lint && npm run api:check` in the Node container | Scan queue (order, retry with same id), sticky focus, tones (mocked `AudioContext`), Automatikmodus persistence, count/no-match/search dialogs, entries table, evaluation toggle and filters, reopen and booking dialogs, article valuation field, axe |
 | `dotnet ef migrations has-pending-model-changes` in the SDK container | Migration matches the model |
 | E2E: `podman build -t kilian:ci .`, image + SQL Server on `kilian-net`, Playwright container | `inventory-us1…us6` at 360 and 1280 px with axe and overflow check; the earlier suites still pass |
@@ -49,7 +49,7 @@ As stated per scenario. Each maps to the spec.
    search "Kerzenhalter" → "Auswählen" → count dialog for D → 2 + Enter. Do all of it without the mouse.
 4. **Revaluation (US3)**: in the article form set A's "Bewertung" to 3,50 € → the three A rows of scenario 2 now show
    3,50 €; B's adjusted row keeps 1,00 €. Remember 1,80 € for B through the count dialog → the non-adjusted B row
-   becomes 1,80 €, message "… 1 weitere Einträge angepasst" (wording per contract).
+   becomes 1,80 €, message " Bewertung gespeichert, 1 weiterer Eintrag angepasst." (singular and plural per the contract, `inventory.count.saved.revalued`).
 5. **Fix entries (US4)**: edit one A row via the pencil, Anzahl 2 + Enter → updated; delete another A row after the
    confirmation → gone, focus back in the field. Open the same row in two browsers and change both → the second gets
    the "changed in the meantime" message. The list shows the new Artikel count and Inventurwert.
@@ -61,9 +61,9 @@ As stated per scenario. Each maps to the spec.
    values. As User the page shows no close or book buttons.
 7. **Close and reopen (US6)** as Admin: "Inventur schließen" → "Geschlossen"; the User list no longer shows it. Set
    C's Bewertung to 0,40 € in the article form → "Wieder öffnen" shows the warning "… folgender Artikel aktualisiert:
-   Teelicht: 0,50 € → 0,40 € (1 Einträge)"; confirm → open again, C's row 0,40 €. Close again → "Wieder öffnen" now
+   Teelicht: 0,50 € → 0,40 € (1 Eintrag)"; confirm → open again, C's row 0,40 €. Close again → "Wieder öffnen" now
    shows no warning; cancel.
-8. **Book (US6)**: "Differenzen ausbuchen" → "5 Artikel werden korrigiert. Der Bestandswert ändert sich um …", the
+8. **Book (US6)**: "Differenzen ausbuchen" → dialog "Inventur Laden zum {T} ausbuchen?" with "5 Artikel werden korrigiert. Der Bestandswert ändert sich um …", the
    sentence "Danach kann die Inventur nicht mehr geöffnet werden." and the warning listing "Kerzenhalter: niedrigster
    Bestand −1" (D: 3 at {T}, −1 by the booking, −3 by today's transfer). Confirm → badge "Ausgebucht"; the columns read
    "Bestand alt", "Bestand neu", "Korrektur"; "Lagerbewegungen" lists "Korrektur vom {T}, 23:59" with reason

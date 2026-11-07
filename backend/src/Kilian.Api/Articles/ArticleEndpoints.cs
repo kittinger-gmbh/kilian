@@ -522,6 +522,22 @@ public static class ArticleEndpoints
         return eans.Select(ean => owners.FirstOrDefault(o => o.Ean == ean)).FirstOrDefault(o => o is not null);
     }
 
+    /// <summary>
+    /// The refusal of a delete while the article is referred to: finalized movements (<c>hasStockMovements</c>) first, then count entries
+    /// of inventory runs (<c>hasInventoryEntries</c>). <c>null</c> when nothing refers to it.
+    /// </summary>
+    private static async Task<IResult?> ReferenceRefusal(KilianDbContext db, ILogger logger, Guid id, CancellationToken cancellationToken)
+    {
+        var movements = await MovementReferences.CountForArticle(db, id, cancellationToken);
+        if (movements > 0)
+        {
+            return HasStockMovements(logger, id, movements);
+        }
+
+        var entries = await db.InventoryEntries.AsNoTracking().CountAsync(e => e.ArticleId == id, cancellationToken);
+        return entries > 0 ? HasInventoryEntries(logger, id, entries) : null;
+    }
+
     /// <summary>409 <c>hasStockMovements</c> with the number of finalized movements that refer to the article (contract <c>ArticleRefusal</c>).</summary>
     private static IResult HasStockMovements(ILogger logger, Guid id, int count)
     {
@@ -529,6 +545,15 @@ public static class ArticleEndpoints
         return Results.Problem(
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["code"] = "hasStockMovements", ["count"] = count });
+    }
+
+    /// <summary>409 <c>hasInventoryEntries</c> with the number of count entries of inventory runs that refer to the article (contract <c>ArticleRefusal</c>).</summary>
+    private static IResult HasInventoryEntries(ILogger logger, Guid id, int count)
+    {
+        logger.LogInformation("Article {Id} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasInventoryEntries");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasInventoryEntries", ["count"] = count });
     }
 
     /// <summary>409 <c>hasStock</c> with the article's total stock (contract <c>ArticleRefusal</c>): deactivation refused.</summary>
@@ -976,12 +1001,12 @@ public static class ArticleEndpoints
                 return stale!;
             }
 
-            // Research R9: a ledger row of the article (any finalized movement) refuses the delete. The foreign key of the ledger is the
-            // backstop (see the catch below); the article lock above keeps a finalization of the article out until this ends.
-            var movements = await MovementReferences.CountForArticle(db, id, cancellationToken);
-            if (movements > 0)
+            // Research R9: a ledger row of the article (any finalized movement) refuses the delete, and so does a count entry of an inventory
+            // run (006, spec edge case). The foreign keys are the backstop (see the catch below); the article lock above keeps a finalization
+            // or a new entry of the article out until this ends.
+            if (await ReferenceRefusal(db, logger, id, cancellationToken) is { } referenced)
             {
-                return HasStockMovements(logger, id, movements);
+                return referenced;
             }
 
             db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ArticleHistory.Deleted(article)));
@@ -998,15 +1023,14 @@ public static class ArticleEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
-                // A movement was finalized between the count and the delete: the foreign key refuses it and nothing is written.
+                // A movement was finalized or an entry counted between the check and the delete: the foreign key refuses it and nothing is written.
                 db.ChangeTracker.Clear();
-                var count = await MovementReferences.CountForArticle(db, id, cancellationToken);
-                if (count == 0)
+                if (await ReferenceRefusal(db, logger, id, cancellationToken) is { } raced)
                 {
-                    throw;
+                    return raced;
                 }
 
-                return HasStockMovements(logger, id, count);
+                throw;
             }
 
             logger.LogInformation("Article {Id} {Event}", id, HistoryEvent.Deleted);

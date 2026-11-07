@@ -20,8 +20,8 @@ import { useSession } from "../../session/sessionContext";
 import { runName } from "../inventory/inventoryTexts";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
-import { movementName } from "./movementName";
-import type { LocationRef, MovementRef, StockMovement, StockMovementLine } from "./types";
+import { movementRefName, type MovementNameSource } from "./movementName";
+import type { LocationRef, StockMovement, StockMovementLine } from "./types";
 import styles from "./MovementDetailsPage.module.css";
 
 const LIST = "/start/lagerbewegungen";
@@ -38,14 +38,21 @@ function stampText(stamp: Stamp): string {
 const namesOf = (locations: readonly LocationRef[] | null | undefined) =>
   locations && locations.length > 0 ? locations.map((location) => location.name).join(", ") : "—";
 
-/** The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time. */
+/**
+ * The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time; an inventory booking is titled
+ * "Korrektur vom {effectiveAt}" by its effective time (feature 006, `movementRefName`).
+ */
 export function movementTitle(movement: StockMovement): string {
-  return movementName(movement.type, movement.created.at);
+  return movementRefName({
+    type: movement.type,
+    createdAt: movement.created.at,
+    effectiveAt: movement.effectiveAt,
+    inventoryRun: movement.inventoryRun,
+  });
 }
 
 /** The name of another movement (a revert link). */
-const refTitle = (ref: Pick<MovementRef, "type" | "createdAt">) =>
-  movementName(ref.type, ref.createdAt);
+const refTitle = (ref: MovementNameSource) => movementRefName(ref);
 
 /** One line of the read-only table: the article and the quantities the line's type shows. */
 function LineCells({ movement, line }: { movement: StockMovement; line: StockMovementLine }) {

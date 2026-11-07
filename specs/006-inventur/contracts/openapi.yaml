@@ -6,7 +6,7 @@ info:
     Endpoints added by feature 006. Extends the contracts of 001–005; the contract test merges `paths` and
     `components` of all features in folder order, and a later feature wins for a schema defined twice.
     Redefined here: `Permission` (+ inventory permissions), `FixedKind` (+ `inventory`), `MovementRef`
-    (+ `effectiveAt`, `inventoryRun`), `ArticleInput` and `ArticleDetails` (+ `valuation`), `HistoryEvent`
+    (+ `effectiveAt`, `inventoryRun`), `StockMovement` (+ `effectiveAt`, `inventoryRun`), `ArticleInput` and `ArticleDetails` (+ `valuation`), `HistoryEvent`
     (+ `Closed`, `Reopened`, `Booked`), `HistoryChange` (+ inventory fields, `valuation`). Reused: `Unauthorized`,
     `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`, `Location`,
     `PreconditionRequired`, `History`, `VendorRef`, `LocationRef`, `Quantity`, `MovementType`, `MovementStatus`,
@@ -734,6 +734,36 @@ components:
         createdAt: { type: string, format: date-time }
         effectiveAt: { type: [string, "null"], format: date-time, description: "`null` for drafts" }
         inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }] }
+    StockMovement:
+      type: object
+      required: [id, type, status, reason, lines, created, lastChanged, effectiveAt, inventoryRun, etag]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonRef"
+            - type: "null"
+        vendor: { $ref: "#/components/schemas/VendorRef", description: Delivery only }
+        locations:
+          type: array
+          description: Delivery only; in column order
+          items: { $ref: "#/components/schemas/LocationRef" }
+        sourceLocation: { $ref: "#/components/schemas/LocationRef", description: Transfer only }
+        destinationLocation: { $ref: "#/components/schemas/LocationRef", description: Transfer only }
+        lines:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/StockMovementLine" }
+        reverts: { $ref: "#/components/schemas/MovementRef", description: The movement this correction reverts }
+        revertedBy: { $ref: "#/components/schemas/MovementRef", description: The revert draft or revert of this movement }
+        created: { $ref: "#/components/schemas/MovementStamp" }
+        lastChanged: { $ref: "#/components/schemas/MovementStamp" }
+        finalized: { $ref: "#/components/schemas/MovementStamp" }
+        effectiveAt: { type: [string, "null"], format: date-time, description: "The Stichzeitpunkt of an inventory booking (`Korrektur vom {effectiveAt}`); the finalize time otherwise; `null` for drafts" }
+        inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }], description: "Set on the booking of an inventory run" }
+        etag: { type: string }
     StockMovementListItem:
       type: object
       required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, effectiveAt, inventoryRun]

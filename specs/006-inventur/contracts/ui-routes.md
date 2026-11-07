@@ -69,7 +69,7 @@ Open run:
 - Scans are processed in order; while requests are pending the field stays usable and a muted text "{n} Scans
   werden gespeichert …" is shown (`aria-live="polite"`).
 
-Entries table below ("Erfasste Artikel", count line "{n} Einträge"), newest first, 25 per page with the 3d pagination:
+Entries table below ("Erfasste Artikel", count line "{n} Einträge"), newest first ("1 Eintrag" for one), 25 per page with the 3d pagination:
 
 | Column | Content |
 |---|---|
@@ -97,7 +97,7 @@ EK netto, VK brutto, **Kalkulation** ("2,50"). Fields:
   ("Bitte eine Anzahl größer als 0 eingeben.", "Bitte eine Bewertung von 0,00 bis 99.999,99 € eingeben.") with error
   tone.
 - Success message: "„{Artikel}“: {Anzahl} erfasst." plus, when remembered, " Bewertung gespeichert, {n} weitere
-  Einträge angepasst." (or without the second part when n = 0).
+  Einträge angepasst." (singular "1 weiterer Eintrag angepasst"; without the second part when n = 0).
 
 ### No-match dialog
 
@@ -140,8 +140,8 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
   Confirm "Schließen" (rust).
 - **Wieder öffnen**: "{Inventur} wieder öffnen?" Confirm "Wieder öffnen" (green). When the revaluation preview is not
   empty, additionally (amber warning block): "Beim Wiederöffnen werden die Bewertungen folgender Artikel
-  aktualisiert:" and a list "{Artikel}: {alt} → {neu} ({n} Einträge)".
-- **Differenzen ausbuchen**: "{n} Artikel werden korrigiert. Der Bestandswert ändert sich um {±€}." Then "Danach
+  aktualisiert:" and a list "{Artikel}: {alt} → {neu} ({n} Einträge, "1 Eintrag" for one)".
+- **Ausbuchen** (title "{Inventur} ausbuchen?"; the button stays "Differenzen ausbuchen"): "{n} Artikel werden korrigiert. Der Bestandswert ändert sich um {±€}." ("1 Artikel wird korrigiert." for one) Then "Danach
   kann die Inventur nicht mehr geöffnet werden." When `negativeStock` is not empty (amber warning block): "Bei
   folgenden Artikeln wird der Bestand in „{Lagerort}“ durch spätere Bewegungen negativ:" and "{Artikel}: niedrigster
   Bestand {Menge}". Confirm "Differenzen ausbuchen" (filled, red as an irreversible action), "Abbrechen".
@@ -180,7 +180,7 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
 
 ## Stock (changed)
 
-- A movement with `inventoryRun` is named "Korrektur vom {effectiveAt dd.MM.yyyy}, {HH:mm}"; its details page shows
+- A movement with `inventoryRun` is named "Korrektur vom {effectiveAt dd.MM.yyyy}, {HH:mm}" (`effectiveAt` of `StockMovement` and `MovementRef`; other movements by creation time); its details page shows
   "Aus {Inventur}" as link to the evaluation (Admins) or as text (Users).
 - "Lagerbewegungen" (finalized section) and the article's "Lagerbewegungen" show and order by the effective time.
 

@@ -990,8 +990,8 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [eanAssigned, customRangeExhausted, manufacturerNumberAssigned, hasStock, hasStockMovements] }
-            count: { type: integer, description: "`hasStockMovements`: finalized movements of the article" }
+            code: { type: string, enum: [eanAssigned, customRangeExhausted, manufacturerNumberAssigned, hasStock, hasStockMovements, hasInventoryEntries] }
+            count: { type: integer, description: "`hasStockMovements`: finalized movements of the article; `hasInventoryEntries` (006): count entries of inventory runs" }
             stockTotal: { $ref: "#/components/schemas/Quantity", description: "`hasStock`: the article's total stock (not 0); deactivation refused" }
             ean: { type: string, description: "`eanAssigned`: the normalised EAN" }
             manufacturerNumber: { type: string, description: "`manufacturerNumberAssigned`: the number as stored by the article that holds it" }

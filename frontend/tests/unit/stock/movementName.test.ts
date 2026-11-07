@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { components } from "../../../src/api/schema";
 import { movementHistoryFormat } from "../../../src/sections/stock/movementHistory";
 import { movementName, movementRefName } from "../../../src/sections/stock/movementName";
+import { movementTitle } from "../../../src/sections/stock/MovementDetailsPage";
 
 type MovementRef = components["schemas"]["MovementRef"];
+type StockMovement = components["schemas"]["StockMovement"];
 
 const created = new Date(2026, 10, 1, 14, 32).toISOString();
 const effective = new Date(2026, 11, 31, 23, 59).toISOString();
@@ -48,5 +50,42 @@ describe("movement names", () => {
       },
     };
     expect(movementRefName(ref)).toBe("Korrektur vom 31.12.2026, 23:59");
+  });
+
+  it("titles the details page of an inventory booking by its effective time", () => {
+    const booking: StockMovement = {
+      id: "m2",
+      type: "correction",
+      status: "finalized",
+      reason: null,
+      lines: [],
+      created: { at: created, by: "Test Person" },
+      lastChanged: { at: created, by: "Test Person" },
+      finalized: { at: created, by: "Test Person" },
+      effectiveAt: effective,
+      inventoryRun: {
+        id: "0195f6a0-0000-7000-8000-000000000010",
+        location: { id: "s1", name: "Laden", isActive: true },
+        inventoryDate: "2026-12-31",
+      },
+      etag: '"m2-1"',
+    };
+    expect(movementTitle(booking)).toBe("Korrektur vom 31.12.2026, 23:59");
+  });
+
+  it("titles the details page of other movements by their creation time", () => {
+    const correction: StockMovement = {
+      id: "m3",
+      type: "correction",
+      status: "finalized",
+      reason: null,
+      lines: [],
+      created: { at: created, by: "Test Person" },
+      lastChanged: { at: created, by: "Test Person" },
+      effectiveAt: effective,
+      inventoryRun: null,
+      etag: '"m3-1"',
+    };
+    expect(movementTitle(correction)).toBe("Korrektur vom 01.11.2026, 14:32");
   });
 });

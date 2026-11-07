@@ -27,6 +27,7 @@ const run: InventoryRun = {
   status: "closed",
   articleCount: 3,
   inventoryValue: 60.9,
+  closableFrom: "2027-01-01",
   etag: '"r-1-v3"',
 };
 
