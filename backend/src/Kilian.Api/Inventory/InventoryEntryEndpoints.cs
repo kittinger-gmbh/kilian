@@ -16,7 +16,8 @@ namespace Kilian.Api.Inventory;
 /// scan and the paged list. A scan is one request: the EAN is normalised and checked (<see cref="Ean"/>), looked up with one seek on
 /// <c>ArticleEans</c>, and inserted with quantity 1 at the article's default valuation. The client sends the entry id, so a repeated scan
 /// answers 200 with the stored entry and never a second row. The run row lock (<see cref="RowLocks"/>) serialises a scan with the close,
-/// the reopen and the booking of its run. Refusals are 422 (nothing saved) or 409 with a <c>code</c>; field errors are 400.
+/// the reopen and the booking of its run. Refusals are 422 (nothing saved) or 409 with a <c>code</c>; field errors are 400. The manual mode's
+/// save, change and delete (<c>…/entries/{entryId}</c>) take the same run lock and check the entry's <c>If-Match</c> under it.
 /// </summary>
 public static class InventoryEntryEndpoints
 {
@@ -75,6 +76,29 @@ public static class InventoryEntryEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithMetadata(new QueryDocumentation([new QueryParameter("page", JsonSchemaType.Integer, "Page number from 1 (25 rows per page); beyond the last page the last page is returned.")]))
             .RequireAuthorization(Permissions.InventoryView);
+
+        group.MapPut("/{id:guid}/entries/{entryId:guid}", UpdateEntry)
+            .WithName("updateInventoryEntry")
+            .WithSummary("Change an entry: count, valuation, remember")
+            .Produces<InventoryEntrySavedResponse>(StatusCodes.Status200OK)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
+            .Produces<InventoryEntryResponse>(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.InventoryCount);
+
+        group.MapDelete("/{id:guid}/entries/{entryId:guid}", DeleteEntry)
+            .WithName("deleteInventoryEntry")
+            .WithSummary("Delete an entry of an open run")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
+            .Produces<InventoryEntryResponse>(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.InventoryCount);
 
         return endpoints;
     }
@@ -363,29 +387,13 @@ public static class InventoryEntryEndpoints
 
             if (input.RememberValuation)
             {
-                if (!ETags.TryParse(input.ArticleEtag, out var expected) || !article.RowVersion.AsSpan().SequenceEqual(expected))
+                // The other entries are revalued before the saved entry is inserted, so it is never counted in revaluedCount.
+                if (await RememberValuationAsync(context, db, loggers, time, article, input.Valuation, input.ArticleEtag, null, cancellationToken) is not { } count)
                 {
                     return new EntryOutcome(null, "articleChanged", ArticleChanged: true);
                 }
 
-                await db.Entry(article).Reference(a => a.Category).LoadAsync(cancellationToken);
-                await db.Entry(article.Category!).Reference(c => c.Parent).LoadAsync(cancellationToken);
-                await db.Entry(article).Collection(a => a.Eans).LoadAsync(cancellationToken);
-
-                var before = ArticleEndpoints.Copy(article);
-                article.Valuation = input.Valuation;
-                var changes = ArticleHistory.Changed(before, article);
-                if (changes.Count > 0)
-                {
-                    db.HistoryEntries.Add(ArticleEndpoints.NewEntry(context, loggers, time, article.Id, HistoryEvent.Changed, changes));
-                    await db.SaveChangesAsync(cancellationToken);
-                }
-
-                // The other entries first: the saved entry is never counted in revaluedCount.
-                if (Valuation.DefaultChanged(before, article))
-                {
-                    revalued = await Valuation.RevalueOpenRunsAsync(db, article.Id, input.Valuation, cancellationToken);
-                }
+                revalued = count;
             }
 
             var entry = new InventoryEntry
@@ -431,20 +439,7 @@ public static class InventoryEntryEndpoints
         db.ChangeTracker.Clear();
         if (outcome.ArticleChanged)
         {
-            // 412: the article changed since the lookup; the body is the current article, the client shows it and asks again.
-            var current = await db.Articles.AsNoTracking()
-                .Include(a => a.Vendor)
-                .Include(a => a.Category!).ThenInclude(c => c.Parent)
-                .FirstOrDefaultAsync(a => a.Id == input.ArticleId, cancellationToken);
-            if (current is null)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["articleId"] = ["notFound"] });
-            }
-
-            var body = InventoryArticleResponse.From(current);
-            context.Response.Headers.ETag = body.Etag;
-            context.Response.Headers[RefusalHeader] = "articleChanged";
-            return Results.Json(body, statusCode: StatusCodes.Status412PreconditionFailed);
+            return await ArticleChangedAsync(context, db, input.ArticleId, cancellationToken);
         }
 
         if (outcome.Refusal is { } refusal)
@@ -457,6 +452,208 @@ public static class InventoryEntryEndpoints
         return outcome.Created
             ? Results.Created($"/api/inventory-runs/{id}/entries/{input.Id}", saved)
             : Results.Ok(saved);
+    }
+
+    // ------------------------------------------------------------------ change and delete (US4)
+
+    private static async Task<IResult> UpdateEntry(Guid id, Guid entryId, HttpContext context, KilianDbContext db, TimeProvider time, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        var manage = CanManage(context, loggers);
+        if (await VisibleRunStatus(db, id, manage, cancellationToken) is null)
+        {
+            return Preconditions.NotFound();
+        }
+
+        // The entry's ETag is checked before the body is read (404, 428, 412 with the current entry), as the run writes do (research R4).
+        if (await EntryPreconditions(context, db, id, entryId, manage, cancellationToken) is { } preconditionRefusal)
+        {
+            return preconditionRefusal;
+        }
+
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+
+        // As on create: "Bewertung merken" changes the article, so it needs articles.edit on top of inventory.count.
+        if (JsonBody.GetBoolean(root, "rememberValuation") == true && !actor.Permissions.Contains(Permissions.ArticlesEdit))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        if (!InventoryEntryInput.TryRead(root, out var parsed, out var errors))
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var input = parsed!;
+        var logger = loggers.CreateLogger(LogCategory);
+        var now = time.GetUtcNow();
+        var articleId = Guid.Empty;
+
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            // The run row lock first, as in the scan: the status checked below holds until commit. The entry row is locked next, so its
+            // ETag is checked again under the lock.
+            var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
+            if (run is null)
+            {
+                return new EntryOutcome(Preconditions.NotFound(), "notFound");
+            }
+
+            var entry = await db.LockAsync<InventoryEntry>(entryId, cancellationToken);
+            if (entry is null || entry.RunId != id)
+            {
+                return new EntryOutcome(Preconditions.NotFound(), "notFound");
+            }
+
+            if (Preconditions.Check(request, entry.RowVersion) is { } stale)
+            {
+                return new EntryOutcome(stale, "entryChanged");
+            }
+
+            if (run.Status != InventoryStatus.Open)
+            {
+                return new EntryOutcome(Refusal("notOpen"), "notOpen");
+            }
+
+            articleId = entry.ArticleId;
+
+            // With "Bewertung merken" the article row is locked until commit, so the article ETag checked by the remember step holds for the write.
+            var article = input.RememberValuation
+                ? await db.LockAsync<Article>(entry.ArticleId, cancellationToken)
+                : await db.Articles.FirstOrDefaultAsync(a => a.Id == entry.ArticleId, cancellationToken);
+            if (article is null)
+            {
+                return new EntryOutcome(Preconditions.NotFound(), "articleNotFound");
+            }
+
+            await db.Entry(article).Reference(a => a.Vendor).LoadAsync(cancellationToken);
+            var defaultValuation = Valuation.DefaultFor(article).Value;
+            var revalued = 0;
+
+            if (input.RememberValuation)
+            {
+                // The other entries are revalued; this entry is left out here, it takes the entered valuation below.
+                if (await RememberValuationAsync(context, db, loggers, time, article, input.Valuation, input.ArticleEtag, entryId, cancellationToken) is not { } count)
+                {
+                    return new EntryOutcome(null, "articleChanged", ArticleChanged: true);
+                }
+
+                revalued = count;
+            }
+
+            entry.Quantity = input.Quantity;
+            entry.Valuation = input.Valuation;
+            entry.IsValuationAdjusted = Valuation.IsAdjusted(input.Valuation, defaultValuation, input.RememberValuation);
+            entry.LastChangedAt = now;
+            entry.LastChangedById = actor.Id;
+            entry.LastChangedByName = actor.DisplayName;
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return new EntryOutcome(Preconditions.PreconditionFailed(), "entryChanged");
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return new EntryOutcome(null, "saved", Revalued: revalued);
+        });
+
+        InventoryLog.EntryChanged(logger, id, outcome.Logged);
+        db.ChangeTracker.Clear();
+        if (outcome.ArticleChanged)
+        {
+            return await ArticleChangedAsync(context, db, articleId, cancellationToken);
+        }
+
+        if (outcome.Refusal is { } refusal)
+        {
+            return await WithCurrentEntry(context, db, entryId, refusal, manage, cancellationToken);
+        }
+
+        var saved = InventoryEntrySavedResponse.From(await ReadEntryAsync(db, entryId, manage, cancellationToken), outcome.Revalued);
+        context.Response.Headers.ETag = saved.Etag;
+        return Results.Ok(saved);
+    }
+
+    private static async Task<IResult> DeleteEntry(Guid id, Guid entryId, HttpContext context, KilianDbContext db, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        var manage = CanManage(context, loggers);
+        if (await VisibleRunStatus(db, id, manage, cancellationToken) is null)
+        {
+            return Preconditions.NotFound();
+        }
+
+        if (await EntryPreconditions(context, db, id, entryId, manage, cancellationToken) is { } preconditionRefusal)
+        {
+            return preconditionRefusal;
+        }
+
+        var logger = loggers.CreateLogger(LogCategory);
+
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
+            if (run is null)
+            {
+                return new EntryOutcome(Preconditions.NotFound(), "notFound");
+            }
+
+            var entry = await db.LockAsync<InventoryEntry>(entryId, cancellationToken);
+            if (entry is null || entry.RunId != id)
+            {
+                return new EntryOutcome(Preconditions.NotFound(), "notFound");
+            }
+
+            if (Preconditions.Check(context.Request, entry.RowVersion) is { } stale)
+            {
+                return new EntryOutcome(stale, "entryChanged");
+            }
+
+            if (run.Status != InventoryStatus.Open)
+            {
+                return new EntryOutcome(Refusal("notOpen"), "notOpen");
+            }
+
+            db.InventoryEntries.Remove(entry);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return new EntryOutcome(Preconditions.PreconditionFailed(), "entryChanged");
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return new EntryOutcome(null, "deleted");
+        });
+
+        InventoryLog.EntryDeleted(logger, id, outcome.Logged);
+        if (outcome.Refusal is { } refusal)
+        {
+            return await WithCurrentEntry(context, db, entryId, refusal, manage, cancellationToken);
+        }
+
+        return Results.NoContent();
     }
 
     // ------------------------------------------------------------------ list
@@ -502,6 +699,96 @@ public static class InventoryEntryEndpoints
     }
 
     // ------------------------------------------------------------------ shared pieces
+
+    /// <summary>
+    /// The 404, 428 and 412 refusals of an entry write from a fresh read, before the body is read (research R4): the entry must be in the run,
+    /// <c>If-Match</c> must be a strong ETag and must match. <c>null</c> when the request may go on.
+    /// </summary>
+    private static async Task<IResult?> EntryPreconditions(HttpContext context, KilianDbContext db, Guid runId, Guid entryId, bool manage, CancellationToken cancellationToken)
+    {
+        var rowVersion = await db.InventoryEntries.AsNoTracking()
+            .Where(e => e.Id == entryId && e.RunId == runId)
+            .Select(e => e.RowVersion)
+            .FirstOrDefaultAsync(cancellationToken);
+        return Preconditions.Check(context.Request, rowVersion) is { } refusal
+            ? await WithCurrentEntry(context, db, entryId, refusal, manage, cancellationToken)
+            : null;
+    }
+
+    /// <summary>Replaces a plain 412 by the 412 whose body is the current entry (the <c>EntryPreconditionFailed</c> response); every other refusal stays as it is.</summary>
+    private static async Task<IResult> WithCurrentEntry(HttpContext context, KilianDbContext db, Guid entryId, IResult refusal, bool manage, CancellationToken cancellationToken)
+    {
+        if (refusal is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status412PreconditionFailed })
+        {
+            return refusal;
+        }
+
+        if (!await db.InventoryEntries.AsNoTracking().AnyAsync(e => e.Id == entryId, cancellationToken))
+        {
+            return Preconditions.NotFound();
+        }
+
+        var current = await ReadEntryAsync(db, entryId, manage, cancellationToken);
+        context.Response.Headers.ETag = current.Etag;
+        return Results.Json(current, statusCode: StatusCodes.Status412PreconditionFailed);
+    }
+
+    /// <summary>
+    /// "Bewertung merken": the article takes the entered valuation and its history records the change; when its default valuation changed, the
+    /// open runs' entries that are not adjusted take the new default, except <paramref name="exceptEntryId"/>. The caller holds the article's row
+    /// lock until commit. Returns the number of entries revalued, or <c>null</c> when <paramref name="articleEtag"/> is stale (nothing written).
+    /// </summary>
+    private static async Task<int?> RememberValuationAsync(
+        HttpContext context,
+        KilianDbContext db,
+        ILoggerFactory loggers,
+        TimeProvider time,
+        Article article,
+        decimal valuation,
+        string? articleEtag,
+        Guid? exceptEntryId,
+        CancellationToken cancellationToken)
+    {
+        if (!ETags.TryParse(articleEtag, out var expected) || !article.RowVersion.AsSpan().SequenceEqual(expected))
+        {
+            return null;
+        }
+
+        await db.Entry(article).Reference(a => a.Category).LoadAsync(cancellationToken);
+        await db.Entry(article.Category!).Reference(c => c.Parent).LoadAsync(cancellationToken);
+        await db.Entry(article).Collection(a => a.Eans).LoadAsync(cancellationToken);
+
+        var before = ArticleEndpoints.Copy(article);
+        article.Valuation = valuation;
+        var changes = ArticleHistory.Changed(before, article);
+        if (changes.Count > 0)
+        {
+            db.HistoryEntries.Add(ArticleEndpoints.NewEntry(context, loggers, time, article.Id, HistoryEvent.Changed, changes));
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return Valuation.DefaultChanged(before, article)
+            ? await Valuation.RevalueOpenRunsAsync(db, article.Id, valuation, cancellationToken, exceptEntryId)
+            : 0;
+    }
+
+    /// <summary>412 <c>articleChanged</c>: the article changed since the lookup; the body is the current article, the client shows it and asks again.</summary>
+    private static async Task<IResult> ArticleChangedAsync(HttpContext context, KilianDbContext db, Guid articleId, CancellationToken cancellationToken)
+    {
+        var current = await db.Articles.AsNoTracking()
+            .Include(a => a.Vendor)
+            .Include(a => a.Category!).ThenInclude(c => c.Parent)
+            .FirstOrDefaultAsync(a => a.Id == articleId, cancellationToken);
+        if (current is null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["articleId"] = ["notFound"] });
+        }
+
+        var body = InventoryArticleResponse.From(current);
+        context.Response.Headers.ETag = body.Etag;
+        context.Response.Headers[RefusalHeader] = "articleChanged";
+        return Results.Json(body, statusCode: StatusCodes.Status412PreconditionFailed);
+    }
 
     /// <summary>The status of a run the caller may see: <c>null</c> when the run is missing, or closed or booked for a caller without <c>inventory.manage</c>.</summary>
     private static async Task<InventoryStatus?> VisibleRunStatus(KilianDbContext db, Guid id, bool manage, CancellationToken cancellationToken)

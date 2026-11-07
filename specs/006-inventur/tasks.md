@@ -162,13 +162,13 @@ description: "Task list for the inventory count (Inventur)"
 
 ### Tests for User Story 4
 
-- [ ] T045 [P] [US4] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Inventory/EntryChangeTests.cs`: `updateInventoryEntry` with `If-Match` (428, 412 with the current entry), validation as on create, adjusted flag set/cleared, `rememberValuation` as in T038; `deleteInventoryEntry` with `If-Match`; both refused with 409 `notOpen` on closed and booked runs; Users may change and delete any person's entries of open runs; the run's `articleCount`/`inventoryValue` follow. — Model: Haiku
+- [X] T045 [P] [US4] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Inventory/EntryChangeTests.cs`: `updateInventoryEntry` with `If-Match` (428, 412 with the current entry), validation as on create, adjusted flag set/cleared, `rememberValuation` as in T038; `deleteInventoryEntry` with `If-Match`; both refused with 409 `notOpen` on closed and booked runs; Users may change and delete any person's entries of open runs; the run's `articleCount`/`inventoryValue` follow. — Model: Haiku
 - [X] T046 [P] [US4] Write failing Vitest tests `frontend/tests/unit/inventory/EntryTable.actions.test.tsx`: pencil "Eintrag {Artikel} bearbeiten" opens the count dialog with count (focused, selected) and valuation, Enter saves; bin "Eintrag {Artikel} löschen" asks "Eintrag „{Artikel}“ ({Anzahl}) löschen?" and deletes; 412 → "changed in the meantime" message and reload; focus back in the EAN field after both; no actions on closed/booked runs with the notes of the UI contract; zero axe violations. — Model: Haiku
 - [X] T047 [P] [US4] Write the failing E2E journey `frontend/tests/e2e/inventory-us4-entries.spec.ts` (quickstart scenario 5): edit and delete by keyboard, two-browser conflict, list values updated; axe and overflow at 360 and 1280 px. — Model: Haiku
 
 ### Implementation for User Story 4
 
-- [ ] T048 [US4] Implement `updateInventoryEntry` and `deleteInventoryEntry` in `backend/src/Kilian.Api/Inventory/InventoryEntryEndpoints.cs` (reuse the remember/revalue path of T042, run status check under the run lock, ETags, stamps); run T024. Until T045 passes. — Model: Haiku
+- [X] T048 [US4] Implement `updateInventoryEntry` and `deleteInventoryEntry` in `backend/src/Kilian.Api/Inventory/InventoryEntryEndpoints.cs` (reuse the remember/revalue path of T042, run status check under the run lock, ETags, stamps); run T024. Until T045 passes. — Model: Haiku
 - [X] T049 [US4] Add the edit and delete actions to `frontend/src/sections/inventory/EntryTable.tsx` and the edit mode of `CountDialog.tsx`, until T046 passes. — Model: Haiku
 
 **Checkpoint**: US4 independently testable (quickstart scenario 5).

@@ -479,6 +479,7 @@ public static class OpenApiExtensions
                     foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                     {
                         if (operation.OperationId is "createInventoryRun" or "updateInventoryRun" or "deleteInventoryRun" or "closeInventoryRun" or "reopenInventoryRun" or "scanInventoryEntry"
+                                or "updateInventoryEntry" or "deleteInventoryEntry"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -488,6 +489,25 @@ public static class OpenApiExtensions
                                     Schema = new OpenApiSchema
                                     {
                                         OneOf = [new OpenApiSchemaReference("ValidationProblemDetails", document), new OpenApiSchemaReference("InventoryRefusal", document)],
+                                    },
+                                },
+                            };
+                        }
+                    }
+
+                    // A stale entry is refused with the entry (or, for a stale "Bewertung merken", the article) as body (contract: EntryPreconditionFailed).
+                    foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                    {
+                        if (operation.OperationId is "updateInventoryEntry" or "deleteInventoryEntry"
+                            && operation.Responses?.TryGetValue("412", out var precondition) == true && precondition is OpenApiResponse preconditionResponse)
+                        {
+                            preconditionResponse.Content = new Dictionary<string, OpenApiMediaType>
+                            {
+                                ["application/json"] = new()
+                                {
+                                    Schema = new OpenApiSchema
+                                    {
+                                        OneOf = [new OpenApiSchemaReference("InventoryEntry", document), new OpenApiSchemaReference("InventoryArticle", document)],
                                     },
                                 },
                             };
@@ -614,6 +634,18 @@ public static class OpenApiExtensions
                         Content = new Dictionary<string, OpenApiMediaType>
                         {
                             ["application/json"] = new() { Schema = new OpenApiSchemaReference("InventoryEntryCreate", context.Document!) },
+                        },
+                    };
+                }
+
+                if (operation.OperationId == "updateInventoryEntry")
+                {
+                    operation.RequestBody = new OpenApiRequestBody
+                    {
+                        Required = true,
+                        Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/json"] = new() { Schema = new OpenApiSchemaReference("InventoryEntryInput", context.Document!) },
                         },
                     };
                 }

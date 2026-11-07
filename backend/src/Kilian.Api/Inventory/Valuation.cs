@@ -34,13 +34,17 @@ public static class Valuation
     /// <summary>
     /// Gives every entry of the article that is not adjusted and lies in an open run the new default valuation, in one set-based update.
     /// Returns the number of entries changed. The caller runs it in the transaction of the change of the article or of the entry.
+    /// <paramref name="exceptEntryId"/> leaves out the entry that is being saved with its own valuation, so it is not counted.
     /// </summary>
-    public static Task<int> RevalueOpenRunsAsync(KilianDbContext db, Guid articleId, decimal newDefault, CancellationToken cancellationToken = default)
+    public static Task<int> RevalueOpenRunsAsync(KilianDbContext db, Guid articleId, decimal newDefault, CancellationToken cancellationToken = default, Guid? exceptEntryId = null)
     {
         var openRuns = db.InventoryRuns.Where(r => r.Status == InventoryStatus.Open).Select(r => r.Id);
+        var entries = db.InventoryEntries.Where(e => e.ArticleId == articleId && !e.IsValuationAdjusted && openRuns.Contains(e.RunId));
+        if (exceptEntryId is { } except)
+        {
+            entries = entries.Where(e => e.Id != except);
+        }
 
-        return db.InventoryEntries
-            .Where(e => e.ArticleId == articleId && !e.IsValuationAdjusted && openRuns.Contains(e.RunId))
-            .ExecuteUpdateAsync(entries => entries.SetProperty(e => e.Valuation, newDefault), cancellationToken);
+        return entries.ExecuteUpdateAsync(set => set.SetProperty(e => e.Valuation, newDefault), cancellationToken);
     }
 }
