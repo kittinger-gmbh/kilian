@@ -22,9 +22,9 @@ podman run --rm --network kilian-net -e KILIAN_TEST_SQL="Server=kilian-sql,1433;
 Expected: all green, including the following.
 
 - `Kilian.Api.UnitTests/Labels`:
-  - price vectors ("€ 9,90", "€ 1.234,50", "€ 99.999,99");
+  - price vectors ("€ 9,90", "€ 1.234,50", "€ 9.999,99");
   - EAN-13 and EAN-8 module patterns (GS1 examples);
-  - golden 300 × 300 px PBM images for "4006381333931 / 9,90", "96385074 / 1.234,50" and "2100000000012 / 99.999,99",
+  - golden 300 × 300 px PBM images for "4006381333931 / 9,90", "96385074 / 1.234,50" and "2100000000012 / 9.999,99",
     with nothing drawn outside the 1 mm safe area;
   - the decoder reads every golden image back to its EAN;
   - job document: format block, one entry per item in order, copies, gzip;

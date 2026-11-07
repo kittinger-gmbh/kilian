@@ -22,14 +22,14 @@ public sealed class LabelRendererTests
     {
         { "4006381333931", "9.90", "ean13-4006381333931-price-9-90.pbm" },
         { "96385074", "1234.50", "ean8-96385074-price-1234-50.pbm" },
-        { "2100000000012", "99999.99", "ean13-2100000000012-price-99999-99.pbm" },
+        { "2100000000012", "9999.99", "ean13-2100000000012-price-9999-99.pbm" },
     };
 
     public static TheoryData<string, string> Inputs => new()
     {
         { "4006381333931", "9.90" },
         { "96385074", "1234.50" },
-        { "2100000000012", "99999.99" },
+        { "2100000000012", "9999.99" },
     };
 
     [Theory]
@@ -67,11 +67,15 @@ public sealed class LabelRendererTests
     [Fact]
     public void WidestPrice_FitsTheSafeAreaAndStillReadsBack()
     {
-        // "€ 99.999,99" is the widest price the label can carry.
-        var pbm = Render("2100000000012", "99999.99");
+        // "€ 9.999,99" is the widest price the label can carry (LabelPrice.Max); 4444,44 has the widest digits.
+        var pbm = Render("2100000000012", "9999.99");
 
         AssertInsideSafeMargin(pbm);
         Assert.Equal("2100000000012", EanImageDecoder.Decode(pbm));
+
+        var widestDigits = Render("2100000000012", "4444.44");
+        AssertInsideSafeMargin(widestDigits);
+        Assert.Equal("2100000000012", EanImageDecoder.Decode(widestDigits));
     }
 
     [Fact]

@@ -7,7 +7,7 @@ Renders the characters 0-9, euro sign, comma, period and space from DejaVu Sans 
   podman run --rm -v "$PWD":/work -w /work docker.io/library/python:3 sh -c \
     "apt-get update -qq && apt-get install -y -qq fonts-dejavu-core >/dev/null && pip install -q pillow && python tools/labels/make_glyphs.py"
 
-Sizes: digits line 2.2 mm em (26 px), price line 4 mm em (47 px). Glyphs are trimmed horizontally to their ink; all glyphs of a set
+Sizes: digits line 2.2 mm em (26 px), price line 4,5 mm em (53 px; the widest price is "€ 9.999,99"). Glyphs are trimmed horizontally to their ink; all glyphs of a set
 share one cell height, so the renderer only top-aligns them. The space is an empty glyph of fixed width.
 """
 import sys
@@ -24,7 +24,7 @@ THRESHOLD = 110  # grey value (0 = black) below which a pixel becomes ink; sligh
 SETS = [
     # (C# name, font file, em size in mm, space width as a fraction of the em)
     ("Digits", "DejaVuSans.ttf", 2.2, 0.30),
-    ("Price", "DejaVuSans-Bold.ttf", 4.0, 0.30),
+    ("Price", "DejaVuSans-Bold.ttf", 4.5, 0.30),
 ]
 
 NOTICE = """\

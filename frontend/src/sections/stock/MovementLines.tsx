@@ -308,6 +308,9 @@ export function MovementLines(props: MovementLinesProps) {
         case "noEan":
           onPrintMessage(failed(t("labels.line.noEan")));
           break;
+        case "priceTooHigh":
+          onPrintMessage(failed(t("labels.priceTooHigh")));
+          break;
         default:
           onPrintMessage(failed(labelNetworkErrorText()));
       }

@@ -56,6 +56,7 @@ This is a native `<dialog>` following section 5, as a form dialog.
   | `failed` | stays open with the count, `role="alert"` above the buttons | — |
   | `unknown` | stays open, `role="alert"` | — |
   | 409 `noEan` | stays open, `role="alert"` "Für Etiketten wird eine EAN benötigt." | — |
+  | 409 `priceTooHigh` | stays open, `role="alert"` "Der Verkaufspreis ist zu hoch für das Etikett (höchstens € 9.999,99)." | — |
   | network / 5xx | stays open, `role="alert"` "Die Etiketten konnten nicht gedruckt werden. Bitte versuchen Sie es erneut." | — |
 
   Failure texts (`labelTexts.ts`) are "Die Etiketten konnten nicht gedruckt werden: " followed by the reason:

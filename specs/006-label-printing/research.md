@@ -155,7 +155,7 @@ relay** (option 2 of the spec's input, through a managed relay rather than throu
       stay whole dots on paper. This is the main lever for SC-004.
     - Bar height ≈ 10 mm; guard bars 5 modules longer.
   - **Digits** under the bars in the usual EAN grouping ("4 006381 333931", "9638 5074"), about 2,2 mm high.
-  - **Price** under the digits, about 4 mm high and bold, centred: "€ 9,90" up to "€ 99.999,99" (edge case). The width
+  - **Price** under the digits, about 4,5 mm em (glyphs about 4 mm high) and bold, centred: "€ 9,90" up to "€ 9.999,99" (`LabelPrice.Max`; a higher price is refused with 409 `priceTooHigh`). The width
     of the longest price is a unit test.
   - **Glyphs**: only `0–9`, `€`, `,`, `.` and space are needed. They are stored as bitmap glyph tables in
     `LabelGlyphs.cs` in two sizes. The tables are generated once from **DejaVu Sans / DejaVu Sans Bold** (Bitstream Vera

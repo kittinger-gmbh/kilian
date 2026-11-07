@@ -1065,7 +1065,7 @@ export interface components {
         };
         LabelPrintRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "articleNotFound" | "noEan" | "jobIdReused";
+            code: "articleNotFound" | "noEan" | "priceTooHigh" | "jobIdReused";
             /** Format: uuid */
             articleId?: string;
         };

@@ -56,6 +56,9 @@ export function useLabelPrint(): UseLabelPrint {
         if (error instanceof ConflictError && error.code === "noEan") {
           return { status: "noEan", articleId: error.articleId };
         }
+        if (error instanceof ConflictError && error.code === "priceTooHigh") {
+          return { status: "priceTooHigh", articleId: error.articleId };
+        }
         return { status: "error" };
       } finally {
         running.current = false;

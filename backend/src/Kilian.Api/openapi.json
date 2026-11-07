@@ -6413,6 +6413,7 @@
                 "enum": [
                   "articleNotFound",
                   "noEan",
+                  "priceTooHigh",
                   "jobIdReused"
                 ],
                 "type": "string"

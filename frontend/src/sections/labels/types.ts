@@ -18,5 +18,7 @@ export type LabelPrintOutcome =
   | { status: "unknown"; articleCount: number; labelCount: number }
   /** 409 `noEan`: the article has no main EAN (any more). */
   | { status: "noEan"; articleId?: string }
+  /** 409 `priceTooHigh`: the selling price is above the highest price a label can carry (9.999,99). */
+  | { status: "priceTooHigh"; articleId?: string }
   /** Network error, 5xx or any other refusal. */
   | { status: "error" };

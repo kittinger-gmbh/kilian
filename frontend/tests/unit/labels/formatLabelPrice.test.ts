@@ -9,7 +9,7 @@ describe("formatLabelPrice", () => {
   it.each([
     [9.9, "€ 9,90"],
     [1234.5, "€ 1.234,50"],
-    [99999.99, "€ 99.999,99"],
+    [9999.99, "€ 9.999,99"],
     [0.5, "€ 0,50"],
   ])("formats %s as %s", (price, expected) => {
     expect(formatLabelPrice(price)).toBe(expected);

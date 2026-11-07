@@ -101,6 +101,22 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
     }
 
     [Fact]
+    public async Task PriceAboveTheLabelMaximum_Returns409PriceTooHighWithArticleId()
+    {
+        var admin = Admin();
+        var seed = await _api.SeedMasterData(admin);
+        var fits = await _api.CreateArticle(admin, seed, sellingPrice: 9999.99m);
+        var tooHigh = await _api.CreateArticle(admin, seed, sellingPrice: 10000m);
+
+        var response = await LabelApi.Print(admin, Guid.NewGuid(), (fits.Id, 1), (tooHigh.Id, 1));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await LabelApi.ReadJson(response);
+        Assert.Equal("priceTooHigh", problem.GetProperty("code").GetString());
+        Assert.Equal(tooHigh.Id.ToString(), problem.GetProperty("articleId").GetString());
+    }
+
+    [Fact]
     public async Task UnknownArticle_Returns404ArticleNotFoundWithArticleId()
     {
         var admin = Admin();

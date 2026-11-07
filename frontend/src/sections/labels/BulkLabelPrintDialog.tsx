@@ -157,6 +157,9 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
       case "noEan":
         setPrintError(t("labels.dialog.noEan"));
         return;
+      case "priceTooHigh":
+        setPrintError(t("labels.priceTooHigh"));
+        return;
       default:
         setPrintError(labelNetworkErrorText());
     }

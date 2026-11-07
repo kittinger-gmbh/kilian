@@ -552,7 +552,7 @@ public static class OpenApiExtensions
                     Required = new HashSet<string> { "code" },
                     Properties = new Dictionary<string, IOpenApiSchema>
                     {
-                        ["code"] = EnumSchema(["articleNotFound", "noEan", "jobIdReused"]),
+                        ["code"] = EnumSchema(["articleNotFound", "noEan", "priceTooHigh", "jobIdReused"]),
                         ["articleId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
                     },
                 },

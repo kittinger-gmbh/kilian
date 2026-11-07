@@ -94,7 +94,7 @@ A shipment from "Dekowelt" is being entered in "Lieferung erfassen". The User ha
 
 ### Edge Cases
 
-- The gross selling price is 1.234,50: the label shows "€ 1.234,50" (German number format, thousands separator, two decimals). The largest allowed price (99.999,99) still fits on the label legibly.
+- The gross selling price is 1.234,50: the label shows "€ 1.234,50" (German number format, thousands separator, two decimals). The label carries prices up to 9.999,99 (the price glyphs are about 4,5 mm high and the widest price still fits the safe area); an article with a higher gross selling price cannot be printed: the request is refused (409 `priceTooHigh`) and the user is told the price is too high for the label.
 - The article was changed by someone else since the details page or delivery was opened (new price or main EAN): the labels show the values at the moment of printing, and the dialog shows those current values before confirming.
 - The article is deactivated: labels can still be printed (deactivation is display logic only, feature 004).
 - The main EAN is an EAN-8: it is printed as an EAN-8 barcode; EAN-13 (including UPC-A codes stored with a leading 0 and custom EANs) as EAN-13.

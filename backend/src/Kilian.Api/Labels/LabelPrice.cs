@@ -9,6 +9,9 @@ namespace Kilian.Api.Labels;
 /// </summary>
 public static class LabelPrice
 {
+    /// <summary>The highest price a label can carry: "€ 9.999,99" is the widest line the price glyphs fit into the safe area.</summary>
+    public const decimal Max = 9999.99m;
+
     private static readonly NumberFormatInfo DeDe = new()
     {
         NumberDecimalSeparator = ",",

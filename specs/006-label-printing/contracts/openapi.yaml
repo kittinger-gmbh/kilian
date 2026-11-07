@@ -32,7 +32,7 @@ paths:
       summary: Print labels for one or more articles as one job and wait for the outcome
       description: |
         Permission `labels.print`, from any device (FR-016a). Order of checks: body (400), articles
-        exist (404 `articleNotFound`), each has a main EAN (409 `noEan`), `jobId` reuse (see below). Then the
+        exist (404 `articleNotFound`), each has a main EAN (409 `noEan`), each gross selling price is at most 9.999,99 (409 `priceTooHigh`), `jobId` reuse (see below). Then the
         main EAN and gross selling price of each article are read and snapshotted, the job is stored and the
         connector is rung. The request waits for the outcome (research R9): at most about 20 s.
 
@@ -70,7 +70,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/LabelPrintRefusal" }
         "409":
-          description: "`noEan` or `jobIdReused`; nothing printed"
+          description: "`noEan`, `priceTooHigh` or `jobIdReused`; nothing printed"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/LabelPrintRefusal" }
@@ -188,8 +188,8 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [articleNotFound, noEan, jobIdReused] }
-            articleId: { type: string, format: uuid, description: "`articleNotFound`, `noEan`: the first such article in request order" }
+            code: { type: string, enum: [articleNotFound, noEan, priceTooHigh, jobIdReused] }
+            articleId: { type: string, format: uuid, description: "`articleNotFound`, `noEan`, `priceTooHigh`: the first such article in request order" }
     ConnectorNegotiation:
       type: object
       required: [url]

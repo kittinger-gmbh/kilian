@@ -150,6 +150,9 @@ export function LabelPrintDialog({
       case "noEan":
         setError({ text: t("labels.dialog.noEan"), field: false });
         return;
+      case "priceTooHigh":
+        setError({ text: t("labels.priceTooHigh"), field: false });
+        return;
       default:
         setError({ text: labelNetworkErrorText(), field: false });
     }

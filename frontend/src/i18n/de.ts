@@ -914,6 +914,7 @@ export const de = {
   "labels.dialog.title": "Etiketten drucken",
   "labels.dialog.mainEan": "Haupt-EAN: {ean}",
   "labels.dialog.price": "Preis auf dem Etikett: {price}",
+  "labels.priceTooHigh": "Der Verkaufspreis ist zu hoch für das Etikett (höchstens € 9.999,99).",
   "labels.dialog.noEan": "Für Etiketten wird eine EAN benötigt.",
   "labels.dialog.loadFailed": "Der Artikel konnte nicht geladen werden.",
   "labels.dialog.count": "Anzahl Etiketten",

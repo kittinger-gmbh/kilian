@@ -72,6 +72,11 @@ public sealed class LabelPrintService(
             return Refused(request.JobId, StatusCodes.Status409Conflict, "noEan", withoutEan.ArticleId);
         }
 
+        if (request.Items.FirstOrDefault(item => articles[item.ArticleId].SellingPrice > LabelPrice.Max) is { } tooExpensive)
+        {
+            return Refused(request.JobId, StatusCodes.Status409Conflict, "priceTooHigh", tooExpensive.ArticleId);
+        }
+
         var hash = Hash(request.Items);
         var articleCount = request.Items.Count;
         var labelCount = request.Items.Sum(item => item.Count);

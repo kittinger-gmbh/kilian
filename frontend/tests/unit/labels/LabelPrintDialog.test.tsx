@@ -299,6 +299,11 @@ describe("LabelPrintDialog", () => {
       "Für Etiketten wird eine EAN benötigt.",
     ],
     [
+      "409 priceTooHigh",
+      () => Promise.resolve(json(409, { status: 409, code: "priceTooHigh", articleId: ID })),
+      "Der Verkaufspreis ist zu hoch für das Etikett (höchstens € 9.999,99).",
+    ],
+    [
       "5xx",
       () => Promise.resolve(json(500, { status: 500, title: "Fehler" })),
       "Die Etiketten konnten nicht gedruckt werden. Bitte versuchen Sie es erneut.",

@@ -131,7 +131,7 @@ history (FR-017).
 |---|---|---|
 | Barcode | `Items[i].ean` (snapshot of the main EAN) | EAN-13 when 13 digits, EAN-8 when 8 (R4) |
 | Digits | same | EAN-13 "4 006381 333931", EAN-8 "9638 5074" |
-| Price | `Items[i].price` (snapshot of `Articles.SellingPrice`) | `LabelPrice.Format`: "€ " + `de-DE` `N2` ("€ 9,90", "€ 1.234,50", "€ 99.999,99") |
+| Price | `Items[i].price` (snapshot of `Articles.SellingPrice`) | `LabelPrice.Format`: "€ " + `de-DE` `N2` ("€ 9,90", "€ 1.234,50", "€ 9.999,99") |
 
 Rendered as a 1-bit image of the label format `S0929120`: 300 × 300 px (25,4 × 25,4 mm at 300 dpi), 1 mm safe area,
 encoded as binary PBM (R4). KILIAN holds no printer settings: placement on the LW450 (`DotTab`, `TopOffsetLines`,
@@ -162,7 +162,7 @@ Full schemas are in [contracts/openapi.yaml](./contracts/openapi.yaml).
 - `LabelPrintRequest`: `{ jobId: uuid, items: [{ articleId: uuid, count: 1–50 }] (1–500, unique articleId) }`.
 - `LabelPrintResult`: `{ outcome: sent | failed | unknown, reason?: printerOffline | printerPaused | paperOut |
   printerError | notReached, articleCount, labelCount }`.
-- `LabelPrintRefusal` (404/409): `code`: `articleNotFound` (404), `noEan` (409), `jobIdReused` (409); plus
+- `LabelPrintRefusal` (404/409): `code`: `articleNotFound` (404), `noEan` (409), `priceTooHigh` (409, selling price above 9.999,99), `jobIdReused` (409); plus
   `articleId` for the article codes.
 - Connector: `ConnectorNegotiation` `{ url }`; `LabelJobDocument` `{ format: { widthMm, heightMm, dpi }, labels: [{ copies,
   image (base64 PBM) }] }`, gzip; `ConnectorJobResult` `{ outcome: sent | failed, reason? }`.
