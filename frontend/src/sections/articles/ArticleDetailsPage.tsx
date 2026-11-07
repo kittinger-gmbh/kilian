@@ -103,6 +103,17 @@ export function ArticleDetailsPage() {
       });
       return false;
     }
+    if (result.kind === "hasInventoryEntries") {
+      setPending(null);
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
+          { name: article.name, count: result.count },
+        ),
+      });
+      return false;
+    }
     if (result.kind === "hasStock") {
       setPending(null);
       setMessage({

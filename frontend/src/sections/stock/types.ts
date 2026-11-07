@@ -24,11 +24,7 @@ export type StockMovement = components["schemas"]["StockMovement"];
 export type StockMovementLine = components["schemas"]["StockMovementLine"];
 export type StockMovementCreate = components["schemas"]["StockMovementCreate"];
 export type StockMovementDocument = components["schemas"]["StockMovementDocument"];
-export type StockMovementListItem = components["schemas"]["StockMovementListItem"] & {
-  /** The effective time of a booking (its Stichzeitpunkt); the list item's `date` is the same instant for a booking. */
-  effectiveAt?: string | null;
-  inventoryRun?: InventoryRunRef | null;
-};
+export type StockMovementListItem = components["schemas"]["StockMovementListItem"];
 export type StockMovementList = components["schemas"]["StockMovementList"];
 /** One line of a save body (`StockMovementDocument["lines"]`). */
 export type StockMovementDocumentLine = StockMovementDocument["lines"][number];

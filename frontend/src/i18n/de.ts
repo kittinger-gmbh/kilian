@@ -45,6 +45,10 @@ export const de = {
     "„{name}“ hat {count} abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
   "articles.hasStockMovements.one":
     "„{name}“ hat 1 abgeschlossene Lagerbewegung und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+  "articles.hasInventoryEntries":
+    "„{name}“ wurde in {count} Inventurzählungen erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
+  "articles.hasInventoryEntries.one":
+    "„{name}“ wurde in einer Inventurzählung erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
   "articles.search.title": "Erweiterte Suche",
   "articles.search.name": "Name enthält",
   "articles.search.name.hint": "Alle Wörter müssen vorkommen, in beliebiger Reihenfolge.",

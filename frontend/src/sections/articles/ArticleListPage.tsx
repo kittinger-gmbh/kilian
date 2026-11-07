@@ -93,7 +93,8 @@ export function ArticleListPage() {
       result.kind !== "conflict" &&
       result.kind !== "gone" &&
       result.kind !== "hasStock" &&
-      result.kind !== "hasStockMovements"
+      result.kind !== "hasStockMovements" &&
+      result.kind !== "hasInventoryEntries"
     ) {
       return true;
     }
@@ -113,6 +114,14 @@ export function ArticleListPage() {
         tone: "error",
         text: t(
           result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
+          { name: article.name, count: result.count },
+        ),
+      });
+    } else if (result.kind === "hasInventoryEntries") {
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
           { name: article.name, count: result.count },
         ),
       });

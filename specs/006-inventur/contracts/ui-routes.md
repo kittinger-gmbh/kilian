@@ -188,6 +188,7 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
 
 | Code | German text |
 |---|---|
+| `hasInventoryEntries` (article delete, 409) | "„{Artikel}“ wurde in {n} Inventurzählungen erfasst und kann nicht gelöscht werden. Bitte deaktivieren." (singular for 1: "„{Artikel}“ wurde in einer Inventurzählung erfasst und kann nicht gelöscht werden. Bitte deaktivieren.") |
 | `runExists` | "Für „{Lagerort}“ gibt es bereits die Inventur zum {Datum}." |
 | `dateNotAfterBooked` | "Der Stichtag muss nach dem {Datum} liegen, dem Stichtag der letzten ausgebuchten Inventur für „{Lagerort}“." |
 | `locked` | "Ort und Stichtag sind festgelegt, sobald gezählt wurde." |
