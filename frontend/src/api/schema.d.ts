@@ -776,6 +776,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-runs/{id}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Auto mode: add one piece by EAN */
+        post: operations["scanInventoryEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-runs/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entries, newest first, 25 per page */
+        get: operations["listInventoryEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -1059,6 +1093,51 @@ export interface components {
         };
         /** @enum {string} */
         HistoryEvent: "Created" | "Changed" | "Deactivated" | "Reactivated" | "Deleted" | "Finalized" | "Closed" | "Reopened" | "Booked";
+        InventoryEntry: {
+            /** Format: uuid */
+            id: string;
+            article: components["schemas"]["InventoryEntryArticle"];
+            vendor: components["schemas"]["VendorRef"];
+            buyingPrice: components["schemas"]["Money"];
+            valuation: components["schemas"]["Money"];
+            isValuationAdjusted: boolean;
+            quantity: components["schemas"]["Quantity"];
+            created: components["schemas"]["ChangeStamp"];
+            lastChanged: components["schemas"]["ChangeStamp"];
+            etag: string;
+        };
+        InventoryEntryArticle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+        };
+        InventoryEntryPage: {
+            items: components["schemas"]["InventoryEntry"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            pageCount: number | string;
+            /** Format: int32 */
+            matchCount: number | string;
+        };
+        InventoryEntrySaved: {
+            /** Format: uuid */
+            id: string;
+            article: components["schemas"]["InventoryEntryArticle"];
+            vendor: components["schemas"]["VendorRef"];
+            buyingPrice: components["schemas"]["Money"];
+            valuation: components["schemas"]["Money"];
+            isValuationAdjusted: boolean;
+            quantity: components["schemas"]["Quantity"];
+            created: components["schemas"]["ChangeStamp"];
+            lastChanged: components["schemas"]["ChangeStamp"];
+            etag: string;
+            /** Format: int32 */
+            revaluedCount: number | string;
+        };
         InventoryRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
             code: "runExists" | "dateNotAfterBooked" | "locked" | "booked" | "hasEntries" | "notOpen" | "notClosed" | "tooEarly" | "bookingChanged" | "noArticle" | "invalidEan";
@@ -6032,6 +6111,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    scanInventoryEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEntrySaved"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEntrySaved"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"] | components["schemas"]["InventoryRefusal"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["InventoryRefusal"];
+                };
+            };
+        };
+    };
+    listInventoryEntries: {
+        parameters: {
+            query?: {
+                /** @description Page number from 1 (25 rows per page); beyond the last page the last page is returned. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEntryPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
             /** @description Not Found */

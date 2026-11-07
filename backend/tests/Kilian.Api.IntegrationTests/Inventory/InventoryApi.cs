@@ -157,6 +157,30 @@ internal sealed class InventoryApi(KilianFactory factory)
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>One scan of the auto mode: <c>POST …/scans {entryId, ean}</c>.</summary>
+    public Task<HttpResponseMessage> Scan(HttpClient client, Guid runId, Guid entryId, string ean) =>
+        client.SendAsync(StockApi.Json(HttpMethod.Post, $"{RunsUrl}/{runId}/scans", new JsonObject
+        {
+            ["entryId"] = entryId.ToString(),
+            ["ean"] = ean,
+        }));
+
+    /// <summary>One page of the entries of a run (page 1 when <paramref name="page"/> is <c>null</c>).</summary>
+    public Task<HttpResponseMessage> ListEntries(HttpClient client, Guid runId, int? page = null) =>
+        client.GetAsync(page is { } number ? $"{RunsUrl}/{runId}/entries?page={number}" : $"{RunsUrl}/{runId}/entries");
+
+    /// <summary>Sets the stored "Bewertung" of an article directly (the article endpoints take it with US3).</summary>
+    public async Task SetArticleValuation(Guid articleId, decimal? valuation)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Articles SET Valuation = @valuation WHERE Id = @article";
+        command.Parameters.AddWithValue("@valuation", (object?)valuation ?? DBNull.Value);
+        command.Parameters.AddWithValue("@article", articleId);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
     /// <summary>Removes every entry of a run (directly, until the entry endpoints exist); returns the number removed.</summary>
     public async Task<int> DeleteEntries(Guid runId)
     {

@@ -73,6 +73,21 @@ public static class OpenApiExtensions
                     return "InventoryRun";
                 }
 
+                if (type.Type == typeof(Inventory.InventoryEntryResponse))
+                {
+                    return "InventoryEntry";
+                }
+
+                if (type.Type == typeof(Inventory.InventoryEntrySavedResponse))
+                {
+                    return "InventoryEntrySaved";
+                }
+
+                if (type.Type == typeof(Inventory.InventoryEntryPageResponse))
+                {
+                    return "InventoryEntryPage";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -363,6 +378,17 @@ public static class OpenApiExtensions
                     }
                 }
 
+                // Inventory entries (feature 006, US2): the valuation and the buying price are money, the quantity is a Quantity (contract).
+                foreach (var entrySchemaName in new[] { "InventoryEntry", "InventoryEntrySaved" })
+                {
+                    if (schemas.TryGetValue(entrySchemaName, out var entrySchema) && entrySchema is OpenApiSchema { Properties: { } inventoryEntryProperties })
+                    {
+                        inventoryEntryProperties["buyingPrice"] = new OpenApiSchemaReference("Money", document);
+                        inventoryEntryProperties["valuation"] = new OpenApiSchemaReference("Money", document);
+                        inventoryEntryProperties["quantity"] = new OpenApiSchemaReference("Quantity", document);
+                    }
+                }
+
                 if (schemas.ContainsKey("ProblemDetails") && schemas.ContainsKey("InventoryRunRef"))
                 {
                     schemas["InventoryRefusal"] = new OpenApiSchema
@@ -396,7 +422,7 @@ public static class OpenApiExtensions
                     // Refusals of a run write: a field error (ValidationProblemDetails) or an InventoryRefusal, both on 409.
                     foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                     {
-                        if (operation.OperationId is "createInventoryRun" or "updateInventoryRun" or "deleteInventoryRun" or "closeInventoryRun" or "reopenInventoryRun"
+                        if (operation.OperationId is "createInventoryRun" or "updateInventoryRun" or "deleteInventoryRun" or "closeInventoryRun" or "reopenInventoryRun" or "scanInventoryEntry"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -408,6 +434,19 @@ public static class OpenApiExtensions
                                         OneOf = [new OpenApiSchemaReference("ValidationProblemDetails", document), new OpenApiSchemaReference("InventoryRefusal", document)],
                                     },
                                 },
+                            };
+                        }
+                    }
+
+                    // An EAN the scan cannot use is an InventoryRefusal on 422 (contract: LookupMiss); nothing is saved.
+                    foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                    {
+                        if (operation.OperationId == "scanInventoryEntry"
+                            && operation.Responses?.TryGetValue("422", out var unprocessable) == true && unprocessable is OpenApiResponse unprocessableResponse)
+                        {
+                            unprocessableResponse.Content = new Dictionary<string, OpenApiMediaType>
+                            {
+                                ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("InventoryRefusal", document) },
                             };
                         }
                     }

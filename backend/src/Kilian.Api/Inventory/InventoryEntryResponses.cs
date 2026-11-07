@@ -1,0 +1,85 @@
+using Kilian.Api.Articles;
+using Kilian.Api.History;
+using Kilian.Api.Hosting;
+using Kilian.Api.Vendors;
+
+namespace Kilian.Api.Inventory;
+
+/// <summary>The <c>article</c> of an entry: the article as it is named in the count (a deactivated article stays counted).</summary>
+public sealed record InventoryEntryArticle(Guid Id, string Name, bool IsActive);
+
+/// <summary>
+/// The <c>InventoryEntry</c> schema (registered under that name in <c>OpenApiExtensions</c>): one counted article with the valuation used
+/// for it. The actor names are shown to <c>inventory.manage</c> only, like the run's stamps.
+/// </summary>
+public sealed record InventoryEntryResponse(
+    Guid Id,
+    InventoryEntryArticle Article,
+    VendorRef Vendor,
+    decimal BuyingPrice,
+    decimal Valuation,
+    bool IsValuationAdjusted,
+    decimal Quantity,
+    ChangeStamp Created,
+    ChangeStamp LastChanged,
+    string Etag)
+{
+    /// <param name="article">The entry's article with its vendor loaded.</param>
+    public static InventoryEntryResponse From(InventoryEntry entry, Article article, bool showActor) => new(
+        entry.Id,
+        new InventoryEntryArticle(article.Id, article.Name, article.IsActive),
+        VendorRef.From(article.Vendor!),
+        article.BuyingPrice,
+        entry.Valuation,
+        entry.IsValuationAdjusted,
+        entry.Quantity,
+        new ChangeStamp(entry.CreatedAt, showActor ? entry.CreatedByName : null),
+        new ChangeStamp(entry.LastChangedAt, showActor ? entry.LastChangedByName : null),
+        ETags.Format(entry.RowVersion));
+}
+
+/// <summary>
+/// The <c>InventoryEntrySaved</c> schema: the entry as stored, with <c>revaluedCount</c> (the other entries of open runs that took a
+/// remembered valuation; always 0 for a scan). The members are the entry's, flat, as the contract's allOf flattens them.
+/// </summary>
+public sealed record InventoryEntrySavedResponse(
+    Guid Id,
+    InventoryEntryArticle Article,
+    VendorRef Vendor,
+    decimal BuyingPrice,
+    decimal Valuation,
+    bool IsValuationAdjusted,
+    decimal Quantity,
+    ChangeStamp Created,
+    ChangeStamp LastChanged,
+    string Etag,
+    int RevaluedCount)
+{
+    public static InventoryEntrySavedResponse From(InventoryEntryResponse entry, int revaluedCount) => new(
+        entry.Id,
+        entry.Article,
+        entry.Vendor,
+        entry.BuyingPrice,
+        entry.Valuation,
+        entry.IsValuationAdjusted,
+        entry.Quantity,
+        entry.Created,
+        entry.LastChanged,
+        entry.Etag,
+        revaluedCount);
+}
+
+/// <summary>The <c>InventoryEntryPage</c> schema: one page of 25 entries, newest first, and the counts of the run.</summary>
+public sealed record InventoryEntryPageResponse(
+    IReadOnlyList<InventoryEntryResponse> Items,
+    int Page,
+    int PageSize,
+    int PageCount,
+    int MatchCount)
+{
+    /// <summary>Entries per page.</summary>
+    public const int Size = 25;
+
+    /// <summary>The number of pages for <paramref name="matchCount"/> entries: at least 1.</summary>
+    public static int PageCountOf(int matchCount) => Math.Max(1, (matchCount + Size - 1) / Size);
+}

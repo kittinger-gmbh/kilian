@@ -5556,6 +5556,155 @@
         }
       }
     },
+    "/api/inventory-runs/{id}/scans": {
+      "post": {
+        "tags": [
+          "InventoryEntryEndpoints"
+        ],
+        "summary": "Auto mode: add one piece by EAN",
+        "operationId": "scanInventoryEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntrySaved"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntrySaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InventoryRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inventory-runs/{id}/entries": {
+      "get": {
+        "tags": [
+          "InventoryEntryEndpoints"
+        ],
+        "summary": "Entries, newest first, 25 per page",
+        "operationId": "listInventoryEntries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number from 1 (25 rows per page); beyond the last page the last page is returned.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "getLiveness",
@@ -6631,6 +6780,181 @@
           "Booked"
         ],
         "type": "string"
+      },
+      "InventoryEntry": {
+        "required": [
+          "id",
+          "article",
+          "vendor",
+          "buyingPrice",
+          "valuation",
+          "isValuationAdjusted",
+          "quantity",
+          "created",
+          "lastChanged",
+          "etag"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "article": {
+            "$ref": "#/components/schemas/InventoryEntryArticle"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorRef"
+          },
+          "buyingPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "valuation": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "isValuationAdjusted": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "created": {
+            "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "lastChanged": {
+            "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "InventoryEntryArticle": {
+        "required": [
+          "id",
+          "name",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InventoryEntryPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "pageCount",
+          "matchCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryEntry"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "matchCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "InventoryEntrySaved": {
+        "required": [
+          "id",
+          "article",
+          "vendor",
+          "buyingPrice",
+          "valuation",
+          "isValuationAdjusted",
+          "quantity",
+          "created",
+          "lastChanged",
+          "etag",
+          "revaluedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "article": {
+            "$ref": "#/components/schemas/InventoryEntryArticle"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorRef"
+          },
+          "buyingPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "valuation": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "isValuationAdjusted": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "created": {
+            "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "lastChanged": {
+            "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "revaluedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "InventoryRefusal": {
         "allOf": [
@@ -8512,6 +8836,9 @@
     },
     {
       "name": "InventoryRunEndpoints"
+    },
+    {
+      "name": "InventoryEntryEndpoints"
     }
   ]
 }
