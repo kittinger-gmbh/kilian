@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
@@ -8,6 +9,7 @@ using Kilian.Api.StockLocations;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 
 namespace Kilian.Api.Inventory;
 
@@ -100,6 +102,30 @@ public static class InventoryRunEndpoints
             .WithMetadata(new IfMatchDocumentation())
             .RequireAuthorization(Permissions.InventoryManage);
 
+        group.MapGet("/{id:guid}/evaluation", GetEvaluation)
+            .WithName("getInventoryEvaluation")
+            .WithSummary("Counted against recorded stock, filtered and paged")
+            .Produces<InventoryEvaluationResponse>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithMetadata(new QueryDocumentation([
+                new QueryParameter("view", JsonSchemaType.String, "all (default), differences or missing."),
+                new QueryParameter("article", JsonSchemaType.String, "Contained in name or manufacturer number (at most 200 characters)."),
+                new QueryParameter("vendorId", JsonSchemaType.String, "Vendor id."),
+                new QueryParameter("calculationFactor", JsonSchemaType.Number, "Calculation factor."),
+                new QueryParameter("valueBasis", JsonSchemaType.String, "valuation or buyingPrice."),
+                new QueryParameter("stockFrom", JsonSchemaType.Number, "Stock, lower bound."),
+                new QueryParameter("stockTo", JsonSchemaType.Number, "Stock, upper bound."),
+                new QueryParameter("countedFrom", JsonSchemaType.Number, "Counted, lower bound."),
+                new QueryParameter("countedTo", JsonSchemaType.Number, "Counted, upper bound."),
+                new QueryParameter("differenceFrom", JsonSchemaType.Number, "Difference, lower bound."),
+                new QueryParameter("differenceTo", JsonSchemaType.Number, "Difference, upper bound."),
+                new QueryParameter("page", JsonSchemaType.Integer, "Page number from 1 (50 rows per page)."),
+            ]))
+            .RequireAuthorization(Permissions.InventoryView);
+
         group.MapGet("/{id:guid}/history", (Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
                 HistoryEndpoints.GetHistory(HistoryEntityType.InventoryRun, id, db, cancellationToken))
             .WithName("getInventoryRunHistory")
@@ -164,6 +190,175 @@ public static class InventoryRunEndpoints
         var location = await InventoryQuery.LocationAsync(db, run.LocationId, cancellationToken);
         var totals = (await InventoryQuery.TotalsAsync(db, [id], cancellationToken)).GetValueOrDefault(id, InventoryTotals.None);
         return InventoryRunDetails.From(run, location, totals, showActor, time.GetUtcNow(), shop);
+    }
+
+    // ------------------------------------------------------------------ evaluation
+
+    private static async Task<IResult> GetEvaluation(Guid id, HttpContext context, KilianDbContext db, TimeProvider time, ILoggerFactory loggers, ShopClock shop, CancellationToken cancellationToken)
+    {
+        var manage = CanManage(context, loggers);
+        var run = await db.InventoryRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+        // Users see open runs only; a closed or booked run is missing for them, not forbidden.
+        if (run is null || (!manage && run.Status != InventoryStatus.Open))
+        {
+            return Preconditions.NotFound();
+        }
+
+        if (!TryReadEvaluationQuery(context.Request.Query, out var criteria, out var page, out var errors))
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var now = time.GetUtcNow();
+        var passed = now >= run.CutoffAt;
+        if (run.Status == InventoryStatus.Booked)
+        {
+            return Results.Ok(await FrozenEvaluationAsync(db, run, criteria, page, shop, cancellationToken));
+        }
+
+        // Stock at min(now, Stichzeitpunkt) (research R2): before the cutoff every ledger row counts (nothing is effective in the future).
+        var stockQuery = db.StockEntries.AsNoTracking().Where(e => e.LocationId == run.LocationId);
+        if (passed)
+        {
+            var cutoff = run.CutoffAt;
+            stockQuery = stockQuery.Where(e => e.EffectiveAt < cutoff);
+        }
+
+        var stock = (await stockQuery
+                .GroupBy(e => e.ArticleId)
+                .Select(g => new { ArticleId = g.Key, Stock = g.Sum(e => e.Delta) })
+                .ToListAsync(cancellationToken))
+            .Where(s => s.Stock != 0)
+            .Select(s => new StockSum(s.ArticleId, s.Stock))
+            .ToList();
+
+        var counted = (await db.InventoryEntries.AsNoTracking()
+                .Where(e => e.RunId == id)
+                .GroupBy(e => e.ArticleId)
+                .Select(g => new { ArticleId = g.Key, Counted = g.Sum(e => e.Quantity), Value = g.Sum(e => e.Quantity * e.Valuation) })
+                .ToListAsync(cancellationToken))
+            .Select(c => new CountedSum(c.ArticleId, c.Counted, c.Value))
+            .ToList();
+
+        var articleIds = stock.Select(s => s.ArticleId).Concat(counted.Select(c => c.ArticleId)).Distinct().ToList();
+        var articles = await db.Articles.AsNoTracking()
+            .Where(a => articleIds.Contains(a.Id))
+            .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice))
+            .ToListAsync(cancellationToken);
+
+        var result = InventoryEvaluation.Compute(articles, stock, counted, criteria, page);
+        var stockAt = shop.ToShopTime(passed ? run.CutoffAt - TimeSpan.FromTicks(1) : now);
+        return Results.Ok(InventoryEvaluationResponse.From(result, stockAt, !passed, frozen: false));
+    }
+
+    /// <summary>A booked run: the frozen booking lines (research R9) go through the same view, filters and paging.</summary>
+    private static async Task<InventoryEvaluationResponse> FrozenEvaluationAsync(KilianDbContext db, InventoryRun run, EvaluationCriteria criteria, int page, ShopClock shop, CancellationToken cancellationToken)
+    {
+        var lines = await db.InventoryBookingLines.AsNoTracking().Where(l => l.RunId == run.Id).ToListAsync(cancellationToken);
+        var articles = lines.Select(l => new EvaluationArticle(
+            l.ArticleId,
+            l.ArticleName,
+            l.ManufacturerNumber,
+            true,
+            Guid.Empty,
+            l.VendorName,
+            l.CalculationFactor,
+            l.ValueBasis == ValueBasis.Valuation ? l.UnitValue : null,
+            l.ValueBasis == ValueBasis.Valuation ? 0m : l.UnitValue)).ToList();
+        var stock = lines.Select(l => new StockSum(l.ArticleId, l.StockBefore)).ToList();
+        var counted = lines.Select(l => new CountedSum(l.ArticleId, l.Counted, l.CountedValue)).ToList();
+
+        var result = InventoryEvaluation.Compute(articles, stock, counted, criteria, page);
+        return InventoryEvaluationResponse.From(result, shop.ToShopTime(run.CutoffAt - TimeSpan.FromTicks(1)), false, frozen: true);
+    }
+
+    /// <summary>Reads view, filters and page; every field that cannot be read or that is out of range is refused with its code.</summary>
+    private static bool TryReadEvaluationQuery(IQueryCollection query, out EvaluationCriteria criteria, out int page, out Dictionary<string, string[]> errors)
+    {
+        var found = new Dictionary<string, string[]>();
+        errors = found;
+        var view = EvaluationView.All;
+        var text = query["view"].ToString();
+        if (text.Length > 0)
+        {
+            switch (text)
+            {
+                case "all": break;
+                case "differences": view = EvaluationView.Differences; break;
+                case "missing": view = EvaluationView.Missing; break;
+                default: found["view"] = ["invalidValue"]; break;
+            }
+        }
+
+        Guid? vendorId = null;
+        text = query["vendorId"].ToString();
+        if (text.Length > 0)
+        {
+            if (Guid.TryParse(text, out var parsed))
+            {
+                vendorId = parsed;
+            }
+            else
+            {
+                found["vendorId"] = ["invalidValue"];
+            }
+        }
+
+        ValueBasis? basis = null;
+        text = query["valueBasis"].ToString();
+        if (text.Length > 0)
+        {
+            switch (text)
+            {
+                case "valuation": basis = ValueBasis.Valuation; break;
+                case "buyingPrice": basis = ValueBasis.BuyingPrice; break;
+                default: found["valueBasis"] = ["invalidValue"]; break;
+            }
+        }
+
+        decimal? Number(string name, string code)
+        {
+            var value = query[name].ToString();
+            if (value.Length == 0)
+            {
+                return null;
+            }
+
+            if (decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+
+            found[name] = [code];
+            return null;
+        }
+
+        var factor = Number("calculationFactor", "invalidValue");
+        var stockFrom = Number("stockFrom", "invalidNumber");
+        var stockTo = Number("stockTo", "invalidNumber");
+        var countedFrom = Number("countedFrom", "invalidNumber");
+        var countedTo = Number("countedTo", "invalidNumber");
+        var differenceFrom = Number("differenceFrom", "invalidNumber");
+        var differenceTo = Number("differenceTo", "invalidNumber");
+
+        page = 1;
+        text = query["page"].ToString();
+        if (text.Length > 0 && !int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out page))
+        {
+            found["page"] = ["invalidNumber"];
+            page = 1;
+        }
+
+        var article = query["article"].ToString();
+        criteria = new EvaluationCriteria(view, article.Length > 0 ? article : null, vendorId, factor, basis, stockFrom, stockTo, countedFrom, countedTo, differenceFrom, differenceTo);
+
+        foreach (var (field, code) in InventoryEvaluation.Validate(criteria, page))
+        {
+            found.TryAdd(field, [code]);
+        }
+
+        return found.Count == 0;
     }
 
     // ------------------------------------------------------------------ create

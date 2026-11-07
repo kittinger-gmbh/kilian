@@ -88,6 +88,16 @@ public static class OpenApiExtensions
                     return "InventoryEntryPage";
                 }
 
+                if (type.Type == typeof(Inventory.EvaluationRowResponse))
+                {
+                    return "EvaluationRow";
+                }
+
+                if (type.Type == typeof(Inventory.InventoryEvaluationResponse))
+                {
+                    return "InventoryEvaluation";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -657,6 +667,26 @@ public static class OpenApiExtensions
             ("totalQuantity", "Quantity"),
             ("revertedBy", "MovementRef"));
         Shape("StockMovementList", ["open", "finalized"]);
+        // The evaluation of an inventory run (feature 006, US5): money and quantities reference their schemas, every property is required.
+        schemas["ValueBasis"] = EnumSchema(["valuation", "buyingPrice"]);
+        Shape(
+            "EvaluationRow",
+            ["article", "vendor", "calculationFactor", "unitValue", "valueBasis", "stock", "counted", "difference", "countedValue"],
+            ("unitValue", "Money"),
+            ("valueBasis", "ValueBasis"),
+            ("stock", "Quantity"),
+            ("counted", "Quantity"),
+            ("difference", "Quantity"),
+            ("countedValue", "Money"));
+        Shape(
+            "EvaluationSummary",
+            ["articleCount", "countedValue", "stockValue", "differenceValue"],
+            ("countedValue", "Money"),
+            ("stockValue", "Money"),
+            ("differenceValue", "Money"));
+        Shape("InventoryEvaluation", ["rows", "page", "pageSize", "pageCount", "matchCount", "totalCount", "stockAt", "stockIsCurrent", "frozen", "summary", "options"]);
+        Shape("EvaluationArticleRef", ["id", "name", "manufacturerNumber", "isActive"]);
+        Shape("EvaluationVendorRef", ["name"]);
         Shape("StockMovementDocument", ["lines"]);
         Shape("StockMovementCreate", ["type", "lines"], ("type", "MovementType"));
         // The article's stock (feature 005, US4): the total and, with a location, the stock there, both as Quantity.

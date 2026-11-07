@@ -5511,6 +5511,174 @@
         }
       }
     },
+    "/api/inventory-runs/{id}/evaluation": {
+      "get": {
+        "tags": [
+          "InventoryRunEndpoints"
+        ],
+        "summary": "Counted against recorded stock, filtered and paged",
+        "operationId": "getInventoryEvaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "all (default), differences or missing.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "article",
+            "in": "query",
+            "description": "Contained in name or manufacturer number (at most 200 characters).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "in": "query",
+            "description": "Vendor id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "calculationFactor",
+            "in": "query",
+            "description": "Calculation factor.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "valueBasis",
+            "in": "query",
+            "description": "valuation or buyingPrice.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stockFrom",
+            "in": "query",
+            "description": "Stock, lower bound.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "stockTo",
+            "in": "query",
+            "description": "Stock, upper bound.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "countedFrom",
+            "in": "query",
+            "description": "Counted, lower bound.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "countedTo",
+            "in": "query",
+            "description": "Counted, upper bound.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "differenceFrom",
+            "in": "query",
+            "description": "Difference, lower bound.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "differenceTo",
+            "in": "query",
+            "description": "Difference, upper bound.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number from 1 (50 rows per page).",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEvaluation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inventory-runs/{id}/history": {
       "get": {
         "tags": [
@@ -6627,6 +6795,184 @@
           }
         }
       },
+      "EvaluationArticleRef": {
+        "required": [
+          "id",
+          "name",
+          "manufacturerNumber",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "manufacturerNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EvaluationOptionsResponse": {
+        "required": [
+          "vendors",
+          "calculationFactors"
+        ],
+        "type": "object",
+        "properties": {
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationVendorOption"
+            }
+          },
+          "calculationFactors": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          }
+        }
+      },
+      "EvaluationRow": {
+        "required": [
+          "article",
+          "vendor",
+          "calculationFactor",
+          "unitValue",
+          "valueBasis",
+          "stock",
+          "counted",
+          "difference",
+          "countedValue"
+        ],
+        "type": "object",
+        "properties": {
+          "article": {
+            "$ref": "#/components/schemas/EvaluationArticleRef"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/EvaluationVendorRef"
+          },
+          "calculationFactor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "unitValue": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "valueBasis": {
+            "$ref": "#/components/schemas/ValueBasis"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "counted": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "countedValue": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "EvaluationSummaries": {
+        "required": [
+          "shown",
+          "all"
+        ],
+        "type": "object",
+        "properties": {
+          "shown": {
+            "$ref": "#/components/schemas/EvaluationSummary"
+          },
+          "all": {
+            "$ref": "#/components/schemas/EvaluationSummary"
+          }
+        }
+      },
+      "EvaluationSummary": {
+        "required": [
+          "articleCount",
+          "countedValue",
+          "stockValue",
+          "differenceValue"
+        ],
+        "type": "object",
+        "properties": {
+          "articleCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "countedValue": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "stockValue": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "differenceValue": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "EvaluationVendorOption": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EvaluationVendorRef": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "FinalizedMovementPage": {
         "required": [
           "items",
@@ -6953,6 +7299,86 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "InventoryEvaluation": {
+        "required": [
+          "rows",
+          "page",
+          "pageSize",
+          "pageCount",
+          "matchCount",
+          "totalCount",
+          "stockAt",
+          "stockIsCurrent",
+          "frozen",
+          "summary",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationRow"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "matchCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "stockAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stockIsCurrent": {
+            "type": "boolean"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/EvaluationSummaries"
+          },
+          "options": {
+            "$ref": "#/components/schemas/EvaluationOptionsResponse"
           }
         }
       },
@@ -8653,6 +9079,13 @@
             "type": "string"
           }
         }
+      },
+      "ValueBasis": {
+        "enum": [
+          "valuation",
+          "buyingPrice"
+        ],
+        "type": "string"
       },
       "Vendor": {
         "required": [

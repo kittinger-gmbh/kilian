@@ -759,6 +759,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-runs/{id}/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counted against recorded stock, filtered and paged */
+        get: operations["getInventoryEvaluation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory-runs/{id}/history": {
         parameters: {
             query?: never;
@@ -1062,6 +1079,50 @@ export interface components {
             role: components["schemas"]["Role"] | null;
             permissions: components["schemas"]["Permission"][];
         };
+        EvaluationArticleRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            manufacturerNumber: null | string;
+            isActive: boolean;
+        };
+        EvaluationOptionsResponse: {
+            vendors: components["schemas"]["EvaluationVendorOption"][];
+            calculationFactors: (number | string)[];
+        };
+        EvaluationRow: {
+            article: components["schemas"]["EvaluationArticleRef"];
+            vendor: components["schemas"]["EvaluationVendorRef"];
+            /** Format: double */
+            calculationFactor: number | string;
+            unitValue: components["schemas"]["Money"];
+            valueBasis: components["schemas"]["ValueBasis"];
+            stock: components["schemas"]["Quantity"];
+            counted: components["schemas"]["Quantity"];
+            difference: components["schemas"]["Quantity"];
+            countedValue: components["schemas"]["Money"];
+        };
+        EvaluationSummaries: {
+            shown: components["schemas"]["EvaluationSummary"];
+            all: components["schemas"]["EvaluationSummary"];
+        };
+        EvaluationSummary: {
+            /** Format: int32 */
+            articleCount: number | string;
+            countedValue: components["schemas"]["Money"];
+            stockValue: components["schemas"]["Money"];
+            differenceValue: components["schemas"]["Money"];
+        };
+        EvaluationVendorOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EvaluationVendorRef: {
+            /** Format: uuid */
+            id?: null | string;
+            name: string;
+        };
         FinalizedMovementPage: {
             items: components["schemas"]["StockMovementListItem"][];
             /** Format: int32 */
@@ -1137,6 +1198,25 @@ export interface components {
             etag: string;
             /** Format: int32 */
             revaluedCount: number | string;
+        };
+        InventoryEvaluation: {
+            rows: components["schemas"]["EvaluationRow"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            pageCount: number | string;
+            /** Format: int32 */
+            matchCount: number | string;
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: date-time */
+            stockAt: string;
+            stockIsCurrent: boolean;
+            frozen: boolean;
+            summary: components["schemas"]["EvaluationSummaries"];
+            options: components["schemas"]["EvaluationOptionsResponse"];
         };
         InventoryRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
@@ -1557,6 +1637,8 @@ export interface components {
             };
             traceId?: string;
         };
+        /** @enum {string} */
+        ValueBasis: "valuation" | "buyingPrice";
         Vendor: {
             /** Format: uuid */
             id: string;
@@ -6084,6 +6166,89 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getInventoryEvaluation: {
+        parameters: {
+            query?: {
+                /** @description all (default), differences or missing. */
+                view?: string;
+                /** @description Contained in name or manufacturer number (at most 200 characters). */
+                article?: string;
+                /** @description Vendor id. */
+                vendorId?: string;
+                /** @description Calculation factor. */
+                calculationFactor?: number;
+                /** @description valuation or buyingPrice. */
+                valueBasis?: string;
+                /** @description Stock, lower bound. */
+                stockFrom?: number;
+                /** @description Stock, upper bound. */
+                stockTo?: number;
+                /** @description Counted, lower bound. */
+                countedFrom?: number;
+                /** @description Counted, upper bound. */
+                countedTo?: number;
+                /** @description Difference, lower bound. */
+                differenceFrom?: number;
+                /** @description Difference, upper bound. */
+                differenceTo?: number;
+                /** @description Page number from 1 (50 rows per page). */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryEvaluation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
