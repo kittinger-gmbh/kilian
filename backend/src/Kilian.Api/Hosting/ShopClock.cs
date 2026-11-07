@@ -48,6 +48,9 @@ public sealed class ShopClock
     /// <summary>Whether the Stichzeitpunkt of <paramref name="date"/> has passed at <paramref name="now"/> (<c>now ≥ cutoff</c>).</summary>
     public bool HasPassed(DateOnly date, DateTimeOffset now) => now >= CutoffFor(date);
 
+    /// <summary>The instant in the shop's time zone, with that zone's offset (the API shows date-times of runs this way).</summary>
+    public DateTimeOffset ToShopTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, _timeZone);
+
     /// <summary>The first day on which a run of <paramref name="date"/> may be closed: the day after the Stichtag.</summary>
     public DateOnly ClosableFrom(DateOnly date) => date.AddDays(1);
 }

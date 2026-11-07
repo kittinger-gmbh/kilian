@@ -2,7 +2,7 @@ import { t } from "../../i18n/de";
 import type { InventoryRunRef, InventoryStatus } from "./types";
 
 /** `yyyy-MM-dd` as `dd.MM.yyyy`, without a time zone conversion (a Stichtag is a calendar day). */
-function formatCalendarDate(isoDate: string): string {
+export function formatCalendarDate(isoDate: string): string {
   const [year, month, day] = isoDate.split("-");
   return `${day}.${month}.${year}`;
 }

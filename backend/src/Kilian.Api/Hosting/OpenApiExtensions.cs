@@ -68,6 +68,11 @@ public static class OpenApiExtensions
                     return "StockMovementLine";
                 }
 
+                if (type.Type == typeof(Inventory.InventoryRunResponse))
+                {
+                    return "InventoryRun";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -341,6 +346,70 @@ public static class OpenApiExtensions
                         {
                             ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("ArticleRefusal", document) },
                         };
+                    }
+                }
+
+                // Inventory runs: the status is a name (contract: InventoryStatus), the value is money (contract: Money), and the refusals
+                // of a run write are 409 problems with a code (contract: InventoryRefusal). The run's preview of a booking (T069) is not
+                // defined yet, so InventoryRefusal has no preview member here.
+                schemas["InventoryStatus"] = EnumSchema(["open", "closed", "booked"]);
+                schemas["Money"] = new OpenApiSchema { Type = JsonSchemaType.Number };
+                foreach (var runSchemaName in new[] { "InventoryRun", "InventoryRunDetails" })
+                {
+                    if (schemas.TryGetValue(runSchemaName, out var runSchema) && runSchema is OpenApiSchema { Properties: { } runProperties })
+                    {
+                        runProperties["status"] = new OpenApiSchemaReference("InventoryStatus", document);
+                        runProperties["inventoryValue"] = new OpenApiSchemaReference("Money", document);
+                    }
+                }
+
+                if (schemas.ContainsKey("ProblemDetails") && schemas.ContainsKey("InventoryRunRef"))
+                {
+                    schemas["InventoryRefusal"] = new OpenApiSchema
+                    {
+                        AllOf =
+                        [
+                            new OpenApiSchemaReference("ProblemDetails", document),
+                            new OpenApiSchema
+                            {
+                                Type = JsonSchemaType.Object,
+                                Required = new HashSet<string> { "code" },
+                                Properties = new Dictionary<string, IOpenApiSchema>
+                                {
+                                    ["code"] = EnumSchema(["runExists", "dateNotAfterBooked", "locked", "booked", "hasEntries", "notOpen", "notClosed", "tooEarly", "bookingChanged", "noArticle", "invalidEan"]),
+                                    ["run"] = new OpenApiSchemaReference("InventoryRunRef", document),
+                                    ["lastBookedDate"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                                    ["fields"] = new OpenApiSchema
+                                    {
+                                        Type = JsonSchemaType.Array,
+                                        Items = EnumSchema(["locationId", "inventoryDate"]),
+                                    },
+                                    ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                                    ["closableFrom"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                                    ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                    ["input"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                                },
+                            },
+                        ],
+                    };
+
+                    // Refusals of a run write: a field error (ValidationProblemDetails) or an InventoryRefusal, both on 409.
+                    foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+                    {
+                        if (operation.OperationId is "createInventoryRun" or "updateInventoryRun" or "deleteInventoryRun" or "closeInventoryRun" or "reopenInventoryRun"
+                            && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+                        {
+                            conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                            {
+                                ["application/problem+json"] = new()
+                                {
+                                    Schema = new OpenApiSchema
+                                    {
+                                        OneOf = [new OpenApiSchemaReference("ValidationProblemDetails", document), new OpenApiSchemaReference("InventoryRefusal", document)],
+                                    },
+                                },
+                            };
+                        }
                     }
                 }
 

@@ -1,0 +1,484 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import type { CurrentUser } from "../../../src/session/sessionContext";
+import { json, renderAt, text } from "../detailsTestUtils";
+import { chooseOption } from "../selectHelpers";
+import { setViewport } from "../shellTestUtils";
+
+// Contract (specs/006-inventur/contracts/ui-routes.md, "Evaluation page"; tasks T053):
+//   - `/inventur/{id}/auswertung` (permission `inventory.view`), browser title "Auswertung {Inventur} – KILIAN".
+//   - Summary block (labelled group "Zusammenfassung", assumed name): "Artikel", "Gezählter Wert", "Bestandswert",
+//     "Wert der Differenzen", each "angezeigt / gesamt".
+//   - Radio group "Anzeige" with "Alle anzeigen", "Nur Differenzen anzeigen", "Nur Fehlende anzeigen" (SegmentedControl).
+//   - Filter row (desktop: "Filter {Name}" controls; phone: disclosure "Filter" with stacked labels): Artikel, Lieferant,
+//     Kalkulation, Wert, Bestand von/bis, Gezählt von/bis, Differenz von/bis; "Filter zurücksetzen" keeps the view.
+//   - Count line "{n} von {total} Artikeln"; table with 50 rows per page and pagination.
+//   - Columns Artikel, Lieferant, Kalkulation, Wert ("Bewertung" / "EK netto" muted), Bestand, Gezählt, Differenz
+//     (signed: "+2", "−2", "0"); booked runs: "Bestand alt", "Bestand neu", "Korrektur".
+//   - Stock line: "Stichtag 31.12.2026 · Bestand zum 31.12.2026, 23:59:59", or while the Stichzeitpunkt has not been
+//     reached "Stichtag 31.12.2026 · Aktueller Bestand – wird am 31.12.2026 um 23:59:59 festgeschrieben".
+//   - Everything the page shows lives in the address (view, filters, page); no admin actions for a User.
+
+const RUN = "0195f6a0-0000-7000-8000-000000000010";
+const LAGER = "00000000-0000-0000-0000-0000000000e1";
+const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
+const ALTLIEFERANT = "00000000-0000-0000-0000-0000000000a2";
+const PATH = `/inventur/${RUN}/auswertung`;
+
+const stamp = { at: "2026-03-01T10:00:00Z", by: "Erika Muster" };
+
+const inventoryUser: CurrentUser = {
+  id: "00000000-0000-0000-0000-000000000001",
+  displayName: "Erika Muster",
+  role: "User",
+  permissions: [
+    "sections.inventory.view",
+    "inventory.view",
+    "inventory.count",
+  ] as CurrentUser["permissions"],
+};
+
+const inventoryAdmin: CurrentUser = {
+  ...inventoryUser,
+  role: "Admin",
+  permissions: [
+    "sections.inventory.view",
+    "inventory.view",
+    "inventory.count",
+    "inventory.manage",
+  ] as CurrentUser["permissions"],
+};
+
+/** An open run; the stock refers to the Stichzeitpunkt that has passed (stockIsCurrent false). */
+function runOf(overrides: Record<string, unknown> = {}) {
+  return {
+    id: RUN,
+    location: { id: LAGER, name: "Laden", isActive: true },
+    inventoryDate: "2026-12-31",
+    status: "open",
+    articleCount: 4,
+    inventoryValue: 60.9,
+    etag: '"r1"',
+    stichzeitpunkt: "2026-12-31T23:59:59.9999999",
+    cutoffPassed: true,
+    closableFrom: "2027-01-01",
+    hasEntries: true,
+    movement: null,
+    created: stamp,
+    lastChanged: stamp,
+    booked: null,
+    ...overrides,
+  };
+}
+
+/** One evaluation row; `difference` and `countedValue` follow from the counts and the unit value. */
+function evaluationRow(
+  n: number,
+  name: string,
+  vendor: string,
+  calculationFactor: number,
+  unitValue: number,
+  valueBasis: "valuation" | "buyingPrice",
+  stock: number,
+  counted: number,
+  manufacturerNumber: string | null = null,
+) {
+  return {
+    article: {
+      id: `0195f6a0-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`,
+      name,
+      manufacturerNumber,
+      isActive: true,
+    },
+    vendor: { id: vendor === "Dekowelt" ? DEKOWELT : ALTLIEFERANT, name: vendor },
+    calculationFactor,
+    unitValue,
+    valueBasis,
+    stock,
+    counted,
+    difference: counted - stock,
+    countedValue: counted * unitValue,
+  };
+}
+
+const ROW_A = evaluationRow(
+  1,
+  "Kerzen Stumpen rot",
+  "Dekowelt",
+  2.5,
+  4.2,
+  "valuation",
+  10,
+  12,
+  "KS-01",
+);
+const ROW_B = evaluationRow(2, "Teelicht weiß", "Altlieferant", 2, 1.5, "buyingPrice", 5, 3);
+const ROW_C = evaluationRow(3, "Duftöl Lavendel", "Dekowelt", 2.5, 3, "valuation", 4, 0);
+const ROW_D = evaluationRow(4, "Kerzenständer Eiche", "Dekowelt", 2.5, 2, "valuation", 3, 3);
+
+const ALL_ROWS = [ROW_A, ROW_B, ROW_C, ROW_D];
+const DIFFERENCE_ROWS = [ROW_A, ROW_B, ROW_C];
+
+const SUMMARY_ALL = {
+  articleCount: 4,
+  countedValue: 60.9,
+  stockValue: 67.5,
+  differenceValue: -6.6,
+};
+const SUMMARY_DIFFERENCES = {
+  articleCount: 3,
+  countedValue: 54.9,
+  stockValue: 61.5,
+  differenceValue: -6.6,
+};
+
+const VENDORS = [
+  { id: DEKOWELT, name: "Dekowelt" },
+  { id: ALTLIEFERANT, name: "Altlieferant" },
+];
+
+interface EvaluationFixture {
+  rows?: unknown[];
+  matchCount?: number;
+  totalCount?: number;
+  page?: number;
+  pageCount?: number;
+  stockIsCurrent?: boolean;
+  frozen?: boolean;
+}
+
+/** The evaluation answer for the view in the query; the default is the full example (view all). */
+function evaluationBody(view: string | null, fixture: EvaluationFixture = {}) {
+  const differences = view === "differences";
+  const rows = fixture.rows ?? (differences ? DIFFERENCE_ROWS : ALL_ROWS);
+  return {
+    rows,
+    page: fixture.page ?? 1,
+    pageSize: 50,
+    pageCount: fixture.pageCount ?? 1,
+    matchCount: fixture.matchCount ?? (differences ? 3 : 4),
+    totalCount: fixture.totalCount ?? 4,
+    stockAt: "2026-12-31T23:59:59.9999999",
+    stockIsCurrent: fixture.stockIsCurrent ?? false,
+    frozen: fixture.frozen ?? false,
+    summary: {
+      shown: differences ? SUMMARY_DIFFERENCES : SUMMARY_ALL,
+      all: SUMMARY_ALL,
+    },
+    options: { vendors: VENDORS, calculationFactors: [2, 2.5] },
+  };
+}
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+/** Answers the run and its evaluation; `fixture` shapes the evaluation, `run` the header. */
+function serve(fixture: EvaluationFixture = {}, run: Record<string, unknown> = runOf()) {
+  fetchMock.mockImplementation((url: string) => {
+    const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname === `/api/inventory-runs/${RUN}`) {
+      return Promise.resolve(json(200, run, { ETag: '"r1"' }));
+    }
+    if (parsed.pathname === `/api/inventory-runs/${RUN}/evaluation`) {
+      return Promise.resolve(json(200, evaluationBody(parsed.searchParams.get("view"), fixture)));
+    }
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+}
+
+/** The query strings of the evaluation requests, in order. */
+const evaluationQueries = () =>
+  fetchMock.mock.calls
+    .map(([url]) => new URL(String(url), "http://localhost"))
+    .filter((url) => url.pathname.endsWith("/evaluation"))
+    .map((url) => url.searchParams);
+
+const summaryGroup = () => screen.getByRole("group", { name: "Zusammenfassung" });
+const table = () => screen.getByRole("table");
+const rowOf = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
+const viewGroup = () => screen.getByRole("radiogroup", { name: "Anzeige" });
+const searchOf = (router: ReturnType<typeof renderAt>) => router.state.location.search;
+
+beforeEach(() => {
+  setViewport(false);
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+describe("Auswertung page: header and summary", () => {
+  it("names the page after the run in the title and the stock line", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    await waitFor(() =>
+      expect(document.title).toBe("Auswertung Inventur Laden zum 31.12.2026 – KILIAN"),
+    );
+    expect(text(document.body)).toContain("Stichtag 31.12.2026 · Bestand zum 31.12.2026, 23:59:59");
+  });
+
+  it("shows the current stock line while the Stichzeitpunkt has not been reached", async () => {
+    serve({ stockIsCurrent: true }, runOf({ cutoffPassed: false }));
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(text(document.body)).toContain(
+      "Aktueller Bestand – wird am 31.12.2026 um 23:59:59 festgeschrieben",
+    );
+    expect(text(document.body)).not.toContain("Bestand zum 31.12.2026, 23:59:59");
+  });
+
+  it("shows the four summary figures as shown / total", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    const summary = text(summaryGroup());
+    for (const label of ["Artikel", "Gezählter Wert", "Bestandswert", "Wert der Differenzen"]) {
+      expect(summary).toContain(label);
+    }
+    expect(summary).toContain("60,90 €");
+    expect(summary).toContain("67,50 €");
+    expect(summary).toMatch(/[−-]6,60 €/);
+  });
+
+  it("shows the shown and the total values when a view narrows the rows", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    await userEvent.click(
+      within(viewGroup()).getByRole("radio", { name: "Nur Differenzen anzeigen" }),
+    );
+    await waitFor(() => expect(searchOf(router)).toContain("view=differences"));
+    await screen.findByText("3 von 4 Artikeln");
+    const summary = text(summaryGroup());
+    expect(summary).toContain("54,90 €");
+    expect(summary).toContain("60,90 €");
+  });
+});
+
+describe("Auswertung page: view and filters", () => {
+  it("offers the three views as a radio group, all shown by default", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    const radios = within(viewGroup()).getAllByRole("radio");
+    expect(radios.map((radio) => radio.textContent)).toEqual([
+      "Alle anzeigen",
+      "Nur Differenzen anzeigen",
+      "Nur Fehlende anzeigen",
+    ]);
+    expect(
+      within(viewGroup())
+        .getByRole("radio", { name: "Alle anzeigen" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(screen.getByText("4 von 4 Artikeln")).toBeTruthy();
+  });
+
+  it("writes the chosen view to the address and asks the server for it", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    await userEvent.click(
+      within(viewGroup()).getByRole("radio", { name: "Nur Fehlende anzeigen" }),
+    );
+    await waitFor(() => expect(searchOf(router)).toContain("view=missing"));
+    await waitFor(() =>
+      expect(evaluationQueries().some((params) => params.get("view") === "missing")).toBe(true),
+    );
+  });
+
+  it("moves between the views with the arrow keys", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    const first = within(viewGroup()).getByRole("radio", { name: "Alle anzeigen" });
+    first.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(searchOf(router)).toContain("view=differences"));
+    expect(
+      within(viewGroup())
+        .getByRole("radio", { name: "Nur Differenzen anzeigen" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+
+  it("shows the filter row with the article, vendor, factor, value and range filters", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    for (const name of [
+      /^Filter Artikel/,
+      /^Filter Bestand von/,
+      /^Filter Bestand bis/,
+      /^Filter Gezählt von/,
+      /^Filter Gezählt bis/,
+      /^Filter Differenz von/,
+      /^Filter Differenz bis/,
+    ]) {
+      expect(screen.getByRole("textbox", { name })).toBeTruthy();
+    }
+    for (const name of [/^Filter Lieferant/, /^Filter Kalkulation/, /^Filter Wert/]) {
+      expect(screen.getByRole("combobox", { name })).toBeTruthy();
+    }
+    expect(screen.getByRole("button", { name: "Filter zurücksetzen" })).toBeTruthy();
+  });
+
+  it("writes the article filter to the address and sends it to the server", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Filter Artikel/ }), "Kerze");
+    await waitFor(() => expect(searchOf(router)).toContain("article=Kerze"));
+    await waitFor(() =>
+      expect(evaluationQueries().some((params) => params.get("article") === "Kerze")).toBe(true),
+    );
+  });
+
+  it("writes the vendor filter to the address", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    await chooseOption(screen.getByRole("combobox", { name: /^Filter Lieferant/ }), "Dekowelt");
+    await waitFor(() => expect(searchOf(router)).toContain(`vendorId=${DEKOWELT}`));
+  });
+
+  it("restores the view and the filters from the address", async () => {
+    serve();
+    renderAt(`${PATH}?view=missing&article=Kerze&stockFrom=1`, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(
+      within(viewGroup())
+        .getByRole("radio", { name: "Nur Fehlende anzeigen" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Filter Artikel/ }).value).toBe(
+      "Kerze",
+    );
+    expect(
+      evaluationQueries().some(
+        (params) =>
+          params.get("view") === "missing" &&
+          params.get("article") === "Kerze" &&
+          params.get("stockFrom") === "1",
+      ),
+    ).toBe(true);
+  });
+
+  it("resets the filters but keeps the view", async () => {
+    serve();
+    const router = renderAt(`${PATH}?view=differences&article=Kerze&stockFrom=1`, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    await userEvent.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+    await waitFor(() => expect(searchOf(router)).not.toContain("article="));
+    expect(searchOf(router)).not.toContain("stockFrom=");
+    expect(searchOf(router)).toContain("view=differences");
+  });
+
+  it("shows the filters behind the disclosure Filter on phones", async () => {
+    setViewport(true);
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(screen.queryByRole("textbox", { name: "Artikel" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(screen.getByRole("textbox", { name: "Artikel" })).toBeTruthy();
+  });
+
+  it("has no disclosure Filter on desktop", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
+  });
+});
+
+describe("Auswertung page: table", () => {
+  it("shows the columns of the evaluation", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    const headers = within(table())
+      .getAllByRole("columnheader")
+      .map((cell) => text(cell));
+    expect(headers).toEqual(
+      expect.arrayContaining([
+        "Artikel",
+        "Lieferant",
+        "Kalkulation",
+        "Wert",
+        "Bestand",
+        "Gezählt",
+        "Differenz",
+      ]),
+    );
+    expect(headers).not.toContain("Bestand alt");
+  });
+
+  it("shows the value with its basis: the valuation or EK netto", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(within(rowOf("Kerzen Stumpen rot")).getByText("4,20 €")).toBeTruthy();
+    expect(within(rowOf("Kerzen Stumpen rot")).getByText("Bewertung")).toBeTruthy();
+    expect(within(rowOf("Teelicht weiß")).getByText("1,50 €")).toBeTruthy();
+    expect(within(rowOf("Teelicht weiß")).getByText("EK netto")).toBeTruthy();
+  });
+
+  it("shows the signed differences", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(within(rowOf("Kerzen Stumpen rot")).getByText("+2")).toBeTruthy();
+    expect(within(rowOf("Teelicht weiß")).getByText("−2")).toBeTruthy();
+    expect(within(rowOf("Duftöl Lavendel")).getByText("−4")).toBeTruthy();
+    expect(within(rowOf("Kerzenständer Eiche")).getByText("0")).toBeTruthy();
+  });
+
+  it("shows the manufacturer number under the article name", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(within(rowOf("Kerzen Stumpen rot")).getByText("KS-01")).toBeTruthy();
+  });
+
+  it("pages the rows and writes the page to the address", async () => {
+    serve({ pageCount: 3, totalCount: 120, matchCount: 120 });
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    const nav = screen.getByRole("navigation", { name: "Seitennavigation" });
+    await userEvent.click(within(nav).getByRole("button", { name: "Weiter" }));
+    await waitFor(() => expect(searchOf(router)).toContain("page=2"));
+    await waitFor(() =>
+      expect(evaluationQueries().some((params) => params.get("page") === "2")).toBe(true),
+    );
+  });
+
+  it("offers no admin actions to a User", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(screen.queryByRole("button", { name: /schließen/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Differenzen ausbuchen/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Wieder öffnen/ })).toBeNull();
+  });
+
+  it("shows the booking columns for a booked run", async () => {
+    serve(
+      { frozen: true },
+      runOf({ status: "booked", booked: stamp, movement: null, cutoffPassed: true }),
+    );
+    renderAt(PATH, inventoryAdmin);
+    await screen.findByText("Kerzen Stumpen rot");
+    const headers = within(table())
+      .getAllByRole("columnheader")
+      .map((cell) => text(cell));
+    expect(headers).toEqual(expect.arrayContaining(["Bestand alt", "Bestand neu", "Korrektur"]));
+  });
+
+  it("has no accessibility violations", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
+});

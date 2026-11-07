@@ -252,11 +252,7 @@ paths:
       operationId: getInventoryRunHistory
       description: Permission `inventory.manage`. Newest first.
       responses:
-        "200":
-          description: The history
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/History" }
+        "200": { $ref: "#/components/responses/History" }
         "404": { $ref: "#/components/responses/InventoryNotFound" }
   # ------------------------------------------------------------------- counting
   /api/inventory-runs/{id}/scans:
@@ -499,11 +495,12 @@ components:
         inventoryDate: { type: string, format: date, example: "2026-12-31" }
     InventoryRun:
       type: object
-      required: [id, location, inventoryDate, status, articleCount, inventoryValue, etag]
+      required: [id, location, inventoryDate, status, articleCount, inventoryValue, closableFrom, etag]
       properties:
         id: { type: string, format: uuid }
         location: { $ref: "#/components/schemas/LocationRef" }
         inventoryDate: { type: string, format: date }
+        closableFrom: { type: string, format: date, description: "The day after `inventoryDate`; closing is allowed from then on (shop time)" }
         status: { $ref: "#/components/schemas/InventoryStatus" }
         articleCount: { type: integer, minimum: 0, description: Distinct counted articles }
         inventoryValue: { $ref: "#/components/schemas/Money", description: "Σ quantity × valuation of the entries" }
@@ -512,11 +509,10 @@ components:
       allOf:
         - $ref: "#/components/schemas/InventoryRun"
         - type: object
-          required: [stichzeitpunkt, cutoffPassed, closableFrom, hasEntries, movement, created, lastChanged, booked]
+          required: [stichzeitpunkt, cutoffPassed, hasEntries, movement, created, lastChanged, booked]
           properties:
             stichzeitpunkt: { type: string, format: date-time, description: "{inventoryDate} 23:59:59.9999999 in the shop time zone" }
             cutoffPassed: { type: boolean }
-            closableFrom: { type: string, format: date, description: "The day after `inventoryDate`" }
             hasEntries: { type: boolean, description: "`true` locks location and date" }
             movement: { oneOf: [{ $ref: "#/components/schemas/MovementRef" }, { type: "null" }] }
             created: { $ref: "#/components/schemas/ChangeStamp" }
