@@ -186,7 +186,15 @@ public static class InventoryEntryEndpoints
                 return new ScanOutcome(Refusal("noArticle", new Dictionary<string, object?> { ["ean"] = normalised }), "noArticle");
             }
 
-            var (value, _) = Valuation.DefaultFor(article);
+            // The article row lock (after the run lock, the order of the remember path) until commit: the default valuation read here cannot
+            // be replaced by a "Bewertung merken" that commits between the read and the insert and then revalues before this entry exists.
+            var lockedArticle = await db.LockAsync<Article>(article.Id, cancellationToken);
+            if (lockedArticle is null)
+            {
+                return new ScanOutcome(Refusal("noArticle", new Dictionary<string, object?> { ["ean"] = normalised }), "noArticle");
+            }
+
+            var (value, _) = Valuation.DefaultFor(lockedArticle);
             var entry = new InventoryEntry
             {
                 Id = scan.EntryId,
@@ -370,10 +378,9 @@ public static class InventoryEntryEndpoints
                 return new EntryOutcome(Refusal("notOpen"), "notOpen");
             }
 
-            // With "Bewertung merken" the article row is locked until commit, so the ETag checked below holds for the write.
-            var article = input.RememberValuation
-                ? await db.LockAsync<Article>(input.ArticleId, cancellationToken)
-                : await db.Articles.FirstOrDefaultAsync(a => a.Id == input.ArticleId, cancellationToken);
+            // The article row is locked until commit: with "Bewertung merken" the ETag checked below holds for the write, and without it the
+            // default valuation read here cannot be replaced by a concurrent remember between the read and the insert.
+            var article = await db.LockAsync<Article>(input.ArticleId, cancellationToken);
             if (article is null)
             {
                 return new EntryOutcome(
