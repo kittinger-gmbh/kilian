@@ -6,8 +6,9 @@ namespace Kilian.Api.IntegrationTests.Hosting;
 
 public sealed class HostingTests : IClassFixture<KilianFactory>
 {
+    // 'wasm-unsafe-eval' lets the self-hosted barcode decoder (camera scanner, research R17) compile its WebAssembly; it allows no eval of strings.
     private const string ExpectedCsp =
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; " +
         "connect-src 'self' https://login.microsoftonline.com; frame-src https://login.microsoftonline.com; " +
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 
@@ -82,7 +83,7 @@ public sealed class HostingTests : IClassFixture<KilianFactory>
         Assert.Equal("max-age=31536000; includeSubDomains", Single(response, "Strict-Transport-Security"));
         Assert.Equal("nosniff", Single(response, "X-Content-Type-Options"));
         Assert.Equal("strict-origin-when-cross-origin", Single(response, "Referrer-Policy"));
-        Assert.Equal("camera=(), microphone=(), geolocation=()", Single(response, "Permissions-Policy"));
+        Assert.Equal("camera=(self), microphone=(), geolocation=()", Single(response, "Permissions-Policy"));
     }
 
     [Fact]

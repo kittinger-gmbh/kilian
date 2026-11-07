@@ -201,4 +201,46 @@ internal sealed class InventoryApi(KilianFactory factory)
 
     public async Task<bool> Exists(Guid runId) =>
         await Stock.Scalar<int>("SELECT COUNT(*) FROM InventoryRuns WHERE Id = @run", ("@run", runId)) == 1;
+
+    /// <summary>Runs one statement with named parameters, for seeds and checks the API cannot express.</summary>
+    public async Task Execute(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// A finalized movement with a ledger row of <paramref name="delta"/> at the location, effective at <paramref name="effectiveAt"/>
+    /// (back-dated, or after a cutoff). Negative deltas are allowed here; the API refuses stock below 0 for manual movements.
+    /// </summary>
+    public async Task SeedLedger(Guid locationId, Guid articleId, Guid vendorId, decimal delta, DateTimeOffset effectiveAt)
+    {
+        var movementId = Guid.CreateVersion7();
+        var now = factory.Time.GetUtcNow();
+        await Execute("""
+            INSERT INTO StockMovements (Id, Type, Status, ReasonId, VendorId, CreatedAt, CreatedById, CreatedByName,
+                LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName, EffectiveAt)
+            VALUES (@id, 1, 2, @reason, @vendor, @now, 'seed', 'Seed', @now, 'seed', 'Seed', @now, 'Seed', @effective)
+            """,
+            ("@id", movementId),
+            ("@reason", Kilian.Api.MovementReasons.MovementReason.PurchaseId),
+            ("@vendor", vendorId),
+            ("@now", now),
+            ("@effective", effectiveAt));
+        await Execute(
+            "INSERT INTO StockEntries (MovementId, ArticleId, LocationId, Delta, EffectiveAt) VALUES (@movement, @article, @location, @delta, @effective)",
+            ("@movement", movementId),
+            ("@article", articleId),
+            ("@location", locationId),
+            ("@delta", delta),
+            ("@effective", effectiveAt));
+    }
 }
