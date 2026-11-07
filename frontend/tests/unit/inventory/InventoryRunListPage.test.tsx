@@ -18,7 +18,8 @@ import { setViewport } from "../shellTestUtils";
 //     "Inventur {Lagerort} zum {dd.MM.yyyy}".
 //   - Pencil link to the capture page (open) or to the evaluation (closed and booked).
 //   - Deactivate icon "… schließen" on open runs only; disabled before the day after the Stichtag, with the
-//     hint "Schließen ist ab dem {dd.MM.yyyy} möglich.".
+//     hint "Schließen ist ab dem {dd.MM.yyyy} möglich.". The day comes from the server's `closableFrom`
+//     (T071): the browser date is not used to decide (see the tests at the end of the Admin block).
 //   - Reactivate icon "… wieder öffnen" on closed runs only.
 //   - Confirmations are alert dialogs; success and failure go to the status bar.
 //   - User: no add button, no close or reopen actions; the server already limits the list to open runs.
@@ -44,6 +45,8 @@ interface Run {
   status: "open" | "closed" | "booked";
   articleCount: number;
   inventoryValue: number;
+  /** The day after `inventoryDate`, computed by the server (shop time). */
+  closableFrom: string;
   etag: string;
 }
 
@@ -53,6 +56,12 @@ function isoDay(offset: number): string {
   date.setDate(date.getDate() + offset);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The day after a `yyyy-MM-dd` day. */
+function dayAfter(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day! + 1)).toISOString().slice(0, 10);
 }
 
 /** `yyyy-MM-dd` as `dd.MM.yyyy`. */
@@ -109,6 +118,7 @@ function serve() {
         status: "open",
         articleCount: 0,
         inventoryValue: 0,
+        closableFrom: dayAfter(body.inventoryDate),
         etag: '"r-new-v1"',
       };
       runs.push(created);
@@ -154,6 +164,7 @@ const pastOpen = (): Run => ({
   status: "open",
   articleCount: 3,
   inventoryValue: 120.5,
+  closableFrom: isoDay(-1),
   etag: '"r-open-v1"',
 });
 const todayOpen = (): Run => ({
@@ -163,6 +174,7 @@ const todayOpen = (): Run => ({
   status: "open",
   articleCount: 0,
   inventoryValue: 0,
+  closableFrom: isoDay(1),
   etag: '"r-today-v1"',
 });
 const closed = (): Run => ({
@@ -172,6 +184,7 @@ const closed = (): Run => ({
   status: "closed",
   articleCount: 7,
   inventoryValue: 980,
+  closableFrom: isoDay(-29),
   etag: '"r-closed-v1"',
 });
 const booked = (): Run => ({
@@ -181,6 +194,7 @@ const booked = (): Run => ({
   status: "booked",
   articleCount: 2,
   inventoryValue: 15,
+  closableFrom: isoDay(-59),
   etag: '"r-booked-v1"',
 });
 
@@ -285,6 +299,33 @@ describe("InventoryRunListPage: Admin (US1)", () => {
     await userEvent.click(button);
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(calls("POST")).toHaveLength(0);
+  });
+
+  it("decides close by the server's closableFrom: a run dated two days ago is not closable before its closableFrom", async () => {
+    // The browser date says closable (the Stichtag is two days back); the server says the day is still ahead.
+    runs = [{ ...pastOpen(), closableFrom: isoDay(3) }];
+    renderPage(admin);
+    const button = await screen.findByRole("button", { name: `${runName(pastOpen())} schließen` });
+
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const described = button.getAttribute("aria-describedby");
+    expect(document.getElementById(described!)?.textContent).toBe(
+      `Schließen ist ab dem ${deDate(isoDay(3))} möglich.`,
+    );
+    await userEvent.click(button);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(calls("POST")).toHaveLength(0);
+  });
+
+  it("decides close by the server's closableFrom: a run dated today is closable when the server says so", async () => {
+    // The browser date says not closable (the Stichtag is today); the server says the day has come.
+    runs = [{ ...todayOpen(), closableFrom: isoDay(0) }];
+    renderPage(admin);
+    const button = await screen.findByRole("button", { name: `${runName(todayOpen())} schließen` });
+
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
+    await userEvent.click(button);
+    expect(await dialogEl()).toBeTruthy();
   });
 
   it("confirms close with the effect, sends If-Match and reports in the status bar", async () => {

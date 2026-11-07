@@ -28,6 +28,8 @@ const KELLER = "00000000-0000-0000-0000-0000000000e2";
 const EINKAUF = "00000000-0000-7000-8000-000000000001";
 const UMLAGERUNG = "00000000-0000-7000-8000-000000000002";
 const BRUCH = "00000000-0000-0000-0000-0000000000b1";
+const INVENTUR = "00000000-0000-0000-0000-0000000000c1";
+const BOOKING = "0195f6a0-0000-7000-8000-0000000000a7";
 
 const OPEN = "0195f6a0-0000-7000-8000-0000000000a1";
 const DELIVERY = "0195f6a0-0000-7000-8000-0000000000a2";
@@ -288,6 +290,41 @@ describe("Movement list (US7)", () => {
     const correction = within(finished!).getAllByRole("row")[3]!;
     expect(text(correction)).toContain("Korrektur");
     expect(text(correction)).toContain("—");
+  });
+
+  it("names an inventory booking Korrektur vom {effectiveAt}, not by its creation time (006)", async () => {
+    // Booked on 02.01.2027 for the Stichzeitpunkt 31.12.2026 23:59:59.9999999: the entry carries the effective time.
+    const booking = {
+      id: BOOKING,
+      type: "correction",
+      status: "finalized",
+      createdAt: new Date(2027, 0, 2, 10, 15).toISOString(),
+      effectiveAt: new Date(2026, 11, 31, 23, 59, 59).toISOString(),
+      date: new Date(2026, 11, 31, 23, 59, 59).toISOString(),
+      reason: { id: INVENTUR, name: "Inventur", fixedKind: null },
+      sources: [{ id: REGAL, name: "Regal", isActive: true }],
+      destinations: [{ id: KELLER, name: "Keller", isActive: true }],
+      totalQuantity: 5,
+      inventoryRun: {
+        id: "0195f6a0-0000-7000-8000-0000000000b1",
+        location: { id: REGAL, name: "Regal", isActive: true },
+        inventoryDate: "2026-12-31",
+      },
+      etag: '"b1"',
+    };
+    serve(listBody({ items: [booking] }));
+    renderAt("/start/lagerbewegungen", user);
+    await screen.findByRole("heading", { level: 2, name: "Abgeschlossen" });
+    const [, finished] = screen.getAllByRole("table");
+
+    const row = within(finished!).getAllByRole("row")[1]!;
+    expect(text(row)).toContain("31.12.2026 23:59");
+    expect(text(row)).toContain("Korrektur");
+    expect(text(row)).toContain("Inventur");
+    expect(
+      within(row).getByRole("link", { name: "Korrektur vom 31.12.2026, 23:59 ansehen" }),
+    ).toBeTruthy();
+    expect(within(finished!).queryByRole("link", { name: /02\.01\.2027/ })).toBeNull();
   });
 
   it("marks a reverted movement with the muted text storniert after its date", async () => {
