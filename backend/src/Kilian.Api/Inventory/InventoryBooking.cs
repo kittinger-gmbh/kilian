@@ -35,3 +35,70 @@
 // - LowestStockAfter ignores prefix sums of positive deltas unless they are followed by a decrease (only the minimum prefix counts).
 
 namespace Kilian.Api.Inventory;
+
+/// <summary>An article whose booked decrease would take its stock below 0 after the Stichzeitpunkt (clarification Q3).</summary>
+public sealed record NegativeStockLine(Guid ArticleId, string ArticleName, decimal LowestStock);
+
+/// <summary>The pure functions of the booking of a closed run (feature 006, US6, research R8 and R9). See the header above.</summary>
+public static class InventoryBooking
+{
+    /// <summary>One frozen line per evaluated row, also for rows without a difference (R9).</summary>
+    public static IReadOnlyList<InventoryBookingLine> BookingLines(Guid runId, IReadOnlyList<EvaluationRow> rows) =>
+        rows.Select(row => new InventoryBookingLine
+        {
+            RunId = runId,
+            ArticleId = row.ArticleId,
+            ArticleName = row.ArticleName,
+            ManufacturerNumber = row.ManufacturerNumber,
+            VendorName = row.VendorName,
+            CalculationFactor = row.CalculationFactor,
+            UnitValue = row.UnitValue,
+            ValueBasis = row.ValueBasis,
+            StockBefore = row.Stock,
+            Counted = row.Counted,
+            CountedValue = row.CountedValue,
+            Change = row.Difference,
+        }).ToList();
+
+    /// <summary>The preview numbers over all evaluated rows: the rows with a difference, and their signed value change rounded once.</summary>
+    public static (int ArticleCount, decimal ValueChange) Preview(IReadOnlyList<EvaluationRow> rows)
+    {
+        var differing = rows.Where(row => row.Difference != 0).ToList();
+        var valueChange = differing.Sum(row => row.Difference * row.UnitValue);
+        return (differing.Count, decimal.Round(valueChange, 2, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>The lowest stock of one article after the Stichzeitpunkt for a negative change (see the header).</summary>
+    public static decimal LowestStockAfter(decimal stockAtCutoff, decimal change, IReadOnlyList<decimal> laterDeltas)
+    {
+        var running = 0m;
+        var lowestPrefix = 0m;
+        foreach (var delta in laterDeltas)
+        {
+            running += delta;
+            lowestPrefix = Math.Min(lowestPrefix, running);
+        }
+
+        return stockAtCutoff + change + lowestPrefix;
+    }
+
+    /// <summary>The articles whose booked decrease takes the stock below 0, ordered like the evaluation.</summary>
+    public static IReadOnlyList<NegativeStockLine> NegativeStock(
+        IReadOnlyList<EvaluationRow> rows,
+        IReadOnlyDictionary<Guid, IReadOnlyList<decimal>> laterDeltasByArticle)
+    {
+        var none = Array.Empty<decimal>();
+        return rows
+            .Where(row => row.Difference < 0)
+            .Select(row => (Row: row, Lowest: LowestStockAfter(
+                row.Stock,
+                row.Difference,
+                laterDeltasByArticle.TryGetValue(row.ArticleId, out var deltas) ? deltas : none)))
+            .Where(item => item.Lowest < 0)
+            .OrderBy(item => item.Row.VendorName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Row.ArticleName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Row.ArticleId)
+            .Select(item => new NegativeStockLine(item.Row.ArticleId, item.Row.ArticleName, item.Lowest))
+            .ToList();
+    }
+}

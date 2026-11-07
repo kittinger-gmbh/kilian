@@ -103,6 +103,11 @@ public static class OpenApiExtensions
                     return "InventoryEvaluation";
                 }
 
+                if (type.Type == typeof(Inventory.BookingPreviewResponse))
+                {
+                    return "BookingPreview";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -391,6 +396,17 @@ public static class OpenApiExtensions
                         runProperties["status"] = new OpenApiSchemaReference("InventoryStatus", document);
                         runProperties["inventoryValue"] = new OpenApiSchemaReference("Money", document);
                     }
+                }
+
+                // The booking preview (contract: BookingPreview): the value change is money, the lowest stock a Quantity.
+                if (schemas.TryGetValue("BookingPreview", out var bookingPreview) && bookingPreview is OpenApiSchema { Properties: { } previewProperties })
+                {
+                    previewProperties["valueChange"] = new OpenApiSchemaReference("Money", document);
+                }
+
+                if (schemas.TryGetValue("BookingPreviewNegativeStock", out var negativeStock) && negativeStock is OpenApiSchema { Properties: { } negativeProperties })
+                {
+                    negativeProperties["lowestStock"] = new OpenApiSchemaReference("Quantity", document);
                 }
 
                 // Inventory entries (feature 006, US2): the valuation and the buying price are money, the quantity is a Quantity (contract).

@@ -126,6 +126,16 @@ public static class InventoryRunEndpoints
             ]))
             .RequireAuthorization(Permissions.InventoryView);
 
+        group.MapGet("/{id:guid}/booking-preview", GetBookingPreview)
+            .WithName("getInventoryBookingPreview")
+            .WithSummary("What booking the closed run would do now: the differences, their value change and the negative stock")
+            .Produces<BookingPreviewResponse>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
+            .RequireAuthorization(Permissions.InventoryManage);
+
         group.MapGet("/{id:guid}/history", (Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
                 HistoryEndpoints.GetHistory(HistoryEntityType.InventoryRun, id, db, cancellationToken))
             .WithName("getInventoryRunHistory")
@@ -217,6 +227,23 @@ public static class InventoryRunEndpoints
             return Results.Ok(await FrozenEvaluationAsync(db, run, criteria, page, shop, cancellationToken));
         }
 
+        var (articles, stock, counted) = await OpenEvaluationInputAsync(db, run, passed, cancellationToken);
+
+        var result = InventoryEvaluation.Compute(articles, stock, counted, criteria, page);
+        var stockAt = shop.ToShopTime(passed ? run.CutoffAt - TimeSpan.FromTicks(1) : now);
+        return Results.Ok(InventoryEvaluationResponse.From(result, stockAt, !passed, frozen: false));
+    }
+
+    /// <summary>
+    /// The inputs of the evaluation of a run that is not booked (research R2, R7): the stock at min(now, Stichzeitpunkt) of the location, the
+    /// counts of the run and the article data of their union.
+    /// </summary>
+    private static async Task<(IReadOnlyList<EvaluationArticle> Articles, IReadOnlyList<StockSum> Stock, IReadOnlyList<CountedSum> Counted)> OpenEvaluationInputAsync(
+        KilianDbContext db,
+        InventoryRun run,
+        bool passed,
+        CancellationToken cancellationToken)
+    {
         // Stock at min(now, Stichzeitpunkt) (research R2): before the cutoff every ledger row counts (nothing is effective in the future).
         var stockQuery = db.StockEntries.AsNoTracking().Where(e => e.LocationId == run.LocationId);
         if (passed)
@@ -234,7 +261,7 @@ public static class InventoryRunEndpoints
             .ToList();
 
         var counted = (await db.InventoryEntries.AsNoTracking()
-                .Where(e => e.RunId == id)
+                .Where(e => e.RunId == run.Id)
                 .GroupBy(e => e.ArticleId)
                 .Select(g => new { ArticleId = g.Key, Counted = g.Sum(e => e.Quantity), Value = g.Sum(e => e.Quantity * e.Valuation) })
                 .ToListAsync(cancellationToken))
@@ -247,9 +274,74 @@ public static class InventoryRunEndpoints
             .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice))
             .ToListAsync(cancellationToken);
 
-        var result = InventoryEvaluation.Compute(articles, stock, counted, criteria, page);
-        var stockAt = shop.ToShopTime(passed ? run.CutoffAt - TimeSpan.FromTicks(1) : now);
-        return Results.Ok(InventoryEvaluationResponse.From(result, stockAt, !passed, frozen: false));
+        return (articles, stock, counted);
+    }
+
+    // ------------------------------------------------------------------ booking preview
+
+    /// <summary>
+    /// What <c>bookInventoryRun</c> would do now (research R8): the rows with a difference, their value change and the articles whose booked
+    /// decrease would go below 0. Open runs are not closed yet (409 <c>notClosed</c>); a booked run has its preview in its movement (409 <c>booked</c>).
+    /// </summary>
+    private static async Task<IResult> GetBookingPreview(Guid id, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var run = await db.InventoryRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+        if (run is null)
+        {
+            return Preconditions.NotFound();
+        }
+
+        if (run.Status == InventoryStatus.Open)
+        {
+            return Refusal("notClosed");
+        }
+
+        if (run.Status == InventoryStatus.Booked)
+        {
+            return Refusal("booked");
+        }
+
+        // A closed run is past its Stichzeitpunkt, so its stock is the stock at the cutoff (S(T)).
+        var (articles, stock, counted) = await OpenEvaluationInputAsync(db, run, passed: true, cancellationToken);
+        var rows = InventoryEvaluation.Rows(articles, stock, counted);
+        var (articleCount, valueChange) = InventoryBooking.Preview(rows);
+        var decreased = rows.Where(row => row.Difference < 0).Select(row => row.ArticleId).Distinct().ToList();
+        var laterDeltas = await LaterDeltasAsync(db, run, decreased, cancellationToken);
+        var negative = InventoryBooking.NegativeStock(rows, laterDeltas);
+
+        return Results.Ok(new BookingPreviewResponse(
+            articleCount,
+            valueChange,
+            negative.Select(line => new BookingPreviewNegativeStock(new BookingPreviewArticle(line.ArticleId, line.ArticleName), line.LowestStock)).ToList()));
+    }
+
+    /// <summary>
+    /// The ledger deltas of the given articles at the run's location from the Stichzeitpunkt on, in one query ordered by effective time and id
+    /// (research R8). An article without later movements has no entry.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<Guid, IReadOnlyList<decimal>>> LaterDeltasAsync(
+        KilianDbContext db,
+        InventoryRun run,
+        IReadOnlyList<Guid> articleIds,
+        CancellationToken cancellationToken)
+    {
+        var byArticle = new Dictionary<Guid, IReadOnlyList<decimal>>();
+        if (articleIds.Count == 0)
+        {
+            return byArticle;
+        }
+
+        var deltas = await db.StockEntries.AsNoTracking()
+            .Where(e => e.LocationId == run.LocationId && e.EffectiveAt >= run.CutoffAt && articleIds.Contains(e.ArticleId))
+            .OrderBy(e => e.EffectiveAt).ThenBy(e => e.Id)
+            .Select(e => new { e.ArticleId, e.Delta })
+            .ToListAsync(cancellationToken);
+        foreach (var group in deltas.GroupBy(d => d.ArticleId))
+        {
+            byArticle[group.Key] = group.Select(d => d.Delta).ToList();
+        }
+
+        return byArticle;
     }
 
     /// <summary>A booked run: the frozen booking lines (research R9) go through the same view, filters and paging.</summary>

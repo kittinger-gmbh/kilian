@@ -93,6 +93,7 @@ function useFilterControls(
     () => [
       { value: "inStock", label: t("articles.filter.stock.inStock") },
       { value: "noStock", label: t("articles.filter.stock.noStock") },
+      { value: "negative", label: t("articles.filter.stock.negative") },
     ],
     [],
   );

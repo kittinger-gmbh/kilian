@@ -152,7 +152,7 @@ public static class ArticleEndpoints
         new("buyingPriceTo", JsonSchemaType.Number, "Inclusive upper bound of the buying price."),
         new("ean", JsonSchemaType.String, "Contained in an EAN; each `?` is exactly one unknown digit. 1 to 13 digits or `?`."),
         new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
-        new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0) or `noStock` (total stock 0)."),
+        new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0), `noStock` (total stock 0) or `negative` (total stock below 0)."),
         new("stockLocationId", JsonSchemaType.String, "Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item."),
         new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
     ];
@@ -278,6 +278,7 @@ public static class ArticleEndpoints
         {
             ArticleStockFilter.InStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) > 0),
             ArticleStockFilter.NoStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) == 0),
+            ArticleStockFilter.Negative => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) < 0),
             _ => articles,
         };
 

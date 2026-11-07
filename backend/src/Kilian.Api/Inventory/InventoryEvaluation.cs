@@ -125,6 +125,34 @@ public static class InventoryEvaluation
         EvaluationCriteria criteria,
         int page)
     {
+        var all = Rows(articles, stock, counted);
+
+        var matches = all.Where(row => Matches(row, criteria))
+            .OrderBy(r => r.VendorName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.ArticleName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.ArticleId)
+            .ToList();
+
+        var pageCount = Math.Max(1, (matches.Count + PageSize - 1) / PageSize);
+        var shownPage = Math.Min(Math.Max(page, 1), pageCount);
+        var rows = matches.Skip((shownPage - 1) * PageSize).Take(PageSize).ToList();
+
+        var options = new EvaluationOptions(
+            all.Select(r => (r.VendorId, r.VendorName)).Distinct().OrderBy(v => v.VendorName, StringComparer.OrdinalIgnoreCase).ThenBy(v => v.VendorId).ToList(),
+            all.Select(r => r.CalculationFactor).Distinct().Order().ToList());
+
+        return new EvaluationResult(rows, shownPage, pageCount, matches.Count, all.Count, Summarize(matches), Summarize(all), options);
+    }
+
+    /// <summary>
+    /// All evaluated rows, unfiltered and unsorted: the articles with a stock sum other than 0 or a counted quantity. Entries of articles
+    /// that are not in <paramref name="articles"/> are ignored.
+    /// </summary>
+    public static IReadOnlyList<EvaluationRow> Rows(
+        IReadOnlyList<EvaluationArticle> articles,
+        IReadOnlyList<StockSum> stock,
+        IReadOnlyList<CountedSum> counted)
+    {
         var stockById = new Dictionary<Guid, decimal>();
         foreach (var entry in stock)
         {
@@ -170,21 +198,7 @@ public static class InventoryEvaluation
                 count.Value));
         }
 
-        var matches = all.Where(row => Matches(row, criteria))
-            .OrderBy(r => r.VendorName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.ArticleName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.ArticleId)
-            .ToList();
-
-        var pageCount = Math.Max(1, (matches.Count + PageSize - 1) / PageSize);
-        var shownPage = Math.Min(Math.Max(page, 1), pageCount);
-        var rows = matches.Skip((shownPage - 1) * PageSize).Take(PageSize).ToList();
-
-        var options = new EvaluationOptions(
-            all.Select(r => (r.VendorId, r.VendorName)).Distinct().OrderBy(v => v.VendorName, StringComparer.OrdinalIgnoreCase).ThenBy(v => v.VendorId).ToList(),
-            all.Select(r => r.CalculationFactor).Distinct().Order().ToList());
-
-        return new EvaluationResult(rows, shownPage, pageCount, matches.Count, all.Count, Summarize(matches), Summarize(all), options);
+        return all;
     }
 
     private static bool Matches(EvaluationRow row, EvaluationCriteria c)

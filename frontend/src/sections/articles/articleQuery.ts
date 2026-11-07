@@ -9,8 +9,8 @@ export interface ArticleCriteria {
   categoryId?: string;
   sellingPriceFrom?: number;
   sellingPriceTo?: number;
-  /** The quick filter "Bestand": total stock above 0 (`inStock`) or 0 (`noStock`); absent = all. */
-  stock?: "inStock" | "noStock";
+  /** The quick filter "Bestand": total stock above 0 (`inStock`), 0 (`noStock`) or below 0 (`negative`); absent = all. */
+  stock?: "inStock" | "noStock" | "negative";
   /** The switch "Deaktivierte anzeigen". */
   inactive?: boolean;
   page: number;
@@ -35,8 +35,8 @@ export function price(value: string | null): number | undefined {
 }
 
 /** The stock criterion of the address; anything else means all articles. */
-export function stockOf(value: string | null): "inStock" | "noStock" | undefined {
-  return value === "inStock" || value === "noStock" ? value : undefined;
+export function stockOf(value: string | null): "inStock" | "noStock" | "negative" | undefined {
+  return value === "inStock" || value === "noStock" || value === "negative" ? value : undefined;
 }
 
 /** Reads the criteria from the address. A reversed price range is dropped as a whole. */

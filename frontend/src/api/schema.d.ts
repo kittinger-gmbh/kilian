@@ -776,6 +776,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-runs/{id}/booking-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What booking the closed run would do now: the differences, their value change and the negative stock */
+        get: operations["getInventoryBookingPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory-runs/{id}/history": {
         parameters: {
             query?: never;
@@ -1032,6 +1049,21 @@ export interface components {
             location: components["schemas"]["LocationRef"];
             /** Format: double */
             quantity: number | string;
+        };
+        BookingPreview: {
+            /** Format: int32 */
+            articleCount: number | string;
+            valueChange: components["schemas"]["Money"];
+            negativeStock: components["schemas"]["BookingPreviewNegativeStock"][];
+        };
+        BookingPreviewArticle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        BookingPreviewNegativeStock: {
+            article: components["schemas"]["BookingPreviewArticle"];
+            lowestStock: components["schemas"]["Quantity"];
         };
         Category: {
             /** Format: uuid */
@@ -3768,7 +3800,7 @@ export interface operations {
                 ean?: string;
                 /** @description `active` (default), `inactive` or `all`. */
                 status?: string;
-                /** @description `all` (default), `inStock` (total stock above 0) or `noStock` (total stock 0). */
+                /** @description `all` (default), `inStock` (total stock above 0), `noStock` (total stock 0) or `negative` (total stock below 0). */
                 stock?: string;
                 /** @description Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item. */
                 stockLocationId?: string;
@@ -6329,6 +6361,64 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getInventoryBookingPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
         };

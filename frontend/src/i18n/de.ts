@@ -893,6 +893,7 @@ export const de = {
   "articles.filter.stock.all": "Alle",
   "articles.filter.stock.inStock": "Mit Bestand",
   "articles.filter.stock.noStock": "Ohne Bestand",
+  "articles.filter.stock.negative": "Negativer Bestand",
   "select.search": "{label} durchsuchen",
   "select.noMatches": "Keine Treffer.",
   "select.option.inactive": "{name} (deaktiviert)",
