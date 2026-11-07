@@ -246,7 +246,7 @@ describe("InventoryCapturePage: camera (US7)", () => {
     expect(screen.getByRole("status").textContent).toContain("„Kaffeebohnen“ +1");
     // The status message is visible while the camera is open: the dialog is still there.
     expect(cameraDialog()).not.toBeNull();
-    expect(field()).toHaveValue("");
+    expect(field().value).toBe("");
   });
 
   it("manual mode: a camera code closes the camera and opens the count dialog", async () => {
@@ -271,6 +271,7 @@ describe("InventoryCapturePage: camera (US7)", () => {
     await user.click(screen.getByRole("button", { name: "Code 4006381333931 erkennen" }));
     await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" });
 
+    await user.type(screen.getByRole("textbox", { name: "Anzahl" }), "3");
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     expect(await screen.findByRole("dialog", { name: "Kamera-Scanner" })).toBeTruthy();
@@ -314,6 +315,7 @@ describe("InventoryCapturePage: camera (US7)", () => {
 
     await user.type(field(), `${EAN}{Enter}`);
     await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" });
+    await user.type(screen.getByRole("textbox", { name: "Anzahl" }), "3");
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("erfasst"));

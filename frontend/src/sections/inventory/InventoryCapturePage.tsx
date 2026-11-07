@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { PencilIcon, TrashIcon } from "../../components/Icons";
 import { RowActionButton } from "../../components/RowActionButton";
+import type { CameraSessionHandle } from "../../components/camera/CameraScanButton";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import listStyles from "../../components/ListPage.module.css";
 import { t } from "../../i18n/de";
@@ -188,6 +189,7 @@ export function InventoryCapturePage() {
       );
       return;
     }
+    cameraSession.current = false;
     setMessage({
       tone: "error",
       text: lookup.network ? t("error.network.body") : t("inventory.capture.lookupFailed"),
@@ -368,6 +370,25 @@ export function InventoryCapturePage() {
     }
   };
 
+  // Camera, manual mode (research R17): a code closes the camera and the count dialog follows; after a saved entry the camera
+  // opens again. Cancelling a dialog or closing the camera by hand ends this session.
+  const cameraSession = useRef(false);
+  const cameraHandle = useRef<CameraSessionHandle | null>(null);
+  const onCameraCode = (digits: string) => {
+    cameraSession.current = !autoMode;
+    onSubmit(digits);
+  };
+  const onCameraClose = (reason?: "code" | "user") => {
+    if (reason === "user") {
+      cameraSession.current = false;
+      restoreFocus();
+    }
+  };
+  const endCameraSession = () => {
+    cameraSession.current = false;
+    closeManual();
+  };
+
   if (state.status === "gone") {
     return (
       <section className={listStyles.page}>
@@ -426,7 +447,16 @@ export function InventoryCapturePage() {
       {canCount && (
         <>
           <div className={styles.scanRow}>
-            <ScanField ref={fieldRef} onSubmit={onSubmit} />
+            <ScanField
+              ref={fieldRef}
+              onSubmit={onSubmit}
+              camera={{
+                mode: autoMode ? "continuous" : "session",
+                onCode: onCameraCode,
+                onClose: onCameraClose,
+                sessionRef: cameraHandle,
+              }}
+            />
             <div className={styles.auto}>
               <label className={styles.autoLabel}>
                 <input
@@ -504,8 +534,11 @@ export function InventoryCapturePage() {
           onSaved={(text) => {
             setMessage({ tone: "success", text });
             closeManual();
+            if (cameraSession.current) {
+              cameraHandle.current?.resume();
+            }
           }}
-          onCancel={closeManual}
+          onCancel={endCameraSession}
         />
       )}
       {manual.step === "noMatch" && (
@@ -518,11 +551,11 @@ export function InventoryCapturePage() {
               initial: manual.kind === "ean" ? { ean: manual.input } : { name: manual.input },
             })
           }
-          onCancel={closeManual}
+          onCancel={endCameraSession}
         />
       )}
       {manual.step === "search" && (
-        <ArticleSearchDialog initial={manual.initial} onPick={onPick} onClose={closeManual} />
+        <ArticleSearchDialog initial={manual.initial} onPick={onPick} onClose={endCameraSession} />
       )}
       {manual.step === "edit" && (
         <CountDialog

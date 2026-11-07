@@ -367,10 +367,10 @@ test.describe("Inventory US6: close, reopen, book", () => {
     await test.step("the booked evaluation is frozen and has the booking columns", async () => {
       await signInAs(page, evaluationPath, "admin");
       await expect(page.getByRole("heading", { level: 1, name: runName })).toBeVisible();
-      const headers = (await page.locator("table thead th").allTextContents()).map((text) =>
+      const columns = (await page.locator("table thead th").allTextContents()).map((text) =>
         text.trim(),
       );
-      expect(headers).toEqual(expect.arrayContaining(["Bestand alt", "Bestand neu", "Korrektur"]));
+      expect(columns).toEqual(expect.arrayContaining(["Bestand alt", "Bestand neu", "Korrektur"]));
       await expect(page.getByRole("button", { name: "Wieder öffnen" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Differenzen ausbuchen" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: CLOSE })).toHaveCount(0);

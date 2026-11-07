@@ -13,6 +13,16 @@
   max-width: 28rem;
 }
 
+.scanInputRow {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.scanInputRow input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .scanField label {
   font-weight: 600;
 }

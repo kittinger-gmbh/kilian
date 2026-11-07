@@ -19,7 +19,6 @@
 //   - The detector module is mocked here: loadDetector() resolves a detector that reports `scene.visible`.
 
 import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CameraScanDialog } from "../../../src/components/camera/CameraScanDialog";
@@ -129,11 +128,12 @@ describe("CameraScanDialog", () => {
   });
 
   it("switches the torch on through the track constraints", async () => {
-    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     render(<CameraScanDialog mode="continuous" onCode={vi.fn()} onClose={vi.fn()} />);
     await run(0);
 
-    await user.click(screen.getByRole("button", { name: "Licht" }));
+    // fireEvent: user-event's async wrapper waits on a real setTimeout, which the faked clock never fires.
+    fireEvent.click(screen.getByRole("button", { name: "Licht" }));
+    await run(0);
 
     expect(tracks[0]!.applyConstraints).toHaveBeenCalledWith({
       advanced: [{ torch: true }],
@@ -141,12 +141,11 @@ describe("CameraScanDialog", () => {
   });
 
   it("closes with the button 'Kamera schließen' and stops the tracks", async () => {
-    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     const onClose = vi.fn();
     render(<CameraScanDialog mode="continuous" onCode={vi.fn()} onClose={onClose} />);
     await run(0);
 
-    await user.click(screen.getByRole("button", { name: "Kamera schließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kamera schließen" }));
 
     expect(onClose).toHaveBeenCalled();
     expect(tracks[0]!.stop).toHaveBeenCalled();
@@ -296,6 +295,8 @@ describe("CameraScanDialog", () => {
   it("has no accessibility violations", async () => {
     render(<CameraScanDialog mode="continuous" onCode={vi.fn()} onClose={vi.fn()} />);
     await run(0);
+    // axe schedules with setTimeout, which the faked clock would never fire.
+    vi.useRealTimers();
 
     expect((await axe(document.body)).violations).toEqual([]);
   });

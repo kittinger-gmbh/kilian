@@ -1,11 +1,10 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
-// The package is an ES module, so __dirname is not defined: the fixture path is derived from import.meta.url.
-const here = path.dirname(fileURLToPath(import.meta.url));
+// The package is an ES module, so __dirname is not defined: the fixture path is resolved against import.meta.url.
 // Chromium's fake camera plays this clip (EAN-13 4006381333931) as the video capture device (feature 006, US7).
-const cameraClip = path.join(here, "tests/e2e/fixtures/ean13.y4m");
+const cameraClip = decodeURIComponent(
+  new URL("tests/e2e/fixtures/ean13.y4m", import.meta.url).pathname,
+);
 
 // Only the camera specs use the fake camera; every other spec runs in the phone and desktop projects as before.
 const cameraSpecs = /inventory-us7-camera\.spec\.ts$/;

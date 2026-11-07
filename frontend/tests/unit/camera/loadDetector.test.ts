@@ -126,13 +126,24 @@ describe("loadDetector", () => {
 
   it("rejects with a typed error when the ponyfill cannot be imported", async () => {
     vi.stubGlobal("BarcodeDetector", undefined);
-    ponyfill.state.failImport = true;
-    const { loadDetector, DetectorLoadError } = await importLoader();
+    // The hoisted factory above ran in an earlier test and its result stays cached across resetModules(), so its
+    // failImport switch is never read again; a fresh failing factory is registered for this test only.
+    vi.doMock("barcode-detector/ponyfill", () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    try {
+      const { loadDetector, DetectorLoadError } = await importLoader();
 
-    const result = loadDetector();
+      const result = loadDetector();
 
-    await expect(result).rejects.toBeInstanceOf(DetectorLoadError);
-    await expect(result).rejects.toMatchObject({ code: "detector-load-failed" });
+      await expect(result).rejects.toBeInstanceOf(DetectorLoadError);
+      await expect(result).rejects.toMatchObject({ code: "detector-load-failed" });
+    } finally {
+      vi.doMock("barcode-detector/ponyfill", () => ({
+        BarcodeDetector: ponyfill.PonyBarcodeDetector,
+        setZXingModuleOverrides: ponyfill.state.setZXingModuleOverrides,
+      }));
+    }
   });
 
   it("returns the same detector on a second call without loading again", async () => {
