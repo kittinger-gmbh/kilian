@@ -1,10 +1,17 @@
 import type { components } from "../../api/schema";
 
-// Aliases of the generated API types (src/api/schema.d.ts).
+// Aliases of the generated API types (src/api/schema.d.ts). The valuation ("Bewertung", feature 006) is added here
+// until the generated types carry it.
 
-export type ArticleInput = components["schemas"]["ArticleInput"];
+export type ArticleInput = components["schemas"]["ArticleInput"] & {
+  /** The stored valuation; `null` removes it (feature 006). */
+  valuation?: number | null;
+};
 export type ChangeStamp = components["schemas"]["ChangeStamp"];
-export type ArticleDetails = components["schemas"]["ArticleDetails"];
+export type ArticleDetails = components["schemas"]["ArticleDetails"] & {
+  /** The stored valuation, `null` when none (feature 006). */
+  valuation?: number | string | null;
+};
 export type ArticleEan = components["schemas"]["ArticleEan"];
 
 // The generated schemas type 32-bit and double numbers as `number | string`; the API sends numbers, so the list types narrow them.

@@ -22,6 +22,7 @@ export const articleHistoryFormat: HistoryFormat = {
     category: t("articles.form.category"),
     buyingPrice: t("articles.form.buyingPrice"),
     sellingPrice: t("articles.form.sellingPrice"),
+    valuation: t("articles.form.valuation"),
     isActive: t("common.status"),
   },
   formatValue: (field: string, value: HistoryValue): string => {
@@ -29,7 +30,7 @@ export const articleHistoryFormat: HistoryFormat = {
     if (field === "isActive") {
       return t(value === true ? "common.status.active" : "common.status.inactive");
     }
-    if (field === "buyingPrice" || field === "sellingPrice") {
+    if (field === "buyingPrice" || field === "sellingPrice" || field === "valuation") {
       return formatEuro(Number(value));
     }
     if (field === "vendor") {

@@ -21,6 +21,15 @@ interface ArticleTableProps {
   filterRow?: ReactNode;
   /** Search with a location: its name for the column "Bestand {Lagerort}" (the figure is `stockAtLocation`). */
   stockLocation?: string;
+  /**
+   * Search mode in a dialog: a button per row (`label`) picks the article; Enter on a focused row picks it too.
+   */
+  pick?: ArticleTablePick;
+}
+
+export interface ArticleTablePick {
+  label: string;
+  onPick: (article: Article) => void;
 }
 
 /** A vendor or category name; a deactivated one is followed by the muted text "(deaktiviert)". */
@@ -50,6 +59,7 @@ export function ArticleTable({
   busy = false,
   filterRow,
   stockLocation,
+  pick,
 }: ArticleTableProps) {
   const list = mode === "list";
   return (
@@ -100,12 +110,30 @@ export function ArticleTable({
               {t("articles.column.status")}
             </th>
           )}
+          {!list && pick && (
+            <th scope="col" className={styles.compact}>
+              {t("common.column.actions")}
+            </th>
+          )}
         </tr>
         {list && filterRow}
       </thead>
       <tbody>
         {articles.map((article) => (
-          <tr key={article.id}>
+          <tr
+            key={article.id}
+            tabIndex={pick ? 0 : undefined}
+            onKeyDown={
+              pick
+                ? (event) => {
+                    // Only the row itself: Enter on its button is the button's click.
+                    if (event.key === "Enter" && event.target === event.currentTarget) {
+                      pick.onPick(article);
+                    }
+                  }
+                : undefined
+            }
+          >
             <td className={tableStyles.name}>
               <span className={tableStyles.nameText}>
                 <Link
@@ -156,6 +184,13 @@ export function ArticleTable({
             ) : (
               <td className={tableStyles.labelled} data-label={t("articles.column.status")}>
                 {article.isActive ? t("common.status.active") : t("common.status.inactive")}
+              </td>
+            )}
+            {!list && pick && (
+              <td className={tableStyles.labelled} data-label={t("common.column.actions")}>
+                <button type="button" className={styles.pick} onClick={() => pick.onPick(article)}>
+                  {pick.label}
+                </button>
               </td>
             )}
           </tr>

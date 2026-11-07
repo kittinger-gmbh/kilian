@@ -21,7 +21,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { CountDialog } from "../../../src/sections/inventory/CountDialog";
 import type { InventoryArticle } from "../../../src/sections/inventory/types";
 import { playError, playSuccess } from "../../../src/sections/inventory/feedbackTones";
@@ -52,9 +52,15 @@ const article: InventoryArticle = {
 
 const saved = (revaluedCount = 0) => ({ kind: "saved" as const, revaluedCount });
 
-let onSave: ReturnType<typeof vi.fn>;
-let onSaved: ReturnType<typeof vi.fn>;
-let onCancel: ReturnType<typeof vi.fn>;
+type SaveInput = { quantity: number; valuation: number; rememberValuation: boolean };
+type SaveResult =
+  | { kind: "saved"; revaluedCount: number }
+  | { kind: "articleChanged"; article: InventoryArticle }
+  | { kind: "failed" };
+
+let onSave: Mock<(input: SaveInput) => Promise<SaveResult>>;
+let onSaved: Mock<(message: string) => void>;
+let onCancel: Mock<() => void>;
 
 function renderDialog(
   props: Partial<{
@@ -77,7 +83,8 @@ function renderDialog(
 
 const quantityField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Anzahl" });
 const valuationField = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Bewertung" });
-const rememberBox = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Bewertung merken" });
+const rememberBox = () =>
+  screen.getByRole<HTMLInputElement>("checkbox", { name: "Bewertung merken" });
 const saveButton = () => screen.getByRole("button", { name: "Speichern" });
 const cancelButton = () => screen.getByRole("button", { name: "Abbrechen" });
 
@@ -97,9 +104,9 @@ function description(field: HTMLElement): string {
 
 beforeEach(() => {
   setViewport(false);
-  onSave = vi.fn().mockResolvedValue(saved());
-  onSaved = vi.fn();
-  onCancel = vi.fn();
+  onSave = vi.fn<(input: SaveInput) => Promise<SaveResult>>().mockResolvedValue(saved());
+  onSaved = vi.fn<(message: string) => void>();
+  onCancel = vi.fn<() => void>();
 });
 
 afterEach(() => {
@@ -109,7 +116,7 @@ afterEach(() => {
 describe("Count dialog", () => {
   it("shows the article as title and the compact data including the Kalkulation", () => {
     renderDialog();
-    expect(screen.getByRole("heading", { level: 2, name: ARTICLE_NAME })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: ARTICLE_NAME })).toBeTruthy();
     expect(dataOf("Lieferant")).toBe("Dekowelt");
     expect(dataOf("Herstellerartikelnummer")).toBe("HK-1042");
     expect(dataOf("Kategorie")).toBe("Weihnachten | Kerzen");
@@ -120,21 +127,21 @@ describe("Count dialog", () => {
 
   it("focuses an empty Anzahl for a new count", () => {
     renderDialog();
-    expect(quantityField()).toHaveFocus();
-    expect(quantityField()).toHaveValue("");
+    expect(quantityField()).toBe(document.activeElement);
+    expect(quantityField()).toHaveProperty("value", "");
   });
 
   it("prefills and selects the Anzahl of an entry being edited", () => {
     renderDialog({ initial: { quantity: 2, valuation: 3.98, isValuationAdjusted: false } });
-    expect(quantityField()).toHaveValue("2");
-    expect(quantityField()).toHaveFocus();
+    expect(quantityField()).toHaveProperty("value", "2");
+    expect(quantityField()).toBe(document.activeElement);
     expect(quantityField().selectionStart).toBe(0);
     expect(quantityField().selectionEnd).toBe(1);
   });
 
   it("prefills the Bewertung with the EK netto basis and says where it comes from", () => {
     renderDialog();
-    expect(valuationField()).toHaveValue("3,98");
+    expect(valuationField()).toHaveProperty("value", "3,98");
     expect(description(valuationField())).toContain("Aus EK netto");
   });
 
@@ -142,7 +149,7 @@ describe("Count dialog", () => {
     renderDialog({
       article: { ...article, valuation: 4.5, defaultValuation: 4.5, valueBasis: "valuation" },
     });
-    expect(valuationField()).toHaveValue("4,50");
+    expect(valuationField()).toHaveProperty("value", "4,50");
     expect(description(valuationField())).toContain("Aus der gespeicherten Bewertung");
   });
 
@@ -150,14 +157,14 @@ describe("Count dialog", () => {
     renderDialog({
       initial: { quantity: 2, valuation: 2.5, isValuationAdjusted: true },
     });
-    expect(valuationField()).toHaveValue("2,50");
+    expect(valuationField()).toHaveProperty("value", "2,50");
     expect(description(valuationField())).toContain("Für diesen Eintrag angepasst");
   });
 
   it("leaves Bewertung merken unticked, with its hint", () => {
     renderDialog();
-    expect(rememberBox()).not.toBeChecked();
-    expect(rememberBox()).toBeEnabled();
+    expect(rememberBox()).toHaveProperty("checked", false);
+    expect(rememberBox()).toHaveProperty("disabled", false);
     expect(description(rememberBox())).toContain(
       "Speichert die Bewertung am Artikel und übernimmt sie in offene Inventuren.",
     );
@@ -165,8 +172,8 @@ describe("Count dialog", () => {
 
   it("disables Bewertung merken without articles.edit", () => {
     renderDialog({ canRemember: false });
-    expect(rememberBox()).toBeDisabled();
-    expect(rememberBox()).not.toBeChecked();
+    expect(rememberBox()).toHaveProperty("disabled", true);
+    expect(rememberBox()).toHaveProperty("checked", false);
   });
 
   it("saves with Enter in the Anzahl field", async () => {
@@ -214,8 +221,8 @@ describe("Count dialog", () => {
     renderDialog();
     await user.type(quantityField(), "0");
     await user.click(saveButton());
-    expect(await screen.findByText("Bitte eine Anzahl größer als 0 eingeben.")).toBeInTheDocument();
-    expect(quantityField()).toHaveAttribute("aria-invalid", "true");
+    expect(await screen.findByText("Bitte eine Anzahl größer als 0 eingeben.")).toBeTruthy();
+    expect(quantityField().getAttribute("aria-invalid")).toBe("true");
     expect(onSave).not.toHaveBeenCalled();
     expect(playError).toHaveBeenCalled();
   });
@@ -229,8 +236,8 @@ describe("Count dialog", () => {
     await user.click(saveButton());
     expect(
       await screen.findByText("Bitte eine Bewertung von 0,00 bis 99.999,99 € eingeben."),
-    ).toBeInTheDocument();
-    expect(valuationField()).toHaveAttribute("aria-invalid", "true");
+    ).toBeTruthy();
+    expect(valuationField().getAttribute("aria-invalid")).toBe("true");
     expect(onSave).not.toHaveBeenCalled();
     expect(playError).toHaveBeenCalled();
   });
@@ -240,12 +247,12 @@ describe("Count dialog", () => {
     renderDialog();
     await user.type(quantityField(), "2,5{Enter}");
     const confirm = await screen.findByRole("alertdialog", { name: "Kommazahl bestätigen" });
-    expect(confirm).toHaveTextContent(
+    expect(confirm.textContent).toContain(
       "Soll für „Stumpenkerze rot“ die Menge 2,5 übernommen werden?",
     );
     await user.click(screen.getByRole("button", { name: "Korrigieren" }));
     expect(onSave).not.toHaveBeenCalled();
-    expect(quantityField()).toHaveFocus();
+    expect(quantityField()).toBe(document.activeElement);
   });
 
   it("saves the decimal Anzahl after Übernehmen", async () => {
@@ -294,18 +301,23 @@ describe("Count dialog", () => {
     const user = userEvent.setup();
     onSave.mockResolvedValue({
       kind: "articleChanged",
-      article: { ...article, valuation: 5.5, defaultValuation: 5.5, valueBasis: "valuation", etag: '"a2"' },
+      article: {
+        ...article,
+        valuation: 5.5,
+        defaultValuation: 5.5,
+        valueBasis: "valuation",
+        etag: '"a2"',
+      },
     });
     renderDialog();
     await user.type(quantityField(), "1");
     await user.click(rememberBox());
     await user.click(saveButton());
-    expect(
-      await screen.findByText(
-        "Der Artikel wurde inzwischen geändert. Die aktuelle Bewertung wird angezeigt.",
-      ),
-    ).toHaveAttribute("role", "alert");
-    expect(valuationField()).toHaveValue("5,50");
+    const alert = await screen.findByText(
+      "Der Artikel wurde inzwischen geändert. Die aktuelle Bewertung wird angezeigt.",
+    );
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(valuationField()).toHaveProperty("value", "5,50");
     expect(onSaved).not.toHaveBeenCalled();
   });
 

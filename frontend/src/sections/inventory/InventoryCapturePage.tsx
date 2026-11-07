@@ -5,17 +5,59 @@ import listStyles from "../../components/ListPage.module.css";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { Pagination } from "../articles/Pagination";
+import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
+import type { Article } from "../articles/types";
+import {
+  ConflictError,
+  NetworkError,
+  PreconditionFailedError,
+  type ApiClient,
+} from "../../api/client";
+import { CountDialog, type CountInput, type CountSaveResult } from "./CountDialog";
 import { EntryTable } from "./EntryTable";
 import { playError, playSuccess } from "./feedbackTones";
 import { InventoryRunHeader } from "./InventoryRunHeader";
 import { runName } from "./inventoryTexts";
+import { NoMatchDialog } from "./NoMatchDialog";
+import { useInventoryApi } from "./runApi";
 import { ScanField } from "./ScanField";
 import { useAutoMode } from "./useAutoMode";
 import { useEntries } from "./useEntries";
 import { useInventoryRun } from "./useInventoryRun";
 import { useScanQueue, type ScanResult } from "./useScanQueue";
 import { useStickyFocus } from "./useStickyFocus";
+import type { InventoryArticle, InventoryEntryCreate, InventoryEntrySaved } from "./types";
 import styles from "./InventoryCapturePage.module.css";
+
+/** The manual mode's dialog: none, the count of a found article, the no-match dialog, or the advanced search. */
+type Manual =
+  | { step: "idle" }
+  | { step: "count"; article: InventoryArticle }
+  | { step: "noMatch"; kind: "ean" | "text"; input: string }
+  | { step: "search"; initial: { name?: string; ean?: string } };
+
+type Lookup =
+  | { kind: "found"; article: InventoryArticle }
+  | { kind: "miss"; code: "noArticle" | "invalidEan"; ean?: string }
+  | { kind: "failed"; network: boolean };
+
+/** `GET …/lookup` with one of `ean` or `articleId`; a 422 miss is an answer, not a failure. */
+async function lookupArticle(api: ApiClient, runId: string, query: string): Promise<Lookup> {
+  try {
+    const article = await api.getJson<InventoryArticle>(
+      `/api/inventory-runs/${encodeURIComponent(runId)}/lookup?${query}`,
+    );
+    return { kind: "found", article };
+  } catch (error) {
+    if (
+      error instanceof ConflictError &&
+      (error.code === "noArticle" || error.code === "invalidEan")
+    ) {
+      return { kind: "miss", code: error.code, ean: error.ean };
+    }
+    return { kind: "failed", network: error instanceof NetworkError };
+  }
+}
 
 /** The capture page (`/inventur/:id`, "Erfassung"): scan field, Automatikmodus, scan queue, feedback and the entries. */
 export function InventoryCapturePage() {
@@ -104,10 +146,100 @@ export function InventoryCapturePage() {
     }
   }, [entries.data, entries.loading]);
 
-  /** Manual mode (a later task): Enter opens the count dialog for a found article, the no-match dialog otherwise. */
-  const onManualInput = useCallback((input: string) => {
-    void input;
-  }, []);
+  // Manual mode: Enter looks the input up; a found article opens the count dialog, anything else the no-match dialog.
+  const api = useInventoryApi();
+  const [manual, setManual] = useState<Manual>({ step: "idle" });
+  const closeManual = useCallback(() => setManual({ step: "idle" }), []);
+  const canRemember = hasPermission("articles.edit");
+  // Focus returns to the scanner field whenever a dialog closes (research R10).
+  useEffect(() => {
+    if (manual.step === "idle") {
+      restoreFocus();
+    }
+  }, [manual.step, restoreFocus]);
+
+  const applyLookup = (lookup: Lookup, input: string) => {
+    if (lookup.kind === "found") {
+      setManual({ step: "count", article: lookup.article });
+      return;
+    }
+    playError();
+    if (lookup.kind === "miss") {
+      setManual(
+        lookup.code === "invalidEan"
+          ? { step: "noMatch", kind: "text", input }
+          : { step: "noMatch", kind: "ean", input: lookup.ean ?? input },
+      );
+      return;
+    }
+    setMessage({
+      tone: "error",
+      text: lookup.network ? t("error.network.body") : t("inventory.capture.lookupFailed"),
+    });
+  };
+
+  const onManualInput = (input: string) => {
+    void lookupArticle(api, id, `ean=${encodeURIComponent(input)}`).then((lookup) =>
+      applyLookup(lookup, input),
+    );
+  };
+
+  /** "Auswählen" in the advanced search: the picked article is looked up by its id and counted. */
+  const onPick = (article: Article) => {
+    setManual({ step: "idle" });
+    void lookupArticle(api, id, `articleId=${encodeURIComponent(article.id)}`).then((lookup) =>
+      applyLookup(lookup, article.name),
+    );
+  };
+
+  const saveCount = async (
+    article: InventoryArticle,
+    input: CountInput,
+  ): Promise<CountSaveResult> => {
+    const body: InventoryEntryCreate = {
+      id: crypto.randomUUID(),
+      articleId: article.id,
+      quantity: input.quantity,
+      valuation: input.valuation,
+      rememberValuation: input.rememberValuation,
+      articleEtag: article.etag,
+    };
+    try {
+      const { data } = await api.send<InventoryEntrySaved>(
+        "POST",
+        `/api/inventory-runs/${encodeURIComponent(id)}/entries`,
+        { body },
+      );
+      if (!data) {
+        return { kind: "failed" };
+      }
+      addSaved(data);
+      return { kind: "saved", revaluedCount: data.revaluedCount };
+    } catch (error) {
+      if (error instanceof PreconditionFailedError && error.refusal === "articleChanged") {
+        if (error.current) {
+          // The article changed meanwhile: its current valuation is shown and confirmed again.
+          const current = error.current as InventoryArticle;
+          setManual({ step: "count", article: current });
+          return { kind: "articleChanged", article: current };
+        }
+      }
+      if (error instanceof PreconditionFailedError) {
+        // The entry or the run changed: the page reads them again and the dialog closes.
+        setManual({ step: "idle" });
+        setMessage({ tone: "warning", text: t("inventory.conflict") });
+        reloadRun();
+        entries.reload();
+        return { kind: "failed" };
+      }
+      if (error instanceof ConflictError && error.code === "notOpen") {
+        setClosedLocally(true);
+        setManual({ step: "idle" });
+        setMessage({ tone: "error", text: t("inventory.refusal.notOpen") });
+      }
+      return { kind: "failed" };
+    }
+  };
 
   const onSubmit = (input: string) => {
     if (autoMode) {
@@ -244,6 +376,34 @@ export function InventoryCapturePage() {
           </>
         )}
       </div>
+      {manual.step === "count" && (
+        <CountDialog
+          article={manual.article}
+          canRemember={canRemember}
+          onSave={(input) => saveCount(manual.article, input)}
+          onSaved={(text) => {
+            setMessage({ tone: "success", text });
+            closeManual();
+          }}
+          onCancel={closeManual}
+        />
+      )}
+      {manual.step === "noMatch" && (
+        <NoMatchDialog
+          kind={manual.kind}
+          input={manual.input}
+          onAdvancedSearch={() =>
+            setManual({
+              step: "search",
+              initial: manual.kind === "ean" ? { ean: manual.input } : { name: manual.input },
+            })
+          }
+          onCancel={closeManual}
+        />
+      )}
+      {manual.step === "search" && (
+        <ArticleSearchDialog initial={manual.initial} onPick={onPick} onClose={closeManual} />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

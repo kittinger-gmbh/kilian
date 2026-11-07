@@ -198,6 +198,12 @@ export function ArticleDetailsPage() {
             items={[
               [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
               [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
+              [
+                t("articles.form.valuation"),
+                article.valuation === null || article.valuation === undefined
+                  ? t("articles.details.noValuation")
+                  : formatEuro(Number(article.valuation)),
+              ],
             ]}
           />
         </Group>
