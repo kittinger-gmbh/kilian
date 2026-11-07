@@ -21,6 +21,8 @@ public sealed record StockMovementListItem(
     IReadOnlyList<LocationRef> Destinations,
     decimal TotalQuantity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? RevertedBy,
+    DateTimeOffset? EffectiveAt,
+    InventoryRunRef? InventoryRun,
     string Etag);
 
 /// <summary>The finalized section of the list: one page of at most 50 movements (<see cref="PageCount"/> is at least 1).</summary>
@@ -194,6 +196,8 @@ public static class MovementPage
         var reasons = await db.MovementReasons.AsNoTracking().Where(r => reasonIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, r => new ReasonRef(r.Id, r.Name, MovementReasonResponse.FixedKindName(r.FixedKind)), cancellationToken);
 
+        var inventoryRuns = await InventoryRunRef.LoadAsync(db, movements.Select(m => m.InventoryRunId), cancellationToken);
+
         var rows = new List<StockMovementListItem>(movements.Count);
         foreach (var movement in movements)
         {
@@ -247,6 +251,8 @@ public static class MovementPage
                 destinations,
                 MovementResponse.Plain(total),
                 reverts.GetValueOrDefault(id),
+                movement.EffectiveAt,
+                movement.InventoryRunId is { } runId ? inventoryRuns.GetValueOrDefault(runId) : null,
                 ETags.Format(movement.RowVersion)));
         }
 

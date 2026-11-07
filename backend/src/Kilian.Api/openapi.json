@@ -5511,6 +5511,169 @@
         }
       }
     },
+    "/api/inventory-runs/{id}/revaluation": {
+      "get": {
+        "tags": [
+          "InventoryRunEndpoints"
+        ],
+        "summary": "Valuations that reopening would change",
+        "operationId": "getInventoryRevaluationPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevaluationPreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inventory-runs/{id}/book": {
+      "post": {
+        "tags": [
+          "InventoryBooking"
+        ],
+        "summary": "Book the differences (\"Differenzen ausbuchen\")",
+        "operationId": "bookInventoryRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "expectedArticleCount",
+                  "expectedValueChange"
+                ],
+                "type": "object",
+                "properties": {
+                  "expectedArticleCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "expectedValueChange": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryRunDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InventoryRefusal"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryRunDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inventory-runs/{id}/evaluation": {
       "get": {
         "tags": [
@@ -5646,26 +5809,6 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -5704,26 +5847,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BookingPreview"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5955,7 +6078,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/InventoryRefusal"
                 }
               }
             }
@@ -6596,7 +6719,6 @@
           "categoryId",
           "buyingPrice",
           "sellingPrice",
-          "valuation",
           "eans"
         ],
         "type": "object",
@@ -8115,6 +8237,9 @@
                 "type": "string",
                 "format": "date"
               },
+              "preview": {
+                "$ref": "#/components/schemas/BookingPreview"
+              },
               "ean": {
                 "type": "string"
               },
@@ -9034,6 +9159,74 @@
           }
         }
       },
+      "RevaluationArticle": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RevaluationItemResponse": {
+        "required": [
+          "article",
+          "oldValuation",
+          "newValuation",
+          "entryCount"
+        ],
+        "type": "object",
+        "properties": {
+          "article": {
+            "$ref": "#/components/schemas/RevaluationArticle"
+          },
+          "oldValuation": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "newValuation": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "entryCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RevaluationPreview": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevaluationItemResponse"
+            }
+          }
+        }
+      },
       "Role": {
         "enum": [
           "Admin",
@@ -9518,7 +9711,9 @@
           "reason",
           "sources",
           "destinations",
-          "totalQuantity"
+          "totalQuantity",
+          "effectiveAt",
+          "inventoryRun"
         ],
         "type": "object",
         "properties": {
@@ -9570,6 +9765,23 @@
           },
           "revertedBy": {
             "$ref": "#/components/schemas/MovementRef"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "inventoryRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InventoryRunRef"
+              }
+            ]
           },
           "etag": {
             "type": "string"
@@ -9951,6 +10163,9 @@
     },
     {
       "name": "InventoryRunEndpoints"
+    },
+    {
+      "name": "InventoryBooking"
     },
     {
       "name": "InventoryEntryEndpoints"

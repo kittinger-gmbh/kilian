@@ -21,6 +21,9 @@ public sealed class InventoryBookingLine
 
     public string VendorName { get; set; } = "";
 
+    /// <summary>Snapshot of the vendor's id, for the vendor filter and options of the booked evaluation; deliberately without a foreign key.</summary>
+    public Guid? VendorId { get; set; }
+
     /// <summary>The vendor's calculation factor at booking.</summary>
     public decimal CalculationFactor { get; set; }
 

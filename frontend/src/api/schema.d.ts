@@ -759,6 +759,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory-runs/{id}/revaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Valuations that reopening would change */
+        get: operations["getInventoryRevaluationPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inventory-runs/{id}/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Book the differences ("Differenzen ausbuchen") */
+        post: operations["bookInventoryRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory-runs/{id}/evaluation": {
         parameters: {
             query?: never;
@@ -983,7 +1017,7 @@ export interface components {
             /** Format: double */
             sellingPrice: null | number | string;
             /** Format: double */
-            valuation: null | number | string;
+            valuation?: null | number | string;
             eans: string[];
             generateCustomEan?: boolean;
         };
@@ -1335,6 +1369,7 @@ export interface components {
             count?: number;
             /** Format: date */
             closableFrom?: string;
+            preview?: components["schemas"]["BookingPreview"];
             ean?: string;
             input?: string;
         };
@@ -1568,6 +1603,23 @@ export interface components {
             name: string;
             fixedKind: components["schemas"]["FixedKind"];
         };
+        RevaluationArticle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        RevaluationItemResponse: {
+            article: components["schemas"]["RevaluationArticle"];
+            /** Format: double */
+            oldValuation: number | string;
+            /** Format: double */
+            newValuation: number | string;
+            /** Format: int32 */
+            entryCount: number | string;
+        };
+        RevaluationPreview: {
+            items: components["schemas"]["RevaluationItemResponse"][];
+        };
         /** @enum {string} */
         Role: "Admin" | "User";
         StockLocation: {
@@ -1696,6 +1748,9 @@ export interface components {
             destinations: components["schemas"]["LocationRef"][];
             totalQuantity: components["schemas"]["Quantity"];
             revertedBy?: components["schemas"]["MovementRef"];
+            /** Format: date-time */
+            effectiveAt: null | string;
+            inventoryRun: null | components["schemas"]["InventoryRunRef"];
             etag?: string;
         };
         TaxRate: {
@@ -6282,6 +6337,114 @@ export interface operations {
             };
         };
     };
+    getInventoryRevaluationPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevaluationPreview"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bookInventoryRun: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedArticleCount: number;
+                    expectedValueChange: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryRunDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"] | components["schemas"]["InventoryRefusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryRunDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getInventoryEvaluation: {
         parameters: {
             query?: {
@@ -6336,24 +6499,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ValidationProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -6383,24 +6528,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookingPreview"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -6570,7 +6697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["InventoryRefusal"];
                 };
             };
         };

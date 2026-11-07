@@ -108,6 +108,11 @@ public static class OpenApiExtensions
                     return "BookingPreview";
                 }
 
+                if (type.Type == typeof(Inventory.RevaluationPreviewResponse))
+                {
+                    return "RevaluationPreview";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -305,6 +310,7 @@ public static class OpenApiExtensions
                 {
                     articleRequired.Remove("generateCustomEan");
                     articleRequired.Remove("manufacturerNumber");
+                    articleRequired.Remove("valuation");
                 }
 
                 // Refusals of an article write that are not field errors (contract: ArticleRefusal).
@@ -484,6 +490,7 @@ public static class OpenApiExtensions
                                     },
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["closableFrom"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                                    ["preview"] = new OpenApiSchemaReference("BookingPreview", document),
                                     ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String },
                                     ["input"] = new OpenApiSchema { Type = JsonSchemaType.String },
                                 },
@@ -494,7 +501,7 @@ public static class OpenApiExtensions
                     // Refusals of a run write: a field error (ValidationProblemDetails) or an InventoryRefusal, both on 409.
                     foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                     {
-                        if (operation.OperationId is "createInventoryRun" or "updateInventoryRun" or "deleteInventoryRun" or "closeInventoryRun" or "reopenInventoryRun" or "scanInventoryEntry"
+                        if (operation.OperationId is "createInventoryRun" or "updateInventoryRun" or "deleteInventoryRun" or "closeInventoryRun" or "reopenInventoryRun" or "bookInventoryRun" or "scanInventoryEntry"
                                 or "updateInventoryEntry" or "deleteInventoryEntry"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
@@ -533,7 +540,7 @@ public static class OpenApiExtensions
                     // An EAN the scan cannot use is an InventoryRefusal on 422 (contract: LookupMiss); nothing is saved.
                     foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
                     {
-                        if (operation.OperationId == "scanInventoryEntry"
+                        if (operation.OperationId is "scanInventoryEntry" or "lookupInventoryArticle"
                             && operation.Responses?.TryGetValue("422", out var unprocessable) == true && unprocessable is OpenApiResponse unprocessableResponse)
                         {
                             unprocessableResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -638,6 +645,30 @@ public static class OpenApiExtensions
                         Content = new Dictionary<string, OpenApiMediaType>
                         {
                             ["application/json"] = new() { Schema = new OpenApiSchemaReference(name, context.Document) },
+                        },
+                    };
+                }
+
+                if (operation.OperationId == "bookInventoryRun")
+                {
+                    operation.RequestBody = new OpenApiRequestBody
+                    {
+                        Required = true,
+                        Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/json"] = new()
+                            {
+                                Schema = new OpenApiSchema
+                                {
+                                    Type = JsonSchemaType.Object,
+                                    Required = new HashSet<string> { "expectedArticleCount", "expectedValueChange" },
+                                    Properties = new Dictionary<string, IOpenApiSchema>
+                                    {
+                                        ["expectedArticleCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0" },
+                                        ["expectedValueChange"] = new OpenApiSchema { Type = JsonSchemaType.Number },
+                                    },
+                                },
+                            },
                         },
                     };
                 }
@@ -766,7 +797,7 @@ public static class OpenApiExtensions
         // The list (research R11): a row and the two sections; the row's vendor, creator and revert are optional.
         Shape(
             "StockMovementListItem",
-            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity"],
+            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity", "effectiveAt", "inventoryRun"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),

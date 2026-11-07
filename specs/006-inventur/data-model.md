@@ -74,6 +74,7 @@ difference.
 | `RunId` | FK → `InventoryRuns`, PK part | |
 | `ArticleId` | `uniqueidentifier`, PK part, **no FK** | The article may be deleted later; the snapshot stays |
 | `ArticleName`, `ManufacturerNumber`, `VendorName` | `nvarchar(200)`, `nvarchar(50) NULL`, `nvarchar(100)` | Snapshots at booking |
+| `VendorId` | `uniqueidentifier NULL`, **no FK** | Snapshot of the vendor's id, so the vendor filter and options of the booked evaluation work; `NULL` only for rows written before the column existed |
 | `CalculationFactor` | `decimal(3,2)` | Snapshot of the vendor's factor |
 | `UnitValue` | `decimal(7,2)` | The "Wert" used: valuation if set, else buying price |
 | `ValueBasis` | `tinyint` | `1` valuation ("Bewertung"), `2` buying price ("EK netto") |

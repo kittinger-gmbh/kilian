@@ -3,7 +3,7 @@ namespace Kilian.Api.Inventory;
 /// <summary>The <c>article</c> of an evaluation row.</summary>
 public sealed record EvaluationArticleRef(Guid Id, string Name, string? ManufacturerNumber, bool IsActive);
 
-/// <summary>The <c>vendor</c> of an evaluation row; the id is <c>null</c> for the frozen rows of a booked run.</summary>
+/// <summary>The <c>vendor</c> of an evaluation row; the id is <c>null</c> only for frozen rows without a vendor snapshot.</summary>
 public sealed record EvaluationVendorRef(Guid? Id, string Name);
 
 /// <summary>The <c>EvaluationRow</c> schema (registered under that name in <c>OpenApiExtensions</c>).</summary>
@@ -46,7 +46,7 @@ public sealed record InventoryEvaluationResponse(
     public static InventoryEvaluationResponse From(EvaluationResult result, DateTimeOffset stockAt, bool stockIsCurrent, bool frozen) => new(
         result.Rows.Select(r => new EvaluationRowResponse(
             new EvaluationArticleRef(r.ArticleId, r.ArticleName, r.ManufacturerNumber, r.IsActive),
-            new EvaluationVendorRef(frozen ? null : r.VendorId, r.VendorName),
+            new EvaluationVendorRef(r.VendorId == Guid.Empty ? null : r.VendorId, r.VendorName),
             r.CalculationFactor,
             r.UnitValue,
             BasisName(r.ValueBasis),
@@ -64,6 +64,6 @@ public sealed record InventoryEvaluationResponse(
         frozen,
         new EvaluationSummaries(result.Shown, result.All),
         new EvaluationOptionsResponse(
-            result.Options.Vendors.Where(v => !frozen || v.Id != Guid.Empty).Select(v => new EvaluationVendorOption(v.Id, v.Name)).ToList(),
+            result.Options.Vendors.Where(v => v.Id != Guid.Empty).Select(v => new EvaluationVendorOption(v.Id, v.Name)).ToList(),
             result.Options.CalculationFactors));
 }

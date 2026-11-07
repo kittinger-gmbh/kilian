@@ -734,6 +734,35 @@ components:
         createdAt: { type: string, format: date-time }
         effectiveAt: { type: [string, "null"], format: date-time, description: "`null` for drafts" }
         inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }] }
+    StockMovementListItem:
+      type: object
+      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, effectiveAt, inventoryRun]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        createdAt: { type: string, format: date-time, description: "Names the movement (with `type`); the list shows `date`" }
+        date: { type: string, format: date-time, description: Effective at (finalized movements; for an inventory booking the Stichzeitpunkt); for drafts created at }
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonRef"
+            - type: "null"
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        sources:
+          type: array
+          description: Transfer source, or correction locations that decrease (deliveries use `vendor`)
+          items: { $ref: "#/components/schemas/LocationRef" }
+        destinations:
+          type: array
+          description: Delivery locations, transfer destination, or correction locations that increase
+          items: { $ref: "#/components/schemas/LocationRef" }
+        totalQuantity: { $ref: "#/components/schemas/Quantity", description: Sum of counts; corrections sum absolute changes }
+        revertedBy: { $ref: "#/components/schemas/MovementRef", description: "Finalized movements only: the revert draft or revert (the \"storniert\" marker of the list)" }
+        effectiveAt: { type: [string, "null"], format: date-time, description: "`null` for drafts" }
+        inventoryRun:
+          description: The run of an inventory booking (named by `effectiveAt`); `null` for every other movement
+          oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }]
+        etag: { type: string }
     ArticleInput:
       type: object
       required: [name, vendorId, categoryId, buyingPrice, sellingPrice, eans]

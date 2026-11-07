@@ -7,7 +7,7 @@ namespace Kilian.Api.Inventory;
 
 /// <summary>
 /// The <c>changes</c> of the run history entries (data-model.md "History"): the location as <c>{id, name}</c>, the inventory date as
-/// <c>yyyy-MM-dd</c>. Reopening revalues nothing yet, so its <c>revaluedEntries</c> is 0 until the revaluation (T070) fills it.
+/// <c>yyyy-MM-dd</c>.
 /// </summary>
 internal static class InventoryHistory
 {
@@ -22,6 +22,13 @@ internal static class InventoryHistory
 
     public static IReadOnlyList<HistoryChange> Reopened(int revaluedEntries) =>
         [new HistoryChange("revaluedEntries", null, JsonValue.Create(revaluedEntries))];
+
+    public static IReadOnlyList<HistoryChange> Booked(MovementRef movement, int articleCount, decimal valueChange) =>
+    [
+        new HistoryChange("movement", null, JsonSerializer.SerializeToNode(movement, HistoryEndpoints.Json)),
+        new HistoryChange("articleCount", null, JsonValue.Create(articleCount)),
+        new HistoryChange("valueChange", null, JsonValue.Create(valueChange)),
+    ];
 
     private static (string Field, JsonNode? Value)[] Snapshot(LocationRef location, DateOnly inventoryDate) =>
     [

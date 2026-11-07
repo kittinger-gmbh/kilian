@@ -39,7 +39,7 @@ public sealed record InventoryRunResponse(
 
 /// <summary>
 /// The <c>InventoryRunDetails</c> schema: the run with its Stichzeitpunkt (the last instant of the Stichtag in the shop's time zone), the
-/// close date, whether entries lock location and date, the booking, and the stamps. <see cref="Movement"/> is set by the booking (T069).
+/// close date, whether entries lock location and date, the booking, and the stamps. <see cref="Movement"/> is set once the run is booked.
 /// </summary>
 public sealed record InventoryRunDetails(
     Guid Id,
@@ -59,7 +59,7 @@ public sealed record InventoryRunDetails(
     ChangeStamp? Booked)
 {
     /// <param name="showActor">Whether the caller holds <c>inventory.manage</c>: only those see who acted.</param>
-    public static InventoryRunDetails From(InventoryRun run, LocationRef location, InventoryTotals totals, bool showActor, DateTimeOffset now, ShopClock shop) =>
+    public static InventoryRunDetails From(InventoryRun run, LocationRef location, InventoryTotals totals, MovementRef? movement, bool showActor, DateTimeOffset now, ShopClock shop) =>
         new(
             run.Id,
             location,
@@ -72,7 +72,7 @@ public sealed record InventoryRunDetails(
             now >= run.CutoffAt,
             shop.ClosableFrom(run.InventoryDate),
             totals.EntryCount > 0,
-            null,
+            movement,
             new ChangeStamp(run.CreatedAt, showActor ? run.CreatedByName : null),
             new ChangeStamp(run.LastChangedAt, showActor ? run.LastChangedByName : null),
             run.BookedAt is { } bookedAt ? new ChangeStamp(bookedAt, showActor ? run.BookedByName : null) : null);

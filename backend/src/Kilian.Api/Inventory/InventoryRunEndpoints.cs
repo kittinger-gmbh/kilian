@@ -102,13 +102,30 @@ public static class InventoryRunEndpoints
             .WithMetadata(new IfMatchDocumentation())
             .RequireAuthorization(Permissions.InventoryManage);
 
+        group.MapGet("/{id:guid}/revaluation", GetRevaluation)
+            .WithName("getInventoryRevaluationPreview")
+            .WithSummary("Valuations that reopening would change")
+            .Produces<RevaluationPreviewResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization(Permissions.InventoryManage);
+
+        group.MapPost("/{id:guid}/book", InventoryBooking.BookAsync)
+            .WithName("bookInventoryRun")
+            .WithSummary("Book the differences (\"Differenzen ausbuchen\")")
+            .Produces<InventoryRunDetails>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
+            .Produces<InventoryRunDetails>(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.InventoryManage);
+
         group.MapGet("/{id:guid}/evaluation", GetEvaluation)
             .WithName("getInventoryEvaluation")
             .WithSummary("Counted against recorded stock, filtered and paged")
             .Produces<InventoryEvaluationResponse>()
             .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithMetadata(new QueryDocumentation([
                 new QueryParameter("view", JsonSchemaType.String, "all (default), differences or missing."),
@@ -130,8 +147,6 @@ public static class InventoryRunEndpoints
             .WithName("getInventoryBookingPreview")
             .WithSummary("What booking the closed run would do now: the differences, their value change and the negative stock")
             .Produces<BookingPreviewResponse>()
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
             .RequireAuthorization(Permissions.InventoryManage);
@@ -148,7 +163,7 @@ public static class InventoryRunEndpoints
     }
 
     /// <summary>What a transaction produced: a refusal (with its code for the log), or the run it wrote.</summary>
-    private sealed record Outcome(IResult? Refusal, string? Code = null, Guid? RunId = null, bool Changed = true);
+    internal sealed record Outcome(IResult? Refusal, string? Code = null, Guid? RunId = null, bool Changed = true);
 
     // ------------------------------------------------------------------ list and details
 
@@ -199,10 +214,29 @@ public static class InventoryRunEndpoints
 
         var location = await InventoryQuery.LocationAsync(db, run.LocationId, cancellationToken);
         var totals = (await InventoryQuery.TotalsAsync(db, [id], cancellationToken)).GetValueOrDefault(id, InventoryTotals.None);
-        return InventoryRunDetails.From(run, location, totals, showActor, time.GetUtcNow(), shop);
+        MovementRef? movement = null;
+        if (run.MovementId is { } movementId)
+        {
+            var row = await db.StockMovements.AsNoTracking().Where(m => m.Id == movementId)
+                .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt, m.InventoryRunId })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (row is not null)
+            {
+                var runRef = (await InventoryRunRef.LoadAsync(db, [row.InventoryRunId], cancellationToken)).GetValueOrDefault(run.Id);
+                movement = MovementRef.Of(row.Id, row.Type, row.Status, row.CreatedAt, row.EffectiveAt, runRef);
+            }
+        }
+
+        return InventoryRunDetails.From(run, location, totals, movement, showActor, time.GetUtcNow(), shop);
     }
 
     // ------------------------------------------------------------------ evaluation
+
+    private static async Task<IResult> GetRevaluation(Guid id, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var run = await db.InventoryRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+        return run is null ? Preconditions.NotFound() : Results.Ok(await Valuation.PreviewAsync(db, run, cancellationToken));
+    }
 
     private static async Task<IResult> GetEvaluation(Guid id, HttpContext context, KilianDbContext db, TimeProvider time, ILoggerFactory loggers, ShopClock shop, CancellationToken cancellationToken)
     {
@@ -238,7 +272,7 @@ public static class InventoryRunEndpoints
     /// The inputs of the evaluation of a run that is not booked (research R2, R7): the stock at min(now, Stichzeitpunkt) of the location, the
     /// counts of the run and the article data of their union.
     /// </summary>
-    private static async Task<(IReadOnlyList<EvaluationArticle> Articles, IReadOnlyList<StockSum> Stock, IReadOnlyList<CountedSum> Counted)> OpenEvaluationInputAsync(
+    internal static async Task<(IReadOnlyList<EvaluationArticle> Articles, IReadOnlyList<StockSum> Stock, IReadOnlyList<CountedSum> Counted)> OpenEvaluationInputAsync(
         KilianDbContext db,
         InventoryRun run,
         bool passed,
@@ -301,25 +335,14 @@ public static class InventoryRunEndpoints
             return Refusal("booked");
         }
 
-        // A closed run is past its Stichzeitpunkt, so its stock is the stock at the cutoff (S(T)).
-        var (articles, stock, counted) = await OpenEvaluationInputAsync(db, run, passed: true, cancellationToken);
-        var rows = InventoryEvaluation.Rows(articles, stock, counted);
-        var (articleCount, valueChange) = InventoryBooking.Preview(rows);
-        var decreased = rows.Where(row => row.Difference < 0).Select(row => row.ArticleId).Distinct().ToList();
-        var laterDeltas = await LaterDeltasAsync(db, run, decreased, cancellationToken);
-        var negative = InventoryBooking.NegativeStock(rows, laterDeltas);
-
-        return Results.Ok(new BookingPreviewResponse(
-            articleCount,
-            valueChange,
-            negative.Select(line => new BookingPreviewNegativeStock(new BookingPreviewArticle(line.ArticleId, line.ArticleName), line.LowestStock)).ToList()));
+        return Results.Ok((await InventoryBooking.PreviewAsync(db, run, cancellationToken)).Preview);
     }
 
     /// <summary>
     /// The ledger deltas of the given articles at the run's location from the Stichzeitpunkt on, in one query ordered by effective time and id
     /// (research R8). An article without later movements has no entry.
     /// </summary>
-    private static async Task<IReadOnlyDictionary<Guid, IReadOnlyList<decimal>>> LaterDeltasAsync(
+    internal static async Task<IReadOnlyDictionary<Guid, IReadOnlyList<decimal>>> LaterDeltasAsync(
         KilianDbContext db,
         InventoryRun run,
         IReadOnlyList<Guid> articleIds,
@@ -353,7 +376,7 @@ public static class InventoryRunEndpoints
             l.ArticleName,
             l.ManufacturerNumber,
             true,
-            Guid.Empty,
+            l.VendorId ?? Guid.Empty,
             l.VendorName,
             l.CalculationFactor,
             l.ValueBasis == ValueBasis.Valuation ? l.UnitValue : null,
@@ -834,12 +857,13 @@ public static class InventoryRunEndpoints
                 return Refuse("notClosed");
             }
 
-            // Only the status changes here; the revaluation of the entries is added with T070.
+            // The entries that are not individually adjusted take their article's current default (research R6).
+            var revalued = await Valuation.RevalueRunAsync(db, id, cancellationToken);
             run.Status = InventoryStatus.Open;
             run.LastChangedAt = now;
             run.LastChangedById = actor.Id;
             run.LastChangedByName = actor.DisplayName;
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Reopened, InventoryHistory.Reopened(0)));
+            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Reopened, InventoryHistory.Reopened(revalued)));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
@@ -854,7 +878,7 @@ public static class InventoryRunEndpoints
     /// The 404, 428 and 412 refusals of a write from a fresh read (research R4); <c>null</c> when the request may go on. A 412 carries the
     /// current run as body.
     /// </summary>
-    private static async Task<IResult?> CheckPreconditions(HttpContext context, KilianDbContext db, Guid id, TimeProvider time, ShopClock shop, CancellationToken cancellationToken)
+    internal static async Task<IResult?> CheckPreconditions(HttpContext context, KilianDbContext db, Guid id, TimeProvider time, ShopClock shop, CancellationToken cancellationToken)
     {
         var rowVersion = await db.InventoryRuns.AsNoTracking().Where(r => r.Id == id).Select(r => r.RowVersion).FirstOrDefaultAsync(cancellationToken);
         return await WithCurrentRun(context, db, id, Preconditions.Check(context.Request, rowVersion), time, shop, cancellationToken);
@@ -881,7 +905,7 @@ public static class InventoryRunEndpoints
     /// The end of a write: a refusal is logged with its code and answered (412 with the current run); a success is logged and answered with
     /// the run as stored now and its ETag. <paramref name="historyEvent"/> is <c>null</c> when nothing was written (no log line).
     /// </summary>
-    private static async Task<IResult> FinishWrite(
+    internal static async Task<IResult> FinishWrite(
         HttpContext context,
         KilianDbContext db,
         ILogger logger,
@@ -948,7 +972,7 @@ public static class InventoryRunEndpoints
     }
 
     /// <summary>A 409 refusal with a <c>code</c> and optional members (the <c>InventoryRefusal</c> schema).</summary>
-    private static IResult Refusal(string code, IReadOnlyDictionary<string, object?>? members = null)
+    internal static IResult Refusal(string code, IReadOnlyDictionary<string, object?>? members = null)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = code };
         foreach (var (key, value) in members ?? new Dictionary<string, object?>())
@@ -959,7 +983,7 @@ public static class InventoryRunEndpoints
         return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: extensions);
     }
 
-    private static Outcome Refuse(string code, IReadOnlyDictionary<string, object?>? members = null) => new(Refusal(code, members), code);
+    internal static Outcome Refuse(string code, IReadOnlyDictionary<string, object?>? members = null) => new(Refusal(code, members), code);
 
     /// <summary>A 409 validation problem for the location field (<c>notFound</c> or <c>inactive</c>).</summary>
     private static IResult LocationConflict(string code) =>
@@ -968,7 +992,7 @@ public static class InventoryRunEndpoints
     private static bool CanManage(HttpContext context, ILoggerFactory loggers) =>
         CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()).Permissions.Contains(Permissions.InventoryManage);
 
-    private static HistoryEntry NewEntry(CurrentUser actor, DateTimeOffset now, Guid id, HistoryEvent historyEvent, IReadOnlyList<HistoryChange> changes) => new()
+    internal static HistoryEntry NewEntry(CurrentUser actor, DateTimeOffset now, Guid id, HistoryEvent historyEvent, IReadOnlyList<HistoryChange> changes) => new()
     {
         EntityType = HistoryEntityType.InventoryRun,
         EntityId = id,

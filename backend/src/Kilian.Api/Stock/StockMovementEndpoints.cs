@@ -7,6 +7,7 @@ using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.StockLocations;
 using Kilian.Api.Vendors;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,9 @@ public static class StockMovementEndpoints
 {
     /// <summary>Request size limit of the movement bodies (research R4).</summary>
     public const int MaxBodyBytes = 512 * 1024;
+
+    /// <summary>Request size limit of saving a revert draft: an inventory booking can have thousands of lines (research R8).</summary>
+    public const int MaxRevertBodyBytes = 4 * 1024 * 1024;
 
     private const string ProblemJson = "application/problem+json";
     private const string LogCategory = "Kilian.Api.Stock";
@@ -76,7 +80,7 @@ public static class StockMovementEndpoints
             .Produces<MovementResponse>(StatusCodes.Status412PreconditionFailed)
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(StockMovementDocument)), new IfMatchDocumentation())
+            .WithMetadata(new RequestSizeLimitAttribute(MaxRevertBodyBytes), new JsonRequestBodyDocumentation(typeof(StockMovementDocument)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.StockMovementsEdit);
 
         group.MapDelete("/{id:guid}", DiscardMovement)
@@ -317,10 +321,31 @@ public static class StockMovementEndpoints
             return refusal;
         }
 
-        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Type, m.Status }).FirstAsync(cancellationToken);
+        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Type, m.Status, m.RevertsMovementId }).FirstAsync(cancellationToken);
         if (stored.Status != MovementStatus.Draft)
         {
             return NotDraft();
+        }
+
+        // Only a revert draft may carry the lines of a large inventory booking: up to the original's line count and a 4 MB body (research R8).
+        var maxLines = MovementDocument.MaxLines;
+        if (stored.RevertsMovementId is { } revertedId)
+        {
+            var originalLines = await db.StockMovementLines.AsNoTracking().CountAsync(l => l.MovementId == revertedId, cancellationToken);
+            maxLines = Math.Max(maxLines, originalLines);
+        }
+        else
+        {
+            // The endpoint limit is the larger one; any other draft keeps the 512 KB of research R4.
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } sizeFeature)
+            {
+                sizeFeature.MaxRequestBodySize = MaxBodyBytes;
+            }
+
+            if (context.Request.ContentLength > MaxBodyBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
         }
 
         var request = context.Request;
@@ -334,7 +359,7 @@ public static class StockMovementEndpoints
             return JsonBody.InvalidBody();
         }
 
-        var parsed = MovementDocument.Parse(root, stored.Type);
+        var parsed = MovementDocument.Parse(root, stored.Type, maxLines);
         if (!parsed.IsValid)
         {
             return Results.ValidationProblem(parsed.Errors.ToDictionary(e => e.Key, e => e.Value));

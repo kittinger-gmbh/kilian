@@ -266,6 +266,9 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<byte>("ValueBasis")
                         .HasColumnType("tinyint");
 
+                    b.Property<Guid?>("VendorId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("VendorName")
                         .IsRequired()
                         .HasMaxLength(100)
