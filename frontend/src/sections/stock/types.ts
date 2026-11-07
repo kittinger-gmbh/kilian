@@ -19,11 +19,22 @@ export type VendorRef = components["schemas"]["VendorRef"];
 export type LocationRef = components["schemas"]["LocationRef"];
 export type LineArticle = components["schemas"]["LineArticle"];
 export type LineCountResponse = components["schemas"]["LineCountResponse"];
-export type StockMovement = components["schemas"]["StockMovement"];
+export type InventoryRunRef = components["schemas"]["InventoryRunRef"];
+/**
+ * `inventoryRun` (feature 006): set on the booking of an inventory. The generated schema does not carry it on the
+ * details and list items yet (T024 and the 005 list item change); the fields are optional until it does.
+ */
+export type StockMovement = components["schemas"]["StockMovement"] & {
+  inventoryRun?: InventoryRunRef | null;
+};
 export type StockMovementLine = components["schemas"]["StockMovementLine"];
 export type StockMovementCreate = components["schemas"]["StockMovementCreate"];
 export type StockMovementDocument = components["schemas"]["StockMovementDocument"];
-export type StockMovementListItem = components["schemas"]["StockMovementListItem"];
+export type StockMovementListItem = components["schemas"]["StockMovementListItem"] & {
+  /** The effective time of a booking (its Stichzeitpunkt); the list item's `date` is the same instant for a booking. */
+  effectiveAt?: string | null;
+  inventoryRun?: InventoryRunRef | null;
+};
 export type StockMovementList = components["schemas"]["StockMovementList"];
 /** One line of a save body (`StockMovementDocument["lines"]`). */
 export type StockMovementDocumentLine = StockMovementDocument["lines"][number];

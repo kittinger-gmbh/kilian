@@ -17,7 +17,6 @@ import { useSession } from "../../session/sessionContext";
 import { InventoryRunDialog } from "./InventoryRunDialog";
 import { formatCalendarDate, runName, statusLabel } from "./inventoryTexts";
 import {
-  closableFrom,
   isClosableToday,
   refusalText,
   writeRun,
@@ -64,10 +63,12 @@ export function InventoryRunHeader({
   const hintId = useId();
   const name = runName(run);
   const base = `/api/inventory-runs/${encodeURIComponent(run.id)}`;
-  const closable = isClosableToday(run.inventoryDate);
+  // Closing is decided by the server's first closable day; on the evaluation page the actions live in its own row.
+  const closable = isClosableToday(run.closableFrom);
   const closeHint = t("inventory.refusal.tooEarly", {
-    date: formatCalendarDate(closableFrom(run.inventoryDate)),
+    date: formatCalendarDate(run.closableFrom),
   });
+  const onCapture = tab === "capture";
 
   const loadRun = useCallback(
     (id: string) =>
@@ -179,7 +180,7 @@ export function InventoryRunHeader({
                 <span>{t("inventory.header.edit")}</span>
               </button>
             )}
-            {run.status === "open" && (
+            {onCapture && run.status === "open" && (
               <button
                 type="button"
                 className={styles.action}
@@ -192,7 +193,7 @@ export function InventoryRunHeader({
                 <span>{t("inventory.header.close")}</span>
               </button>
             )}
-            {run.status === "closed" && (
+            {onCapture && run.status === "closed" && (
               <button
                 type="button"
                 className={styles.action}
@@ -217,7 +218,7 @@ export function InventoryRunHeader({
           </div>
         )}
       </div>
-      {canManage && run.status === "open" && !closable && (
+      {canManage && onCapture && run.status === "open" && !closable && (
         <p id={hintId} className={styles.hint}>
           {closeHint}
         </p>
@@ -231,7 +232,7 @@ export function InventoryRunHeader({
                 name: run.booked.by,
               })
             : t("inventory.header.booked", { date: formatDate(run.booked.at) })}
-          {run.movement?.effectiveAt && (
+          {onCapture && run.movement?.effectiveAt && (
             <>
               {" · "}
               <Link to={`/start/lagerbewegungen/${encodeURIComponent(run.movement.id)}`}>

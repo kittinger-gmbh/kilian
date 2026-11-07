@@ -19,6 +19,8 @@ import {
   type EvaluationCriteria,
   type EvaluationView,
 } from "./evaluationQuery";
+import { EvaluationActions } from "./EvaluationActions";
+import { formatSignedEuro, formatStock } from "./formatSigned";
 import { InventoryRunHeader } from "./InventoryRunHeader";
 import { runName } from "./inventoryTexts";
 import type { EvaluationRow, EvaluationSummary, InventoryEvaluation } from "./types";
@@ -88,19 +90,6 @@ function draftCriteria(drafts: EvaluationDrafts): TextCriteria {
 
 const sameText = (a: TextCriteria, b: TextCriteria) =>
   a.article === b.article && RANGE_FIELDS.every((field) => a[field] === b[field]);
-
-/** A signed amount of money with a true minus (U+2212): "+2,00 €", "−6,60 €", "0,00 €". */
-function formatSignedEuro(value: number): string {
-  if (value < 0) {
-    return `−${formatEuro(-value)}`;
-  }
-  return value > 0 ? `+${formatEuro(value)}` : formatEuro(value);
-}
-
-/** Stock quantities with a true minus for negative stock. */
-function formatStock(value: number): string {
-  return value < 0 ? `−${formatQuantity(-value)}` : formatQuantity(value);
-}
 
 function summaryFigure(
   shown: EvaluationSummary,
@@ -246,6 +235,15 @@ export function InventoryEvaluationPage() {
         />
       ) : (
         <h1>{t("inventory.evaluation.title")}</h1>
+      )}
+      {run && (
+        <EvaluationActions
+          run={run}
+          onChanged={replace}
+          onReload={reloadRun}
+          onRefreshEvaluation={evaluation.reload}
+          onMessage={setMessage}
+        />
       )}
       {error ? (
         <div className={listStyles.error}>

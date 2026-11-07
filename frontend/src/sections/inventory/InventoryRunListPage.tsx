@@ -13,13 +13,7 @@ import { useSession } from "../../session/sessionContext";
 import { formatEuro } from "../articles/formatEuro";
 import { InventoryRunDialog } from "./InventoryRunDialog";
 import { formatCalendarDate, runName, statusLabel } from "./inventoryTexts";
-import {
-  closableFrom,
-  isClosableToday,
-  refusalText,
-  type RunInput,
-  type RunWriteResult,
-} from "./runApi";
+import { isClosableToday, refusalText, type RunInput, type RunWriteResult } from "./runApi";
 import type { InventoryRun } from "./types";
 import { useInventoryRuns, useStockLocations } from "./useInventoryRuns";
 import styles from "./InventoryRunListPage.module.css";
@@ -163,7 +157,9 @@ export function InventoryRunListPage() {
                   run.status === "open"
                     ? `/inventur/${encodeURIComponent(run.id)}`
                     : `/inventur/${encodeURIComponent(run.id)}/auswertung`;
-                const closable = isClosableToday(run.inventoryDate);
+                // The server's first closable day decides; without it the run is not closable from the browser.
+                const closableDay = run.closableFrom;
+                const closable = closableDay !== undefined && isClosableToday(closableDay);
                 return (
                   <tr key={run.id}>
                     <th scope="row" className={tableStyles.name}>
@@ -196,10 +192,10 @@ export function InventoryRunListPage() {
                           label={t("inventory.action.close", { name })}
                           disabled={!closable}
                           disabledReason={
-                            closable
+                            closable || closableDay === undefined
                               ? undefined
                               : t("inventory.refusal.tooEarly", {
-                                  date: formatCalendarDate(closableFrom(run.inventoryDate)),
+                                  date: formatCalendarDate(closableDay),
                                 })
                           }
                           onClick={() => setPending({ kind: "close", run })}

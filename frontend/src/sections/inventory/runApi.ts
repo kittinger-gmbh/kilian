@@ -111,29 +111,18 @@ export function refusalText(error: ConflictError, locationName?: string): string
 
 /** Local calendar day as `yyyy-MM-dd`. */
 export function todayIso(): string {
-  return formatIso(new Date(), false);
+  return formatIso(new Date());
 }
 
-/** The day `offset` days after the `yyyy-MM-dd` day, without a time zone conversion. */
-export function addDays(isoDate: string, offset: number): string {
-  const [year, month, day] = isoDate.split("-").map(Number) as [number, number, number];
-  return formatIso(new Date(Date.UTC(year, month - 1, day + offset)), true);
-}
-
-function formatIso(date: Date, utc: boolean): string {
+function formatIso(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
-  const year = utc ? date.getUTCFullYear() : date.getFullYear();
-  const month = (utc ? date.getUTCMonth() : date.getMonth()) + 1;
-  const day = utc ? date.getUTCDate() : date.getDate();
-  return `${year}-${pad(month)}-${pad(day)}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** The first day a run can be closed: the day after its Stichtag. */
-export function closableFrom(inventoryDate: string): string {
-  return addDays(inventoryDate, 1);
-}
-
-/** A run can be closed from the day after its Stichtag on (the server checks the same rule). */
-export function isClosableToday(inventoryDate: string): boolean {
-  return todayIso() >= closableFrom(inventoryDate);
+/**
+ * A run can be closed from the server's `closableFrom` day on (the day after its Stichtag, computed by the server; the
+ * server checks the same rule). The browser only compares the day with today; it does not derive the day itself.
+ */
+export function isClosableToday(closableFrom: string): boolean {
+  return todayIso() >= closableFrom;
 }

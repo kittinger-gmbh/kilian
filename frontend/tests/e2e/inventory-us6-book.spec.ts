@@ -309,7 +309,7 @@ test.describe("Inventory US6: close, reopen, book", () => {
         ),
       ).toBeVisible();
       await expect(
-        dialog.getByText(new RegExp(`${b.name}: 3,00\\s€ → 2,50\\s€ \\(1 Einträge\\)`)),
+        dialog.getByText(new RegExp(`${b.name}: 3,00\\s€ → 2,50\\s€ \\(1 Eintrag\\)`)),
       ).toBeVisible();
       await dialog.getByRole("button", { name: "Wieder öffnen" }).click();
       await expect(page.getByText(`${runName} wieder geöffnet.`)).toBeVisible();

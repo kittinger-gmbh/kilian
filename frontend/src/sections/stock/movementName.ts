@@ -1,4 +1,3 @@
-import type { components } from "../../api/schema";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
 import type { MovementType } from "./types";
@@ -12,15 +11,19 @@ export function movementName(type: MovementType, createdAt: string): string {
   });
 }
 
-type MovementRef = components["schemas"]["MovementRef"];
+/** The fields of a movement that name it; list items and references both carry them. */
+export interface MovementNameSource {
+  type: MovementType;
+  createdAt: string;
+  effectiveAt?: string | null;
+  inventoryRun?: unknown;
+}
 
 /**
  * The name of a movement from a reference: an inventory booking (`inventoryRun` set) is named "Korrektur vom {effectiveAt}"
  * by its effective time, every other movement as `movementName` by its creation time.
  */
-export function movementRefName(
-  ref: Pick<MovementRef, "type" | "createdAt" | "effectiveAt" | "inventoryRun">,
-): string {
+export function movementRefName(ref: MovementNameSource): string {
   if (ref.inventoryRun && ref.effectiveAt) {
     return movementName("correction", ref.effectiveAt);
   }

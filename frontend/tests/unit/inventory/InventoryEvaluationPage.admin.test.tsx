@@ -284,7 +284,7 @@ describe("Auswertung page, closed run (admin)", () => {
     expect(dialog.textContent).toContain(
       "Beim Wiederöffnen werden die Bewertungen folgender Artikel aktualisiert:",
     );
-    expect(within(dialog).getByText("Teelicht weiß: 0,50 € → 0,40 € (1 Einträge)")).toBeTruthy();
+    expect(within(dialog).getByText("Teelicht weiß: 0,50 € → 0,40 € (1 Eintrag)")).toBeTruthy();
     await userEvent.click(within(dialog).getByRole("button", { name: "Wieder öffnen" }));
 
     await waitFor(() => expect(statusText()).toContain(`${NAME} wieder geöffnet.`));

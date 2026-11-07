@@ -112,7 +112,7 @@ describe("ReopenDialog: revaluation warning", () => {
     expect(
       scope.getByText("Beim Wiederöffnen werden die Bewertungen folgender Artikel aktualisiert:"),
     ).toBeTruthy();
-    expect(scope.getByText("Teelicht weiß: 0,50 € → 0,40 € (1 Einträge)")).toBeTruthy();
+    expect(scope.getByText("Teelicht weiß: 0,50 € → 0,40 € (1 Eintrag)")).toBeTruthy();
     expect(scope.getByText("Duftöl Lavendel: 3,00 € → 2,75 € (4 Einträge)")).toBeTruthy();
   });
 

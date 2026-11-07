@@ -17,6 +17,7 @@ import { formatDate, formatTime } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { runName } from "../inventory/inventoryTexts";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
 import { movementName } from "./movementName";
@@ -134,6 +135,8 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
   const [conflict, setConflict] = useState<ClientMovementRef | null>(null);
   const dismiss = useCallback(() => setMessage(null), []);
   const canRevert = hasPermission("stockMovements.edit") && !movement.revertedBy;
+  // The evaluation of an inventory is for Admins (inventory.manage); other users read the name only.
+  const canEvaluate = hasPermission("inventory.manage");
 
   useEffect(() => {
     document.title = `${movementTitle(movement)} – KILIAN`;
@@ -271,6 +274,21 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
           </div>
         )}
       </dl>
+
+      {movement.inventoryRun && (
+        <p>
+          {canEvaluate ? (
+            <Link
+              to={`/inventur/${encodeURIComponent(movement.inventoryRun.id)}/auswertung`}
+              className={styles.link}
+            >
+              {t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })}
+            </Link>
+          ) : (
+            t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })
+          )}
+        </p>
+      )}
 
       <section className={styles.lines} aria-label={t("stock.lines.caption")}>
         <div className={styles.tableWrap}>

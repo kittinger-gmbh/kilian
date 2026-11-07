@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { describe, expect, it, vi } from "vitest";
 import type { BookingPreview, InventoryRun } from "../../../src/sections/inventory/types";
-import { BookingDialog } from "../../../src/sections/inventory/BookingDialog";
+import { BookingDialog, type BookingOutcome } from "../../../src/sections/inventory/BookingDialog";
 
 // Contract (specs/006-inventur/contracts/ui-routes.md, "Evaluation page / Dialogs", "Differenzen ausbuchen"; tasks
 // T063, T069, T071).
@@ -63,15 +63,15 @@ function renderDialog(
     onCancel: () => void;
   }> = {},
 ) {
-  const onConfirm = vi.fn().mockResolvedValue({ kind: "booked" });
-  const onCancel = vi.fn();
+  // The mocks the dialog actually receives: the overrides from `props` when given, otherwise the defaults.
+  const onConfirm = props.onConfirm ?? vi.fn().mockResolvedValue({ kind: "booked" });
+  const onCancel = props.onCancel ?? vi.fn();
   render(
     <BookingDialog
       run={run}
-      preview={preview}
-      onConfirm={onConfirm}
+      preview={props.preview ?? preview}
+      onConfirm={onConfirm as () => Promise<BookingOutcome>}
       onCancel={onCancel}
-      {...props}
     />,
   );
   return { onConfirm, onCancel };

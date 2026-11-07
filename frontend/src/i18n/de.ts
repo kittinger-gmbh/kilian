@@ -1105,6 +1105,30 @@ export const de = {
   "inventory.evaluation.noMatches": "Keine Artikel für diese Auswahl.",
   "inventory.evaluation.notOpen": "Diese Inventur ist nicht geöffnet.",
   "inventory.evaluation.notOpen.link": "Zur Inventur-Übersicht",
+  "inventory.evaluation.action.close": "Inventur schließen",
+  "inventory.evaluation.action.reopen": "Wieder öffnen",
+  "inventory.evaluation.action.book": "Differenzen ausbuchen",
+  "inventory.evaluation.actions": "Aktionen der Inventur",
+  "inventory.entries.one": "{count} Eintrag",
+  "inventory.entries.other": "{count} Einträge",
+  "inventory.reopen.revaluation":
+    "Beim Wiederöffnen werden die Bewertungen folgender Artikel aktualisiert:",
+  "inventory.reopen.revaluation.item": "{article}: {from} → {to} ({entries})",
+  "inventory.book.title": "{name} ausbuchen?",
+  "inventory.book.summary.one":
+    "1 Artikel wird korrigiert. Der Bestandswert ändert sich um {change}.",
+  "inventory.book.summary":
+    "{count} Artikel werden korrigiert. Der Bestandswert ändert sich um {change}.",
+  "inventory.book.final": "Danach kann die Inventur nicht mehr geöffnet werden.",
+  "inventory.book.negative":
+    "Bei folgenden Artikeln wird der Bestand in „{location}“ durch spätere Bewegungen negativ:",
+  "inventory.book.negative.item": "{article}: niedrigster Bestand {stock}",
+  "inventory.book.changed": "Die Zahlen haben sich geändert. Bitte erneut bestätigen.",
+  "inventory.book.confirm": "Differenzen ausbuchen",
+  "inventory.book.done": "Differenzen ausgebucht: {count} Artikel korrigiert.",
+  "inventory.loadPreviewFailed":
+    "Die Vorschau konnte nicht geladen werden. Bitte erneut versuchen.",
+  "stock.details.fromInventory": "Aus {name}",
   loading: "Wird geladen …",
 } as const;
 

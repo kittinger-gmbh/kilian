@@ -31,6 +31,11 @@ export interface InventoryRun {
   articleCount: number;
   /** Σ quantity × valuation of the entries, euros. */
   inventoryValue: number;
+  /**
+   * The first day the run can be closed (`yyyy-MM-dd`, the day after the Stichtag, shop time). Closing is decided by
+   * this day, not by the browser's date. Optional here because some answers and fixtures omit it; the server sends it.
+   */
+  closableFrom?: string;
   etag: string;
 }
 
@@ -38,7 +43,7 @@ export interface InventoryRunDetails extends InventoryRun {
   /** `{inventoryDate}` 23:59:59.9999999 in the shop time zone. */
   stichzeitpunkt: string;
   cutoffPassed: boolean;
-  /** The day after `inventoryDate`. */
+  /** The day after `inventoryDate` (the server's answer). */
   closableFrom: string;
   /** `true` locks location and date. */
   hasEntries: boolean;
