@@ -13,7 +13,7 @@ export interface EntryTableProps {
   newIds: ReadonlySet<string>;
   /** `true` for an open run: shows the "Aktionen" column. */
   showActions: boolean;
-  /** The cell content of the "Aktionen" column (edit and delete, a later task); empty until then. */
+  /** The cell content of the "Aktionen" column: the page passes the edit and delete buttons. */
   renderActions?: (entry: InventoryEntry) => ReactNode;
   busy?: boolean;
 }

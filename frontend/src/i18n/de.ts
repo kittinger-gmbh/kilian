@@ -943,6 +943,12 @@ export const de = {
   "inventory.capture.column.actions": "Aktionen",
   "inventory.capture.new": "Neu",
   "inventory.capture.adjusted": "angepasst",
+  "inventory.capture.edit": "Eintrag {name} bearbeiten",
+  "inventory.capture.delete": "Eintrag {name} löschen",
+  "inventory.capture.delete.title": "Eintrag „{name}“ ({count}) löschen?",
+  "inventory.capture.delete.body":
+    "Der Eintrag wird aus der Inventur entfernt. Das kann nicht rückgängig gemacht werden.",
+  "inventory.capture.deleted": "„{name}“ ({count}) gelöscht.",
   "inventory.capture.lookupFailed":
     "Der Artikel konnte nicht gesucht werden. Bitte erneut versuchen.",
   "inventory.count.vendor": "Lieferant",

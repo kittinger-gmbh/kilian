@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { PencilIcon, TrashIcon } from "../../components/Icons";
+import { RowActionButton } from "../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import listStyles from "../../components/ListPage.module.css";
 import { t } from "../../i18n/de";
@@ -10,9 +13,11 @@ import type { Article } from "../articles/types";
 import {
   ConflictError,
   NetworkError,
+  NotFoundError,
   PreconditionFailedError,
   type ApiClient,
 } from "../../api/client";
+import { formatQuantity } from "../stock/formatQuantity";
 import { CountDialog, type CountInput, type CountSaveResult } from "./CountDialog";
 import { EntryTable } from "./EntryTable";
 import { playError, playSuccess } from "./feedbackTones";
@@ -26,15 +31,26 @@ import { useEntries } from "./useEntries";
 import { useInventoryRun } from "./useInventoryRun";
 import { useScanQueue, type ScanResult } from "./useScanQueue";
 import { useStickyFocus } from "./useStickyFocus";
-import type { InventoryArticle, InventoryEntryCreate, InventoryEntrySaved } from "./types";
+import type {
+  InventoryArticle,
+  InventoryEntry,
+  InventoryEntryCreate,
+  InventoryEntryInput,
+  InventoryEntrySaved,
+} from "./types";
 import styles from "./InventoryCapturePage.module.css";
 
-/** The manual mode's dialog: none, the count of a found article, the no-match dialog, or the advanced search. */
+/**
+ * The manual mode's dialog: none, the count of a found article, the no-match dialog, the advanced search, the count of
+ * an existing entry (edit, with the article read by id) or the confirmation of its deletion.
+ */
 type Manual =
   | { step: "idle" }
   | { step: "count"; article: InventoryArticle }
   | { step: "noMatch"; kind: "ean" | "text"; input: string }
-  | { step: "search"; initial: { name?: string; ean?: string } };
+  | { step: "search"; initial: { name?: string; ean?: string } }
+  | { step: "edit"; article: InventoryArticle; entry: InventoryEntry }
+  | { step: "delete"; entry: InventoryEntry };
 
 type Lookup =
   | { kind: "found"; article: InventoryArticle }
@@ -192,6 +208,37 @@ export function InventoryCapturePage() {
     );
   };
 
+  /**
+   * A refused or failed entry write: a stale article stays in the count dialog with its current valuation; a changed or
+   * gone entry or run closes the dialog and the page reads them again; a closed run turns the page read-only.
+   */
+  const entryWriteFailed = (error: unknown): CountSaveResult => {
+    if (
+      error instanceof PreconditionFailedError &&
+      error.refusal === "articleChanged" &&
+      error.current
+    ) {
+      const current = error.current as InventoryArticle;
+      setManual((step) =>
+        step.step === "count" || step.step === "edit" ? { ...step, article: current } : step,
+      );
+      return { kind: "articleChanged", article: current };
+    }
+    if (error instanceof PreconditionFailedError || error instanceof NotFoundError) {
+      setManual({ step: "idle" });
+      setMessage({ tone: "warning", text: t("inventory.conflict") });
+      reloadRun();
+      entries.reload();
+      return { kind: "failed" };
+    }
+    if (error instanceof ConflictError && error.code === "notOpen") {
+      setClosedLocally(true);
+      setManual({ step: "idle" });
+      setMessage({ tone: "error", text: t("inventory.refusal.notOpen") });
+    }
+    return { kind: "failed" };
+  };
+
   const saveCount = async (
     article: InventoryArticle,
     input: CountInput,
@@ -216,30 +263,102 @@ export function InventoryCapturePage() {
       addSaved(data);
       return { kind: "saved", revaluedCount: data.revaluedCount };
     } catch (error) {
-      if (error instanceof PreconditionFailedError && error.refusal === "articleChanged") {
-        if (error.current) {
-          // The article changed meanwhile: its current valuation is shown and confirmed again.
-          const current = error.current as InventoryArticle;
-          setManual({ step: "count", article: current });
-          return { kind: "articleChanged", article: current };
-        }
-      }
-      if (error instanceof PreconditionFailedError) {
-        // The entry or the run changed: the page reads them again and the dialog closes.
-        setManual({ step: "idle" });
-        setMessage({ tone: "warning", text: t("inventory.conflict") });
-        reloadRun();
-        entries.reload();
-        return { kind: "failed" };
-      }
-      if (error instanceof ConflictError && error.code === "notOpen") {
-        setClosedLocally(true);
-        setManual({ step: "idle" });
-        setMessage({ tone: "error", text: t("inventory.refusal.notOpen") });
-      }
-      return { kind: "failed" };
+      return entryWriteFailed(error);
     }
   };
+
+  const entryUrl = (entry: InventoryEntry) =>
+    `/api/inventory-runs/${encodeURIComponent(id)}/entries/${encodeURIComponent(entry.id)}`;
+
+  /** Edit mode: `PUT` with the entry's ETag; the list is read again so the row shows the new values. */
+  const saveEdit = async (
+    entry: InventoryEntry,
+    article: InventoryArticle,
+    input: CountInput,
+  ): Promise<CountSaveResult> => {
+    const body: InventoryEntryInput = {
+      quantity: input.quantity,
+      valuation: input.valuation,
+      rememberValuation: input.rememberValuation,
+      articleEtag: article.etag,
+    };
+    try {
+      const { data } = await api.send<InventoryEntrySaved>("PUT", entryUrl(entry), {
+        body,
+        etag: entry.etag,
+      });
+      if (!data) {
+        return { kind: "failed" };
+      }
+      entries.reload();
+      return { kind: "saved", revaluedCount: data.revaluedCount };
+    } catch (error) {
+      return entryWriteFailed(error);
+    }
+  };
+
+  /** Runs after the confirmation; resolves `true` when the request failed and the dialog stays open (retry possible). */
+  const confirmDelete = async (entry: InventoryEntry): Promise<boolean> => {
+    try {
+      await api.send("DELETE", entryUrl(entry), { etag: entry.etag });
+    } catch (error) {
+      if (
+        error instanceof PreconditionFailedError ||
+        error instanceof NotFoundError ||
+        (error instanceof ConflictError && error.code === "notOpen")
+      ) {
+        entryWriteFailed(error);
+        return false;
+      }
+      return true;
+    }
+    setManual({ step: "idle" });
+    setMessage({
+      tone: "success",
+      text: t("inventory.capture.deleted", {
+        name: entry.article.name,
+        count: formatQuantity(entry.quantity),
+      }),
+    });
+    entries.reload();
+    return false;
+  };
+
+  /** The edit action: the article is read by id (`GET …/lookup?articleId=`), then the count dialog opens with the entry. */
+  const startEdit = (entry: InventoryEntry) => {
+    void lookupArticle(api, id, `articleId=${encodeURIComponent(entry.article.id)}`).then(
+      (lookup) => {
+        if (lookup.kind === "found") {
+          setManual({ step: "edit", article: lookup.article, entry });
+          return;
+        }
+        setMessage({
+          tone: "error",
+          text:
+            lookup.kind === "failed" && lookup.network
+              ? t("error.network.body")
+              : t("inventory.capture.lookupFailed"),
+        });
+      },
+    );
+  };
+
+  const renderEntryActions = (entry: InventoryEntry) => (
+    <>
+      <RowActionButton
+        tone="info"
+        icon={<PencilIcon />}
+        label={t("inventory.capture.edit", { name: entry.article.name })}
+        onClick={() => startEdit(entry)}
+      />
+      <RowActionButton
+        tone="danger"
+        icon={<TrashIcon />}
+        label={t("inventory.capture.delete", { name: entry.article.name })}
+        onClick={() => setManual({ step: "delete", entry })}
+      />
+    </>
+  );
 
   const onSubmit = (input: string) => {
     if (autoMode) {
@@ -369,6 +488,7 @@ export function InventoryCapturePage() {
                 entries={data.items}
                 newIds={entries.newIds}
                 showActions={canCount}
+                renderActions={renderEntryActions}
                 busy={entries.loading}
               />
             )}
@@ -404,6 +524,41 @@ export function InventoryCapturePage() {
       {manual.step === "search" && (
         <ArticleSearchDialog initial={manual.initial} onPick={onPick} onClose={closeManual} />
       )}
+      {manual.step === "edit" && (
+        <CountDialog
+          article={manual.article}
+          initial={{
+            quantity: manual.entry.quantity,
+            valuation: manual.entry.valuation,
+            isValuationAdjusted: manual.entry.isValuationAdjusted,
+          }}
+          canRemember={canRemember}
+          onSave={(input) => saveEdit(manual.entry, manual.article, input)}
+          onSaved={(text) => {
+            setMessage({ tone: "success", text });
+            closeManual();
+          }}
+          onCancel={closeManual}
+        />
+      )}
+      <ConfirmDialog
+        open={manual.step === "delete"}
+        title={
+          manual.step === "delete"
+            ? t("inventory.capture.delete.title", {
+                name: manual.entry.article.name,
+                count: formatQuantity(manual.entry.quantity),
+              })
+            : ""
+        }
+        body={t("inventory.capture.delete.body")}
+        confirmLabel={t("inventory.delete.confirm")}
+        tone="danger"
+        onCancel={closeManual}
+        onConfirm={() =>
+          manual.step === "delete" ? confirmDelete(manual.entry) : Promise.resolve(false)
+        }
+      />
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );
