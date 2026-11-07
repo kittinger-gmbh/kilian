@@ -11,6 +11,12 @@ import { writeRun, type RunInput } from "../../../src/sections/inventory/runApi"
 import { chooseOption } from "../selectHelpers";
 import { setViewport } from "../shellTestUtils";
 
+// Add mode defaults the Stichtag to today; a fixed day keeps the expectations stable.
+vi.mock("../../../src/sections/inventory/runApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/sections/inventory/runApi")>()),
+  todayIso: () => "2026-11-07",
+}));
+
 // Contract (specs/006-inventur/contracts/ui-routes.md, "Run dialog"):
 //   - Form dialog "Neue Inventur" / "Inventur bearbeiten" with **Lagerort** (searchable select of the active
 //     locations, required) and **Stichtag** (date input, required); buttons "Anlegen"/"Speichern" and "Abbrechen".
@@ -76,14 +82,58 @@ describe("InventoryRunDialog (US1)", () => {
     expect(screen.getByRole("button", { name: "Abbrechen" })).toBeTruthy();
   });
 
-  it("requires Lagerort and Stichtag and reports them at the field without submitting", async () => {
+  it("prefills today's date in add mode", () => {
+    setViewport(false);
+    const { container } = renderDialog();
+
+    expect(dateField(container)!.value).toBe("2026-11-07");
+  });
+
+  it("submits today's default when the Stichtag is not changed", async () => {
+    setViewport(false);
+    const { onSubmit, onClose } = renderDialog();
+
+    await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Lager");
+    await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0]).toEqual({ locationId: "s2", inventoryDate: "2026-11-07" });
+  });
+
+  it("reads the Stichtag from the input when its value was set without an input event", async () => {
+    setViewport(false);
+    const { container, onSubmit, onClose } = renderDialog();
+
+    await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Lager");
+    dateField(container)!.value = "2026-11-15";
+    await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0]).toEqual({ locationId: "s2", inventoryDate: "2026-11-15" });
+  });
+
+  it("requires a Stichtag once the user clears the prefilled date, and submits nothing", async () => {
+    setViewport(false);
+    const { container, onSubmit } = renderDialog();
+
+    await chooseOption(screen.getByRole("combobox", { name: /Lagerort/ }), "Laden");
+    fireEvent.change(dateField(container)!, { target: { value: "" } });
+    await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+
+    expect(screen.queryByText("Bitte einen Lagerort wählen.")).toBeNull();
+    expect(screen.getByText("Bitte einen Stichtag eingeben.")).toBeTruthy();
+    expect(dateField(container)!.getAttribute("aria-invalid")).toBe("true");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("requires a location and reports it at the field without submitting", async () => {
     setViewport(false);
     const { onSubmit } = renderDialog();
 
     await userEvent.click(screen.getByRole("button", { name: "Anlegen" }));
 
     expect(screen.getByText("Bitte einen Lagerort wählen.")).toBeTruthy();
-    expect(screen.getByText("Bitte einen Stichtag eingeben.")).toBeTruthy();
+    expect(screen.queryByText("Bitte einen Stichtag eingeben.")).toBeNull();
     expect(screen.getByRole("combobox", { name: /Lagerort/ }).getAttribute("aria-invalid")).toBe(
       "true",
     );

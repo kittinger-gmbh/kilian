@@ -40,8 +40,8 @@ format ("4,20 €").
 ### Run dialog ("Neue Inventur" / "Inventur bearbeiten")
 
 Form dialog (guidelines 5): **Lagerort** (searchable select of active locations, required), **Stichtag** (date input,
-required). When the run has entries both are shown read-only with the note "Ort und Stichtag sind festgelegt, sobald
-gezählt wurde." Buttons "Anlegen"/"Speichern", "Abbrechen". After create the capture page opens.
+required; in add mode it defaults to today). When the run has entries both are shown read-only with the note "Ort
+und Stichtag sind festgelegt, sobald gezählt wurde." Buttons "Anlegen"/"Speichern", "Abbrechen". After create the capture page opens.
 
 ## Run header (both run pages)
 

@@ -3,7 +3,7 @@ import { SearchableSelect, type SelectOption } from "../../components/Searchable
 import styles from "../../components/FormDialog.module.css";
 import { t } from "../../i18n/de";
 import { formatCalendarDate } from "./inventoryTexts";
-import { refusalText, type RunInput, type RunWriteResult } from "./runApi";
+import { refusalText, todayIso, type RunInput, type RunWriteResult } from "./runApi";
 import type { InventoryRunDetails } from "./types";
 import type { LocationOption } from "./useInventoryRuns";
 
@@ -133,7 +133,7 @@ export function InventoryRunDialog({
             <RunForm
               mode="add"
               locations={locations}
-              initial={{ locationId: "", inventoryDate: "" }}
+              initial={{ locationId: "", inventoryDate: todayIso() }}
               locked={false}
               unbookedRuns={unbookedRuns}
               onClose={onClose}
@@ -281,14 +281,14 @@ function RunForm({
     : undefined;
   const locationError = existingRunText ?? errors.location;
 
-  const validate = (): FieldErrors => {
+  const validate = (date: string): FieldErrors => {
     const next: FieldErrors = {};
     if (locationId === "") {
       next.location = t("inventory.dialog.error.location");
     } else if (existingRunText !== undefined) {
       next.location = existingRunText;
     }
-    if (!ISO_DATE.test(inventoryDate)) {
+    if (!ISO_DATE.test(date)) {
       next.date = t("inventory.dialog.error.date");
     }
     return next;
@@ -299,7 +299,11 @@ function RunForm({
     if (saving || locked) {
       return;
     }
-    const next = validate();
+    // Safari can show a date in an empty input without an input event; the DOM value is the one the user sees.
+    const date =
+      (document.getElementById(dateId) as HTMLInputElement | null)?.value ?? inventoryDate;
+    setInventoryDate(date);
+    const next = validate(date);
     setErrors(next);
     setFormError(undefined);
     if (Object.keys(next).length > 0) {
@@ -309,7 +313,7 @@ function RunForm({
     setSaving(true);
     let result: RunWriteResult;
     try {
-      result = await onSubmit({ locationId, inventoryDate }, etag);
+      result = await onSubmit({ locationId, inventoryDate: date }, etag);
     } catch {
       result = { kind: "failed" };
     }
@@ -401,6 +405,7 @@ function RunForm({
           aria-invalid={errors.date !== undefined ? "true" : undefined}
           aria-describedby={describedBy(errors.date ? dateErrorId : undefined)}
           onChange={(event) => setInventoryDate(event.target.value)}
+          onBlur={(event) => setInventoryDate(event.currentTarget.value)}
         />
         {errors.date && (
           <p id={dateErrorId} className={styles.error}>
