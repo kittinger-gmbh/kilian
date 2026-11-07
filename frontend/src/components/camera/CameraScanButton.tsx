@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useState, type RefObject } from "react";
 import { t } from "../../i18n/de";
 import { CameraIcon } from "../Icons";
-import { CameraScanDialog, type CameraScanMode } from "./CameraScanDialog";
+import { CameraScanDialog, type CameraCodeOutcome, type CameraScanMode } from "./CameraScanDialog";
 import styles from "./CameraScanButton.module.css";
 
 /** What the owner of a `session` button can do: open the camera again after its follow-up dialog saved. */
@@ -12,7 +12,7 @@ export interface CameraSessionHandle {
 export interface CameraScanButtonProps {
   mode: CameraScanMode;
   /** The digits of a recognised code; the owner runs the same handler as for typed input. */
-  onCode: (digits: string) => void;
+  onCode: (digits: string) => CameraCodeOutcome;
   /** The camera closed: `code` after a code (`once`, `session`), `user` by button, Escape or hidden page. */
   onClose?: (reason?: "code" | "user") => void;
   /** Receives `resume()`; the owner calls it in `session` mode. */

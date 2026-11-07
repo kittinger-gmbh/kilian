@@ -88,9 +88,18 @@
   pointer-events: none;
 }
 
-.frame[data-flash] {
+.frame[data-flash="pending"] {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.frame[data-flash="ok"] {
   border-color: var(--color-success);
   background: rgb(46 107 62 / 0.25);
+}
+
+.frame[data-flash="error"] {
+  border-color: var(--color-danger);
+  background: rgb(178 34 34 / 0.25);
 }
 
 .footer {

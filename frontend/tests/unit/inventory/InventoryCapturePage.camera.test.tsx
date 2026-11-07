@@ -25,6 +25,7 @@ import { setViewport } from "../shellTestUtils";
 
 const EAN = "4006381333931";
 const RUN = "7d1f0c9e-3b2a-4c5d-8e9f-0a1b2c3d4e5f";
+const UNKNOWN_EAN = "4000000000006";
 const ARTICLE_ID = "0195f6a0-0000-7000-8000-0000000000c1";
 
 vi.mock("../../../src/sections/inventory/feedbackTones", () => ({
@@ -39,11 +40,19 @@ vi.mock("../../../src/components/camera/CameraScanButton", async () => {
   return {
     CameraScanButton: function CameraScanButtonStub(props: {
       mode: "once" | "continuous" | "session";
-      onCode: (digits: string) => void;
+      onCode: (digits: string) => void | boolean | Promise<boolean | void>;
       onClose?: (reason?: "code" | "user") => void;
       sessionRef?: { current: { resume(): void } | null };
     }) {
       const [open, setOpen] = useState(false);
+      const [flash, setFlash] = useState<string | undefined>(undefined);
+      const send = (digits: string) => {
+        const result = props.onCode(digits);
+        if (result instanceof Promise) {
+          setFlash("pending");
+          void result.then((found) => setFlash(found === false ? "error" : "ok"));
+        }
+      };
       useImperativeHandle(props.sessionRef, () => ({ resume: () => setOpen(true) }), []);
       if (!open) {
         return (
@@ -53,11 +62,11 @@ vi.mock("../../../src/components/camera/CameraScanButton", async () => {
         );
       }
       return (
-        <div role="dialog" aria-label="Kamera-Scanner" data-mode={props.mode}>
+        <div role="dialog" aria-label="Kamera-Scanner" data-mode={props.mode} data-flash={flash}>
           <button
             type="button"
             onClick={() => {
-              props.onCode(EAN_STUB);
+              send(EAN_STUB);
               if (props.mode !== "continuous") {
                 setOpen(false);
                 props.onClose?.("code");
@@ -65,6 +74,9 @@ vi.mock("../../../src/components/camera/CameraScanButton", async () => {
             }}
           >
             Code 4006381333931 erkennen
+          </button>
+          <button type="button" onClick={() => send("4000000000006")}>
+            Code 4000000000006 erkennen
           </button>
           <button
             type="button"
@@ -183,6 +195,11 @@ function serve() {
     if (path === `/api/inventory-runs/${RUN}/scans` && method === "POST") {
       const body = JSON.parse(init!.body as string) as { entryId: string; ean: string };
       scans.push(body.ean);
+      if (body.ean === UNKNOWN_EAN) {
+        return Promise.resolve(
+          json(422, { status: 422, code: "noArticle", ean: "", traceId: "t" }),
+        );
+      }
       return Promise.resolve(json(201, savedEntry(body.entryId, 1)));
     }
     if (path === `/api/inventory-runs/${RUN}/entries` && method === "POST") {
@@ -248,6 +265,23 @@ describe("InventoryCapturePage: camera (US7)", () => {
     // The status message is visible while the camera is open: the dialog is still there.
     expect(cameraDialog()).not.toBeNull();
     expect(field().value).toBe("");
+  });
+
+  it("Automatikmodus: the frame is neutral while the scan is queued, green for a found article, red for an unknown one", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
+    await user.click(autoCheckbox());
+    await user.click(cameraButton());
+
+    await user.click(screen.getByRole("button", { name: "Code 4006381333931 erkennen" }));
+    await waitFor(() => expect(cameraDialog()?.getAttribute("data-flash")).toBe("ok"));
+
+    await user.click(screen.getByRole("button", { name: "Code 4000000000006 erkennen" }));
+    await waitFor(() => expect(cameraDialog()?.getAttribute("data-flash")).toBe("error"));
+    expect(
+      (await screen.findAllByText(/Kein Artikel mit der EAN 4000000000006/)).length,
+    ).toBeGreaterThan(0);
   });
 
   it("manual mode: a camera code closes the camera and opens the count dialog", async () => {

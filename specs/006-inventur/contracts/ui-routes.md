@@ -150,13 +150,15 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
   `bookingChanged`: the dialog content is replaced by the new numbers with the note "Die Zahlen haben sich
   geändert. Bitte erneut bestätigen."
 
-## Camera scanner (inventory EAN field and 005 lookup field)
+## Camera scanner (every EAN field)
 
 - `CameraScanButton` right of the field: icon button "Mit Kamera scannen" (camera icon), shown only when the page is
   secure, `getUserMedia` exists and a video input is present.
 - `CameraScanDialog`: full-screen dialog "Kamera-Scanner" with the live rear-camera image, a centred frame and the
   hint "Barcode in den Rahmen halten."; buttons "Licht" (toggle, only with torch support) and "Kamera schließen"
-  (also Escape). A recognised code flashes the frame and shows "Erkannt: {digits}" (`aria-live="polite"`).
+  (also Escape). A recognised code shows "Erkannt: {digits}" (`aria-live="polite"`) and flashes the frame green when the
+  article was found or counted, red when the code is unknown or refused; a queued Automatikmodus scan keeps it neutral
+  until its answer arrives.
 - Inventory with Automatikmodus: the dialog stays open; the status bar message and tone of each scan are shown
   above the camera image ("„{Artikel}“ +1" / error text). Same code again only after it left the view or 1,5 s.
   The `StatusBar` is rendered above the camera dialog (raised stacking order, same position and auto-dismiss), so
@@ -166,6 +168,10 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
   page until the camera is closed by hand or a dialog is cancelled).
 - Movement editors: the dialog closes on the first code and the field's Enter flow continues (new movement line with
   focus on its count, lookup preview, the editor's messages).
+- Article form, EAN list field: the dialog closes on the first code, which is added like typing it and "Hinzufügen"
+  (same checks and messages); focus returns to the EAN input.
+- Extended search (page and inventory search dialog), EAN field, and the article list search "Name oder EAN": the
+  dialog closes on the first code, which fills the field; the search is not started.
 - Messages: "Kein Kamerazugriff. Bitte den Zugriff in den Browsereinstellungen erlauben." (permission refused);
   "Die Kamera konnte nicht gestartet werden." (no device, in use by another app); "Der Kamera-Scanner wird geladen …"
   while the recogniser loads.

@@ -3,7 +3,7 @@ import {
   CameraScanButton,
   type CameraSessionHandle,
 } from "../../components/camera/CameraScanButton";
-import type { CameraScanMode } from "../../components/camera/CameraScanDialog";
+import type { CameraCodeOutcome, CameraScanMode } from "../../components/camera/CameraScanDialog";
 import { t } from "../../i18n/de";
 import styles from "./InventoryCapturePage.module.css";
 
@@ -13,7 +13,7 @@ export interface ScanFieldProps {
   /** The camera button right of the field; absent: no button. A camera code is delivered through `onCameraCode`. */
   camera?: {
     mode: CameraScanMode;
-    onCode: (digits: string) => void;
+    onCode: (digits: string) => CameraCodeOutcome;
     onClose?: (reason?: "code" | "user") => void;
     sessionRef?: RefObject<CameraSessionHandle | null>;
   };

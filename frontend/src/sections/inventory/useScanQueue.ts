@@ -23,6 +23,7 @@ const RETRY_DELAY_MS = 500;
 interface Scan {
   entryId: string;
   input: string;
+  done?: (saved: boolean) => void;
 }
 
 /**
@@ -31,7 +32,7 @@ interface Scan {
  * `onFailure` is called and the queue goes on. `pending` counts the scans not answered yet, the one in flight included.
  */
 export function useScanQueue(options: ScanQueueOptions): {
-  enqueue(input: string): void;
+  enqueue(input: string, done?: (saved: boolean) => void): void;
   pending: number;
 } {
   const api = useInventoryApi();
@@ -102,6 +103,7 @@ export function useScanQueue(options: ScanQueueOptions): {
         } else {
           latest.current.onFailure(scan.input);
         }
+        scan.done?.(result?.kind === "saved");
         scan = queue.current.shift();
       }
     } finally {
@@ -110,8 +112,8 @@ export function useScanQueue(options: ScanQueueOptions): {
   }, [send]);
 
   const enqueue = useCallback(
-    (input: string) => {
-      queue.current.push({ entryId: crypto.randomUUID(), input });
+    (input: string, done?: (saved: boolean) => void) => {
+      queue.current.push({ entryId: crypto.randomUUID(), input, done });
       setPending((n) => n + 1);
       void drain();
     },

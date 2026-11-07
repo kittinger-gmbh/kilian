@@ -162,6 +162,8 @@ export function ArticleListPage() {
         searchPlaceholder={t("articles.list.search.placeholder")}
         search={list.drafts.q}
         onSearchChange={(value) => list.setDraft("q", value)}
+        // A camera code is typed into the search, like the digits themselves.
+        onCode={(digits) => list.setDraft("q", digits)}
         showInactive={criteria.inactive === true}
         onShowInactiveChange={(value) => list.apply({ inactive: value || undefined })}
         addLabel={canEdit ? t("articles.add") : undefined}

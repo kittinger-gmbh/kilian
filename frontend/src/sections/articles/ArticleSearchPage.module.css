@@ -62,6 +62,20 @@
   border-color: var(--color-danger);
 }
 
+/* An input with the camera button right of it: the input takes the rest of the width. */
+.inputRow {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.inputRow input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
 .hint,
 .error {
   margin: 0;

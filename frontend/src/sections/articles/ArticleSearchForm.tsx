@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { useResourceApi } from "../../api/useResourceApi";
 import { t, type MessageKey } from "../../i18n/de";
 import { SearchableSelect } from "../../components/SearchableSelect";
+import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { useReferenceLists } from "./ArticleFilters";
 import {
   SEARCH_FIELD_ORDER,
@@ -64,12 +65,26 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   error?: MessageKey;
   wide?: boolean;
+  /** Given: a camera button right of the input; a code is delivered like typed digits. */
+  onCode?: (digits: string) => void;
 }
 
 /** A text field with its label, an optional hint and an optional message, both referenced by the input. */
-function TextField({ id, label, hint, error, wide, ...input }: TextFieldProps) {
+function TextField({ id, label, hint, error, wide, onCode, ...input }: TextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const control = (
+    <input
+      ref={inputRef}
+      id={id}
+      type="text"
+      autoComplete="off"
+      aria-invalid={error ? true : undefined}
+      aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
+      {...input}
+    />
+  );
   return (
     <div className={`${styles.field} ${wide ? styles.wide : ""}`}>
       <label htmlFor={id}>{label}</label>
@@ -78,14 +93,14 @@ function TextField({ id, label, hint, error, wide, ...input }: TextFieldProps) {
           {hint}
         </p>
       )}
-      <input
-        id={id}
-        type="text"
-        autoComplete="off"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
-        {...input}
-      />
+      {onCode ? (
+        <div className={styles.inputRow}>
+          {control}
+          <CameraScanButton mode="once" onCode={onCode} onClose={() => inputRef.current?.focus()} />
+        </div>
+      ) : (
+        control
+      )}
       {error && (
         <p id={errorId} className={styles.error}>
           {t(error)}
@@ -216,6 +231,7 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
           inputMode="numeric"
           value={drafts.ean}
           onChange={(e) => search.changeDrafts({ ean: e.target.value })}
+          onCode={(digits) => search.changeDrafts({ ean: digits })}
           wide
         />
         <div className={`${styles.field} ${styles.wide}`}>

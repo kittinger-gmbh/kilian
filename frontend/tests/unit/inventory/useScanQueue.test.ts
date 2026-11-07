@@ -238,6 +238,24 @@ describe("useScanQueue", () => {
     expect(calls[1]!.body.ean).toBe(EAN_B);
   });
 
+  it("calls the done callback of a scan with whether it was saved", async () => {
+    const done = vi.fn();
+    const { result } = renderHook(() => useScanQueue({ runId: RUN, onResult, onFailure }), {
+      wrapper: Wrapper,
+    });
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ status: 422, code: "noArticle" }), {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    await act(async () => {
+      result.current.enqueue(EAN_A, done);
+    });
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith(false));
+  });
+
   it("reports a closed run (409 notOpen) as a refusal result", async () => {
     const { result } = setup();
     act(() => result.current.enqueue(EAN_A));

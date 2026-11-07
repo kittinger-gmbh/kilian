@@ -366,9 +366,9 @@ export function InventoryCapturePage() {
     </>
   );
 
-  const onSubmit = (input: string) => {
+  const onSubmit = (input: string, done?: (saved: boolean) => void) => {
     if (autoMode) {
-      enqueue(input);
+      enqueue(input, done);
     } else {
       onManualInput(input);
     }
@@ -378,9 +378,14 @@ export function InventoryCapturePage() {
   // opens again. Cancelling a dialog or closing the camera by hand ends this session.
   const cameraSession = useRef(false);
   const cameraHandle = useRef<CameraSessionHandle | null>(null);
-  const onCameraCode = (digits: string) => {
+  const onCameraCode = (digits: string): Promise<boolean> | void => {
     cameraSession.current = !autoMode;
-    onSubmit(digits);
+    if (!autoMode) {
+      onSubmit(digits);
+      return;
+    }
+    // Automatikmodus: the frame waits for this scan's queue result.
+    return new Promise<boolean>((resolve) => onSubmit(digits, resolve));
   };
   const onCameraClose = (reason?: "code" | "user") => {
     if (reason === "user") {

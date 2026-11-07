@@ -11,10 +11,16 @@ import styles from "./CameraScanDialog.module.css";
  */
 export type CameraScanMode = "once" | "continuous" | "session";
 
+/**
+ * What the owner found for a code: `true` found or added (green frame), `false` unknown or refused (red frame). A promise keeps
+ * the frame neutral until it settles; `void` counts as found.
+ */
+export type CameraCodeOutcome = void | boolean | Promise<boolean | void>;
+
 export interface CameraScanDialogProps {
   mode: CameraScanMode;
   /** The digits of a recognised EAN-13, EAN-8 or UPC-A. */
-  onCode: (digits: string) => void;
+  onCode: (digits: string) => CameraCodeOutcome;
   /** `code`: closed after a code (`once`, `session`); `user`: button, Escape or page hidden. Not called on unmount. */
   onClose: (reason?: "code" | "user") => void;
   /** The owner's last message (kept visible above the picture); the capture page uses the raised status bar instead. */
@@ -39,6 +45,8 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
   const [detector, setDetector] = useState<Detector | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [recognised, setRecognised] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<"pending" | "ok" | "error">("ok");
+  const outcomeToken = useRef(0);
   const finished = useRef(false);
   const modeRef = useRef(mode);
 
@@ -72,7 +80,19 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
       lastCode = digits;
       acceptedAt = now;
       setRecognised(digits);
-      onCodeRef.current(digits);
+      const token = ++outcomeToken.current;
+      const settle = (result: boolean | void) => {
+        if (token === outcomeToken.current) {
+          setOutcome(result === false ? "error" : "ok");
+        }
+      };
+      const result = onCodeRef.current(digits);
+      if (result instanceof Promise) {
+        setOutcome("pending");
+        result.then(settle, () => settle(false));
+      } else {
+        settle(result);
+      }
       if (modeRef.current !== "continuous") {
         finished.current = true;
         stopCamera();
@@ -146,12 +166,12 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
   }, []);
 
   useEffect(() => {
-    if (recognised === null) {
+    if (recognised === null || outcome === "pending") {
       return;
     }
     const timer = window.setTimeout(() => setRecognised(null), FLASH_MS);
     return () => window.clearTimeout(timer);
-  }, [recognised]);
+  }, [recognised, outcome]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -230,7 +250,7 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
         <video ref={videoRef} className={styles.video} playsInline muted aria-hidden="true" />
         <div
           className={styles.frame}
-          data-flash={recognised !== null || undefined}
+          data-flash={recognised === null ? undefined : outcome === "pending" ? "pending" : outcome}
           aria-hidden="true"
         />
       </div>

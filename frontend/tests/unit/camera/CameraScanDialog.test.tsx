@@ -18,7 +18,7 @@
 //   - Tracks are stopped on close, on unmount and on visibilitychange to hidden.
 //   - The detector module is mocked here: loadDetector() resolves a detector that reports `scene.visible`.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CameraScanDialog } from "../../../src/components/camera/CameraScanDialog";
@@ -66,6 +66,7 @@ async function run(ms: number) {
 }
 
 const dialog = () => screen.getByRole("dialog", { name: "Kamera-Scanner" });
+const frame = () => dialog().querySelector<HTMLElement>("[data-flash], [class*=frame]")!;
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -232,6 +233,44 @@ describe("CameraScanDialog", () => {
 
     const message = screen.getByText(`Erkannt: ${EAN}`);
     expect(message.closest("[aria-live]")?.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("flashes the frame green when the owner found the code", async () => {
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="continuous" onCode={() => true} onClose={vi.fn()} />);
+    await run(200);
+
+    expect(frame().getAttribute("data-flash")).toBe("ok");
+  });
+
+  it("treats a void result as found (green)", async () => {
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="continuous" onCode={vi.fn()} onClose={vi.fn()} />);
+    await run(200);
+
+    expect(frame().getAttribute("data-flash")).toBe("ok");
+  });
+
+  it("flashes the frame red when the owner did not find the code", async () => {
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="continuous" onCode={() => false} onClose={vi.fn()} />);
+    await run(200);
+
+    expect(frame().getAttribute("data-flash")).toBe("error");
+    await run(1600);
+    expect(frame().hasAttribute("data-flash")).toBe(false);
+  });
+
+  it("stays neutral while the outcome is pending, then shows it", async () => {
+    let settle: (found: boolean) => void = () => {};
+    const onCode = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="continuous" onCode={onCode} onClose={vi.fn()} />);
+    await run(2000);
+
+    expect(frame().getAttribute("data-flash")).toBe("pending");
+    await act(async () => settle(false));
+    expect(frame().getAttribute("data-flash")).toBe("error");
   });
 
   it("shows the owner's status message above the camera image", async () => {
