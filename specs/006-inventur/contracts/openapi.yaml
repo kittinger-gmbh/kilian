@@ -18,6 +18,8 @@ info:
     `listArticleStockMovements` orders by `effectiveAt` and its `finalizedAt` field carries the effective time;
     `saveStockMovement` accepts up to the original's line count and 4 MB for revert drafts of an inventory booking;
     `listArticles` accepts `stock=negative` (total stock below 0, research R16).
+    `deleteStockLocation`'s `409 MasterDataRefusal` code `hasInventoryRuns` (count = inventory runs of the location, any
+    status; checked after the movements, so `inUse` comes first). The code is listed in `MasterDataRefusal` (005).
 
     Security headers (research R17): `Permissions-Policy: camera=(self), microphone=(), geolocation=()` and
     `script-src 'self' 'wasm-unsafe-eval'` in the CSP, for the camera scanner. The camera images never reach the API.
@@ -563,11 +565,12 @@ components:
         id: { type: string, format: uuid }
         article:
           type: object
-          required: [id, name, isActive]
+          required: [id, name, isActive, eans]
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
             isActive: { type: boolean }
+            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs in ordinal order" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         buyingPrice: { $ref: "#/components/schemas/Money" }
         valuation: { $ref: "#/components/schemas/Money" }
@@ -597,16 +600,17 @@ components:
         matchCount: { type: integer, description: All entries of the run }
     EvaluationRow:
       type: object
-      required: [article, vendor, calculationFactor, unitValue, valueBasis, stock, counted, difference, countedValue]
+      required: [article, vendor, calculationFactor, unitValue, valueBasis, stock, counted, difference, countedValue, valuations]
       properties:
         article:
           type: object
-          required: [id, name, manufacturerNumber, isActive]
+          required: [id, name, manufacturerNumber, isActive, eans]
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
             manufacturerNumber: { type: [string, "null"] }
             isActive: { type: boolean, description: "`true` for frozen rows" }
+            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs in ordinal order (booked: as at booking)" }
         vendor:
           type: object
           required: [name]
@@ -620,6 +624,21 @@ components:
         counted: { $ref: "#/components/schemas/Quantity", description: "Gezählt (booked: Bestand neu)" }
         difference: { $ref: "#/components/schemas/Quantity", description: "counted − stock (booked: the applied correction)" }
         countedValue: { $ref: "#/components/schemas/Money" }
+        valuations:
+          type: array
+          description: |-
+            The counted quantity and value per distinct valuation of the article's entries, in a fixed order: not adjusted
+            first, then adjusted, each by `unitValue` descending. The `counted` of the groups sum to `counted`. Empty when
+            nothing was counted. `unitValue` and `valueBasis` above stay the article's default, used for stock and difference.
+          items: { $ref: "#/components/schemas/EvaluationValuation" }
+    EvaluationValuation:
+      type: object
+      required: [unitValue, isAdjusted, counted, countedValue]
+      properties:
+        unitValue: { $ref: "#/components/schemas/Money", description: The valuation of these entries }
+        isAdjusted: { type: boolean, description: "Shown as \"angepasst\"" }
+        counted: { $ref: "#/components/schemas/Quantity" }
+        countedValue: { $ref: "#/components/schemas/Money", description: "Rounded to cents" }
     EvaluationSummary:
       type: object
       required: [articleCount, countedValue, stockValue, differenceValue]

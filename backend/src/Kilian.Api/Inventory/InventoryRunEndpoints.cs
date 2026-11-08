@@ -296,17 +296,25 @@ public static class InventoryRunEndpoints
 
         var counted = (await db.InventoryEntries.AsNoTracking()
                 .Where(e => e.RunId == run.Id)
-                .GroupBy(e => e.ArticleId)
-                .Select(g => new { ArticleId = g.Key, Counted = g.Sum(e => e.Quantity), Value = g.Sum(e => e.Quantity * e.Valuation) })
+                .GroupBy(e => new { e.ArticleId, e.Valuation, e.IsValuationAdjusted })
+                .Select(g => new { g.Key.ArticleId, Valuation = g.Key.Valuation, IsAdjusted = g.Key.IsValuationAdjusted, Counted = g.Sum(e => e.Quantity), Value = g.Sum(e => e.Quantity * e.Valuation) })
                 .ToListAsync(cancellationToken))
-            .Select(c => new CountedSum(c.ArticleId, c.Counted, c.Value))
+            .Select(c => new CountedSum(c.ArticleId, c.Valuation, c.IsAdjusted, c.Counted, c.Value))
             .ToList();
 
         var articleIds = stock.Select(s => s.ArticleId).Concat(counted.Select(c => c.ArticleId)).Distinct().ToList();
         var articles = await db.Articles.AsNoTracking()
             .Where(a => articleIds.Contains(a.Id))
-            .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice))
+            .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice, new List<string>()))
             .ToListAsync(cancellationToken);
+
+        var eansByArticle = (await db.ArticleEans.AsNoTracking()
+            .Where(e => articleIds.Contains(e.ArticleId))
+            .Select(e => new { e.ArticleId, e.Ean })
+            .ToListAsync(cancellationToken))
+            .GroupBy(e => e.ArticleId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(e => e.Ean).Order(StringComparer.Ordinal).ToList());
+        articles = articles.Select(a => a with { Eans = eansByArticle.GetValueOrDefault(a.Id) ?? [] }).ToList();
 
         return (articles, stock, counted);
     }
@@ -370,7 +378,7 @@ public static class InventoryRunEndpoints
     /// <summary>A booked run: the frozen booking lines (research R9) go through the same view, filters and paging.</summary>
     private static async Task<InventoryEvaluationResponse> FrozenEvaluationAsync(KilianDbContext db, InventoryRun run, EvaluationCriteria criteria, int page, ShopClock shop, CancellationToken cancellationToken)
     {
-        var lines = await db.InventoryBookingLines.AsNoTracking().Where(l => l.RunId == run.Id).ToListAsync(cancellationToken);
+        var lines = await db.InventoryBookingLines.AsNoTracking().Include(l => l.Valuations).Where(l => l.RunId == run.Id).ToListAsync(cancellationToken);
         var articles = lines.Select(l => new EvaluationArticle(
             l.ArticleId,
             l.ArticleName,
@@ -380,9 +388,10 @@ public static class InventoryRunEndpoints
             l.VendorName,
             l.CalculationFactor,
             l.ValueBasis == ValueBasis.Valuation ? l.UnitValue : null,
-            l.ValueBasis == ValueBasis.Valuation ? 0m : l.UnitValue)).ToList();
+            l.ValueBasis == ValueBasis.Valuation ? 0m : l.UnitValue,
+            l.Eans.Length == 0 ? [] : l.Eans.Split(','))).ToList();
         var stock = lines.Select(l => new StockSum(l.ArticleId, l.StockBefore)).ToList();
-        var counted = lines.Select(l => new CountedSum(l.ArticleId, l.Counted, l.CountedValue)).ToList();
+        var counted = lines.SelectMany(l => l.Valuations.OrderBy(v => v.Position).Select(v => new CountedSum(l.ArticleId, v.UnitValue, v.IsAdjusted, v.Counted, v.CountedValue))).ToList();
 
         var result = InventoryEvaluation.Compute(articles, stock, counted, criteria, page);
         return InventoryEvaluationResponse.From(result, shop.ToShopTime(run.CutoffAt - TimeSpan.FromTicks(1)), false, frozen: true);

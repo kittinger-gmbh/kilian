@@ -18,13 +18,20 @@ public sealed record EvaluationArticle(
     string VendorName,
     decimal CalculationFactor,
     decimal? Valuation,
-    decimal BuyingPrice);
+    decimal BuyingPrice,
+    IReadOnlyList<string> Eans);
 
 /// <summary>The stock of an article at the evaluation's moment: the sum of its ledger deltas; may be 0.</summary>
 public sealed record StockSum(Guid ArticleId, decimal Stock);
 
-/// <summary>What was counted of an article: Σ quantity and Σ quantity × valuation of its entries.</summary>
-public sealed record CountedSum(Guid ArticleId, decimal Counted, decimal CountedValue);
+/// <summary>
+/// What was counted of an article at one valuation: Σ quantity and Σ quantity × valuation of its entries with that (valuation, isAdjusted).
+/// An article has one group per distinct pair.
+/// </summary>
+public sealed record CountedSum(Guid ArticleId, decimal UnitValue, bool IsAdjusted, decimal Counted, decimal CountedValue);
+
+/// <summary>One valuation group of an evaluation row: the counted quantity and value at one valuation.</summary>
+public sealed record ValuationGroup(decimal UnitValue, bool IsAdjusted, decimal Counted, decimal CountedValue);
 
 /// <summary>The view and the column filters of the evaluation; <c>null</c> means no filter. Ranges are inclusive.</summary>
 public sealed record EvaluationCriteria(
@@ -54,7 +61,9 @@ public sealed record EvaluationRow(
     decimal Stock,
     decimal Counted,
     decimal Difference,
-    decimal CountedValue);
+    decimal CountedValue,
+    IReadOnlyList<string> Eans,
+    IReadOnlyList<ValuationGroup> Valuations);
 
 /// <summary>The value summary over a set of rows, in euros rounded to cents.</summary>
 public sealed record EvaluationSummary(int ArticleCount, decimal CountedValue, decimal StockValue, decimal DifferenceValue);
@@ -162,22 +171,37 @@ public static class InventoryEvaluation
             }
         }
 
-        var countedById = new Dictionary<Guid, (decimal Quantity, decimal Value)>();
+        var groupsById = new Dictionary<Guid, List<ValuationGroup>>();
         foreach (var entry in counted)
         {
-            var current = countedById.GetValueOrDefault(entry.ArticleId);
-            countedById[entry.ArticleId] = (current.Quantity + entry.Counted, current.Value + entry.CountedValue);
+            if (!groupsById.TryGetValue(entry.ArticleId, out var groups))
+            {
+                groupsById[entry.ArticleId] = groups = [];
+            }
+
+            var existing = groups.FindIndex(g => g.UnitValue == entry.UnitValue && g.IsAdjusted == entry.IsAdjusted);
+            if (existing < 0)
+            {
+                groups.Add(new ValuationGroup(entry.UnitValue, entry.IsAdjusted, entry.Counted, entry.CountedValue));
+            }
+            else
+            {
+                var merged = groups[existing];
+                groups[existing] = merged with { Counted = merged.Counted + entry.Counted, CountedValue = merged.CountedValue + entry.CountedValue };
+            }
         }
 
         var all = new List<EvaluationRow>();
         foreach (var article in articles)
         {
-            var hasCounted = countedById.TryGetValue(article.Id, out var count);
+            var hasCounted = groupsById.TryGetValue(article.Id, out var groups);
             if (!hasCounted && !stockById.ContainsKey(article.Id))
             {
                 continue;
             }
 
+            var ordered = SortGroups(groups ?? []);
+            var countedQuantity = ordered.Sum(g => g.Counted);
             var stockQuantity = stockById.GetValueOrDefault(article.Id);
             var (unitValue, basis) = article.Valuation is { } valuation
                 ? (valuation, ValueBasis.Valuation)
@@ -193,13 +217,19 @@ public static class InventoryEvaluation
                 unitValue,
                 basis,
                 stockQuantity,
-                count.Quantity,
-                count.Quantity - stockQuantity,
-                count.Value));
+                countedQuantity,
+                countedQuantity - stockQuantity,
+                ordered.Sum(g => g.CountedValue),
+                article.Eans,
+                ordered));
         }
 
         return all;
     }
+
+    /// <summary>The valuation groups in their fixed order: not adjusted first, then adjusted; within each by unit value descending.</summary>
+    private static List<ValuationGroup> SortGroups(List<ValuationGroup> groups) =>
+        groups.OrderBy(g => g.IsAdjusted).ThenByDescending(g => g.UnitValue).ToList();
 
     private static bool Matches(EvaluationRow row, EvaluationCriteria c)
     {

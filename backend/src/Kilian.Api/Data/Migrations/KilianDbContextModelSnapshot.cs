@@ -251,6 +251,14 @@ namespace Kilian.Api.Data.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
 
+                    b.Property<string>("Eans")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(279)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(279)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("ManufacturerNumber")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -277,6 +285,37 @@ namespace Kilian.Api.Data.Migrations
                     b.HasKey("RunId", "ArticleId");
 
                     b.ToTable("InventoryBookingLines", (string)null);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Inventory.InventoryBookingLineValuation", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Counted")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<decimal>("CountedValue")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<bool>("IsAdjusted")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("UnitValue")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.HasKey("RunId", "ArticleId", "Position");
+
+                    b.ToTable("InventoryBookingLineValuations", (string)null);
                 });
 
             modelBuilder.Entity("Kilian.Api.Inventory.InventoryEntry", b =>
@@ -937,6 +976,15 @@ namespace Kilian.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kilian.Api.Inventory.InventoryBookingLineValuation", b =>
+                {
+                    b.HasOne("Kilian.Api.Inventory.InventoryBookingLine", null)
+                        .WithMany("Valuations")
+                        .HasForeignKey("RunId", "ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kilian.Api.Inventory.InventoryEntry", b =>
                 {
                     b.HasOne("Kilian.Api.Articles.Article", null)
@@ -1088,6 +1136,11 @@ namespace Kilian.Api.Data.Migrations
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>
                 {
                     b.Navigation("Subcategories");
+                });
+
+            modelBuilder.Entity("Kilian.Api.Inventory.InventoryBookingLine", b =>
+                {
+                    b.Navigation("Valuations");
                 });
 
             modelBuilder.Entity("Kilian.Api.Stock.StockMovement", b =>

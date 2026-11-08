@@ -147,7 +147,8 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
     } else if (
       result.kind === "inUse" ||
       result.kind === "hasStock" ||
-      result.kind === "fixedReason"
+      result.kind === "fixedReason" ||
+      result.kind === "hasInventoryRuns"
     ) {
       const count = "count" in result ? result.count : undefined;
       setMessage({

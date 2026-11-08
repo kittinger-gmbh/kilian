@@ -74,11 +74,11 @@ Entries table below ("Erfasste Artikel", count line "{n} Einträge"), newest fir
 | Column | Content |
 |---|---|
 | Artikel | name as link to the article ("Deaktiviert" badge where it applies); new rows: text badge "Neu" for 2 s |
+| EAN | the first EAN, tabular; more EANs as a muted "+{n}" with all of them in the `title`; none: "–" |
 | Lieferant | vendor name |
 | EK netto | right, euro |
 | Bewertung | right, euro; when adjusted: the pill "angepasst" at the left of the cell, the amount right-aligned (amount cell) |
 | Anzahl | right, quantity |
-| Gesamtwert | right, euro, Anzahl × Bewertung (computed in the client, rounded to cents) |
 | Aktionen | pencil "Eintrag {Artikel} bearbeiten" (count dialog with values), bin "Eintrag {Artikel} löschen" (confirmation "Eintrag „{Artikel}“ ({Anzahl}) löschen?") |
 
 Closed or booked run: no field, checkbox and actions; note "Die Inventur ist geschlossen." / "Die Inventur ist
@@ -124,13 +124,18 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
 | Column | Content |
 |---|---|
 | Artikel | name (link) and manufacturer number muted |
+| EAN | as in the entries table |
 | Lieferant | |
 | Kalkulation | right, "2,50" |
 | Wert | right, euro (unit value); the basis "Bewertung" or "EK netto" is a pill at the left of the cell, the amount right-aligned |
 | Bestand / **Bestand alt** (booked) | right, quantity, negative with "−" |
 | Gezählt / **Bestand neu** (booked) | right |
 | Differenz / **Korrektur** (booked) | right, signed ("+2", "−5", "0") |
-| Gesamtwert | right, euro, counted quantity × unit value (`countedValue` of the row; for a booked run the value of Bestand neu) |
+
+An article counted at two or more valuations (`valuations` with 2+ groups) is a group of rows: the article row with
+Artikel, EAN, Lieferant, Kalkulation, Bestand and Differenz (Wert and Gezählt empty), one sub-row per valuation (Wert
+with the pill "angepasst" or the basis pill and the amount; Gezählt) and a sum row with the total of Gezählt in bold.
+A single adjusted valuation shows "angepasst" and that value in the article row.
 
 - Admin actions at the top: open run → "Inventur schließen" (deactivate icon/colour; disabled with hint before
   `closableFrom`); closed run → "Wieder öffnen" and the button **Differenzen ausbuchen** (outline rust like the other two); booked → link "Zur

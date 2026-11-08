@@ -126,6 +126,7 @@ export function EvaluationFilterRow(props: EvaluationFilterProps) {
   return (
     <tr className={tableStyles.filterRow}>
       <td>{controls.article}</td>
+      <td />
       <td>{controls.vendor}</td>
       <td>{controls.factor}</td>
       <td>{controls.basis}</td>

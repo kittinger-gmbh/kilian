@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import tableStyles from "../../components/ListTable.module.css";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
+import { EanCell } from "./EanCell";
 import { formatQuantity } from "../stock/formatQuantity";
 import type { InventoryEntry } from "./types";
 import styles from "./InventoryCapturePage.module.css";
@@ -18,11 +19,6 @@ export interface EntryTableProps {
   busy?: boolean;
 }
 
-/** Anzahl × Bewertung, rounded to whole cents so binary fractions never show up. */
-export function totalValue(quantity: number, valuation: number): number {
-  return Math.round(quantity * Math.round(valuation * 100)) / 100;
-}
-
 /** The entries of a run, newest first: read-only columns of the capture page (UI contract "Entries table"). */
 export function EntryTable({ entries, newIds, showActions, renderActions, busy }: EntryTableProps) {
   return (
@@ -33,6 +29,9 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
       <thead>
         <tr>
           <th scope="col">{t("inventory.capture.column.article")}</th>
+          <th scope="col" className={styles.ean}>
+            {t("inventory.capture.column.ean")}
+          </th>
           <th scope="col" className={styles.vendor}>
             {t("inventory.capture.column.vendor")}
           </th>
@@ -44,9 +43,6 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
           </th>
           <th scope="col" className={`${tableStyles.numeric} ${styles.quantity}`}>
             {t("inventory.capture.column.quantity")}
-          </th>
-          <th scope="col" className={`${tableStyles.numeric} ${styles.total}`}>
-            {t("inventory.capture.column.total")}
           </th>
           {showActions && (
             <th scope="col" className={tableStyles.actionsHeader}>
@@ -76,6 +72,7 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
                 </span>
               )}
             </td>
+            <EanCell eans={entry.article.eans} label={t("inventory.capture.column.ean")} />
             <td className={tableStyles.labelled} data-label={t("inventory.capture.column.vendor")}>
               {entry.vendor.name}
             </td>
@@ -98,9 +95,6 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
             </td>
             <td className={tableStyles.numeric} data-label={t("inventory.capture.column.quantity")}>
               {formatQuantity(entry.quantity)}
-            </td>
-            <td className={tableStyles.numeric} data-label={t("inventory.capture.column.total")}>
-              {formatEuro(totalValue(entry.quantity, entry.valuation))}
             </td>
             {showActions && (
               <td

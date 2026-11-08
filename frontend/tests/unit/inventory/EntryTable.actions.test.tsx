@@ -103,7 +103,7 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 function entryView(current: StoredEntry) {
   return {
     id: current.id,
-    article: { id: ARTICLE_ID, name: ARTICLE_NAME, isActive: true },
+    article: { id: ARTICLE_ID, name: ARTICLE_NAME, isActive: true, eans: [] },
     vendor: { id: DEKOWELT, name: "Dekowelt" },
     buyingPrice: 3.98,
     valuation: current.valuation,

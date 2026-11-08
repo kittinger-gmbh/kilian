@@ -148,7 +148,7 @@ function serve(options: { ean: "found" | "miss" }) {
       entryReads += 1;
       const items = saved.map((entry) => ({
         ...entry,
-        article: { id: entry.articleId, name: kaffee.name, isActive: true },
+        article: { id: entry.articleId, name: kaffee.name, isActive: true, eans: [] },
         vendor: { id: DEKOWELT, name: "Dekowelt" },
         buyingPrice: 3.98,
         isValuationAdjusted: false,
@@ -188,7 +188,7 @@ function serve(options: { ean: "found" | "miss" }) {
           201,
           {
             id: body.id,
-            article: { id: body.articleId, name: kaffee.name, isActive: true },
+            article: { id: body.articleId, name: kaffee.name, isActive: true, eans: [] },
             vendor: { id: DEKOWELT, name: "Dekowelt" },
             buyingPrice: 3.98,
             valuation: body.valuation,

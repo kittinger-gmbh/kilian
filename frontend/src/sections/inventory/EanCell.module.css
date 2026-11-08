@@ -1,0 +1,14 @@
+.ean {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The code never breaks; the "+n" may wrap below it in a narrow column. */
+.code {
+  white-space: nowrap;
+}
+
+.more {
+  margin-left: 0.375rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}

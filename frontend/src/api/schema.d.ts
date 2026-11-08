@@ -471,7 +471,7 @@ export interface paths {
         /** Rename */
         put: operations["updateStockLocation"];
         post?: never;
-        /** Permanently delete a location that no movement refers to */
+        /** Permanently delete a location that no movement or inventory run refers to */
         delete: operations["deleteStockLocation"];
         options?: never;
         head?: never;
@@ -1191,6 +1191,7 @@ export interface components {
             name: string;
             manufacturerNumber: null | string;
             isActive: boolean;
+            eans: string[];
         };
         EvaluationOptionsResponse: {
             vendors: components["schemas"]["EvaluationVendorOption"][];
@@ -1207,6 +1208,7 @@ export interface components {
             counted: components["schemas"]["Quantity"];
             difference: components["schemas"]["Quantity"];
             countedValue: components["schemas"]["Money"];
+            valuations: components["schemas"]["EvaluationValuation"][];
         };
         EvaluationSummaries: {
             shown: components["schemas"]["EvaluationSummary"];
@@ -1218,6 +1220,12 @@ export interface components {
             countedValue: components["schemas"]["Money"];
             stockValue: components["schemas"]["Money"];
             differenceValue: components["schemas"]["Money"];
+        };
+        EvaluationValuation: {
+            unitValue: components["schemas"]["Money"];
+            isAdjusted: boolean;
+            counted: components["schemas"]["Quantity"];
+            countedValue: components["schemas"]["Money"];
         };
         EvaluationVendorOption: {
             /** Format: uuid */
@@ -1301,6 +1309,7 @@ export interface components {
             id: string;
             name: string;
             isActive: boolean;
+            eans: string[];
         };
         InventoryEntryCreate: components["schemas"]["InventoryEntryInput"] & {
             /** Format: uuid */
@@ -1456,7 +1465,7 @@ export interface components {
         };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements";
+            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns";
             count?: number;
             blockedBy?: {
                 /** @enum {string} */

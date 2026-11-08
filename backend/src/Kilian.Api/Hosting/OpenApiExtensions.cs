@@ -98,6 +98,11 @@ public static class OpenApiExtensions
                     return "EvaluationRow";
                 }
 
+                if (type.Type == typeof(Inventory.EvaluationValuationResponse))
+                {
+                    return "EvaluationValuation";
+                }
+
                 if (type.Type == typeof(Inventory.InventoryEvaluationResponse))
                 {
                     return "InventoryEvaluation";
@@ -270,7 +275,7 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements"]),
+                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns"]),
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["blockedBy"] = new OpenApiSchema
                                     {
@@ -808,7 +813,7 @@ public static class OpenApiExtensions
         schemas["ValueBasis"] = EnumSchema(["valuation", "buyingPrice"]);
         Shape(
             "EvaluationRow",
-            ["article", "vendor", "calculationFactor", "unitValue", "valueBasis", "stock", "counted", "difference", "countedValue"],
+            ["article", "vendor", "calculationFactor", "unitValue", "valueBasis", "stock", "counted", "difference", "countedValue", "valuations"],
             ("unitValue", "Money"),
             ("valueBasis", "ValueBasis"),
             ("stock", "Quantity"),
@@ -822,7 +827,13 @@ public static class OpenApiExtensions
             ("stockValue", "Money"),
             ("differenceValue", "Money"));
         Shape("InventoryEvaluation", ["rows", "page", "pageSize", "pageCount", "matchCount", "totalCount", "stockAt", "stockIsCurrent", "frozen", "summary", "options"]);
-        Shape("EvaluationArticleRef", ["id", "name", "manufacturerNumber", "isActive"]);
+        Shape("EvaluationArticleRef", ["id", "name", "manufacturerNumber", "isActive", "eans"]);
+        Shape(
+            "EvaluationValuation",
+            ["unitValue", "isAdjusted", "counted", "countedValue"],
+            ("unitValue", "Money"),
+            ("counted", "Quantity"),
+            ("countedValue", "Money"));
         Shape("EvaluationVendorRef", ["name"]);
         Shape("StockMovementDocument", ["lines"]);
         Shape("StockMovementCreate", ["type", "lines"], ("type", "MovementType"));

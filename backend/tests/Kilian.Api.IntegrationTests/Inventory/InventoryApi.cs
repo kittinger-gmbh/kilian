@@ -138,7 +138,7 @@ internal sealed class InventoryApi(KilianFactory factory)
     }
 
     /// <summary>Adds a counted entry straight into the table (the entry endpoints come with US2).</summary>
-    public async Task SeedEntry(Guid runId, Guid articleId, decimal quantity, decimal valuation)
+    public async Task SeedEntry(Guid runId, Guid articleId, decimal quantity, decimal valuation, bool adjusted = false)
     {
         await using var connection = new SqlConnection(factory.ConnectionString);
         await connection.OpenAsync();
@@ -146,13 +146,14 @@ internal sealed class InventoryApi(KilianFactory factory)
         command.CommandText = """
             INSERT INTO InventoryEntries (Id, RunId, ArticleId, Quantity, Valuation, IsValuationAdjusted,
                 CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName)
-            VALUES (@id, @run, @article, @quantity, @valuation, 0, @at, 'seed', 'Seed', @at, 'seed', 'Seed')
+            VALUES (@id, @run, @article, @quantity, @valuation, @adjusted, @at, 'seed', 'Seed', @at, 'seed', 'Seed')
             """;
         command.Parameters.AddWithValue("@id", Guid.CreateVersion7());
         command.Parameters.AddWithValue("@run", runId);
         command.Parameters.AddWithValue("@article", articleId);
         command.Parameters.AddWithValue("@quantity", quantity);
         command.Parameters.AddWithValue("@valuation", valuation);
+        command.Parameters.AddWithValue("@adjusted", adjusted);
         command.Parameters.AddWithValue("@at", DateTimeOffset.UtcNow);
         await command.ExecuteNonQueryAsync();
     }

@@ -448,6 +448,43 @@ public sealed class BookingTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task BookedRun_ServesTheFrozenValuationGroupsAndEans_AfterTheArticleChanged()
+    {
+        var admin = Admin();
+        var setup = await ClosedRunWithDifferences();
+        var ean = StockApi.Ean13(Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString());
+        await _api.Execute("INSERT INTO ArticleEans (Ean, ArticleId) VALUES (@ean, @id)", ("@ean", ean), ("@id", setup.A));
+        await _api.SeedEntry(setup.Run, setup.A, 1m, 5m, adjusted: true);
+        await BookAsPreviewed(setup);
+
+        var lines = await Query(
+            "SELECT Eans FROM InventoryBookingLines WHERE RunId = @run AND ArticleId = @article",
+            r => r.GetString(0),
+            ("@run", setup.Run),
+            ("@article", setup.A));
+        Assert.Equal([ean], lines);
+        var stored = await Query(
+            "SELECT IsAdjusted, UnitValue, Counted, CountedValue FROM InventoryBookingLineValuations WHERE RunId = @run AND ArticleId = @article ORDER BY Position",
+            r => (r.GetBoolean(0), r.GetDecimal(1), r.GetDecimal(2), r.GetDecimal(3)),
+            ("@run", setup.Run),
+            ("@article", setup.A));
+        Assert.Equal([(false, 4m, 3m, 12m), (true, 5m, 1m, 5m)], stored);
+
+        await _api.Execute("UPDATE Articles SET Valuation = 9.99 WHERE Id = @id", ("@id", setup.A));
+        await _api.Execute("DELETE FROM ArticleEans WHERE ArticleId = @id", ("@id", setup.A));
+
+        var body = await InventoryApi.ReadJson(await admin.GetAsync($"{InventoryApi.RunsUrl}/{setup.Run}/evaluation"));
+
+        var a = Row(body, setup.A);
+        Assert.Equal([ean], a.GetProperty("article").GetProperty("eans").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(4m, a.GetProperty("counted").GetDecimal());
+        Assert.Equal(
+            [(4m, false, 3m, 12m), (5m, true, 1m, 5m)],
+            a.GetProperty("valuations").EnumerateArray().Select(g => (g.GetProperty("unitValue").GetDecimal(), g.GetProperty("isAdjusted").GetBoolean(), g.GetProperty("counted").GetDecimal(), g.GetProperty("countedValue").GetDecimal())));
+        Assert.Empty(Row(body, setup.C).GetProperty("valuations").EnumerateArray());
+    }
+
+    [Fact]
     public async Task BookedRun_VendorFilter_WorksOnTheFrozenVendorSnapshot()
     {
         var admin = Admin();

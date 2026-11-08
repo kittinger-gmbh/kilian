@@ -819,6 +819,7 @@ public static class InventoryEntryEndpoints
     private static async Task<Dictionary<Guid, Article>> ArticlesOf(KilianDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.Articles.AsNoTracking()
             .Include(a => a.Vendor)
+            .Include(a => a.Eans)
             .Where(a => ids.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id, cancellationToken);
 

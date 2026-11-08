@@ -71,6 +71,17 @@ public static class InventoryBooking
             Counted = row.Counted,
             CountedValue = row.CountedValue,
             Change = row.Difference,
+            Eans = string.Join(",", row.Eans),
+            Valuations = row.Valuations.Select((v, position) => new InventoryBookingLineValuation
+            {
+                Position = position,
+                RunId = runId,
+                ArticleId = row.ArticleId,
+                UnitValue = v.UnitValue,
+                IsAdjusted = v.IsAdjusted,
+                Counted = v.Counted,
+                CountedValue = v.CountedValue,
+            }).ToList(),
         }).ToList();
 
     /// <summary>The preview numbers over all evaluated rows: the rows with a difference, and their signed value change rounded once.</summary>

@@ -1008,12 +1008,13 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns] }
             count:
               type: integer
               description: |
                 As in 004, plus: `inUse` for locations and reasons = movements referring to it; `hasStock` =
-                articles with stock at the location; `hasStockMovements` = deliveries of the vendor.
+                articles with stock at the location; `hasStockMovements` = deliveries of the vendor;
+                `hasInventoryRuns` (006) = inventory runs of the location, any status.
             blockedBy:
               type: object
               required: [type, id]

@@ -117,9 +117,13 @@
 }
 
 @media (min-width: 768px) {
-  /* Fixed widths sum to 51.5rem (824 px), as before the Gesamtwert column: 12+9.5+9.5+7.5+13 then, 9+6.5+9.5+5.5+8+13 now. */
+  /* Fixed widths sum to 51.5rem (824 px): 9.5 EAN + 7.5 + 6.5 + 9.5 + 5.5 + 13 (Aktionen). */
+  th.ean {
+    width: 9.5rem;
+  }
+
   th.vendor {
-    width: 9rem;
+    width: 7.5rem;
   }
 
   th.price {
@@ -130,10 +134,6 @@
     width: 9.5rem;
   }
 
-  th.total {
-    width: 8rem;
-  }
-
   th.quantity {
     width: 5.5rem;
   }
@@ -141,7 +141,6 @@
   /* Numeric headers stay on one line instead of breaking mid-word. */
   th.price,
   th.valuation,
-  th.total,
   th.quantity {
     white-space: nowrap;
   }

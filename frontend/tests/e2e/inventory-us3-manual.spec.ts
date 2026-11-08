@@ -320,6 +320,28 @@ test.describe("Inventory US3: manual count", () => {
     await expect(rowB).toContainText("angepasst");
     await expect(rowB).toContainText(euro("1,00"));
 
+    // B again: 2 pieces at the default valuation 3,00 €. B now has two valuations.
+    await scan(page, b.ean);
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "Anzahl" })).toBeFocused();
+    await page.keyboard.type("2");
+    await page.keyboard.press("Enter");
+    await expect(field).toBeFocused();
+
+    // The evaluation lists B once with two sub-rows: the default valuation (2 counted), then the adjusted one (1 counted),
+    // and a total row with the sum of the counts (3). The article row has no Wert and no Gezählt value.
+    await signInAs(page, `/inventur/${runId}/auswertung`, "user");
+    const evaluationB = rowsOf(page, b.name);
+    await expect(evaluationB).toHaveCount(4);
+    await expect(evaluationB.nth(0).locator("td").nth(4)).toHaveText("");
+    await expect(evaluationB.nth(0).locator("td").nth(6)).toHaveText("");
+    await expect(evaluationB.nth(1)).toContainText(euro("3,00"));
+    await expect(evaluationB.nth(1)).toContainText("Bewertung 1 von 2");
+    await expect(evaluationB.nth(2)).toContainText("angepasst");
+    await expect(evaluationB.nth(2)).toContainText(euro("1,00"));
+    await expect(evaluationB.nth(2)).toContainText("Bewertung 2 von 2");
+    await expect(evaluationB.nth(3).locator("td").nth(6)).toHaveText("3");
+    await expect(evaluationB.nth(3).locator("td").nth(6)).toHaveCSS("font-weight", "600");
+
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
   });

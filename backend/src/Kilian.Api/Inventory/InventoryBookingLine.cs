@@ -10,6 +10,9 @@ public sealed class InventoryBookingLine
     public const int ManufacturerNumberMaxLength = 50;
     public const int VendorNameMaxLength = 100;
 
+    /// <summary>20 EANs of 13 digits and 19 separators.</summary>
+    public const int EansMaxLength = 279;
+
     public Guid RunId { get; set; }
 
     /// <summary>Part of the key; deliberately without a foreign key to the article.</summary>
@@ -41,6 +44,12 @@ public sealed class InventoryBookingLine
     /// <summary>The sum of quantity times valuation of the article's entries.</summary>
     public decimal CountedValue { get; set; }
 
+    /// <summary>Snapshot of the article's EANs at booking: up to 20 EANs of 8 or 13 digits in ordinal order, joined by commas; empty when there are none.</summary>
+    public string Eans { get; set; } = "";
+
+    /// <summary>Snapshot of the valuation groups at booking: one per distinct (unit value, adjusted); empty when nothing was counted. Sum of <c>Counted</c> equals <see cref="Counted"/>.</summary>
+    public List<InventoryBookingLineValuation> Valuations { get; set; } = [];
+
     /// <summary><see cref="Counted"/> minus <see cref="StockBefore"/>; a ledger row exists exactly when it is not 0.</summary>
     public decimal Change { get; set; }
 }
@@ -53,4 +62,27 @@ public enum ValueBasis : byte
 
     /// <summary>The article's buying price ("EK netto").</summary>
     BuyingPrice = 2,
+}
+
+/// <summary>
+/// One valuation group of a frozen booking line (feature 006): the quantity and value counted at one unit value. Table
+/// <c>InventoryBookingLineValuations</c>, key <c>(RunId, ArticleId, Position)</c>.
+/// </summary>
+public sealed class InventoryBookingLineValuation
+{
+    public Guid RunId { get; set; }
+
+    public Guid ArticleId { get; set; }
+
+    /// <summary>The group's index in the documented order (not adjusted first, then adjusted, each by unit value descending); part of the key.</summary>
+    public int Position { get; set; }
+
+    public decimal UnitValue { get; set; }
+
+    /// <summary>Whether the entries took an adjusted ("angepasst") valuation rather than the article's default.</summary>
+    public bool IsAdjusted { get; set; }
+
+    public decimal Counted { get; set; }
+
+    public decimal CountedValue { get; set; }
 }

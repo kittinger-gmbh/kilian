@@ -83,7 +83,7 @@ function runFixture(status: RunStatus = "open") {
 function entryFixture(id: string, name: string, active = true) {
   return {
     id,
-    article: { id: `article-${id}`, name, isActive: active },
+    article: { id: `article-${id}`, name, isActive: active, eans: ["4006381333931"] },
     vendor: { id: "vendor-1", name: "Müller Großhandel" },
     buyingPrice: 3.98,
     valuation: 4.2,
@@ -324,11 +324,11 @@ describe("InventoryCapturePage: entries table", () => {
 
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "Artikel",
+      "EAN",
       "Lieferant",
       "EK netto",
       "Bewertung",
       "Anzahl",
-      "Gesamtwert",
       "Aktionen",
     ]);
     expect(screen.getByText("3 Einträge")).toBeTruthy();
@@ -336,11 +336,11 @@ describe("InventoryCapturePage: entries table", () => {
     expect(within(rows[1]!).getByText("Filterkaffee")).toBeTruthy();
     expect(within(rows[1]!).getByText("Müller Großhandel")).toBeTruthy();
     expect(within(rows[1]!).getByText(formatEuro(3.98).replace(/\s/g, " "))).toBeTruthy();
-    // Quantity 1: the valuation and the Gesamtwert are the same amount.
-    expect(within(rows[1]!).getAllByText(formatEuro(4.2).replace(/\s/g, " "))).toHaveLength(2);
+    expect(within(rows[1]!).getByText(formatEuro(4.2).replace(/\s/g, " "))).toBeTruthy();
+    expect(within(rows[1]!).getByText("4006381333931")).toBeTruthy();
   });
 
-  it("shows Gesamtwert as Anzahl × Bewertung and the adjusted label as a pill left of the amount", async () => {
+  it("shows no Gesamtwert column and the adjusted label as a pill left of the amount", async () => {
     entries = [
       { ...entryFixture("e1", "Filterkaffee"), quantity: 3, valuation: 1.1 },
       { ...entryFixture("e2", "Kakao"), quantity: 2.5, valuation: 2, isValuationAdjusted: true },
@@ -350,10 +350,10 @@ describe("InventoryCapturePage: entries table", () => {
 
     const rows = screen.getAllByRole("row");
     const plain = within(rows[1]!);
-    expect(plain.getByText("3,30 €")).toBeTruthy();
+    expect(plain.getByText("1,10 €")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Gesamtwert" })).toBeNull();
     expect(plain.queryByText("angepasst")).toBeNull();
     const adjusted = within(rows[2]!);
-    expect(adjusted.getByText("5,00 €")).toBeTruthy();
     const pill = adjusted.getByText("angepasst");
     const amount = within(pill.parentElement!).getByText("2,00 €");
     expect(pill.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -403,5 +403,34 @@ describe("InventoryCapturePage: accessibility", () => {
     await user.click(autoCheckbox());
 
     expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe("InventoryCapturePage: EAN column", () => {
+  it("shows the first EAN, +n with all EANs in the title, and a dash without EANs", async () => {
+    const withEans = (id: string, name: string, eans: string[]) => {
+      const entry = entryFixture(id, name);
+      return { ...entry, article: { ...entry.article, eans } };
+    };
+    entries = [
+      withEans("e3", "Drei", ["4006381333931", "4012345678901", "9780306406157"]),
+      withEans("e2", "Eine", ["4006381333931"]),
+      withEans("e1", "Keine", []),
+    ];
+    renderPage();
+    await screen.findByRole("table");
+
+    const rows = screen.getAllByRole("row");
+    const three = within(rows[1]!);
+    expect(three.getByText("4006381333931")).toBeTruthy();
+    expect(three.getByText("+2")).toBeTruthy();
+    const cell = three.getByText("4006381333931").closest("td")!;
+    expect(cell.getAttribute("title")).toBe("4006381333931, 4012345678901, 9780306406157");
+    const one = within(rows[2]!);
+    expect(one.getByText("4006381333931")).toBeTruthy();
+    expect(one.queryByText(/^\+/)).toBeNull();
+    expect(one.getByText("4006381333931").closest("td")!.getAttribute("title")).toBeNull();
+    const none = within(rows[3]!);
+    expect(none.getByText("–")).toBeTruthy();
   });
 });

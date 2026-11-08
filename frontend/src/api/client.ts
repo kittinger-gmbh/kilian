@@ -174,7 +174,7 @@ const INVENTORY_LOOKUP_CODES = ["noArticle", "invalidEan"];
 /**
  * 409 without `errors`: a business conflict identified by `code` (`inUse`, `reactivationBlocked`,
  * `hasArticles`, `eanAssigned`, `manufacturerNumberAssigned`, `customRangeExhausted`, and the stockkeeping refusals `hasStock`, `fixedReason`,
- * `hasStockMovements`, `hasInventoryEntries`, `notDraft`, `notFinalized`, `alreadyReverted`, `noLines`, `incomplete`, `zeroQuantity`,
+ * `hasStockMovements`, `hasInventoryEntries`, `hasInventoryRuns`, `notDraft`, `notFinalized`, `alreadyReverted`, `noLines`, `incomplete`, `zeroQuantity`,
  * `articleDeleted`, `locationInactive`, `stockChanged`, `insufficientStock`, `directionNotAllowed`, `vendorMismatch`, `headerLocked`, `articleInactive`,
  * and the inventory refusals `runExists`, `dateNotAfterBooked`, `locked`, `booked`, `hasEntries`, `notOpen`, `notClosed`, `tooEarly`, `bookingChanged`).
  * The lookup refusals `noArticle` and `invalidEan` come with 422 instead of 409; they are also a `ConflictError`, with `status` 422.

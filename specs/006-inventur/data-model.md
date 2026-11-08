@@ -82,6 +82,25 @@ difference.
 | `Counted` | `decimal(9,3)` | "Gezählt" and "Bestand neu" |
 | `CountedValue` | `decimal(12,2)` | Σ quantity × valuation of the article's entries |
 | `Change` | `decimal(9,3)` | `Counted − StockBefore`; a ledger row exists exactly when it is not 0 |
+| `Eans` | `varchar(279)`, default `''` | Snapshot of the article's EANs (at most 20 of 13 digits) in ordinal order, joined by `,`; empty for rows written before the column existed |
+
+## InventoryBookingLineValuation (`InventoryBookingLineValuations`)
+
+The frozen valuation groups of a booking line: one row per distinct `(IsAdjusted, UnitValue)` of the article's entries at booking, keyed by its position in the documented order.
+An article without entries has none. The evaluation of a booked run serves these (and `Eans`) instead of the current data.
+
+| Field | Type | Rules |
+|---|---|---|
+| `RunId`, `ArticleId` | FK → `InventoryBookingLines` (cascade), PK parts | |
+| `Position` | `int`, PK part | Index of the group in the documented order (0 = first) |
+| `IsAdjusted` | `bit` | Entries took an adjusted valuation |
+| `UnitValue` | `decimal(7,2)` | The valuation of these entries |
+| `Counted` | `decimal(9,3)` | Σ quantity of the group; the groups of a line sum to `InventoryBookingLine.Counted` |
+| `CountedValue` | `decimal(12,2)` | Σ quantity × valuation of the group |
+
+Migration `AddBookingLineValuations` back-fills one group (`Position = 0`, `IsAdjusted = 0`, the line's `UnitValue`, `Counted`, `CountedValue`) for every existing line with `Counted > 0`; their `Eans` stay empty.
+
+The evaluation row's `valuations` (also of open runs) are ordered: not adjusted first, then adjusted, each by `unitValue` descending.
 
 ## Article (004) changes (`Articles`)
 

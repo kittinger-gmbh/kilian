@@ -106,7 +106,8 @@ export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
     } else if (
       result.kind === "inUse" ||
       result.kind === "hasStock" ||
-      result.kind === "fixedReason"
+      result.kind === "fixedReason" ||
+      result.kind === "hasInventoryRuns"
     ) {
       const count = "count" in result ? result.count : undefined;
       failure(refusalText(config, result.kind, item.name, count) ?? t("common.saveFailed"));

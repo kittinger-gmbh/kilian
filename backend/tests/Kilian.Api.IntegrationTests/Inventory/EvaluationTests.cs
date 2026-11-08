@@ -212,6 +212,61 @@ public sealed class EvaluationTests : IClassFixture<KilianFactory>
         Assert.Equal(2.5m, row.GetProperty("countedValue").GetDecimal());
     }
 
+    [Fact]
+    public async Task ArticleWithDefaultAndAdjustedEntries_ReturnsTwoValuationGroups_SummingToCounted_AndTheEans()
+    {
+        var admin = Admin();
+        var seed = await _api.Stock.Articles.SeedMasterData(admin);
+        var location = await NewLocation(admin);
+        var eanB = StockApi.Ean13(Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString());
+        var eanA = StockApi.Ean13(Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString());
+        var (article, _, _) = await _api.Stock.CreateArticle(admin, seed, null, eanB, eanA);
+        var (other, _, _) = await _api.Stock.CreateArticle(admin, seed);
+        await _api.SetArticleValuation(article, 4m);
+        var run = await _api.CreateRun(location, InventoryApi.Today);
+        await _api.SeedLedger(location, article, seed.VendorId, 10m, BeforeAnyCutoff);
+        await _api.SeedLedger(location, other, seed.VendorId, 2m, BeforeAnyCutoff);
+        await _api.SeedEntry(run.Id, article, 2m, 4m);
+        await _api.SeedEntry(run.Id, article, 1m, 4m);
+        await _api.SeedEntry(run.Id, article, 3m, 2.5m, adjusted: true);
+        await _api.SeedEntry(run.Id, article, 1m, 6m, adjusted: true);
+
+        var body = await InventoryApi.ReadJson(await Evaluate(admin, run.Id));
+
+        var row = RowOf(body, article);
+        Assert.Equal(7m, row.GetProperty("counted").GetDecimal());
+        Assert.Equal(-3m, row.GetProperty("difference").GetDecimal());
+        Assert.Equal(25.5m, row.GetProperty("countedValue").GetDecimal());
+        Assert.Equal(4m, row.GetProperty("unitValue").GetDecimal());
+        var groups = row.GetProperty("valuations").EnumerateArray()
+            .Select(g => (g.GetProperty("unitValue").GetDecimal(), g.GetProperty("isAdjusted").GetBoolean(), g.GetProperty("counted").GetDecimal(), g.GetProperty("countedValue").GetDecimal()))
+            .ToArray();
+        Assert.Equal([(4m, false, 3m, 12m), (6m, true, 1m, 6m), (2.5m, true, 3m, 7.5m)], groups);
+        Assert.Equal(row.GetProperty("counted").GetDecimal(), groups.Sum(g => g.Item3));
+        Assert.Equal(new[] { eanA, eanB }.Order(StringComparer.Ordinal), row.GetProperty("article").GetProperty("eans").EnumerateArray().Select(e => e.GetString()));
+
+        var withoutEntries = RowOf(body, other);
+        Assert.Empty(withoutEntries.GetProperty("valuations").EnumerateArray());
+        Assert.Empty(withoutEntries.GetProperty("article").GetProperty("eans").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task EntryList_CarriesTheArticlesEans()
+    {
+        var admin = Admin();
+        var seed = await _api.Stock.Articles.SeedMasterData(admin);
+        var location = await NewLocation(admin);
+        var ean = StockApi.Ean13(Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString());
+        var (article, _, _) = await _api.Stock.CreateArticle(admin, seed, null, ean);
+        var run = await _api.CreateRun(location, InventoryApi.Today);
+        await _api.SeedEntry(run.Id, article, 1m, 2m);
+
+        var page = await InventoryApi.ReadJson(await _api.ListEntries(admin, run.Id));
+
+        var item = Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal([ean], item.GetProperty("article").GetProperty("eans").EnumerateArray().Select(e => e.GetString()));
+    }
+
     // ------------------------------------------------------------------ booked runs
 
     [Fact]
@@ -230,6 +285,10 @@ public sealed class EvaluationTests : IClassFixture<KilianFactory>
             ("@run", run),
             ("@article", article),
             ("@name", name));
+        await Execute(
+            "INSERT INTO InventoryBookingLineValuations (RunId, ArticleId, Position, IsAdjusted, UnitValue, Counted, CountedValue) VALUES (@run, @article, 0, 0, 3.98, 3, 11.94)",
+            ("@run", run),
+            ("@article", article));
 
         var response = await Evaluate(admin, run);
 
@@ -247,6 +306,9 @@ public sealed class EvaluationTests : IClassFixture<KilianFactory>
         Assert.Equal(3m, row.GetProperty("counted").GetDecimal());
         Assert.Equal(-2m, row.GetProperty("difference").GetDecimal());
         Assert.Equal(11.94m, row.GetProperty("countedValue").GetDecimal());
+        Assert.Empty(row.GetProperty("article").GetProperty("eans").EnumerateArray());
+        var group = Assert.Single(row.GetProperty("valuations").EnumerateArray());
+        Assert.Equal((3.98m, false, 3m, 11.94m), (group.GetProperty("unitValue").GetDecimal(), group.GetProperty("isAdjusted").GetBoolean(), group.GetProperty("counted").GetDecimal(), group.GetProperty("countedValue").GetDecimal()));
     }
 
     // ------------------------------------------------------------------ permissions

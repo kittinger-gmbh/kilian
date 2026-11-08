@@ -258,6 +258,50 @@ describe("StockLocationsPage", () => {
     );
   });
 
+  it("explains a refused delete with inventory runs, with the count of runs", async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        return Promise.resolve(
+          problem(409, { code: "hasInventoryRuns", count: 3, title: "Conflict" }),
+        );
+      }
+      return Promise.resolve(json(200, locations));
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Laden löschen" }));
+    const dialog = await dialogNamed("Lagerort löschen?");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Endgültig löschen" }));
+
+    await waitFor(() =>
+      expect(alertRegion().textContent).toContain(
+        "„Laden“ kann nicht gelöscht werden: Es gibt 3 Inventuren an diesem Lagerort. Deaktivieren Sie ihn stattdessen.",
+      ),
+    );
+  });
+
+  it("uses the singular for exactly one inventory run", async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        return Promise.resolve(
+          problem(409, { code: "hasInventoryRuns", count: 1, title: "Conflict" }),
+        );
+      }
+      return Promise.resolve(json(200, locations));
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Laden löschen" }));
+    const dialog = await dialogNamed("Lagerort löschen?");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Endgültig löschen" }));
+
+    await waitFor(() =>
+      expect(alertRegion().textContent).toContain(
+        "„Laden“ kann nicht gelöscht werden: Es gibt 1 Inventur an diesem Lagerort. Deaktivieren Sie ihn stattdessen.",
+      ),
+    );
+  });
+
   it("has no axe violations with the list and with the dialog open", async () => {
     const { container } = renderPage();
     await screen.findByRole("table");

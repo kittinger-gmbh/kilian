@@ -3518,7 +3518,7 @@
         "tags": [
           "StockLocationEndpoints"
         ],
-        "summary": "Permanently delete a location that no movement refers to",
+        "summary": "Permanently delete a location that no movement or inventory run refers to",
         "operationId": "deleteStockLocation",
         "parameters": [
           {
@@ -7470,7 +7470,8 @@
           "id",
           "name",
           "manufacturerNumber",
-          "isActive"
+          "isActive",
+          "eans"
         ],
         "type": "object",
         "properties": {
@@ -7489,6 +7490,12 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "eans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7528,7 +7535,8 @@
           "stock",
           "counted",
           "difference",
-          "countedValue"
+          "countedValue",
+          "valuations"
         ],
         "type": "object",
         "properties": {
@@ -7563,6 +7571,12 @@
           },
           "countedValue": {
             "$ref": "#/components/schemas/Money"
+          },
+          "valuations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvaluationValuation"
+            }
           }
         }
       },
@@ -7605,6 +7619,29 @@
             "$ref": "#/components/schemas/Money"
           },
           "differenceValue": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "EvaluationValuation": {
+        "required": [
+          "unitValue",
+          "isAdjusted",
+          "counted",
+          "countedValue"
+        ],
+        "type": "object",
+        "properties": {
+          "unitValue": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "isAdjusted": {
+            "type": "boolean"
+          },
+          "counted": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "countedValue": {
             "$ref": "#/components/schemas/Money"
           }
         }
@@ -7939,7 +7976,8 @@
         "required": [
           "id",
           "name",
-          "isActive"
+          "isActive",
+          "eans"
         ],
         "type": "object",
         "properties": {
@@ -7952,6 +7990,12 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "eans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -8560,7 +8604,8 @@
                   "hasArticles",
                   "hasStock",
                   "fixedReason",
-                  "hasStockMovements"
+                  "hasStockMovements",
+                  "hasInventoryRuns"
                 ],
                 "type": "string"
               },

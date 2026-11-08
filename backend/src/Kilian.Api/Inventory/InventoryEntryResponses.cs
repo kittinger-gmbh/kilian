@@ -6,7 +6,7 @@ using Kilian.Api.Vendors;
 namespace Kilian.Api.Inventory;
 
 /// <summary>The <c>article</c> of an entry: the article as it is named in the count (a deactivated article stays counted).</summary>
-public sealed record InventoryEntryArticle(Guid Id, string Name, bool IsActive);
+public sealed record InventoryEntryArticle(Guid Id, string Name, bool IsActive, IReadOnlyList<string> Eans);
 
 /// <summary>
 /// The <c>InventoryEntry</c> schema (registered under that name in <c>OpenApiExtensions</c>): one counted article with the valuation used
@@ -27,7 +27,7 @@ public sealed record InventoryEntryResponse(
     /// <param name="article">The entry's article with its vendor loaded.</param>
     public static InventoryEntryResponse From(InventoryEntry entry, Article article, bool showActor) => new(
         entry.Id,
-        new InventoryEntryArticle(article.Id, article.Name, article.IsActive),
+        new InventoryEntryArticle(article.Id, article.Name, article.IsActive, article.Eans.Select(e => e.Ean).Order(StringComparer.Ordinal).ToList()),
         VendorRef.From(article.Vendor!),
         article.BuyingPrice,
         entry.Valuation,

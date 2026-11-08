@@ -614,6 +614,10 @@ export const de = {
     "Am Lagerort „{name}“ liegt noch Bestand von {count} Artikeln. Bitte zuerst umlagern oder korrigieren.",
   "stockLocations.refusal.inUse":
     "„{name}“ wird in {count} Lagerbewegungen verwendet und kann nicht gelöscht werden. Sie können ihn stattdessen deaktivieren.",
+  "stockLocations.refusal.hasInventoryRuns":
+    "„{name}“ kann nicht gelöscht werden: Es gibt {count} Inventuren an diesem Lagerort. Deaktivieren Sie ihn stattdessen.",
+  "stockLocations.refusal.hasInventoryRuns.one":
+    "„{name}“ kann nicht gelöscht werden: Es gibt 1 Inventur an diesem Lagerort. Deaktivieren Sie ihn stattdessen.",
   "movementReasons.add": "Neuer Bewegungsgrund",
   "movementReasons.search.label": "Bewegungsgründe suchen",
   "movementReasons.search.placeholder": "Name suchen",
@@ -955,7 +959,7 @@ export const de = {
   "inventory.capture.column.buyingPrice": "EK netto",
   "inventory.capture.column.valuation": "Bewertung",
   "inventory.capture.column.quantity": "Anzahl",
-  "inventory.capture.column.total": "Gesamtwert",
+  "inventory.capture.column.ean": "EAN",
   "inventory.capture.column.actions": "Aktionen",
   "inventory.capture.new": "Neu",
   "inventory.capture.adjusted": "angepasst",
@@ -1104,7 +1108,11 @@ export const de = {
   "inventory.evaluation.column.stockOld": "Bestand alt",
   "inventory.evaluation.column.stockNew": "Bestand neu",
   "inventory.evaluation.column.correction": "Korrektur",
-  "inventory.evaluation.column.total": "Gesamtwert",
+  "inventory.evaluation.column.ean": "EAN",
+  "inventory.ean.more": "+{n}",
+  "inventory.ean.none": "–",
+  "inventory.evaluation.valuationGroup": "{name}, Bewertung {n} von {m}",
+  "inventory.evaluation.groupTotal": "{name}, gezählt gesamt",
   "inventory.evaluation.basis.valuation": "Bewertung",
   "inventory.evaluation.basis.buyingPrice": "EK netto",
   "inventory.evaluation.caption": "Auswertung der Inventur",

@@ -320,7 +320,18 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             line.Property(l => l.Counted).HasPrecision(9, 3);
             line.Property(l => l.CountedValue).HasPrecision(12, 2);
             line.Property(l => l.Change).HasPrecision(9, 3);
+            line.Property(l => l.Eans).HasMaxLength(InventoryBookingLine.EansMaxLength).IsUnicode(false).IsRequired().HasDefaultValue("");
+            line.HasMany(l => l.Valuations).WithOne().HasForeignKey(v => new { v.RunId, v.ArticleId }).OnDelete(DeleteBehavior.Cascade);
             line.HasOne<InventoryRun>().WithMany().HasForeignKey(l => l.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InventoryBookingLineValuation>(valuation =>
+        {
+            valuation.ToTable("InventoryBookingLineValuations");
+            valuation.HasKey(v => new { v.RunId, v.ArticleId, v.Position });
+            valuation.Property(v => v.UnitValue).HasPrecision(7, 2);
+            valuation.Property(v => v.Counted).HasPrecision(9, 3);
+            valuation.Property(v => v.CountedValue).HasPrecision(12, 2);
         });
 
         modelBuilder.Entity<HistoryEntry>(entry =>

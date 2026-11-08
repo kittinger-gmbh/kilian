@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Kilian.Api.IntegrationTests.Articles;
+using Kilian.Api.IntegrationTests.Inventory;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 
@@ -9,7 +10,8 @@ namespace Kilian.Api.IntegrationTests.StockLocations;
 
 /// <summary>
 /// Rules that look at stock and movements (FR-005, FR-006, FR-008; data-model.md; research R5): deactivating a location
-/// with stock is refused (<c>hasStock</c>), deleting a location or reason that a movement refers to is refused (<c>inUse</c>).
+/// with stock is refused (<c>hasStock</c>), deleting a location or reason that a movement refers to is refused (<c>inUse</c>),
+/// and deleting a location that an inventory run refers to, in any status, is refused (<c>hasInventoryRuns</c>).
 /// The finalize endpoint comes in US2, so ledger rows and movements are inserted directly.
 /// </summary>
 public sealed class StockLocationReferenceTests : IClassFixture<KilianFactory>
@@ -21,11 +23,13 @@ public sealed class StockLocationReferenceTests : IClassFixture<KilianFactory>
 
     private readonly KilianFactory _factory;
     private readonly ArticleApi _articles;
+    private readonly InventoryApi _inventory;
 
     public StockLocationReferenceTests(KilianFactory factory)
     {
         _factory = factory;
         _articles = new ArticleApi(factory);
+        _inventory = new InventoryApi(factory);
     }
 
     private sealed record Item(Guid Id, string Name, string ETag);
@@ -246,6 +250,56 @@ public sealed class StockLocationReferenceTests : IClassFixture<KilianFactory>
         var problem = await ReadJson(response);
         Assert.Equal("inUse", problem.GetProperty("code").GetString());
         Assert.Equal(1, problem.GetProperty("count").GetInt32());
+    }
+
+    [Fact]
+    public async Task Delete_LocationWithInventoryRuns_Returns409HasInventoryRunsWithTheCountOfRuns_AndNothingIsDeleted()
+    {
+        using var admin = Admin();
+        var seed = await _inventory.Stock.Articles.SeedMasterData(admin);
+        var location = await CreateLocation(admin);
+        await _inventory.SeedBookedRun(location.Id, new DateOnly(2026, 3, 10), seed.VendorId);
+        await _inventory.CreateRun(location.Id, InventoryApi.Today, admin);
+
+        var response = await admin.SendAsync(Request(HttpMethod.Delete, $"{LocationsUrl}/{location.Id}", location.ETag));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasInventoryRuns", problem.GetProperty("code").GetString());
+        Assert.Equal(2, problem.GetProperty("count").GetInt32());
+        Assert.Equal(1, await LocationCount(location.Id));
+        Assert.Equal(2, await _inventory.Stock.Scalar<int>("SELECT COUNT(*) FROM InventoryRuns WHERE LocationId = @id", ("@id", location.Id)));
+    }
+
+    [Fact]
+    public async Task Delete_LocationWithOneOpenInventoryRun_Returns409HasInventoryRunsWithCountOne()
+    {
+        using var admin = Admin();
+        var location = await CreateLocation(admin);
+        await _inventory.CreateRun(location.Id, InventoryApi.Today, admin);
+
+        var response = await admin.SendAsync(Request(HttpMethod.Delete, $"{LocationsUrl}/{location.Id}", location.ETag));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasInventoryRuns", problem.GetProperty("code").GetString());
+        Assert.Equal(1, problem.GetProperty("count").GetInt32());
+        Assert.Equal(1, await LocationCount(location.Id));
+    }
+
+    [Fact]
+    public async Task Delete_LocationWithMovementAndInventoryRun_Returns409InUseFirst()
+    {
+        using var admin = Admin();
+        var location = await CreateLocation(admin);
+        await InsertMovement(2, finalized: false, TransferReasonId, sourceLocationId: location.Id);
+        await _inventory.CreateRun(location.Id, InventoryApi.Today, admin);
+
+        var response = await admin.SendAsync(Request(HttpMethod.Delete, $"{LocationsUrl}/{location.Id}", location.ETag));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("inUse", (await ReadJson(response)).GetProperty("code").GetString());
+        Assert.Equal(1, await LocationCount(location.Id));
     }
 
     [Fact]

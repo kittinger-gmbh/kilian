@@ -33,7 +33,9 @@ public sealed class InventoryBookingTests
             stock,
             counted,
             counted - stock,
-            CountedValue: counted * unitValue);
+            CountedValue: counted * unitValue,
+            Eans: [],
+            Valuations: counted == 0m ? [] : [new ValuationGroup(unitValue, false, counted, counted * unitValue)]);
 
     // ------------------------------------------------------------------ booking lines
 
@@ -71,9 +73,18 @@ public sealed class InventoryBookingTests
             Stock: 5m,
             Counted: 3m,
             Difference: -2m,
-            CountedValue: 11.94m);
+            CountedValue: 11.94m,
+            Eans: ["4006381333931", "40170725"],
+            Valuations: [new ValuationGroup(3.98m, false, 2m, 7.96m), new ValuationGroup(3.99m, true, 1m, 3.99m)]);
 
         var line = Assert.Single(InventoryBooking.BookingLines(RunId, [row]));
+
+        Assert.Equal("4006381333931,40170725", line.Eans);
+        Assert.Equal(
+            [(3.98m, false, 2m, 7.96m), (3.99m, true, 1m, 3.99m)],
+            line.Valuations.Select(v => (v.UnitValue, v.IsAdjusted, v.Counted, v.CountedValue)).ToArray());
+        Assert.All(line.Valuations, v => Assert.Equal((RunId, Id(1)), (v.RunId, v.ArticleId)));
+        Assert.Equal([0, 1], line.Valuations.Select(v => v.Position).ToArray());
 
         Assert.Equal("Kerze rot", line.ArticleName);
         Assert.Equal("KR-9", line.ManufacturerNumber);

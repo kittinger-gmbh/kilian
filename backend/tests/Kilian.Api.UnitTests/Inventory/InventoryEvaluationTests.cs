@@ -6,7 +6,7 @@
 //   public sealed record EvaluationArticle(Guid Id, string Name, string? ManufacturerNumber, bool IsActive,
 //       Guid VendorId, string VendorName, decimal CalculationFactor, decimal? Valuation, decimal BuyingPrice);
 //   public sealed record StockSum(Guid ArticleId, decimal Stock);                          // SUM(Delta) at min(now, CutoffAt); may be 0
-//   public sealed record CountedSum(Guid ArticleId, decimal Counted, decimal CountedValue); // SUM(Quantity), SUM(Quantity * Valuation)
+//   public sealed record CountedSum(Guid ArticleId, decimal UnitValue, bool IsAdjusted, decimal Counted, decimal CountedValue); // per (valuation, adjusted)
 //
 //   public sealed record EvaluationCriteria(
 //       EvaluationView View = EvaluationView.All,
@@ -71,10 +71,11 @@ public sealed class InventoryEvaluationTests
         decimal? valuation = null,
         decimal buyingPrice = 4m,
         string? manufacturerNumber = null,
-        bool isActive = true)
+        bool isActive = true,
+        string[]? eans = null)
     {
         var owner = vendor ?? Alpha;
-        return new EvaluationArticle(Id(number), name, manufacturerNumber, isActive, owner.Id, owner.Name, owner.Factor, valuation, buyingPrice);
+        return new EvaluationArticle(Id(number), name, manufacturerNumber, isActive, owner.Id, owner.Name, owner.Factor, valuation, buyingPrice, eans ?? []);
     }
 
     private static EvaluationResult Evaluate(IEnumerable<Line> lines, EvaluationCriteria? criteria = null, int page = 1)
@@ -83,7 +84,7 @@ public sealed class InventoryEvaluationTests
         return InventoryEvaluation.Compute(
             list.Select(l => l.Article).ToList(),
             list.Select(l => new StockSum(l.Article.Id, l.Stock)).ToList(),
-            list.Where(l => l.Counted != 0).Select(l => new CountedSum(l.Article.Id, l.Counted, l.CountedValue)).ToList(),
+            list.Where(l => l.Counted != 0).Select(l => new CountedSum(l.Article.Id, l.CountedValue / l.Counted, false, l.Counted, l.CountedValue)).ToList(),
             criteria ?? new EvaluationCriteria(),
             page);
     }
@@ -94,6 +95,42 @@ public sealed class InventoryEvaluationTests
     private static Dictionary<Guid, EvaluationRow> ById(EvaluationResult result) => result.Rows.ToDictionary(r => r.ArticleId);
 
     // ------------------------------------------------------------------ rows
+
+    [Fact]
+    public void Valuations_GroupTheEntriesByValuationAndAdjustment_NotAdjustedFirst_ThenByUnitValueDescending()
+    {
+        var article = Article(1, eans: ["4006381333931", "40170725"]);
+        var counted = new[]
+        {
+            new CountedSum(article.Id, 3m, true, 1m, 3m),
+            new CountedSum(article.Id, 4m, false, 2m, 8m),
+            new CountedSum(article.Id, 5m, true, 4m, 20m),
+            new CountedSum(article.Id, 4m, false, 1m, 4m),
+            new CountedSum(article.Id, 4m, true, 1m, 4m),
+        };
+
+        var row = Assert.Single(InventoryEvaluation.Rows([article], [new StockSum(article.Id, 10m)], counted));
+
+        Assert.Equal(
+            [(4m, false, 3m, 12m), (5m, true, 4m, 20m), (4m, true, 1m, 4m), (3m, true, 1m, 3m)],
+            row.Valuations.Select(v => (v.UnitValue, v.IsAdjusted, v.Counted, v.CountedValue)).ToArray());
+        Assert.Equal(9m, row.Counted);
+        Assert.Equal(row.Counted, row.Valuations.Sum(v => v.Counted));
+        Assert.Equal(row.CountedValue, row.Valuations.Sum(v => v.CountedValue));
+        Assert.Equal(-1m, row.Difference);
+        Assert.Equal(["4006381333931", "40170725"], row.Eans);
+    }
+
+    [Fact]
+    public void Valuations_AreEmpty_ForAnArticleWithStockButNoEntries()
+    {
+        var article = Article(1);
+
+        var row = Assert.Single(InventoryEvaluation.Rows([article], [new StockSum(article.Id, 2m)], []));
+
+        Assert.Empty(row.Valuations);
+        Assert.Empty(row.Eans);
+    }
 
     [Fact]
     public void Rows_AreTheUnion_OfArticlesWithStock_AndArticlesCounted()

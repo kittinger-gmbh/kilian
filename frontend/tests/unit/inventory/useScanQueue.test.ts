@@ -67,7 +67,7 @@ function json(status: number, body: unknown) {
 
 const saved = (entryId: string) => ({
   id: entryId,
-  article: { id: "article-1", name: "Kaffeebohnen", isActive: true },
+  article: { id: "article-1", name: "Kaffeebohnen", isActive: true, eans: [] },
   vendor: { id: "vendor-1", name: "Müller Großhandel" },
   buyingPrice: 3.98,
   valuation: 3.98,

@@ -149,7 +149,7 @@ const kaffee = {
 function savedEntry(id: string, quantity: number) {
   return {
     id,
-    article: { id: ARTICLE_ID, name: "Kaffeebohnen", isActive: true },
+    article: { id: ARTICLE_ID, name: "Kaffeebohnen", isActive: true, eans: [] },
     vendor: { id: "vendor-1", name: "Dekowelt" },
     buyingPrice: 3.98,
     valuation: 3.98,

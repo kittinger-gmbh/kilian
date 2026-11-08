@@ -84,6 +84,7 @@ function evaluationRow(
   stock: number,
   counted: number,
   manufacturerNumber: string | null = null,
+  eans: string[] = ["4006381333931"],
 ) {
   return {
     article: {
@@ -91,6 +92,7 @@ function evaluationRow(
       name,
       manufacturerNumber,
       isActive: true,
+      eans,
     },
     vendor: { id: vendor === "Dekowelt" ? DEKOWELT : ALTLIEFERANT, name: vendor },
     calculationFactor,
@@ -100,6 +102,10 @@ function evaluationRow(
     counted,
     difference: counted - stock,
     countedValue: counted * unitValue,
+    valuations:
+      counted === 0
+        ? []
+        : [{ unitValue, isAdjusted: false, counted, countedValue: counted * unitValue }],
   };
 }
 
@@ -403,16 +409,17 @@ describe("Auswertung page: table", () => {
     expect(headers).toEqual(
       expect.arrayContaining([
         "Artikel",
+        "EAN",
         "Lieferant",
         "Kalkulation",
         "Wert",
         "Bestand",
         "Gezählt",
         "Differenz",
-        "Gesamtwert",
       ]),
     );
-    expect(headers.at(-1)).toBe("Gesamtwert");
+    expect(headers).not.toContain("Gesamtwert");
+    expect(headers.at(-1)).toBe("Differenz");
     expect(headers).not.toContain("Bestand alt");
   });
 
@@ -429,14 +436,6 @@ describe("Auswertung page: table", () => {
     const amount = within(rowOf("Kerzen Stumpen rot")).getByText("4,20 €");
     expect(pill.parentElement).toBe(amount.parentElement);
     expect(pill.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("shows Gesamtwert, the counted quantity times the unit value", async () => {
-    serve();
-    renderAt(PATH, inventoryUser);
-    await screen.findByText("Kerzen Stumpen rot");
-    expect(within(rowOf("Kerzen Stumpen rot")).getByText("50,40 €")).toBeTruthy();
-    expect(within(rowOf("Teelicht weiß")).getByText("4,50 €")).toBeTruthy();
   });
 
   it("shows the signed differences", async () => {
@@ -492,6 +491,116 @@ describe("Auswertung page: table", () => {
 
   it("has no accessibility violations", async () => {
     serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
+});
+
+const group = (unitValue: number, isAdjusted: boolean, counted: number) => ({
+  unitValue,
+  isAdjusted,
+  counted,
+  countedValue: counted * unitValue,
+});
+
+describe("Auswertung page: EAN column", () => {
+  it("shows the first EAN, +n with a title listing all, and a dash without EANs", async () => {
+    const rows = [
+      evaluationRow(1, "Drei EANs", "Dekowelt", 2, 1, "valuation", 1, 1, null, [
+        "4006381333931",
+        "4012345678901",
+        "9780306406157",
+      ]),
+      evaluationRow(2, "Eine EAN", "Dekowelt", 2, 1, "valuation", 1, 1, null, ["4006381333931"]),
+      evaluationRow(3, "Keine EAN", "Dekowelt", 2, 1, "valuation", 1, 1, null, []),
+    ];
+    serve({ rows, matchCount: 3, totalCount: 3 });
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Drei EANs");
+
+    const three = within(rowOf("Drei EANs"));
+    expect(three.getByText("4006381333931")).toBeTruthy();
+    expect(three.getByText("+2")).toBeTruthy();
+    expect(three.getByText("4006381333931").closest("td")!.getAttribute("title")).toBe(
+      "4006381333931, 4012345678901, 9780306406157",
+    );
+    const one = within(rowOf("Eine EAN"));
+    expect(one.getByText("4006381333931")).toBeTruthy();
+    expect(one.queryByText(/^\+/)).toBeNull();
+    expect(within(rowOf("Keine EAN")).getByText("–")).toBeTruthy();
+  });
+});
+
+describe("Auswertung page: grouped valuations", () => {
+  const grouped = () => ({
+    ...evaluationRow(1, "Kerzen Stumpen rot", "Dekowelt", 2.5, 4.2, "valuation", 10, 12),
+    valuations: [group(4.2, false, 9), group(3.5, true, 3)],
+  });
+
+  it("lists one sub-row per valuation under the article row", async () => {
+    serve({ rows: [grouped()], matchCount: 1, totalCount: 1 });
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    const head = rowOf("Kerzen Stumpen rot");
+    // The article row keeps the article, the stock and the difference; its Wert and Gezählt cells are empty.
+    expect(within(head).queryByText("Bewertung")).toBeNull();
+    expect(within(head).queryByText("4,20 €")).toBeNull();
+    expect(within(head).queryByText("12")).toBeNull();
+    expect(within(head).getByText("10")).toBeTruthy();
+    const first = head.nextElementSibling as HTMLElement;
+    const second = first.nextElementSibling as HTMLElement;
+    const total = second.nextElementSibling as HTMLElement;
+    expect(total.nextElementSibling).toBeNull();
+    // Sub-row 1: the default valuation, 9 counted.
+    expect(within(first).getByText("Bewertung")).toBeTruthy();
+    expect(within(first).getByText("4,20 €")).toBeTruthy();
+    expect(within(first).getByText("9")).toBeTruthy();
+    expect(within(first).getByText("Kerzen Stumpen rot, Bewertung 1 von 2")).toBeTruthy();
+    // Sub-row 2: the adjusted valuation, 3 counted; the pill precedes the amount in the same cell.
+    const pill = within(second).getByText("angepasst");
+    const amount = within(second).getByText("3,50 €");
+    expect(pill.parentElement).toBe(amount.parentElement);
+    expect(pill.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(second).getByText("3")).toBeTruthy();
+    expect(within(second).getByText("Kerzen Stumpen rot, Bewertung 2 von 2")).toBeTruthy();
+    expect(within(second).queryByText("Dekowelt")).toBeNull();
+    // The total row closes the group: the bold sum of the counts (9 + 3) in the Gezählt cell, the hidden text, no value elsewhere.
+    expect(within(total).getByText("Kerzen Stumpen rot, gezählt gesamt")).toBeTruthy();
+    expect(within(total).getByText("12").tagName).toBe("TD");
+    expect(within(total).queryByText("4,20 €")).toBeNull();
+    expect(within(total).queryByText("Bewertung")).toBeNull();
+    expect(screen.getAllByRole("row")).toHaveLength(1 + 1 + 1 + 2 + 1); // header, filter row, article, 2 sub-rows, total
+  });
+
+  it("shows a single adjusted valuation in the Wert cell without sub-rows", async () => {
+    const row = {
+      ...evaluationRow(1, "Kerzen Stumpen rot", "Dekowelt", 2.5, 4.2, "valuation", 10, 3),
+      valuations: [group(3.5, true, 3)],
+    };
+    serve({ rows: [row], matchCount: 1, totalCount: 1 });
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    const head = within(rowOf("Kerzen Stumpen rot"));
+    expect(head.getByText("angepasst")).toBeTruthy();
+    expect(head.getByText("3,50 €")).toBeTruthy();
+    expect(head.queryByText("Bewertung")).toBeNull();
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+  });
+
+  it("shows a single default valuation as before, without sub-rows", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(screen.queryByText(/Bewertung 1 von/)).toBeNull();
+    expect(within(rowOf("Kerzen Stumpen rot")).getByText("Bewertung")).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(2 + 4);
+  });
+
+  it("has no accessibility violations with sub-rows", async () => {
+    serve({ rows: [grouped()], matchCount: 1, totalCount: 1 });
     renderAt(PATH, inventoryUser);
     await screen.findByText("Kerzen Stumpen rot");
     expect((await axe(document.body)).violations).toEqual([]);

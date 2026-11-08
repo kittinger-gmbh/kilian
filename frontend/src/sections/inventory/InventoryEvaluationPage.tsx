@@ -19,6 +19,7 @@ import {
   type EvaluationCriteria,
   type EvaluationView,
 } from "./evaluationQuery";
+import { EanCell } from "./EanCell";
 import { EvaluationActions } from "./EvaluationActions";
 import { formatSignedEuro, formatStock } from "./formatSigned";
 import { InventoryRunHeader } from "./InventoryRunHeader";
@@ -292,6 +293,9 @@ export function InventoryEvaluationPage() {
             <thead>
               <tr>
                 <th scope="col">{t("inventory.evaluation.column.article")}</th>
+                <th scope="col" className={styles.ean}>
+                  {t("inventory.evaluation.column.ean")}
+                </th>
                 <th scope="col" className={styles.vendor}>
                   {t("inventory.evaluation.column.vendor")}
                 </th>
@@ -321,9 +325,6 @@ export function InventoryEvaluationPage() {
                       ? "inventory.evaluation.column.correction"
                       : "inventory.evaluation.column.difference",
                   )}
-                </th>
-                <th scope="col" className={`${tableStyles.numeric} ${styles.total}`}>
-                  {t("inventory.evaluation.column.total")}
                 </th>
               </tr>
               {!phone && filterProps && <EvaluationFilterRow {...filterProps} />}
@@ -395,6 +396,18 @@ function Summary({ data }: { data: InventoryEvaluation }) {
   );
 }
 
+/** The Wert cell: the pill ("angepasst" or the basis) at the left, the unit value right-aligned. */
+function ValueCell({ label, pill, unitValue }: { label: string; pill: string; unitValue: number }) {
+  return (
+    <td className={`${tableStyles.numeric} ${tableStyles.hasAmount}`} data-label={label}>
+      <span className={tableStyles.amountCell}>
+        <span className={tableStyles.badge}>{pill}</span>
+        <span className={tableStyles.amount}>{formatEuro(unitValue)}</span>
+      </span>
+    </td>
+  );
+}
+
 function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
   const labels = frozen
     ? [
@@ -407,53 +420,109 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
         t("inventory.evaluation.column.counted"),
         t("inventory.evaluation.column.difference"),
       ];
+  const valueLabel = t("inventory.evaluation.column.value");
+  const basisPill = t(`inventory.evaluation.basis.${row.valueBasis}`);
+  const adjustedPill = t("inventory.capture.adjusted");
+  const groups = row.valuations;
+  // Two or more valuations are listed below the article; one adjusted valuation replaces the default in the Wert cell.
+  const grouped = groups.length >= 2;
+  const only = groups.length === 1 ? groups[0] : undefined;
+  const single = only?.isAdjusted ? only : undefined;
   return (
-    <tr>
-      <td className={tableStyles.name}>
-        <span className={tableStyles.nameText}>
-          <Link
-            className={tableStyles.nameLink}
-            to={`/artikelverwaltung/artikel/${row.article.id}`}
-          >
-            {row.article.name}
-          </Link>
-        </span>
-        {!row.article.isActive && (
-          <span className={tableStyles.badge}>{t("common.status.inactive")}</span>
-        )}
-        {row.article.manufacturerNumber && (
-          <span className={styles.muted}>{row.article.manufacturerNumber}</span>
-        )}
-      </td>
-      <td className={tableStyles.labelled} data-label={t("inventory.evaluation.column.vendor")}>
-        {row.vendor.name}
-      </td>
-      <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.factor")}>
-        {factorFormat.format(row.calculationFactor)}
-      </td>
-      <td
-        className={`${tableStyles.numeric} ${tableStyles.hasAmount}`}
-        data-label={t("inventory.evaluation.column.value")}
-      >
-        <span className={tableStyles.amountCell}>
-          <span className={tableStyles.badge}>
-            {t(`inventory.evaluation.basis.${row.valueBasis}`)}
+    <>
+      <tr className={grouped ? styles.groupHead : undefined}>
+        <td className={tableStyles.name}>
+          <span className={tableStyles.nameText}>
+            <Link
+              className={tableStyles.nameLink}
+              to={`/artikelverwaltung/artikel/${row.article.id}`}
+            >
+              {row.article.name}
+            </Link>
           </span>
-          <span className={tableStyles.amount}>{formatEuro(row.unitValue)}</span>
-        </span>
-      </td>
-      <td className={tableStyles.numeric} data-label={labels[0]}>
-        {formatStock(row.stock)}
-      </td>
-      <td className={tableStyles.numeric} data-label={labels[1]}>
-        {formatStock(row.counted)}
-      </td>
-      <td className={tableStyles.numeric} data-label={labels[2]}>
-        {formatSignedQuantity(row.difference)}
-      </td>
-      <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.total")}>
-        {formatEuro(row.countedValue)}
-      </td>
-    </tr>
+          {!row.article.isActive && (
+            <span className={tableStyles.badge}>{t("common.status.inactive")}</span>
+          )}
+          {row.article.manufacturerNumber && (
+            <span className={styles.muted}>{row.article.manufacturerNumber}</span>
+          )}
+        </td>
+        <EanCell eans={row.article.eans} label={t("inventory.evaluation.column.ean")} />
+        <td className={tableStyles.labelled} data-label={t("inventory.evaluation.column.vendor")}>
+          {row.vendor.name}
+        </td>
+        <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.factor")}>
+          {factorFormat.format(row.calculationFactor)}
+        </td>
+        {grouped ? (
+          <td className={styles.blank} />
+        ) : (
+          <ValueCell
+            label={valueLabel}
+            pill={single ? adjustedPill : basisPill}
+            unitValue={single ? single.unitValue : row.unitValue}
+          />
+        )}
+        <td className={tableStyles.numeric} data-label={labels[0]}>
+          {formatStock(row.stock)}
+        </td>
+        {grouped ? (
+          <td className={styles.blank} />
+        ) : (
+          <td className={tableStyles.numeric} data-label={labels[1]}>
+            {formatStock(row.counted)}
+          </td>
+        )}
+        <td className={tableStyles.numeric} data-label={labels[2]}>
+          {formatSignedQuantity(row.difference)}
+        </td>
+      </tr>
+      {grouped &&
+        groups.map((group, index) => (
+          <tr key={`${group.isAdjusted ? "a" : "d"}-${group.unitValue}`} className={styles.subRow}>
+            <td className={styles.subName}>
+              <span className={tableStyles.visuallyHidden}>
+                {t("inventory.evaluation.valuationGroup", {
+                  name: row.article.name,
+                  n: index + 1,
+                  m: groups.length,
+                })}
+              </span>
+            </td>
+            <td className={styles.blank} />
+            <td className={styles.blank} />
+            <td className={styles.blank} />
+            <ValueCell
+              label={valueLabel}
+              pill={group.isAdjusted ? adjustedPill : basisPill}
+              unitValue={group.unitValue}
+            />
+            <td className={styles.blank} />
+            <td className={tableStyles.numeric} data-label={labels[1]}>
+              {formatStock(group.counted)}
+            </td>
+            <td className={styles.blank} />
+          </tr>
+        ))}
+      {grouped && (
+        // The sum of the valuations closes the group; it carries the bottom line of the group.
+        <tr className={`${styles.subRow} ${styles.groupTotal} ${styles.lastSubRow}`}>
+          <td className={styles.subName}>
+            <span className={tableStyles.visuallyHidden}>
+              {t("inventory.evaluation.groupTotal", { name: row.article.name })}
+            </span>
+          </td>
+          <td className={styles.blank} />
+          <td className={styles.blank} />
+          <td className={styles.blank} />
+          <td className={styles.blank} />
+          <td className={styles.blank} />
+          <td className={`${tableStyles.numeric} ${styles.total}`} data-label={labels[1]}>
+            {formatStock(row.counted)}
+          </td>
+          <td className={styles.blank} />
+        </tr>
+      )}
+    </>
   );
 }
