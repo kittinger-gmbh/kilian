@@ -49,17 +49,62 @@
     width: 11rem;
   }
 
+  /* Four icon buttons (Admins who can print): two rows of two on narrower screens, one row from 1280 px. */
+  th.actionsWidest {
+    width: 8rem;
+  }
+
+  table td.actionsWrap[class] {
+    white-space: normal;
+  }
+
+  table td.actionsWrap[class] > * {
+    margin-top: 0.25rem;
+    margin-bottom: 0.25rem;
+  }
+
   /* Without the delete action (Users) the column needs less room. */
   th.actionsNarrow {
     width: 7.5rem;
   }
 }
 
+th.actionsWidest,
 th.actionsWide,
 th.actionsNarrow {
   text-align: right;
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+@media (min-width: 1280px) {
+  th.actionsWidest {
+    width: 14.5rem;
+  }
+
+  table td.actionsWrap[class] {
+    white-space: nowrap;
+  }
+}
+
+/* Tablet and small laptops: the name needs room too, so the other columns give some up. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  th.vendor,
+  th.category {
+    width: 8rem;
+  }
+
+  th.price {
+    width: 7.5rem;
+  }
+
+  th.stock {
+    width: 7rem;
+  }
+
+  th.compact {
+    width: 6rem;
+  }
 }
 
 /* The "Auswählen" button of a pick table (the search dialog): 44 px high, rust outline. */

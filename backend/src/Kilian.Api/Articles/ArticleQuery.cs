@@ -12,7 +12,7 @@ public enum ArticleStatusFilter
 
 /// <summary>
 /// Which articles the stock criterion admits (research R5): any, a total stock above 0 (<c>inStock</c>), a total of 0 (<c>noStock</c>), or a
-/// total below 0 (<c>negative</c>, feature 006: a booking may take the stock below 0, research R16).
+/// total below 0 (<c>negative</c>, feature 007: a booking may take the stock below 0, research R16).
 /// </summary>
 public enum ArticleStockFilter
 {

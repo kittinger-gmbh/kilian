@@ -2,7 +2,7 @@ import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-// Feature 006, US5 (spec US5; quickstart scenario 6; T054): the evaluation of a run. The run is dated the day before
+// Feature 007, US5 (spec US5; quickstart scenario 6; T054): the evaluation of a run. The run is dated the day before
 // yesterday; the delivery into "Laden" and the transfer "Laden" → "Keller" are finalized today, so both lie after the
 // Stichzeitpunkt and the stock at it stays 0 (a movement after the cutoff is left out). The rows, the values, the view
 // toggle by keyboard and the filters in the address are checked. Runs against the E2E container with the test-auth

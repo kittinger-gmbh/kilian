@@ -1,5 +1,5 @@
 // Red until T043 (dialog) is implemented: frontend/src/sections/articles/ArticleSearchDialog.tsx does not exist yet.
-// Contract (specs/006-inventur/contracts/ui-routes.md "Advanced search dialog"; research R12; T039, T043).
+// Contract (specs/007-inventur/contracts/ui-routes.md "Advanced search dialog"; research R12; T039, T043).
 //
 // API the implementer provides (named export `ArticleSearchDialog`, frontend/src/sections/articles/ArticleSearchDialog.tsx):
 //   ArticleSearchDialogProps {

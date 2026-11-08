@@ -1,4 +1,4 @@
-// Pure functions of the booking of a closed run (feature 006, US6, research R8 and R9, data-model "Derived values"). Namespace Kilian.Api.Inventory.
+// Pure functions of the booking of a closed run (feature 007, US6, research R8 and R9, data-model "Derived values"). Namespace Kilian.Api.Inventory.
 // Implemented in T067; the tests in backend/tests/Kilian.Api.UnitTests/Inventory/InventoryBookingTests.cs pin this API and stay red until then.
 //
 //   public static class InventoryBooking
@@ -51,7 +51,7 @@ namespace Kilian.Api.Inventory;
 /// <summary>An article whose booked decrease would take its stock below 0 after the Stichzeitpunkt (clarification Q3).</summary>
 public sealed record NegativeStockLine(Guid ArticleId, string ArticleName, decimal LowestStock);
 
-/// <summary>The pure functions of the booking of a closed run (feature 006, US6, research R8 and R9). See the header above.</summary>
+/// <summary>The pure functions of the booking of a closed run (feature 007, US6, research R8 and R9). See the header above.</summary>
 public static class InventoryBooking
 {
     /// <summary>One frozen line per evaluated row, also for rows without a difference (R9).</summary>

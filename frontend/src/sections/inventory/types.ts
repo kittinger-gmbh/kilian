@@ -1,4 +1,4 @@
-// Shapes of the inventory API, aliased from the generated api/schema.d.ts (specs/006-inventur/contracts/openapi.yaml). The generator
+// Shapes of the inventory API, aliased from the generated api/schema.d.ts (specs/007-inventur/contracts/openapi.yaml). The generator
 // types 32-bit and double numbers as `number | string`; the API sends JSON numbers, so the aliases narrow those fields (as the
 // article types do).
 import type { components } from "../../api/schema";

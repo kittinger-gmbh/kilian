@@ -1,5 +1,5 @@
 // Red until T044: frontend/src/sections/inventory/NoMatchDialog.tsx does not exist yet.
-// Contract (specs/006-inventur/contracts/ui-routes.md "No-match dialog"; T039).
+// Contract (specs/007-inventur/contracts/ui-routes.md "No-match dialog"; T039).
 //
 // API the implementer provides (named export `NoMatchDialog`, frontend/src/sections/inventory/NoMatchDialog.tsx):
 //   NoMatchDialogProps {

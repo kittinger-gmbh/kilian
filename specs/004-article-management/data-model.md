@@ -31,13 +31,13 @@ BuyingPrice, IsActive)` (kept; after 005 the list order is name, then `Id`, serv
 the same included columns); the filtered unique index on `(VendorId, ManufacturerNumber)`; `(VendorId, IsActive)`;
 `(CategoryId, IsActive)`.
 
-## Valuation (`Articles.Valuation`) — added by 006 (2026-11-07)
+## Valuation (`Articles.Valuation`) — added by 007 (2026-11-07)
 
 | Field | Type | Rules |
 |---|---|---|
 | `Valuation` | `decimal(7,2) NULL` | Optional "Bewertung" (euro). `NULL` = none (shown as "–"). When set: `≥ 0` and `≤ 99999.99`, at most two decimals; CHECK `Valuation >= 0`. Not part of the uniqueness or the list order. |
 
-- Default value of inventory entries (feature 006): the stored valuation when set, otherwise `BuyingPrice` (EK netto).
+- Default value of inventory entries (feature 007): the stored valuation when set, otherwise `BuyingPrice` (EK netto).
   An entry keeps its own valuation; `InventoryEntries.IsValuationAdjusted` marks entries changed by hand.
 - Written by the article create and change (`valuation` on `ArticleInput`, `null` removes it) and by "Bewertung merken" in
   the inventory count (requires `articles.edit`); a change revalues the article's entries in open runs (research R6).

@@ -6,7 +6,7 @@ import type { CurrentUser } from "../../../src/session/sessionContext";
 import { json, renderAt, text } from "../detailsTestUtils";
 import { setViewport } from "../shellTestUtils";
 
-// Contract (specs/006-inventur/contracts/ui-routes.md, "Evaluation page" and "Run header"; tasks T063, T071):
+// Contract (specs/007-inventur/contracts/ui-routes.md, "Evaluation page" and "Run header"; tasks T063, T071):
 //   - Admin actions at the top of `/inventur/{id}/auswertung` (permission `inventory.manage`):
 //       open run   → "Inventur schließen" (disabled with the hint "Schließen ist ab dem {dd.MM.yyyy} möglich." before the
 //                    server's `closableFrom`; the browser date is NOT used), confirm dialog "{Inventur} schließen?",

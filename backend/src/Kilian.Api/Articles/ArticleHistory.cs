@@ -17,6 +17,11 @@ public static class ArticleHistory
         // An absent manufacturer number or valuation is not listed (nothing was entered).
         var changes = HistoryChange.Created(Snapshot(article)).Where(change => change.Field is not ("manufacturerNumber" or "valuation") || change.New is not null).ToList();
         changes.AddRange(article.Eans.Select(ean => new HistoryChange("ean", null, EanValue(ean))));
+        if (MainEanOf(article) is { } main)
+        {
+            changes.Add(new HistoryChange("mainEan", null, JsonValue.Create(main)));
+        }
+
         return changes;
     }
 
@@ -36,8 +41,19 @@ public static class ArticleHistory
         changes.AddRange(after.Eans
             .Where(ean => !previousEans.Contains(ean.Ean))
             .Select(ean => new HistoryChange("ean", null, EanValue(ean))));
+
+        // After the ean changes: the main EAN as a plain string, null when the article had or has no EAN.
+        var mainBefore = MainEanOf(before);
+        var mainAfter = MainEanOf(after);
+        if (mainBefore != mainAfter)
+        {
+            changes.Add(new HistoryChange("mainEan", mainBefore is null ? null : JsonValue.Create(mainBefore), mainAfter is null ? null : JsonValue.Create(mainAfter)));
+        }
+
         return changes;
     }
+
+    private static string? MainEanOf(Article article) => article.Eans.FirstOrDefault(ean => ean.IsMain)?.Ean;
 
     /// <summary>The single <c>isActive</c> change true to false; empty when the flag did not change.</summary>
     public static IReadOnlyList<HistoryChange> Deactivated(Article before, Article after) => IsActiveChange(before, after);

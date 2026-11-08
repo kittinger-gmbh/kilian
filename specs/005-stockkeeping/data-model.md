@@ -13,11 +13,11 @@ FK is `ON DELETE NO ACTION` unless stated.
 unused shadow column; `StockMovements.Number` is dropped; `MovementRef` is `{id, type, status, createdAt}`; an article with
 stock cannot be deactivated. Section "Article (004) changes" below.
 
-**Amended 2026-11-07** (feature 006, section "Amended by 006" below): `StockMovements.EffectiveAt` and `StockEntries.EffectiveAt`
+**Amended 2026-11-07** (feature 007, section "Amended by 007" below): `StockMovements.EffectiveAt` and `StockEntries.EffectiveAt`
 (effective time, back-filled from `FinalizedAt`); `MovementReasons.FixedKind` `5` "Inventur"; `StockMovements.InventoryRunId`;
 negative stock possible after inventory bookings; movement lists ordered by the effective time.
 
-## Amended by 006 (2026-11-07)
+## Amended by 007 (2026-11-07)
 
 | Object | Change |
 |---|---|

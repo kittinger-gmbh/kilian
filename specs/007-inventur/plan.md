@@ -2,7 +2,7 @@
 
 **Branch**: `claude/inventur-inventory-management-96ba2d` | **Date**: 2026-11-07 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `specs/006-inventur/spec.md`
+**Input**: Feature specification from `specs/007-inventur/spec.md`
 
 ## Summary
 
@@ -104,7 +104,7 @@ hundred); exactly-once booking rests on the run lock plus the unique filtered in
 ### Documentation (this feature)
 
 ```text
-specs/006-inventur/
+specs/007-inventur/
 ├── spec.md
 ├── plan.md              # this file
 ├── research.md          # Phase 0

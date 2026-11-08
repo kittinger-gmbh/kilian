@@ -2,7 +2,10 @@ using System.Text.Json.Nodes;
 
 namespace Kilian.Api.History;
 
-/// <summary>One attribute change; serialized as <c>{field, old, new}</c> with values in their JSON types (objects for reference snapshots).</summary>
+/// <summary>
+/// One attribute change; serialized as <c>{field, old, new}</c> with values in their JSON types (objects for reference snapshots).
+/// Article changes use the field <c>mainEan</c> (the normalised EAN string or <c>null</c>) for a switch of the main EAN (feature 006).
+/// </summary>
 public sealed record HistoryChange(string Field, JsonNode? Old, JsonNode? New)
 {
     /// <summary>Every field with Old = null.</summary>

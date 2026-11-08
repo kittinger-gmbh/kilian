@@ -292,7 +292,7 @@ describe("Movement list (US7)", () => {
     expect(text(correction)).toContain("—");
   });
 
-  it("names an inventory booking Korrektur vom {effectiveAt}, not by its creation time (006)", async () => {
+  it("names an inventory booking Korrektur vom {effectiveAt}, not by its creation time (007)", async () => {
     // Booked on 02.01.2027 for the Stichzeitpunkt 31.12.2026 23:59:59.9999999: the entry carries the effective time.
     const booking = {
       id: BOOKING,

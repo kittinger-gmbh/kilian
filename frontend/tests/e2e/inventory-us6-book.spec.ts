@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { chooseSearchable } from "./searchableSelect";
 
-// Feature 006, US6 (spec US6; quickstart scenarios 7, 8 and 8a; T064): close, reopen with the revaluation warning,
+// Feature 007, US6 (spec US6; quickstart scenarios 7, 8 and 8a; T064): close, reopen with the revaluation warning,
 // close again, book the differences with the negative-stock warning, the movement list entry, the frozen evaluation,
 // the missing reopen action and the "Negativer Bestand" filter of the article list. Runs against the E2E container
 // with the test-auth adapter (research R15), once per project (phone 360x740, desktop 1280x800), so each axe check and

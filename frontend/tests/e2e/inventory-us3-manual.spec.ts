@@ -2,7 +2,7 @@ import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-// Feature 006, US3 (spec US3; quickstart manual scenarios 3 and 4; T040). Manual counting in an open run: lookup by
+// Feature 007, US3 (spec US3; quickstart manual scenarios 3 and 4; T040). Manual counting in an open run: lookup by
 // EAN or text, the count dialog with "Bewertung" and "Bewertung merken", the advanced search from a text input, and the
 // valuation effects on the article page and on other entries. Everything after the sign-in is keyboard only. Runs against
 // the E2E container with the test-auth adapter (research R15), once per project (phone 360x740, desktop 1280x800), so

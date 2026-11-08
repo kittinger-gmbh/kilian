@@ -1,4 +1,4 @@
-// Red until T081 (feature 006, US7; specs/006-inventur/spec.md "Camera scanner", contracts/ui-routes.md "Camera
+// Red until T081 (feature 007, US7; specs/007-inventur/spec.md "Camera scanner", contracts/ui-routes.md "Camera
 // scanner", research R17). Contract for the implementation, as these tests define it:
 //   - The capture page renders CameraScanButton (frontend/src/components/camera/CameraScanButton.tsx) right of the EAN
 //     field, with mode "continuous" in Automatikmodus and mode "session" in manual mode, and passes a sessionRef.

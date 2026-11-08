@@ -211,6 +211,8 @@ export class ConflictError extends ApiError {
   readonly direction?: string;
   /** For `alreadyReverted`: the movement that already reverts the one refused. */
   readonly movement?: MovementRef;
+  /** For the label print refusal `noEan`: the article without a main EAN. */
+  readonly articleId?: string;
   /** For `stockChanged` and `insufficientStock`: the lines with their stock figures. */
   readonly lines?: StockConflictLine[];
 
@@ -230,6 +232,7 @@ export class ConflictError extends ApiError {
       direction?: string;
       movement?: MovementRef;
       lines?: StockConflictLine[];
+      articleId?: string;
       run?: InventoryRunRef;
       lastBookedDate?: string;
       closableFrom?: string;
@@ -252,6 +255,7 @@ export class ConflictError extends ApiError {
     this.direction = detail.direction;
     this.movement = detail.movement;
     this.lines = detail.lines;
+    this.articleId = detail.articleId;
     this.run = detail.run;
     this.lastBookedDate = detail.lastBookedDate;
     this.closableFrom = detail.closableFrom;
@@ -431,6 +435,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         direction?: unknown;
         movement?: unknown;
         lines?: unknown;
+        articleId?: unknown;
         etag?: unknown;
         run?: unknown;
         lastBookedDate?: unknown;
@@ -475,6 +480,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             direction: typeof problem.direction === "string" ? problem.direction : undefined,
             movement: toMovementRef(problem.movement),
             lines: toStockConflictLines(problem.lines),
+            articleId: typeof problem.articleId === "string" ? problem.articleId : undefined,
           },
           traceId,
         );

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BookingPreview, InventoryRun } from "../../../src/sections/inventory/types";
 import { BookingDialog, type BookingOutcome } from "../../../src/sections/inventory/BookingDialog";
 
-// Contract (specs/006-inventur/contracts/ui-routes.md, "Evaluation page / Dialogs", "Differenzen ausbuchen"; tasks
+// Contract (specs/007-inventur/contracts/ui-routes.md, "Evaluation page / Dialogs", "Differenzen ausbuchen"; tasks
 // T063, T069, T071).
 //
 // Props of `BookingDialog` (defined here for the implementer, src/sections/inventory/BookingDialog.tsx):

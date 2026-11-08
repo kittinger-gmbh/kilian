@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { chooseSearchable } from "./searchableSelect";
 
-// Feature 006, US1 Independent Test: an Admin starts, closes, reopens and refuses duplicate inventory runs; a User sees
+// Feature 007, US1 Independent Test: an Admin starts, closes, reopens and refuses duplicate inventory runs; a User sees
 // only the open runs (spec US1). Runs against the E2E container with the test-auth adapter (research R15), once per
 // project (phone 360x740, desktop 1280x800). The persona comes from `?as=admin|user`. The database persists across
 // tests, so every location carries a per-run suffix; locations and runs are seeded through the API and removed again

@@ -44,7 +44,7 @@ public sealed class InventoryBookingLine
     /// <summary>The sum of quantity times valuation of the article's entries.</summary>
     public decimal CountedValue { get; set; }
 
-    /// <summary>Snapshot of the article's EANs at booking: up to 20 EANs of 8 or 13 digits in ordinal order, joined by commas; empty when there are none.</summary>
+    /// <summary>Snapshot of the article's EANs at booking: up to 20 EANs of 8 or 13 digits, main EAN first, then in the order added, joined by commas; empty when there are none.</summary>
     public string Eans { get; set; } = "";
 
     /// <summary>Snapshot of the valuation groups at booking: one per distinct (unit value, adjusted); empty when nothing was counted. Sum of <c>Counted</c> equals <see cref="Counted"/>.</summary>
@@ -65,7 +65,7 @@ public enum ValueBasis : byte
 }
 
 /// <summary>
-/// One valuation group of a frozen booking line (feature 006): the quantity and value counted at one unit value. Table
+/// One valuation group of a frozen booking line (feature 007): the quantity and value counted at one unit value. Table
 /// <c>InventoryBookingLineValuations</c>, key <c>(RunId, ArticleId, Position)</c>.
 /// </summary>
 public sealed class InventoryBookingLineValuation

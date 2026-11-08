@@ -27,7 +27,7 @@ public sealed record InventoryEntryResponse(
     /// <param name="article">The entry's article with its vendor loaded.</param>
     public static InventoryEntryResponse From(InventoryEntry entry, Article article, bool showActor) => new(
         entry.Id,
-        new InventoryEntryArticle(article.Id, article.Name, article.IsActive, article.Eans.Select(e => e.Ean).Order(StringComparer.Ordinal).ToList()),
+        new InventoryEntryArticle(article.Id, article.Name, article.IsActive, ArticleEanResponse.InOrder(article.Eans).Select(e => e.Ean).ToList()),
         VendorRef.From(article.Vendor!),
         article.BuyingPrice,
         entry.Valuation,

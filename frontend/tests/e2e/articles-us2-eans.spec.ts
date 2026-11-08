@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US2 of feature 004: EANs of an article. A User adds EANs through the form (typed or scanned, Enter
 // adds), a refused check digit or length and an EAN another article carries are shown at the field, one
@@ -98,9 +99,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
@@ -248,7 +247,7 @@ test.describe("Articles US2: EANs of an article", () => {
       // The details page shows the EANs as printed; the custom one carries its badge.
       const id = await articleIdOf(request, seeded.vendorId, "Stumpenkerze rot");
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
-      await expect(page.getByText(printed(ownEan), { exact: true })).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: printed(ownEan) })).toBeVisible();
       const customEan = page.getByRole("listitem").filter({ hasText: /^2 100000 \d{6}/ });
       await expect(customEan).toBeVisible();
       await expect(customEan.getByText(t("articles.ean.custom"), { exact: true })).toBeVisible();

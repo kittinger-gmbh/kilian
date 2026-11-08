@@ -310,10 +310,10 @@ public static class InventoryRunEndpoints
 
         var eansByArticle = (await db.ArticleEans.AsNoTracking()
             .Where(e => articleIds.Contains(e.ArticleId))
-            .Select(e => new { e.ArticleId, e.Ean })
+            .Select(e => new { e.ArticleId, e.Ean, e.IsMain, e.AddedOrder })
             .ToListAsync(cancellationToken))
             .GroupBy(e => e.ArticleId)
-            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(e => e.Ean).Order(StringComparer.Ordinal).ToList());
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.OrderByDescending(e => e.IsMain).ThenBy(e => e.AddedOrder).Select(e => e.Ean).ToList());
         articles = articles.Select(a => a with { Eans = eansByArticle.GetValueOrDefault(a.Id) ?? [] }).ToList();
 
         return (articles, stock, counted);

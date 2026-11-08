@@ -2,7 +2,7 @@ import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-// Feature 006, US2 Independent Test: a User counts by scanner in an open run with Automatikmodus (spec US2). The
+// Feature 007, US2 Independent Test: a User counts by scanner in an open run with Automatikmodus (spec US2). The
 // scanner is simulated with `keyboard.type(ean)` followed by Enter, without waits in between. Runs against the E2E
 // container with the test-auth adapter (research R15), once per project (phone 360x740, desktop 1280x800). The persona
 // comes from `?as=user|admin`. The location, vendor, category, articles and run are seeded through the API with a

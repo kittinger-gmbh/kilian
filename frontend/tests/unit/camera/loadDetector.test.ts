@@ -1,4 +1,4 @@
-// Red until T080 (feature 006, US7, research R17). Contract for the implementation, as these tests define it:
+// Red until T080 (feature 007, US7, research R17). Contract for the implementation, as these tests define it:
 //   - Module: frontend/src/components/camera/loadDetector.ts
 //   - export function loadDetector(): Promise<Detector>
 //       where Detector = { detect(source: CanvasImageSource): Promise<{ rawValue: string; format: string }[]> }

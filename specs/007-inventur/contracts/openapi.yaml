@@ -3,7 +3,7 @@ info:
   title: kilian API – inventory count
   version: 0.6.0
   description: |
-    Endpoints added by feature 006. Extends the contracts of 001–005; the contract test merges `paths` and
+    Endpoints added by feature 007. Extends the contracts of 001–005; the contract test merges `paths` and
     `components` of all features in folder order, and a later feature wins for a schema defined twice.
     Redefined here: `Permission` (+ inventory permissions), `FixedKind` (+ `inventory`), `MovementRef`
     (+ `effectiveAt`, `inventoryRun`), `StockMovement` (+ `effectiveAt`, `inventoryRun`), `ArticleInput` and `ArticleDetails` (+ `valuation`), `HistoryEvent`
@@ -464,6 +464,7 @@ components:
         - movementReasons.manage
         - stockMovements.view
         - stockMovements.edit
+        - labels.print
         - inventory.view
         - inventory.count
         - inventory.manage
@@ -570,7 +571,7 @@ components:
             id: { type: string, format: uuid }
             name: { type: string }
             isActive: { type: boolean }
-            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs in ordinal order" }
+            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs, main EAN first, then in the order added" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         buyingPrice: { $ref: "#/components/schemas/Money" }
         valuation: { $ref: "#/components/schemas/Money" }
@@ -610,7 +611,7 @@ components:
             name: { type: string }
             manufacturerNumber: { type: [string, "null"] }
             isActive: { type: boolean, description: "`true` for frozen rows" }
-            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs in ordinal order (booked: as at booking)" }
+            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs, main EAN first, then in the order added (booked: as at booking)" }
         vendor:
           type: object
           required: [name]
@@ -834,12 +835,18 @@ components:
         eans:
           type: array
           maxItems: 20
-          description: The complete EAN list after the save. 8, 12 (UPC-A) or 13 digits; spaces and hyphens allowed.
+          description: The complete EAN list after the save, in the order the client shows them (new EANs get their insertion order from it). 8, 12 (UPC-A) or 13 digits; spaces and hyphens allowed.
           items: { type: string, example: "4006381333931" }
         generateCustomEan:
           type: boolean
           default: false
-          description: Assign the next custom EAN (2100000…) in addition; refused if `eans` already holds a custom EAN.
+          description: Assign the next custom EAN (2100000…) in addition, after the listed EANs; refused if `eans` already holds a custom EAN.
+        mainEan:
+          type: [string, "null"]
+          example: "4006381333931"
+          description: |
+            The main EAN after the save; must be in `eans` (400 `notInList`). Absent or `null`: the current main
+            EAN if kept, else the earliest added kept EAN, else the first EAN of the list (feature 006 data-model "Main EAN rule").
     ArticleDetails:
       allOf:
         - $ref: "#/components/schemas/Article"
@@ -892,6 +899,7 @@ components:
             - manufacturerNumber
             - valuation
             - ean
+            - mainEan
             - locations
             - sourceLocation
             - destinationLocation
@@ -907,8 +915,8 @@ components:
             - articleCount
             - valueChange
         old:
-          description: Value before; `null` for `Created` and for an added line or EAN. Shapes in data-model "History".
+          description: "Value before; `null` for `Created` and for an added line or EAN. `mainEan`: EAN string or `null`. Shapes in data-model 'History'."
           type: [string, number, boolean, object, array, "null"]
         new:
-          description: Value after; `null` for `Deleted` and for a removed line or EAN.
+          description: "Value after; `null` for `Deleted` and for a removed line or EAN. `mainEan`: EAN string or `null`."
           type: [string, number, boolean, object, array, "null"]

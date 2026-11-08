@@ -190,6 +190,7 @@ public sealed class PermissionTests
                 "categories.view",
                 "inventory.count",
                 "inventory.view",
+                "labels.print",
                 "movementReasons.view",
                 "proceedsAccounts.view",
                 "sections.articles.view",
@@ -212,6 +213,7 @@ public sealed class PermissionTests
                 "inventory.count",
                 "inventory.manage",
                 "inventory.view",
+                "labels.print",
                 "movementReasons.manage",
                 "movementReasons.view",
                 "proceedsAccounts.manage",
@@ -231,6 +233,23 @@ public sealed class PermissionTests
             ],
             Permissions.For(Roles.Admin).Order(StringComparer.Ordinal).ToArray());
         Assert.Empty(Permissions.For(null));
+    }
+
+    [Theory]
+    [InlineData(Roles.User)]
+    [InlineData(Roles.Admin)]
+    public void LabelsPrint_IsGrantedToUserAndAdmin(string role) =>
+        Assert.True(Permissions.Has(role, "labels.print"));
+
+    [Fact]
+    public void LabelsPrint_IsDeniedWithoutRole() =>
+        Assert.False(Permissions.Has(null, "labels.print"));
+
+    [Fact]
+    public void LabelsPrint_IsContainedInAll()
+    {
+        Assert.Contains("labels.print", Permissions.All);
+        Assert.Contains("labels.print", Permissions.UserGrants);
     }
 
     [Theory]

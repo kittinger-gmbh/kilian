@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // Feature 005, US2 Independent Test: a User records a delivery by scanning and searching, creates a missing article
 // on the way, reloads in the middle, finalizes, and sees the stock on the article (spec US2).
@@ -109,9 +110,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   const account = await createAccount(
     request,
     headers,

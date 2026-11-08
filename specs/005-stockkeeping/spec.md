@@ -31,9 +31,9 @@
 - Q: How is the state of a movement shown? → A: A badge next to the title: "Offen", "Abgeschlossen" or "Storniert" (C9).
 - Q: May an article with stock be deactivated? → A: No (C10).
 
-### Amended by 006 (2026-11-07)
+### Amended by 007 (2026-11-07)
 
-Feature 006 (inventory count) changes these statements of 005. Where the text above and this note differ, this note wins.
+Feature 007 (inventory count) changes these statements of 005. Where the text above and this note differ, this note wins.
 
 - Q: When does a movement take effect? → A: Every movement has an **effective time** (`effectiveAt`): a finalized movement's is its finalization time; an inventory booking's is the run's Stichzeitpunkt (inventory date, 23:59:59 shop time). Stock "at a moment" is the sum of the ledger rows effective before it (research R3). The finalized section of "Lagerbewegungen" and the article's "Lagerbewegungen" are ordered and dated by the effective time, newest first (FR-035, FR-041).
 - Q: How is an inventory booking named? → A: "Korrektur vom {effectiveAt dd.MM.yyyy}, {HH:mm}" on the details page, the list and the references (`movementRefName`), instead of the creation time (FR-017). Its details page links the run ("Aus Inventur …") to its evaluation for Admins.

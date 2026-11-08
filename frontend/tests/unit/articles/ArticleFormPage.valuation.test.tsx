@@ -1,5 +1,5 @@
 // Red until T044: the article form has no "Bewertung" field and the details page shows no "Bewertung" yet.
-// Contract (specs/006-inventur/contracts/ui-routes.md "Articles (changed)"; research R6; T039, T044):
+// Contract (specs/007-inventur/contracts/ui-routes.md "Articles (changed)"; research R6; T039, T044):
 //   - Article form (`ArticleFormPage`, create and edit): the optional field "Bewertung" (euro, decimal text) directly after
 //     "VK brutto" and before the EAN field; hint "Wird bei der Inventur statt EK netto verwendet."; empty = none stored.
 //     Out of range or badly formatted values are refused at the field: "Bitte eine Bewertung von 0,00 bis 99.999,99 € eingeben."
@@ -173,7 +173,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Article form: Bewertung (feature 006)", () => {
+describe("Article form: Bewertung (feature 007)", () => {
   it("places the optional Bewertung field after VK brutto, with its hint", async () => {
     serveForm();
     renderAt(NEW, admin);
@@ -272,7 +272,7 @@ describe("Article form: Bewertung (feature 006)", () => {
   });
 });
 
-describe("Article details: Bewertung (feature 006)", () => {
+describe("Article details: Bewertung (feature 007)", () => {
   it("lists the Bewertung in the Preise group next to EK netto and VK brutto", async () => {
     serveDetails(4.5);
     renderAt(DETAILS, viewer);

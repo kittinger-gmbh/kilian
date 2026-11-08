@@ -1,4 +1,4 @@
-// Red until T080 (feature 006, US7; specs/006-inventur/spec.md "Camera scanner", research R17). Contract for the
+// Red until T080 (feature 007, US7; specs/007-inventur/spec.md "Camera scanner", research R17). Contract for the
 // implementation, as these tests define it:
 //   - Component: frontend/src/components/camera/CameraScanDialog.tsx (default export is not used; named export).
 //   - Props: { mode: "once" | "continuous" | "session"; onCode(digits: string): void;

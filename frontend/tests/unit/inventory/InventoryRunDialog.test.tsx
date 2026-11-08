@@ -17,7 +17,7 @@ vi.mock("../../../src/sections/inventory/runApi", async (importOriginal) => ({
   todayIso: () => "2026-11-07",
 }));
 
-// Contract (specs/006-inventur/contracts/ui-routes.md, "Run dialog"):
+// Contract (specs/007-inventur/contracts/ui-routes.md, "Run dialog"):
 //   - Form dialog "Neue Inventur" / "Inventur bearbeiten" with **Lagerort** (searchable select of the active
 //     locations, required) and **Stichtag** (date input, required); buttons "Anlegen"/"Speichern" and "Abbrechen".
 //   - With entries (`hasEntries`) both are read-only with the note "Ort und Stichtag sind festgelegt, sobald

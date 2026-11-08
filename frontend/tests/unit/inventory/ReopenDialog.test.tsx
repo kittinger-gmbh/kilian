@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { InventoryRun, RevaluationPreview } from "../../../src/sections/inventory/types";
 import { ReopenDialog } from "../../../src/sections/inventory/ReopenDialog";
 
-// Contract (specs/006-inventur/contracts/ui-routes.md, "Evaluation page / Dialogs", "Wieder öffnen"; tasks T063, T071).
+// Contract (specs/007-inventur/contracts/ui-routes.md, "Evaluation page / Dialogs", "Wieder öffnen"; tasks T063, T071).
 //
 // Props of `ReopenDialog` (defined here for the implementer, src/sections/inventory/ReopenDialog.tsx):
 //   run: InventoryRun                      the closed run ("Inventur {Lagerort} zum {dd.MM.yyyy}" is its name)

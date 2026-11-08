@@ -2,7 +2,7 @@ import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-// Feature 006, US4 (spec US4; quickstart scenario 5; T047): an entry of an open run is edited (pencil, count dialog with
+// Feature 007, US4 (spec US4; quickstart scenario 5; T047): an entry of an open run is edited (pencil, count dialog with
 // the values) and deleted (bin, confirmation) by keyboard, the entries and the run list follow, and a second browser that
 // changed the same entry gets the "changed in the meantime" message on its save. Runs against the E2E container with the
 // test-auth adapter (research R15), once per project (phone 360x740, desktop 1280x800), so each check of axe and of the

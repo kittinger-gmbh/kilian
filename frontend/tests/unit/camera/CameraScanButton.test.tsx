@@ -1,4 +1,4 @@
-// Red until T081 (feature 006, US7, research R17). Contract for the implementation, as these tests define it:
+// Red until T081 (feature 007, US7, research R17). Contract for the implementation, as these tests define it:
 //   - Component: frontend/src/components/camera/CameraScanButton.tsx, named export CameraScanButton.
 //   - Props: { mode: "once" | "continuous" | "session"; onCode(digits: string): void; onClose?(): void;
 //              sessionRef?: { current: CameraSessionHandle | null } }

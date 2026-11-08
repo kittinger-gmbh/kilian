@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US3 of feature 004: the article list. 120 articles from two vendors and one parent with two leaves are
 // seeded through the API; the list is searched, filtered, paged, and left for a details page and back.
@@ -85,9 +86,7 @@ interface Catalog {
 /** Two vendors, a parent with two leaves; the tag keeps the names unique across runs. */
 async function seedCatalog(request: APIRequestContext, tag: string): Promise<Catalog> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
@@ -260,7 +259,8 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
 
     if (desktop) {
       // The column widths of the contract (rem at the default 16 px): Lieferant 10, Kategorie 11, VK brutto 9 (the
-      // "von" and "bis" filters stacked), Bestand 8.5, Aktionen 7.5 without the delete action of Admins (11 with it).
+      // "von" and "bis" filters stacked), Bestand 8.5, Aktionen 11 for three buttons
+      // (Users with the print action). Four buttons (Admins who can print) wrap in two rows below 1280 px.
       // There is no column "Hersteller-Nr.": the number is the second line of the Lieferant cell.
       const width = async (name: string) =>
         (await page.getByRole("columnheader", { name, exact: true }).boundingBox())?.width ?? 0;
@@ -271,10 +271,9 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
       expect(await width("Kategorie")).toBeCloseTo(11 * 16, -1);
       expect(await width("VK brutto")).toBeCloseTo(9 * 16, -1);
       expect(await width("Bestand")).toBeCloseTo(8.5 * 16, -1);
-      expect(await width("Aktionen")).toBeCloseTo(7.5 * 16, -1);
-      // This list is read as a User: 62 rem of content less 46 rem of fixed columns leaves 16 rem for the name
-      // (an Admin has 12.5 rem).
-      expect(await width("Name")).toBeGreaterThanOrEqual(15 * 16);
+      expect(await width("Aktionen")).toBeCloseTo(11 * 16, -1);
+      // This list is read as a User: 62 rem of content less 49.5 rem of fixed columns leaves 12.5 rem for the name.
+      expect(await width("Name")).toBeGreaterThanOrEqual(12 * 16);
 
       // The "von" and "bis" filters stand one above the other, each as wide as the cell.
       const from = await page.getByRole("textbox", { name: "Filter VK von" }).boundingBox();

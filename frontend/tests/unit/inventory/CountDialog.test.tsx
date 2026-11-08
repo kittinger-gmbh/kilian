@@ -1,5 +1,5 @@
 // Red until T044: frontend/src/sections/inventory/CountDialog.tsx does not exist yet.
-// Contract (specs/006-inventur/contracts/ui-routes.md "Count dialog", research R6, R9; T039).
+// Contract (specs/007-inventur/contracts/ui-routes.md "Count dialog", research R6, R9; T039).
 //
 // API the implementer provides (named export `CountDialog`, frontend/src/sections/inventory/CountDialog.tsx):
 //   CountDialogProps {

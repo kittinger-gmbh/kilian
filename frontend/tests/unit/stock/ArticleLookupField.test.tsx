@@ -26,7 +26,7 @@ import {
 //   - an EAN with a wrong check digit (`invalidEan`) → inline "{input} ist keine gültige EAN.", no prompt, text kept.
 //   - an article number of another vendor (text result with `otherVendor`) → inline error with link, no preview, no prompt.
 
-// Camera (feature 006, US7; contracts/ui-routes.md "Camera scanner", research R17): the field renders
+// Camera (feature 007, US7; contracts/ui-routes.md "Camera scanner", research R17): the field renders
 // CameraScanButton in mode "once". The camera module is replaced by this stub with the same props: "Mit Kamera
 // scannen" opens a dialog "Kamera-Scanner" whose "Code 4006381333931 erkennen" delivers the code (onCode) and closes
 // it (onClose("code")). The real dialog is covered by tests/unit/camera.

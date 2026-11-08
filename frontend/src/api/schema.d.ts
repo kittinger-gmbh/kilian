@@ -36,6 +36,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/label-prints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Print labels for one or more articles as one job and wait for the outcome */
+        post: operations["createLabelPrint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client-errors": {
         parameters: {
             query?: never;
@@ -688,6 +705,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/label-connector/negotiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Web PubSub client URL for the connector */
+        get: operations["negotiateLabelConnector"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/label-connector/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Take a pending job and get its label images (single use) */
+        get: operations["fetchLabelJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/label-connector/jobs/{id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report the outcome of a fetched job */
+        post: operations["reportLabelJobResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory-runs": {
         parameters: {
             query?: never;
@@ -1004,6 +1072,7 @@ export interface components {
         ArticleEan: {
             ean: string;
             isCustom: boolean;
+            isMain: boolean;
         };
         ArticleInput: {
             name: null | string;
@@ -1020,6 +1089,7 @@ export interface components {
             valuation?: null | number | string;
             eans: string[];
             generateCustomEan?: boolean;
+            mainEan?: null | string;
         };
         ArticleLookupResult: {
             kind: string;
@@ -1176,6 +1246,16 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
         };
+        ConnectorJobResult: {
+            /** @enum {string} */
+            outcome: "sent" | "failed";
+            /** @enum {string} */
+            reason?: "printerOffline" | "printerPaused" | "paperOut" | "printerError";
+        };
+        ConnectorNegotiation: {
+            /** Format: uri */
+            url: string;
+        };
         /** @enum {string} */
         CorrectionDirection: "both" | "increase" | "decrease";
         CurrentUser: {
@@ -1252,7 +1332,7 @@ export interface components {
         FixedKind: "purchase" | "sale" | "transfer" | "reversal" | "inventory" | null;
         HistoryChange: {
             /** @enum {string} */
-            field: "name" | "calculationFactor" | "isActive" | "percentage" | "accountNumber" | "taxRate" | "parent" | "proceedsAccount";
+            field: "name" | "calculationFactor" | "isActive" | "percentage" | "accountNumber" | "taxRate" | "parent" | "proceedsAccount" | "mainEan";
             old: null | boolean | number | string | Record<string, never>;
             new: null | boolean | number | string | Record<string, never>;
         };
@@ -1433,11 +1513,48 @@ export interface components {
         };
         /** @enum {string} */
         InventoryStatus: "open" | "closed" | "booked";
+        LabelJobDocument: {
+            format: {
+                widthMm: number;
+                heightMm: number;
+                dpi: number;
+            };
+            labels: {
+                copies: number;
+                /** @description Binary PBM (P4), 300 x 300 px, 1 = black; base64 */
+                image: string;
+            }[];
+        };
+        LabelPrintRefusal: components["schemas"]["ProblemDetails"] & {
+            /** @enum {string} */
+            code: "articleNotFound" | "noEan" | "priceTooHigh" | "jobIdReused";
+            /** Format: uuid */
+            articleId?: string;
+        };
+        LabelPrintRequest: {
+            /** Format: uuid */
+            jobId: string;
+            items: {
+                /** Format: uuid */
+                articleId: string;
+                /** Format: int32 */
+                count: number | string;
+            }[];
+        };
+        LabelPrintResult: {
+            outcome: string;
+            reason?: null | string;
+            /** Format: int32 */
+            articleCount: number | string;
+            /** Format: int32 */
+            labelCount: number | string;
+        };
         LineArticle: {
             /** Format: uuid */
             id: string;
             name: string;
             isActive: boolean;
+            mainEan: null | string;
         };
         LineCountResponse: {
             /** Format: uuid */
@@ -1460,6 +1577,7 @@ export interface components {
             categoryDisplayName?: string;
             isActive: boolean;
             eans: string[];
+            mainEan: null | string;
             stockTotal: components["schemas"]["Quantity"];
             stockAtLocation?: components["schemas"]["Quantity"];
         };
@@ -1550,7 +1668,7 @@ export interface components {
             count: number | string;
         };
         /** @enum {string} */
-        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage";
+        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -1897,6 +2015,89 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
+            };
+        };
+    };
+    createLabelPrint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelPrintResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["LabelPrintRefusal"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["LabelPrintRefusal"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5944,6 +6145,165 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
+            };
+        };
+    };
+    negotiateLabelConnector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorNegotiation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    fetchLabelJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelJobDocument"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reportLabelJobResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorJobResult"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -82,7 +82,7 @@ difference.
 | `Counted` | `decimal(9,3)` | "Gezählt" and "Bestand neu" |
 | `CountedValue` | `decimal(12,2)` | Σ quantity × valuation of the article's entries |
 | `Change` | `decimal(9,3)` | `Counted − StockBefore`; a ledger row exists exactly when it is not 0 |
-| `Eans` | `varchar(279)`, default `''` | Snapshot of the article's EANs (at most 20 of 13 digits) in ordinal order, joined by `,`; empty for rows written before the column existed |
+| `Eans` | `varchar(279)`, default `''` | Snapshot of the article's EANs (at most 20 of 13 digits) main EAN first, then in the order added, joined by `,`; empty for rows written before the column existed |
 
 ## InventoryBookingLineValuation (`InventoryBookingLineValuations`)
 

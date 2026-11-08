@@ -416,6 +416,45 @@ describe("Delivery editor (US2)", () => {
     await waitFor(() => expect(document.activeElement).toBe(count));
   });
 
+  it("?addArticle takes the main EAN of the new article, so its labels can be printed", async () => {
+    const candle = articleRef(CANDLE, "Stumpenkerze rot");
+    serve({
+      draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 2]])]),
+      article: {
+        id: PAPER,
+        name: "Geschenkpapier",
+        vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
+        isActive: true,
+        eans: [{ ean: "4006381333931", isMain: true, isCustom: false }],
+        etag: '"a1"',
+      },
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}?addArticle=${PAPER}`, {
+      ...user,
+      permissions: [...user.permissions, "labels.print"] as CurrentUser["permissions"],
+    });
+
+    const print = await screen.findByRole("button", {
+      name: "Etiketten drucken für „Geschenkpapier“",
+    });
+    expect(print.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("offers Alle Etiketten drucken on a draft, disabled while no line has an EAN", async () => {
+    const printer = {
+      ...user,
+      permissions: [...user.permissions, "labels.print"] as CurrentUser["permissions"],
+    };
+    const candle = { ...articleRef(CANDLE, "Stumpenkerze rot"), mainEan: "4006381333931" };
+    serve({ draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 2]])]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, printer);
+
+    const action = await screen.findByRole("button", { name: "Alle Etiketten drucken" });
+    expect((action as HTMLButtonElement).disabled).toBe(false);
+    await userEvent.click(action);
+    expect(await screen.findByRole("dialog", { name: "Alle Etiketten drucken" })).toBeTruthy();
+  });
+
   it("on phones the lines are cards, not a table", async () => {
     const candle = articleRef(CANDLE, "Stumpenkerze rot");
     setViewport(true);

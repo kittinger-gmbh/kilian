@@ -624,7 +624,145 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
         var second = InsertLine(movement, 1, InsertArticle(vendor, category), quantity: null);
         Assert.Contains(Fails(() => Run("UPDATE StockMovementLines SET Quantity = 100000 WHERE Id = @id", ("@id", second))).Number, new[] { CheckViolation, ArithmeticOverflow });
     }
-    // ---- Inventory (feature 006, data-model.md) ----
+
+    // ---- Label printing (feature 006, data-model.md) ----
+
+    private (string Type, bool Nullable) ColumnShape(string table, string column)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT t.name, c.is_nullable FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id " +
+            "WHERE c.object_id = OBJECT_ID(@table) AND c.name = @column";
+        command.Parameters.AddWithValue("@table", table);
+        command.Parameters.AddWithValue("@column", column);
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read(), $"Column {table}.{column} does not exist.");
+        return (reader.GetString(0), reader.GetBoolean(1));
+    }
+
+    [Theory]
+    [InlineData("ArticleEans", "IsMain", "bit", false)]
+    [InlineData("ArticleEans", "AddedOrder", "bigint", false)]
+    [InlineData("LabelPrintJobs", "Id", "uniqueidentifier", false)]
+    [InlineData("LabelPrintJobs", "CreatedAt", "datetimeoffset", false)]
+    [InlineData("LabelPrintJobs", "ActorId", "nvarchar", false)]
+    [InlineData("LabelPrintJobs", "Items", "nvarchar", false)]
+    [InlineData("LabelPrintJobs", "ItemsHash", "binary", false)]
+    [InlineData("LabelPrintJobs", "ArticleCount", "int", false)]
+    [InlineData("LabelPrintJobs", "LabelCount", "int", false)]
+    [InlineData("LabelPrintJobs", "Status", "tinyint", false)]
+    [InlineData("LabelPrintJobs", "Reason", "varchar", true)]
+    [InlineData("LabelPrintJobs", "FetchedAt", "datetimeoffset", true)]
+    [InlineData("LabelPrintJobs", "CompletedAt", "datetimeoffset", true)]
+    public void LabelPrintingColumns_HaveTheDocumentedTypeAndNullability(string table, string column, string type, bool nullable)
+    {
+        Assert.Equal((type, nullable), ColumnShape(table, column));
+    }
+
+    [Fact]
+    public void ArticleEanIsMain_DefaultsToFalse()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        InsertEan(article, "4006381333931");
+
+        Assert.False(Scalar<bool>("SELECT IsMain FROM ArticleEans WHERE Ean = @e", ("@e", "4006381333931")));
+    }
+
+    [Fact]
+    public void ArticleEanOneMain_SecondMainForTheSameArticleFails_OtherArticlesMayHaveOne()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var one = InsertArticle(vendor, category);
+        var two = InsertArticle(vendor, category);
+        Run("INSERT INTO ArticleEans (Ean, ArticleId, IsMain) VALUES (@e, @a, 1)", ("@e", "4006381333948"), ("@a", one));
+        Run("INSERT INTO ArticleEans (Ean, ArticleId, IsMain) VALUES (@e, @a, 1)", ("@e", "55667788"), ("@a", two));
+
+        var exception = Fails(() => Run("INSERT INTO ArticleEans (Ean, ArticleId, IsMain) VALUES (@e, @a, 1)", ("@e", "0036000291452"), ("@a", one)));
+
+        Assert.Equal(UniqueIndexViolation, exception.Number);
+        Assert.Contains("UX_ArticleEans_OneMain", exception.Message);
+    }
+
+    [Fact]
+    public void ArticleEanOneMain_IndexIsFilteredOnIsMain()
+    {
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('ArticleEans') AND name = 'UX_ArticleEans_OneMain' AND is_unique = 1 AND has_filter = 1 AND filter_definition LIKE '%IsMain%=%1%'"));
+    }
+
+    [Fact]
+    public void ArticleEanAddedOrder_DefaultsToTheSequence_AndIncreasesOnInsert()
+    {
+        var (vendor, category) = InsertArticleParents();
+        var article = InsertArticle(vendor, category);
+        InsertEan(article, "4006381333949");
+        InsertEan(article, "44444441");
+
+        var first = Scalar<long>("SELECT AddedOrder FROM ArticleEans WHERE Ean = @e", ("@e", "4006381333949"));
+        var second = Scalar<long>("SELECT AddedOrder FROM ArticleEans WHERE Ean = @e", ("@e", "44444441"));
+        Assert.True(second > first);
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.default_constraints dc JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id " +
+            "WHERE dc.parent_object_id = OBJECT_ID('ArticleEans') AND c.name = 'AddedOrder' AND dc.definition LIKE '%ArticleEanOrder%'"));
+    }
+
+    [Fact]
+    public void ArticleEanOrder_IsANoCacheSequenceThatDoesNotCycle()
+    {
+        Assert.Equal(1, Scalar<int>("SELECT CONVERT(int, start_value) FROM sys.sequences WHERE name = 'ArticleEanOrder'"));
+        Assert.Equal(1, Scalar<int>("SELECT CONVERT(int, increment) FROM sys.sequences WHERE name = 'ArticleEanOrder'"));
+        Assert.Equal("bigint", Scalar<string>("SELECT TYPE_NAME(system_type_id) FROM sys.sequences WHERE name = 'ArticleEanOrder'"));
+        Assert.False(Scalar<bool>("SELECT is_cycling FROM sys.sequences WHERE name = 'ArticleEanOrder'"));
+        Assert.False(Scalar<bool>("SELECT is_cached FROM sys.sequences WHERE name = 'ArticleEanOrder'"));
+    }
+
+    [Fact]
+    public void ArticleEanAddedOrder_HasTheArticleIndex()
+    {
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id " +
+            "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
+            "WHERE i.object_id = OBJECT_ID('ArticleEans') AND i.name = 'IX_ArticleEans_ArticleId_AddedOrder' AND ic.key_ordinal = 2 AND c.name = 'AddedOrder'"));
+    }
+
+    private void InsertPrintJob(int articleCount = 1, int labelCount = 1, byte status = 0) =>
+        Run(
+            "INSERT INTO LabelPrintJobs (Id, CreatedAt, ActorId, Items, ItemsHash, ArticleCount, LabelCount, Status) " +
+            "VALUES (@id, SYSDATETIMEOFFSET(), 'actor-1', N'[]', @hash, @a, @l, @s)",
+            ("@id", Guid.NewGuid()), ("@hash", new byte[32]), ("@a", articleCount), ("@l", labelCount), ("@s", status));
+
+    [Fact]
+    public void LabelPrintJobs_CountBoundariesAndStatusRangeAreAccepted()
+    {
+        InsertPrintJob(articleCount: 1, labelCount: 1, status: 0);
+        InsertPrintJob(articleCount: 500, labelCount: 25000, status: 4);
+    }
+
+    [Theory]
+    [InlineData(0, 1, (byte)0)]
+    [InlineData(501, 1, (byte)0)]
+    [InlineData(1, 0, (byte)0)]
+    [InlineData(1, 25001, (byte)0)]
+    [InlineData(1, 1, (byte)5)]
+    public void LabelPrintJobs_OutsideTheChecks_IsRefused(int articleCount, int labelCount, byte status)
+    {
+        var exception = Fails(() => InsertPrintJob(articleCount, labelCount, status));
+
+        Assert.Equal(CheckViolation, exception.Number);
+    }
+
+    [Fact]
+    public void LabelPrintJobs_HasTheCreatedAtIndex()
+    {
+        Assert.Equal(1, Scalar<int>(
+            "SELECT COUNT(*) FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id " +
+            "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
+            "WHERE i.object_id = OBJECT_ID('LabelPrintJobs') AND i.name = 'IX_LabelPrintJobs_CreatedAt' AND c.name = 'CreatedAt'"));
+    }
+
+    // ---- Inventory (feature 007, data-model.md) ----
 
     /// <summary>The fixed reason "Inventur" (<c>FixedKind = 5</c>), seeded by the migration.</summary>
     private static readonly Guid InventoryReasonId = Guid.Parse("00000000-0000-7000-8000-000000000005");

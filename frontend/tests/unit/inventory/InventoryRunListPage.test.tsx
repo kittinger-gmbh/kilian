@@ -12,7 +12,7 @@ import { SessionContext, type CurrentUser } from "../../../src/session/sessionCo
 import { chooseOption } from "../selectHelpers";
 import { setViewport } from "../shellTestUtils";
 
-// Contract (specs/006-inventur/contracts/ui-routes.md, "Run list"):
+// Contract (specs/007-inventur/contracts/ui-routes.md, "Run list"):
 //   - Admin (`inventory.manage`) sees all runs; columns Stichtag, Lagerort, Artikel, Inventurwert, Status, Aktionen.
 //   - Status texts "Offen", "Geschlossen", "Ausgebucht". The name of a row action names the run:
 //     "Inventur {Lagerort} zum {dd.MM.yyyy}".

@@ -5,7 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
 
-// Feature 006, US7 Independent Test: a User counts and receives goods with the phone camera (spec US7). Runs in the
+// Feature 007, US7 Independent Test: a User counts and receives goods with the phone camera (spec US7). Runs in the
 // "camera" project only (playwright.config.ts): Chromium plays the fixture clip fixtures/ean13.y4m, a 10-frame EAN-13
 // of 4006381333931, as its camera, and the camera permission is granted. The E2E container with the test-auth adapter
 // (research R15) is used; the persona comes from `?as=user|admin`.

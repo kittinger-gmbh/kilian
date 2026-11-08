@@ -101,10 +101,12 @@ interface FormValues {
   /** Only meaningful when `sellingTouched`; otherwise the field shows the suggestion. */
   sellingText: string;
   sellingTouched: boolean;
-  /** The optional valuation ("Bewertung", feature 006); empty when none is stored. */
+  /** The optional valuation ("Bewertung", feature 007); empty when none is stored. */
   valuationText: string;
   eans: string[];
   generateCustomEan: boolean;
+  /** The checked main EAN; null for an empty list (the field resolves it otherwise). */
+  mainEan: string | null;
 }
 
 const EMPTY: FormValues = {
@@ -118,6 +120,7 @@ const EMPTY: FormValues = {
   valuationText: "",
   eans: [],
   generateCustomEan: false,
+  mainEan: null,
 };
 
 const MAX_NAME_LENGTH = 200;
@@ -172,7 +175,7 @@ function parsePrice(text: string): { value: number } | { error: MessageKey } {
   return { value: parsed.value };
 }
 
-/** The valuation in euros, `null` when none is typed, or the message key for what is wrong with the text (feature 006). */
+/** The valuation in euros, `null` when none is typed, or the message key for what is wrong with the text (feature 007). */
 function parseValuation(text: string): { value: number | null } | { error: MessageKey } {
   if (text.trim() === "") return { value: null };
   const parsed = parseDecimal(text);
@@ -206,6 +209,9 @@ const EAN_CODES: Record<string, MessageKey> = {
 
 function mapEanErrors(serverErrors: Record<string, string[]>): EanFieldError | null {
   for (const [name, codes] of Object.entries(serverErrors)) {
+    if (name === "mainEan" && codes.includes("notInList")) {
+      return { kind: "text", key: "articles.ean.main.notInList" };
+    }
     if (name !== "eans" && !/^eans\[\d+\]$/.test(name)) continue;
     const key = codes.map((code) => EAN_CODES[code]).find(Boolean);
     if (key) return { kind: "text", key };
@@ -286,6 +292,7 @@ function valuesOf(article: ArticleDetails): FormValues {
         : centsText(article.valuation),
     eans: article.eans.map((ean) => ean.ean),
     generateCustomEan: false,
+    mainEan: (article.eans.find((ean) => ean.isMain) ?? article.eans[0])?.ean ?? null,
   };
 }
 
@@ -316,6 +323,7 @@ function CreateArticle() {
     name: presetName ?? "",
     manufacturerNumber: presetManufacturerNumber ?? "",
     eans: presetEan ? [normalise(presetEan)] : [],
+    mainEan: presetEan ? normalise(presetEan) : null,
   };
   const lists = useFormLists(api);
   const [message, setMessage] = useState<StatusMessage | null>(null);
@@ -606,6 +614,12 @@ function ArticleForm({
         valuation: valuation.value,
         eans: values.eans,
         generateCustomEan: values.generateCustomEan,
+        mainEan:
+          values.eans.length === 0
+            ? null
+            : values.mainEan !== null && values.eans.includes(values.mainEan)
+              ? values.mainEan
+              : values.eans[0]!,
       },
     };
   };
@@ -885,6 +899,7 @@ function ArticleForm({
         inputRef={eansRef}
         eans={values.eans}
         generateCustomEan={values.generateCustomEan}
+        mainEan={values.mainEan}
         serverError={eanError}
         onChange={(next) => {
           setEanError(null);

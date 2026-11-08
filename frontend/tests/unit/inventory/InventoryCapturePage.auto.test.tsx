@@ -1,5 +1,5 @@
 // Red until T036 (the capture page is still a placeholder). Contract for the implementation, as these tests define it
-// (specs/006-inventur/contracts/ui-routes.md "Capture page", research R10 and R11):
+// (specs/007-inventur/contracts/ui-routes.md "Capture page", research R10 and R11):
 //   - Route /inventur/:id renders InventoryCapturePage: the run is loaded with GET /api/inventory-runs/{id}, its
 //     entries with GET /api/inventory-runs/{id}/entries?page=n (25 per page, newest first, matchCount = all entries).
 //   - Field "EAN scannen oder eingeben" (hint "Enter übernimmt."), focused on load. Enter clears it at once and queues

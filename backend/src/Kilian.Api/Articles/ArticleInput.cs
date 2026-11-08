@@ -6,7 +6,8 @@ namespace Kilian.Api.Articles;
 
 /// <summary>
 /// Request body for creating an article. Validation returns error codes, not prose. The EAN list is normalised and checked entry by entry
-/// (<c>eans[i]</c>) and as a whole (<c>eans</c>).
+/// (<c>eans[i]</c>) and as a whole (<c>eans</c>). <c>mainEan</c> is optional: the EAN that becomes the article's main EAN; it must be in
+/// the list (<c>mainEan: notInList</c> otherwise).
 /// </summary>
 public sealed record ArticleInput(
     string? Name,
@@ -17,7 +18,8 @@ public sealed record ArticleInput(
     decimal? SellingPrice,
     decimal? Valuation,
     IReadOnlyList<string> Eans,
-    bool GenerateCustomEan)
+    bool GenerateCustomEan,
+    string? MainEan = null)
 {
     /// <summary>Most EANs one article can carry.</summary>
     public const int MaxEans = 20;
@@ -46,7 +48,8 @@ public sealed record ArticleInput(
             JsonBody.GetDecimal(root, "sellingPrice"),
             JsonBody.GetDecimal(root, "valuation"),
             ReadEans(root),
-            JsonBody.GetBoolean(root, "generateCustomEan") ?? false);
+            JsonBody.GetBoolean(root, "generateCustomEan") ?? false,
+            JsonBody.GetString(root, "mainEan"));
 
     /// <summary>Field name to error codes; empty when valid. At most one code per field.</summary>
     public IReadOnlyDictionary<string, string[]> Validate()
@@ -89,8 +92,12 @@ public sealed record ArticleInput(
         }
 
         ValidateEans(errors);
+        ValidateMainEan(errors);
         return errors;
     }
+
+    /// <summary>The normalised <c>mainEan</c>, or <c>null</c>; call after <see cref="Validate"/> found no error.</summary>
+    public string? NormalisedMainEan() => MainEan is null ? null : Ean.Normalise(MainEan).Ean;
 
     /// <summary>The normalised EANs in the order given; call after <see cref="Validate"/> found no error.</summary>
     public IReadOnlyList<string> NormalisedEans() => Eans.Select(e => Ean.Normalise(e).Ean!).ToList();
@@ -119,6 +126,28 @@ public sealed record ArticleInput(
         else if (seen.Count(Ean.IsCustom) + (GenerateCustomEan ? 1 : 0) > 1)
         {
             errors["eans"] = ["customLimit"];
+        }
+    }
+
+    /// <summary>
+    /// <c>mainEan</c> when given: normalised like an <c>eans</c> entry (<c>invalidFormat</c>, <c>invalidLength</c>, <c>invalidCheckDigit</c>),
+    /// then it must be in the list (<c>notInList</c>). Absent or <c>null</c> is valid.
+    /// </summary>
+    private void ValidateMainEan(Dictionary<string, string[]> errors)
+    {
+        if (MainEan is null)
+        {
+            return;
+        }
+
+        var result = Ean.Normalise(MainEan);
+        if (result.Error is { } error)
+        {
+            errors["mainEan"] = [error];
+        }
+        else if (!NormalisedEans().Contains(result.Ean!, StringComparer.Ordinal))
+        {
+            errors["mainEan"] = ["notInList"];
         }
     }
 

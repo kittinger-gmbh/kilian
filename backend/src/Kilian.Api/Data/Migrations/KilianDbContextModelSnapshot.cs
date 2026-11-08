@@ -22,6 +22,8 @@ namespace Kilian.Api.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("ArticleEanOrder");
+
             modelBuilder.HasSequence<int>("CustomEanNumbers")
                 .StartsAt(0L)
                 .HasMin(0L)
@@ -108,6 +110,11 @@ namespace Kilian.Api.Data.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(13)");
 
+                    b.Property<long>("AddedOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("NEXT VALUE FOR ArticleEanOrder");
+
                     b.Property<Guid>("ArticleId")
                         .HasColumnType("uniqueidentifier");
 
@@ -124,13 +131,24 @@ namespace Kilian.Api.Data.Migrations
                         .HasColumnType("bit")
                         .HasComputedColumnSql("CASE WHEN LEN([Ean]) = 13 AND LEFT([Ean], 7) = '2100000' THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END", true);
 
-                    b.HasKey("Ean");
+                    b.Property<bool>("IsMain")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
-                    b.HasIndex("ArticleId");
+                    b.HasKey("Ean");
 
                     b.HasIndex("ArticleId", "CustomSlot")
                         .IsUnique()
                         .HasDatabaseName("UX_ArticleEans_OneCustom");
+
+                    b.HasIndex(new[] { "ArticleId" }, "IX_ArticleEans_ArticleId");
+
+                    b.HasIndex(new[] { "ArticleId", "AddedOrder" }, "IX_ArticleEans_ArticleId_AddedOrder");
+
+                    b.HasIndex(new[] { "ArticleId" }, "UX_ArticleEans_OneMain")
+                        .IsUnique()
+                        .HasFilter("[IsMain] = 1");
 
                     b.ToTable("ArticleEans", null, t =>
                         {
@@ -470,6 +488,62 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("InventoryRuns", null, t =>
                         {
                             t.HasCheckConstraint("CK_InventoryRuns_BookedHasMovement", "([Status] = 3 AND [MovementId] IS NOT NULL AND [BookedAt] IS NOT NULL) OR ([Status] <> 3 AND [MovementId] IS NULL AND [BookedAt] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Labels.LabelPrintJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("ArticleCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("FetchedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Items")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("ItemsHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<int>("LabelCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_LabelPrintJobs_CreatedAt");
+
+                    b.ToTable("LabelPrintJobs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LabelPrintJobs_ArticleCount", "[ArticleCount] BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_LabelPrintJobs_LabelCount", "[LabelCount] BETWEEN 1 AND 25000");
+
+                            t.HasCheckConstraint("CK_LabelPrintJobs_Status", "[Status] BETWEEN 0 AND 4");
                         });
                 });
 

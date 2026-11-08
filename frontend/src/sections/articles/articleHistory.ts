@@ -6,6 +6,7 @@ import type {
 } from "../../components/HistoryList";
 import { t } from "../../i18n/de";
 import { formatEuro } from "./formatEuro";
+import { formatForDisplay } from "./ean";
 
 /** The EAN snapshot in an `ean` change: `old` or `new` of a Created, Changed or Deleted entry. */
 interface EanSnapshot {
@@ -24,8 +25,11 @@ export const articleHistoryFormat: HistoryFormat = {
     sellingPrice: t("articles.form.sellingPrice"),
     valuation: t("articles.form.valuation"),
     isActive: t("common.status"),
+    mainEan: t("articles.ean.main.label"),
   },
   formatValue: (field: string, value: HistoryValue): string => {
+    // The main EAN without a value (none before, or none now) reads as a dash.
+    if (field === "mainEan") return value === null ? "—" : formatForDisplay(String(value));
     if (value === null) return "";
     if (field === "isActive") {
       return t(value === true ? "common.status.active" : "common.status.inactive");

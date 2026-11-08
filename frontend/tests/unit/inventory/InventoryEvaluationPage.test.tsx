@@ -7,7 +7,7 @@ import { json, renderAt, text } from "../detailsTestUtils";
 import { chooseOption } from "../selectHelpers";
 import { setViewport } from "../shellTestUtils";
 
-// Contract (specs/006-inventur/contracts/ui-routes.md, "Evaluation page"; tasks T053):
+// Contract (specs/007-inventur/contracts/ui-routes.md, "Evaluation page"; tasks T053):
 //   - `/inventur/{id}/auswertung` (permission `inventory.view`), browser title "Auswertung {Inventur} – KILIAN".
 //   - Summary block (labelled group "Zusammenfassung", assumed name): "Artikel", "Gezählter Wert", "Bestandswert",
 //     "Wert der Differenzen", each "angezeigt / gesamt".

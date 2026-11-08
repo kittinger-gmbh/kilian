@@ -8,6 +8,8 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { useIsPhone } from "../../shell/useIsPhone";
+import { LabelPrintDialog } from "../labels/LabelPrintDialog";
+import { labelSuccessText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
 import { formatQuantity } from "../stock/formatQuantity";
 import { handedOver } from "./handedOver";
@@ -79,6 +81,8 @@ export function ArticleListPage() {
 
   const canEdit = hasPermission("articles.edit");
   const canDelete = hasPermission("articles.delete");
+  const canPrint = hasPermission("labels.print");
+  const [printingId, setPrintingId] = useState<string | null>(null);
 
   /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
   const confirmPending = async (): Promise<boolean> => {
@@ -227,6 +231,7 @@ export function ArticleListPage() {
             articles={data.items}
             mode="list"
             withDelete={canDelete}
+            withPrint={canPrint}
             busy={loading}
             filterRow={
               phone ? undefined : (
@@ -241,11 +246,18 @@ export function ArticleListPage() {
               )
             }
             renderActions={
-              canEdit
+              canEdit || canPrint
                 ? (article) => (
                     <ArticleActionButtons
                       article={article}
                       canDelete={canDelete}
+                      canEdit={canEdit}
+                      // The list rows do not carry the EAN: the dialog reads the article and says when it has none.
+                      print={
+                        canPrint
+                          ? { hasMainEan: true, onPrint: () => setPrintingId(article.id) }
+                          : undefined
+                      }
                       onAction={(kind) => setPending({ kind, article })}
                     />
                   )
@@ -280,6 +292,17 @@ export function ArticleListPage() {
         onCancel={() => setPending(null)}
         onConfirm={confirmPending}
       />
+      {printingId !== null && (
+        <LabelPrintDialog
+          articleId={printingId}
+          prefill={1}
+          onClose={() => setPrintingId(null)}
+          onPrinted={({ labelCount, articleName }) => {
+            setPrintingId(null);
+            setMessage({ tone: "success", text: labelSuccessText(labelCount, articleName) });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

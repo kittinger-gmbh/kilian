@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // Feature 005, US4 Independent Test: the stock of an article shows on its details page per location and in total, the
 // article list carries the column "Bestand" and the quick filter, and the advanced search filters by stock and location
@@ -110,9 +111,7 @@ interface Seed {
 /** A vendor, two locations and one article; then a finalized delivery of 2,5 at the first location (no UI needed). */
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   const account = await createAccount(
     request,
     headers,

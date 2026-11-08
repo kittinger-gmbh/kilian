@@ -243,7 +243,8 @@ public sealed class EvaluationTests : IClassFixture<KilianFactory>
             .ToArray();
         Assert.Equal([(4m, false, 3m, 12m), (6m, true, 1m, 6m), (2.5m, true, 3m, 7.5m)], groups);
         Assert.Equal(row.GetProperty("counted").GetDecimal(), groups.Sum(g => g.Item3));
-        Assert.Equal(new[] { eanA, eanB }.Order(StringComparer.Ordinal), row.GetProperty("article").GetProperty("eans").EnumerateArray().Select(e => e.GetString()));
+        // Main EAN first (the first one added), then in the order added.
+        Assert.Equal(new[] { eanB, eanA }, row.GetProperty("article").GetProperty("eans").EnumerateArray().Select(e => e.GetString()));
 
         var withoutEntries = RowOf(body, other);
         Assert.Empty(withoutEntries.GetProperty("valuations").EnumerateArray());

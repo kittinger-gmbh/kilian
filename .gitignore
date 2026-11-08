@@ -23,3 +23,6 @@ coverage/
 .env.*
 *.pem
 *.pfx
+
+# Local calibration output (dotnet test --filter LabelCalibration)
+artifacts/
