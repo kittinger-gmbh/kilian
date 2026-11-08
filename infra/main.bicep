@@ -51,6 +51,12 @@ param sqlServerlessMinVCores string = '0.5'
 param sqlServerlessMaxVCores int = 1
 param sqlAutoPauseDelayMinutes int = 60
 
+@description('Deploy the Web PubSub relay for label printing (006). Off by default; switch on per environment that has a connector.')
+param deployLabelRelay bool = false
+@description('Web PubSub SKU (006 research R2). Free_F1 costs nothing; check its availability for the region and subscription before enabling.')
+@allowed(['Free_F1', 'Standard_S1'])
+param labelRelaySku string = 'Free_F1'
+
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName
   scope: resourceGroup(sharedResourceGroupName)
@@ -94,6 +100,16 @@ module sql 'modules/sql.bicep' = {
   }
 }
 
+module labelRelay 'modules/webpubsub.bicep' = if (deployLabelRelay) {
+  name: 'webpubsub'
+  params: {
+    environmentName: environmentName
+    location: location
+    principalId: identity.properties.principalId
+    skuName: labelRelaySku
+  }
+}
+
 module app 'modules/containerapp.bicep' = {
   name: 'containerapp'
   dependsOn: [acrPull] // role must exist before the first image pull
@@ -114,6 +130,9 @@ module app 'modules/containerapp.bicep' = {
     cpu: cpu
     memory: memory
     customDomain: customDomain
+    // Empty without the relay: the app then runs with Relay = None (006 research R2).
+    labelRelayEndpoint: deployLabelRelay ? labelRelay!.outputs.endpoint : ''
+    labelRelayHub: deployLabelRelay ? labelRelay!.outputs.hubName : 'labels'
   }
 }
 
@@ -139,3 +158,4 @@ module budget 'modules/budget.bicep' = {
 
 output appName string = app.outputs.appName
 output fqdn string = app.outputs.fqdn
+output labelRelayEndpoint string = deployLabelRelay ? labelRelay!.outputs.endpoint : ''

@@ -258,7 +258,8 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
 
     if (desktop) {
       // The column widths of the contract (rem at the default 16 px): Lieferant 10, Kategorie 11, VK brutto 9 (the
-      // "von" and "bis" filters stacked), Bestand 8.5, Aktionen 7.5 without the delete action of Admins (11 with it).
+      // "von" and "bis" filters stacked), Bestand 8.5, Aktionen 11 for three buttons
+      // (Users with the print action). Four buttons (Admins who can print) wrap in two rows below 1280 px.
       // There is no column "Hersteller-Nr.": the number is the second line of the Lieferant cell.
       const width = async (name: string) =>
         (await page.getByRole("columnheader", { name, exact: true }).boundingBox())?.width ?? 0;
@@ -269,10 +270,9 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
       expect(await width("Kategorie")).toBeCloseTo(11 * 16, -1);
       expect(await width("VK brutto")).toBeCloseTo(9 * 16, -1);
       expect(await width("Bestand")).toBeCloseTo(8.5 * 16, -1);
-      expect(await width("Aktionen")).toBeCloseTo(7.5 * 16, -1);
-      // This list is read as a User: 62 rem of content less 46 rem of fixed columns leaves 16 rem for the name
-      // (an Admin has 12.5 rem).
-      expect(await width("Name")).toBeGreaterThanOrEqual(15 * 16);
+      expect(await width("Aktionen")).toBeCloseTo(11 * 16, -1);
+      // This list is read as a User: 62 rem of content less 49.5 rem of fixed columns leaves 12.5 rem for the name.
+      expect(await width("Name")).toBeGreaterThanOrEqual(12 * 16);
 
       // The "von" and "bis" filters stand one above the other, each as wide as the cell.
       const from = await page.getByRole("textbox", { name: "Filter VK von" }).boundingBox();

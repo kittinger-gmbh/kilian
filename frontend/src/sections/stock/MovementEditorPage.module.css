@@ -162,6 +162,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -171,6 +172,26 @@
   border-radius: 0.25rem;
   font: inherit;
   cursor: pointer;
+}
+
+/* Outline rust, like the same action on the details page. */
+.actions .printAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--color-brand);
+  background: transparent;
+  color: var(--color-brand);
+  font-weight: 600;
+}
+
+.actions .printAll:hover:not(:disabled) {
+  background: var(--color-brand-bg);
+}
+
+.actions .printAll:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .discard {
@@ -240,7 +261,7 @@
   }
 
   .actions button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
   }
 }
 

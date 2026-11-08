@@ -18,6 +18,15 @@ param cpu string = '0.25'
 param memory string = '0.5Gi'
 @description('Optional custom domain (prod). Needs DNS records first; see infra/env/prod.bicepparam.')
 param customDomain string = ''
+@description('Web PubSub endpoint for label printing (https://<name>.webpubsub.azure.com); empty when the relay is not deployed.')
+param labelRelayEndpoint string = ''
+param labelRelayHub string = 'labels'
+
+// Label printing settings only when the relay exists. Relay mode itself is code, never set here (CI guard).
+var labelSettings = empty(labelRelayEndpoint) ? [] : [
+  { name: 'LabelPrinting__WebPubSubEndpoint', value: labelRelayEndpoint }
+  { name: 'LabelPrinting__Hub', value: labelRelayHub }
+]
 
 resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: 'cae-kilian-${environmentName}'
@@ -83,13 +92,13 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             memory: memory
           }
           // Deliberately NOT set: ASPNETCORE_ENVIRONMENT=E2E and Testing__EnableTestAuth (research R15).
-          env: [
+          env: concat([
             { name: 'Auth__TenantId', value: tenantId }
             { name: 'Auth__ClientId', value: clientId }
             { name: 'ConnectionStrings__Kilian', value: sqlConnectionString }
             { name: 'RELEASE_VERSION', value: releaseVersion }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
-          ]
+          ], labelSettings)
           probes: [
             {
               type: 'Liveness'

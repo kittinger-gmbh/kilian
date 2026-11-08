@@ -8,6 +8,7 @@ using Kilian.Api.Stock;
 using Kilian.Api.Vendors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.OpenApi;
 
 namespace Kilian.Api.Articles;
@@ -308,7 +309,7 @@ public static class ArticleEndpoints
         // Articles are maintained by Users and Admins alike, so both see who changed them (spec assumption).
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), ArticleEanResponse.InOrder(article.Eans), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -341,6 +342,7 @@ public static class ArticleEndpoints
         var vendorId = input.VendorId!.Value;
         var categoryId = input.CategoryId!.Value;
         var eans = input.NormalisedEans();
+        var mainEan = input.NormalisedMainEan();
         var logger = loggers.CreateLogger(LogCategory);
 
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -398,7 +400,7 @@ public static class ArticleEndpoints
                 SellingPrice = input.SellingPrice!.Value,
             };
 
-            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
+            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
             {
                 return new CreateOutcome(null, null, eanRefusal);
             }
@@ -447,7 +449,7 @@ public static class ArticleEndpoints
 
         var (createdStamp, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, created.Id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, created.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), created.Eans.Select(ArticleEanResponse.From), createdStamp, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), ArticleEanResponse.InOrder(created.Eans), createdStamp, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/articles/{created.Id}", body);
     }
@@ -466,6 +468,7 @@ public static class ArticleEndpoints
         Article article,
         IReadOnlyList<string> eans,
         bool generateCustomEan,
+        string? mainEan,
         ILogger logger,
         HistoryEvent historyEvent,
         CancellationToken cancellationToken)
@@ -475,22 +478,10 @@ public static class ArticleEndpoints
             return EanAssigned(logger, historyEvent, owner);
         }
 
-        var wanted = eans.ToHashSet(StringComparer.Ordinal);
-        foreach (var removed in article.Eans.Where(e => !wanted.Contains(e.Ean)).ToList())
-        {
-            article.Eans.Remove(removed);
-            db.ArticleEans.Remove(removed);
-        }
-
-        var stored = article.Eans.Select(e => e.Ean).ToHashSet(StringComparer.Ordinal);
-        foreach (var ean in eans.Where(e => !stored.Contains(e)))
-        {
-            article.Eans.Add(new ArticleEan { Ean = ean });
-        }
-
+        string? custom = null;
         if (generateCustomEan)
         {
-            if (await CustomEans.NextAsync(db, cancellationToken) is not { } custom)
+            if (await CustomEans.NextAsync(db, cancellationToken) is not { } next)
             {
                 logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "customRangeExhausted");
                 return Results.Problem(
@@ -498,10 +489,66 @@ public static class ArticleEndpoints
                     extensions: new Dictionary<string, object?> { ["code"] = "customRangeExhausted" });
             }
 
-            article.Eans.Add(new ArticleEan { Ean = custom });
+            custom = next;
+        }
+
+        var wanted = eans.ToHashSet(StringComparer.Ordinal);
+        var kept = article.Eans.Where(e => wanted.Contains(e.Ean)).ToList();
+        var keptSet = kept.Select(e => e.Ean).ToHashSet(StringComparer.Ordinal);
+        var added = eans.Where(e => !keptSet.Contains(e)).ToList();
+        if (custom is not null)
+        {
+            added.Add(custom);
+        }
+
+        var currentMain = article.Eans.FirstOrDefault(e => e.IsMain);
+        var main = MainEan.Resolve(currentMain?.Ean, kept.Select(e => new StoredEan(e.Ean, e.AddedOrder)).ToList(), added, mainEan);
+        if (main.Error is { } mainError)
+        {
+            logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "mainEan:" + mainError);
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["mainEan"] = [mainError] });
+        }
+
+        foreach (var removed in article.Eans.Where(e => !wanted.Contains(e.Ean)).ToList())
+        {
+            article.Eans.Remove(removed);
+            db.ArticleEans.Remove(removed);
+        }
+
+        if (currentMain is not null && currentMain.Ean != main.MainEan)
+        {
+            // Clear the old flag in the database first, so the filtered unique index never sees two main EANs whatever order EF writes the rows in.
+            await db.ArticleEans.Where(e => e.ArticleId == article.Id && e.IsMain).ExecuteUpdateAsync(s => s.SetProperty(e => e.IsMain, false), cancellationToken);
+            if (db.Entry(currentMain).State != EntityState.Deleted)
+            {
+                currentMain.IsMain = false;
+                db.Entry(currentMain).Property(e => e.IsMain).OriginalValue = false;
+            }
+        }
+
+        foreach (var ean in added)
+        {
+            // EF inserts new rows sorted by key, not in list order; the order values are taken from the sequence here, in list order.
+            var order = await NextAddedOrderAsync(db, cancellationToken);
+            article.Eans.Add(new ArticleEan { Ean = ean, IsMain = ean == main.MainEan, AddedOrder = order });
+        }
+
+        foreach (var existing in kept.Where(e => e.Ean == main.MainEan && !e.IsMain))
+        {
+            existing.IsMain = true;
         }
 
         return null;
+    }
+
+    /// <summary>The next value of the sequence <c>ArticleEanOrder</c>, read on the context's connection and transaction (a sequence call cannot be composed into an EF query).</summary>
+    private static async Task<long> NextAddedOrderAsync(KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT NEXT VALUE FOR ArticleEanOrder";
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
     }
 
     /// <summary>The first of <paramref name="eans"/> (in list order) that an article other than <paramref name="ownId"/> already carries, with that article.</summary>
@@ -594,7 +641,7 @@ public static class ArticleEndpoints
         SellingPrice = article.SellingPrice,
         IsActive = article.IsActive,
         RowVersion = article.RowVersion,
-        Eans = article.Eans.Select(e => new ArticleEan { Ean = e.Ean, ArticleId = e.ArticleId }).ToList(),
+        Eans = article.Eans.Select(e => new ArticleEan { Ean = e.Ean, ArticleId = e.ArticleId, IsMain = e.IsMain, AddedOrder = e.AddedOrder }).ToList(),
     };
 
     /// <summary>Locks the article, rechecks the precondition against the locked row and loads vendor, category (with parent) and EANs; <c>null</c> article with a refusal otherwise.</summary>
@@ -638,7 +685,7 @@ public static class ArticleEndpoints
     {
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, article.Id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Eans.Select(ArticleEanResponse.From), created, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), ArticleEanResponse.InOrder(article.Eans), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -685,6 +732,7 @@ public static class ArticleEndpoints
         var vendorId = input.VendorId!.Value;
         var categoryId = input.CategoryId!.Value;
         var eans = input.NormalisedEans();
+        var mainEan = input.NormalisedMainEan();
         var logger = loggers.CreateLogger(LogCategory);
 
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -778,7 +826,7 @@ public static class ArticleEndpoints
             article.ManufacturerNumber = input.TrimmedManufacturerNumber;
             article.BuyingPrice = input.BuyingPrice!.Value;
             article.SellingPrice = input.SellingPrice!.Value;
-            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
+            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
             {
                 return new WriteOutcome(null, null, eanRefusal, false);
             }

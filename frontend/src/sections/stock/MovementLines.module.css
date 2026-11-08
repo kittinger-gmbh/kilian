@@ -38,6 +38,12 @@
   padding-top: 1.0625rem;
 }
 
+.table th.actionsPrint,
+.table td.actionsPrint {
+  width: 10.25rem;
+  padding-inline: 0.5rem;
+}
+
 .table th.actions,
 .table td.actions {
   width: 4.25rem;
@@ -129,6 +135,14 @@
   margin-top: 0.25rem;
 }
 
+/** The visible hint of a delivery line without a main EAN (section 3h): muted, 0.875 rem. */
+.noEanHint {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
 .messages p,
 .empty p {
   margin: 0;
@@ -212,4 +226,13 @@
   margin-top: 0.125rem;
   font-size: 0.8125rem;
   color: var(--color-text-muted);
+}
+
+.rowActions,
+.cardActions {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.25rem;
 }

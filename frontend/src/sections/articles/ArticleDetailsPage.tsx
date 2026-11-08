@@ -17,6 +17,8 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { useDetails } from "../../components/useDetails";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { LabelPrintDialog } from "../labels/LabelPrintDialog";
+import { labelSuccessText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
 import { ArticleMovements } from "./ArticleMovements";
 import {
@@ -69,6 +71,7 @@ export function ArticleDetailsPage() {
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
   const dismissMessage = useCallback(() => setMessage(null), []);
   const [pending, setPending] = useState<ArticleConfirmKind | null>(null);
+  const [printing, setPrinting] = useState(false);
   // The movements are read on the first expansion only.
   const [movementsOpened, setMovementsOpened] = useState(false);
 
@@ -152,19 +155,26 @@ export function ArticleDetailsPage() {
   const canEdit = hasPermission("articles.edit");
   const canDelete = hasPermission("articles.delete");
   const canViewMovements = hasPermission("stockMovements.view");
+  const canPrint = hasPermission("labels.print");
+  const hasMainEan = article.eans.some((ean) => ean.isMain);
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
       <BackLink fallback={LIST} />
       <DetailsHeader headingId={headingId} title={article.name} isActive={article.isActive}>
-        {canEdit && (
+        {(canEdit || canPrint) && (
           <ArticleActionButtons
             article={{ id, name: article.name, isActive: article.isActive }}
             canDelete={canDelete}
+            canEdit={canEdit}
             onAction={setPending}
+            print={canPrint ? { hasMainEan, onPrint: () => setPrinting(true) } : undefined}
           />
         )}
       </DetailsHeader>
+      {canPrint && !hasMainEan && (
+        <p className={articleStyles.muted}>{t("labels.unavailable.noEan")}</p>
+      )}
       <div className={articleStyles.groups}>
         <Group title={t("articles.details.group.article")}>
           <Terms
@@ -206,17 +216,26 @@ export function ArticleDetailsPage() {
             <p className={articleStyles.none}>{t("common.none")}</p>
           ) : (
             <ul className={articleStyles.eans}>
-              {article.eans.map((ean) => (
-                <li key={ean.ean}>
-                  {formatForDisplay(ean.ean)}
-                  {ean.isCustom && (
-                    <>
-                      {" "}
-                      <span className={styles.badge}>{t("articles.ean.custom")}</span>
-                    </>
-                  )}
-                </li>
-              ))}
+              {/* The main EAN first; the others keep the order they were added in (the sort is stable). */}
+              {[...article.eans]
+                .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+                .map((ean) => (
+                  <li key={ean.ean}>
+                    {formatForDisplay(ean.ean)}
+                    {ean.isMain && (
+                      <>
+                        {" "}
+                        <span className={styles.badge}>{t("articles.ean.main.badge")}</span>
+                      </>
+                    )}
+                    {ean.isCustom && (
+                      <>
+                        {" "}
+                        <span className={styles.badge}>{t("articles.ean.custom")}</span>
+                      </>
+                    )}
+                  </li>
+                ))}
             </ul>
           )}
         </Group>
@@ -251,6 +270,17 @@ export function ArticleDetailsPage() {
         onCancel={() => setPending(null)}
         onConfirm={confirmPending}
       />
+      {printing && (
+        <LabelPrintDialog
+          articleId={id}
+          prefill={1}
+          onClose={() => setPrinting(false)}
+          onPrinted={({ labelCount, articleName }) => {
+            setPrinting(false);
+            setMessage({ tone: "success", text: labelSuccessText(labelCount, articleName) });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

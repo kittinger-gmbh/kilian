@@ -16,8 +16,8 @@ public sealed record ReasonRef(Guid Id, string Name, string? FixedKind);
 /// <summary>The <c>MovementRef</c> schema: another movement (the one this reverts, or the revert of this one).</summary>
 public sealed record MovementRef(Guid Id, string Type, string Status, DateTimeOffset CreatedAt);
 
-/// <summary>The <c>LineArticle</c> schema: the article of a line with its current state.</summary>
-public sealed record LineArticle(Guid Id, string Name, bool IsActive);
+/// <summary>The <c>LineArticle</c> schema: the article of a line with its current state, including its current main EAN (or none).</summary>
+public sealed record LineArticle(Guid Id, string Name, bool IsActive, string? MainEan);
 
 /// <summary>The <c>MovementStamp</c> schema: when and by whom (both roles see the person, spec assumption).</summary>
 public sealed record MovementStamp(DateTimeOffset At, string By);
@@ -141,7 +141,12 @@ public sealed record MovementResponse(
 
         var articleIds = movement.Lines.Where(l => l.ArticleId is not null).Select(l => l.ArticleId!.Value).Distinct().ToList();
         var articles = await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id))
-            .ToDictionaryAsync(a => a.Id, a => new LineArticle(a.Id, a.Name, a.IsActive), cancellationToken);
+            .Select(a => new LineArticle(
+                a.Id,
+                a.Name,
+                a.IsActive,
+                a.Eans.Where(e => e.IsMain).Select(e => e.Ean).FirstOrDefault()))
+            .ToDictionaryAsync(a => a.Id, cancellationToken);
 
         ReasonRef? reason = null;
         if (movement.ReasonId is { } reasonId)

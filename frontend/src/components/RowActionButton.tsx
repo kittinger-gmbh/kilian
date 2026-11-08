@@ -13,6 +13,8 @@ interface RowActionButtonProps {
   /** Unavailable: `aria-disabled`, still focusable, `disabledReason` as tooltip and description. */
   disabled?: boolean;
   disabledReason?: string;
+  /** A visible hint elsewhere on the page that describes the button (its `id`); replaces the hidden reason text. */
+  describedBy?: string;
 }
 
 /** 44x44 icon-only button; the tone colour is reinforced by the icon shape and the name. */
@@ -24,9 +26,12 @@ export function RowActionButton({
   buttonRef,
   disabled = false,
   disabledReason,
+  describedBy,
 }: RowActionButtonProps) {
   const reasonId = useId();
   const reason = disabled ? disabledReason : undefined;
+  // A visible hint is the description; without one the reason is read from a visually hidden span.
+  const description = describedBy ?? (reason ? reasonId : undefined);
   return (
     <>
       <button
@@ -37,13 +42,13 @@ export function RowActionButton({
         aria-label={label}
         title={reason ?? label}
         aria-disabled={disabled ? "true" : undefined}
-        aria-describedby={reason ? reasonId : undefined}
+        aria-describedby={description}
         data-disabled={disabled ? "true" : undefined}
         onClick={disabled ? undefined : onClick}
       >
         {icon}
       </button>
-      {reason && (
+      {reason && !describedBy && (
         <span id={reasonId} className={styles.visuallyHidden}>
           {reason}
         </span>

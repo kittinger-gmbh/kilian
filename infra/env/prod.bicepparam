@@ -19,6 +19,9 @@ param logDailyCapGb = '0.5'
 param budgetAmountEur = 10
 // Database (research R1): Basic 5 DTU / 2 GB, always on, 7-day point-in-time restore.
 param sqlTier = 'Basic'
+// Label printing relay (006): Azure Web PubSub Free_F1 (EUR 0). Switch on per environment with a shop connector;
+// check Free_F1 availability for the region and subscription first.
+param deployLabelRelay = false
 param deployAlerts = true
 
 // Custom domain with a free managed certificate. Two steps: (1) deploy with '' and create the DNS records
