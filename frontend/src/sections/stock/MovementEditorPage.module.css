@@ -162,6 +162,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -260,7 +261,7 @@
   }
 
   .actions button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
   }
 }
 
