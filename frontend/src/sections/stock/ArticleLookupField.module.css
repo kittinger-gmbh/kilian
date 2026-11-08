@@ -12,8 +12,11 @@
   gap: 0.5rem;
 }
 
+/* Basis and width 0: the input takes the free space but never reports its built-in width (about 20 characters) as
+   its minimum, which would widen the grid column of .field beyond a phone screen next to the camera and "Suchen". */
 .input {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   min-height: 44px;
   padding: 0 0.75rem;

@@ -1,4 +1,4 @@
-import { freeAccountNumber } from "./support/accounts";
+import { createTaxRate, freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
@@ -178,9 +178,7 @@ test.describe("Inventory US5: evaluation", () => {
    */
   async function seedEvaluation(request: APIRequestContext) {
     const headers = await adminHeaders(request);
-    const rate = await create(request, headers, "/api/tax-rates", {
-      percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-    });
+    const rate = await createTaxRate(request, headers);
     // The proceeds account numbers are shared with parallel tests: retry on a clash.
     let account: { id: string } | undefined;
     for (let attempt = 0; attempt < 30 && !account; attempt++) {
