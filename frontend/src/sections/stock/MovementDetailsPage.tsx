@@ -19,10 +19,11 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
 import { useSession } from "../../session/sessionContext";
+import { runName } from "../inventory/inventoryTexts";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
-import { movementName } from "./movementName";
-import type { LocationRef, MovementRef, StockMovement, StockMovementLine } from "./types";
+import { movementRefName, type MovementNameSource } from "./movementName";
+import type { LocationRef, StockMovement, StockMovementLine } from "./types";
 import styles from "./MovementDetailsPage.module.css";
 
 const LIST = "/start/lagerbewegungen";
@@ -39,14 +40,21 @@ function stampText(stamp: Stamp): string {
 const namesOf = (locations: readonly LocationRef[] | null | undefined) =>
   locations && locations.length > 0 ? locations.map((location) => location.name).join(", ") : "—";
 
-/** The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time. */
+/**
+ * The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time; an inventory booking is titled
+ * "Korrektur vom {effectiveAt}" by its effective time (feature 007, `movementRefName`).
+ */
 export function movementTitle(movement: StockMovement): string {
-  return movementName(movement.type, movement.created.at);
+  return movementRefName({
+    type: movement.type,
+    createdAt: movement.created.at,
+    effectiveAt: movement.effectiveAt,
+    inventoryRun: movement.inventoryRun,
+  });
 }
 
 /** The name of another movement (a revert link). */
-const refTitle = (ref: Pick<MovementRef, "type" | "createdAt">) =>
-  movementName(ref.type, ref.createdAt);
+const refTitle = (ref: MovementNameSource) => movementRefName(ref);
 
 /** The line total of a delivery: the sum of its counts over all locations. */
 const lineTotal = (line: StockMovementLine) =>
@@ -155,6 +163,8 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
     mainEan: line.article?.mainEan ?? null,
   }));
   const anyEan = printLines.some((line) => line.mainEan !== null);
+  // The evaluation of an inventory is for Admins (inventory.manage); other users read the name only.
+  const canEvaluate = hasPermission("inventory.manage");
 
   useEffect(() => {
     document.title = `${movementTitle(movement)} – KILIAN`;
@@ -311,6 +321,21 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
           </div>
         )}
       </dl>
+
+      {movement.inventoryRun && (
+        <p>
+          {canEvaluate ? (
+            <Link
+              to={`/inventur/${encodeURIComponent(movement.inventoryRun.id)}/auswertung`}
+              className={styles.link}
+            >
+              {t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })}
+            </Link>
+          ) : (
+            t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })
+          )}
+        </p>
+      )}
 
       <section className={styles.lines} aria-label={t("stock.lines.caption")}>
         <div className={styles.tableWrap}>

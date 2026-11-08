@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { createTaxRate } from "./support/accounts";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
@@ -106,9 +107,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await createTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";

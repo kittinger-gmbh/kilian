@@ -4,6 +4,7 @@ using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.Stock;
 using Kilian.Api.Vendors;
 using Microsoft.AspNetCore.Mvc;
@@ -152,7 +153,7 @@ public static class ArticleEndpoints
         new("buyingPriceTo", JsonSchemaType.Number, "Inclusive upper bound of the buying price."),
         new("ean", JsonSchemaType.String, "Contained in an EAN; each `?` is exactly one unknown digit. 1 to 13 digits or `?`."),
         new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
-        new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0) or `noStock` (total stock 0)."),
+        new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0), `noStock` (total stock 0) or `negative` (total stock below 0)."),
         new("stockLocationId", JsonSchemaType.String, "Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item."),
         new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
     ];
@@ -278,6 +279,7 @@ public static class ArticleEndpoints
         {
             ArticleStockFilter.InStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) > 0),
             ArticleStockFilter.NoStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) == 0),
+            ArticleStockFilter.Negative => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) < 0),
             _ => articles,
         };
 
@@ -309,7 +311,7 @@ public static class ArticleEndpoints
         // Articles are maintained by Users and Admins alike, so both see who changed them (spec assumption).
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), ArticleEanResponse.InOrder(article.Eans), created, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Valuation, ArticleEanResponse.InOrder(article.Eans), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -398,6 +400,7 @@ public static class ArticleEndpoints
                 Category = category,
                 BuyingPrice = input.BuyingPrice!.Value,
                 SellingPrice = input.SellingPrice!.Value,
+                Valuation = input.Valuation,
             };
 
             if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
@@ -449,7 +452,7 @@ public static class ArticleEndpoints
 
         var (createdStamp, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, created.Id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, created.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), ArticleEanResponse.InOrder(created.Eans), createdStamp, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(created, stock.Total), created.Valuation, ArticleEanResponse.InOrder(created.Eans), createdStamp, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Created($"/api/articles/{created.Id}", body);
     }
@@ -566,6 +569,22 @@ public static class ArticleEndpoints
         return eans.Select(ean => owners.FirstOrDefault(o => o.Ean == ean)).FirstOrDefault(o => o is not null);
     }
 
+    /// <summary>
+    /// The refusal of a delete while the article is referred to: finalized movements (<c>hasStockMovements</c>) first, then count entries
+    /// of inventory runs (<c>hasInventoryEntries</c>). <c>null</c> when nothing refers to it.
+    /// </summary>
+    private static async Task<IResult?> ReferenceRefusal(KilianDbContext db, ILogger logger, Guid id, CancellationToken cancellationToken)
+    {
+        var movements = await MovementReferences.CountForArticle(db, id, cancellationToken);
+        if (movements > 0)
+        {
+            return HasStockMovements(logger, id, movements);
+        }
+
+        var entries = await db.InventoryEntries.AsNoTracking().CountAsync(e => e.ArticleId == id, cancellationToken);
+        return entries > 0 ? HasInventoryEntries(logger, id, entries) : null;
+    }
+
     /// <summary>409 <c>hasStockMovements</c> with the number of finalized movements that refer to the article (contract <c>ArticleRefusal</c>).</summary>
     private static IResult HasStockMovements(ILogger logger, Guid id, int count)
     {
@@ -573,6 +592,15 @@ public static class ArticleEndpoints
         return Results.Problem(
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["code"] = "hasStockMovements", ["count"] = count });
+    }
+
+    /// <summary>409 <c>hasInventoryEntries</c> with the number of count entries of inventory runs that refer to the article (contract <c>ArticleRefusal</c>).</summary>
+    private static IResult HasInventoryEntries(ILogger logger, Guid id, int count)
+    {
+        logger.LogInformation("Article {Id} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasInventoryEntries");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasInventoryEntries", ["count"] = count });
     }
 
     /// <summary>409 <c>hasStock</c> with the article's total stock (contract <c>ArticleRefusal</c>): deactivation refused.</summary>
@@ -628,7 +656,7 @@ public static class ArticleEndpoints
         await db.Articles.AsNoTracking().AnyAsync(a => a.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
 
     /// <summary>A detached copy for the history diff; the tracked entity is changed afterwards. Vendor, category (with parent) and EANs must be loaded.</summary>
-    private static Article Copy(Article article) => new()
+    internal static Article Copy(Article article) => new()
     {
         Id = article.Id,
         Name = article.Name,
@@ -639,6 +667,7 @@ public static class ArticleEndpoints
         Category = article.Category,
         BuyingPrice = article.BuyingPrice,
         SellingPrice = article.SellingPrice,
+        Valuation = article.Valuation,
         IsActive = article.IsActive,
         RowVersion = article.RowVersion,
         Eans = article.Eans.Select(e => new ArticleEan { Ean = e.Ean, ArticleId = e.ArticleId, IsMain = e.IsMain, AddedOrder = e.AddedOrder }).ToList(),
@@ -685,7 +714,7 @@ public static class ArticleEndpoints
     {
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Article, article.Id, showActor: true, cancellationToken);
         var stock = await ArticleStock.DetailsAsync(db, article.Id, cancellationToken);
-        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), ArticleEanResponse.InOrder(article.Eans), created, lastChanged, stock);
+        var body = ArticleDetails.From(ArticleResponse.From(article, stock.Total), article.Valuation, ArticleEanResponse.InOrder(article.Eans), created, lastChanged, stock);
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
     }
@@ -826,6 +855,7 @@ public static class ArticleEndpoints
             article.ManufacturerNumber = input.TrimmedManufacturerNumber;
             article.BuyingPrice = input.BuyingPrice!.Value;
             article.SellingPrice = input.SellingPrice!.Value;
+            article.Valuation = input.Valuation;
             if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
             {
                 return new WriteOutcome(null, null, eanRefusal, false);
@@ -844,6 +874,13 @@ public static class ArticleEndpoints
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
+
+                // A changed default valuation reaches the open inventory runs in the same transaction (inventory research R6).
+                if (Valuation.DefaultChanged(before, article))
+                {
+                    await Valuation.RevalueOpenRunsAsync(db, id, Valuation.DefaultFor(article).Value, cancellationToken);
+                }
+
                 await transaction.CommitAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
@@ -1012,12 +1049,12 @@ public static class ArticleEndpoints
                 return stale!;
             }
 
-            // Research R9: a ledger row of the article (any finalized movement) refuses the delete. The foreign key of the ledger is the
-            // backstop (see the catch below); the article lock above keeps a finalization of the article out until this ends.
-            var movements = await MovementReferences.CountForArticle(db, id, cancellationToken);
-            if (movements > 0)
+            // Research R9: a ledger row of the article (any finalized movement) refuses the delete, and so does a count entry of an inventory
+            // run (007, spec edge case). The foreign keys are the backstop (see the catch below); the article lock above keeps a finalization
+            // or a new entry of the article out until this ends.
+            if (await ReferenceRefusal(db, logger, id, cancellationToken) is { } referenced)
             {
-                return HasStockMovements(logger, id, movements);
+                return referenced;
             }
 
             db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ArticleHistory.Deleted(article)));
@@ -1034,15 +1071,14 @@ public static class ArticleEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
-                // A movement was finalized between the count and the delete: the foreign key refuses it and nothing is written.
+                // A movement was finalized or an entry counted between the check and the delete: the foreign key refuses it and nothing is written.
                 db.ChangeTracker.Clear();
-                var count = await MovementReferences.CountForArticle(db, id, cancellationToken);
-                if (count == 0)
+                if (await ReferenceRefusal(db, logger, id, cancellationToken) is { } raced)
                 {
-                    throw;
+                    return raced;
                 }
 
-                return HasStockMovements(logger, id, count);
+                throw;
             }
 
             logger.LogInformation("Article {Id} {Event}", id, HistoryEvent.Deleted);
@@ -1052,7 +1088,7 @@ public static class ArticleEndpoints
         return result;
     }
 
-    private static HistoryEntry NewEntry(
+    internal static HistoryEntry NewEntry(
         HttpContext context,
         ILoggerFactory loggers,
         TimeProvider time,

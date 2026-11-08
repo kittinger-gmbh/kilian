@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Link } from "react-router";
 import { RowActionButton } from "../../components/RowActionButton";
+import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { TrashIcon } from "../../components/Icons";
 import { t, type MessageKey } from "../../i18n/de";
 import { formatForDisplay, isCustom, normalise, validate, type EanValidation } from "./ean";
@@ -92,8 +93,9 @@ export function EanListField({
     onChange(next);
   };
 
-  const add = () => {
-    const text = draft.trim();
+  /** Adds what is typed (or a camera code); a refusal keeps the text in the field. */
+  const add = (typed: string = draft) => {
+    const text = typed.trim();
     if (text === "") return;
     const refuse = (key: MessageKey) => setClientError({ kind: "text", key });
     const check = validate(text);
@@ -160,6 +162,15 @@ export function EanListField({
             setClientError(null);
           }}
           onKeyDown={onKeyDown}
+        />
+        <CameraScanButton
+          mode="once"
+          onCode={(digits) => {
+            // The same path as typing the digits and pressing "Hinzufügen".
+            setDraft(digits);
+            add(digits);
+          }}
+          onClose={() => input.current?.focus()}
         />
         <button
           type="button"

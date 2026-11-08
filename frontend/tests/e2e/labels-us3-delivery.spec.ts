@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { createTaxRate } from "./support/accounts";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
@@ -128,9 +129,7 @@ interface Seed {
 /** One vendor, two locations and a category per test: a delivery of a finalized vendor cannot be deleted. */
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await createTaxRate(request, headers);
   const run = Math.random().toString(36).slice(2, 6);
   const account = await createAccount(
     request,

@@ -97,7 +97,8 @@ export function ArticleListPage() {
       result.kind !== "conflict" &&
       result.kind !== "gone" &&
       result.kind !== "hasStock" &&
-      result.kind !== "hasStockMovements"
+      result.kind !== "hasStockMovements" &&
+      result.kind !== "hasInventoryEntries"
     ) {
       return true;
     }
@@ -117,6 +118,14 @@ export function ArticleListPage() {
         tone: "error",
         text: t(
           result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
+          { name: article.name, count: result.count },
+        ),
+      });
+    } else if (result.kind === "hasInventoryEntries") {
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
           { name: article.name, count: result.count },
         ),
       });
@@ -157,6 +166,8 @@ export function ArticleListPage() {
         searchPlaceholder={t("articles.list.search.placeholder")}
         search={list.drafts.q}
         onSearchChange={(value) => list.setDraft("q", value)}
+        // A camera code is typed into the search, like the digits themselves.
+        onCode={(digits) => list.setDraft("q", digits)}
         showInactive={criteria.inactive === true}
         onShowInactiveChange={(value) => list.apply({ inactive: value || undefined })}
         addLabel={canEdit ? t("articles.add") : undefined}

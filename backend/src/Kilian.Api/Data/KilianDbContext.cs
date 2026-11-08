@@ -1,6 +1,7 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Categories;
 using Kilian.Api.History;
+using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.ProceedsAccounts;
@@ -43,6 +44,12 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
     public DbSet<StockMovementLineCount> StockMovementLineCounts => Set<StockMovementLineCount>();
 
     public DbSet<StockEntry> StockEntries => Set<StockEntry>();
+
+    public DbSet<InventoryRun> InventoryRuns => Set<InventoryRun>();
+
+    public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
+
+    public DbSet<InventoryBookingLine> InventoryBookingLines => Set<InventoryBookingLine>();
 
     public DbSet<HistoryEntry> HistoryEntries => Set<HistoryEntry>();
 
@@ -121,6 +128,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             article.Property(a => a.Name).HasMaxLength(Article.NameMaxLength).UseCollation(NameCollation).IsRequired();
             article.Property(a => a.BuyingPrice).HasPrecision(7, 2);
             article.Property(a => a.SellingPrice).HasPrecision(7, 2);
+            article.Property(a => a.Valuation).HasPrecision(7, 2);
             article.Property(a => a.RowVersion).IsRowVersion();
             article.Property(a => a.ManufacturerNumber).HasMaxLength(Article.ManufacturerNumberMaxLength).UseCollation(NameCollation);
             article.HasIndex("ArticleNumber").IsUnique();
@@ -179,7 +187,8 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 new { Id = MovementReason.PurchaseId, Name = "Einkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Purchase, CorrectionDirection = CorrectionDirection.Both },
                 new { Id = MovementReason.SaleId, Name = "Verkauf", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Sale, CorrectionDirection = CorrectionDirection.Both },
                 new { Id = MovementReason.TransferId, Name = "Umlagerung", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Transfer, CorrectionDirection = CorrectionDirection.Both },
-                new { Id = MovementReason.ReversalId, Name = "Storno", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Reversal, CorrectionDirection = CorrectionDirection.Both });
+                new { Id = MovementReason.ReversalId, Name = "Storno", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Reversal, CorrectionDirection = CorrectionDirection.Both },
+                new { Id = MovementReason.InventoryId, Name = "Inventur", IsActive = true, FixedKind = (MovementReasonKind?)MovementReasonKind.Inventory, CorrectionDirection = CorrectionDirection.Both });
         });
 
         modelBuilder.Entity<StockMovement>(movement =>
@@ -202,7 +211,8 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             movement.Property(m => m.FinalizedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
             movement.Property(m => m.RowVersion).IsRowVersion();
             movement.HasIndex(m => m.RevertsMovementId).IsUnique().HasFilter("[RevertsMovementId] IS NOT NULL");
-            movement.HasIndex(m => new { m.Status, m.FinalizedAt, m.Id }).IsDescending(false, true, true);
+            movement.HasIndex(m => new { m.Status, m.EffectiveAt, m.Id }).IsDescending(false, true, true);
+            movement.HasIndex(m => m.InventoryRunId).IsUnique().HasFilter("[InventoryRunId] IS NOT NULL");
             movement.HasIndex(m => new { m.Status, m.LastChangedAt }).IsDescending(false, true);
             movement.HasIndex(m => m.VendorId);
             movement.HasIndex(m => m.ReasonId);
@@ -213,6 +223,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             movement.HasOne<StockLocation>().WithMany().HasForeignKey(m => m.SourceLocationId).OnDelete(DeleteBehavior.NoAction);
             movement.HasOne<StockLocation>().WithMany().HasForeignKey(m => m.DestinationLocationId).OnDelete(DeleteBehavior.NoAction);
             movement.HasOne<StockMovement>().WithMany().HasForeignKey(m => m.RevertsMovementId).OnDelete(DeleteBehavior.NoAction);
+            movement.HasOne<InventoryRun>().WithMany().HasForeignKey(m => m.InventoryRunId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<StockMovementLocation>(entry =>
@@ -255,9 +266,10 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             entry.HasKey(e => e.Id);
             entry.Property(e => e.Id).UseIdentityColumn();
             entry.Property(e => e.Delta).HasPrecision(8, 3);
+            entry.Property(e => e.EffectiveAt).HasDefaultValueSql("SYSUTCDATETIME()");
             entry.HasIndex(e => e.MovementId);
             entry.HasIndex(e => new { e.ArticleId, e.LocationId }).IncludeProperties(e => e.Delta);
-            entry.HasIndex(e => new { e.LocationId, e.ArticleId }).IncludeProperties(e => e.Delta);
+            entry.HasIndex(e => new { e.LocationId, e.ArticleId, e.EffectiveAt }).IncludeProperties(e => e.Delta);
             entry.HasOne<StockMovement>().WithMany().HasForeignKey(e => e.MovementId).OnDelete(DeleteBehavior.NoAction);
             entry.HasOne<Article>().WithMany().HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.NoAction);
             entry.HasOne<StockLocation>().WithMany().HasForeignKey(e => e.LocationId).OnDelete(DeleteBehavior.NoAction);
@@ -279,6 +291,79 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             job.Property(j => j.Status).HasConversion<byte>();
             job.Property(j => j.Reason).HasMaxLength(32).IsUnicode(false);
             job.HasIndex(j => j.CreatedAt).HasDatabaseName("IX_LabelPrintJobs_CreatedAt");
+        });
+
+        modelBuilder.Entity<InventoryRun>(run =>
+        {
+            run.ToTable("InventoryRuns", table => table.HasCheckConstraint(
+                "CK_InventoryRuns_BookedHasMovement",
+                "([Status] = 3 AND [MovementId] IS NOT NULL AND [BookedAt] IS NOT NULL) OR ([Status] <> 3 AND [MovementId] IS NULL AND [BookedAt] IS NULL)"));
+            run.HasKey(r => r.Id);
+            run.Property(r => r.Id).ValueGeneratedNever();
+            run.Property(r => r.InventoryDate).HasColumnType("date");
+            run.Property(r => r.Status).HasConversion<byte>().HasColumnType("tinyint");
+            run.Property(r => r.CreatedById).HasMaxLength(InventoryRun.CreatedByIdMaxLength).IsRequired();
+            run.Property(r => r.CreatedByName).HasMaxLength(InventoryRun.CreatedByNameMaxLength).IsRequired();
+            run.Property(r => r.LastChangedById).HasMaxLength(InventoryRun.CreatedByIdMaxLength).IsRequired();
+            run.Property(r => r.LastChangedByName).HasMaxLength(InventoryRun.CreatedByNameMaxLength).IsRequired();
+            run.Property(r => r.BookedByName).HasMaxLength(InventoryRun.CreatedByNameMaxLength);
+            run.Property(r => r.RowVersion).IsRowVersion();
+            run.HasIndex(r => r.LocationId).IsUnique().HasFilter("[Status] <> 3").HasDatabaseName("UX_InventoryRuns_OneUnbookedPerLocation");
+            run.HasIndex(r => new { r.Status, r.InventoryDate }).IsDescending(false, true);
+            run.HasIndex(r => new { r.LocationId, r.Status, r.InventoryDate }).IsDescending(false, false, true);
+            run.HasOne<StockLocation>().WithMany().HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.NoAction);
+            run.HasOne<StockMovement>().WithMany().HasForeignKey(r => r.MovementId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<InventoryEntry>(entry =>
+        {
+            entry.ToTable("InventoryEntries", table =>
+            {
+                table.HasCheckConstraint("CK_InventoryEntries_Quantity", "[Quantity] > 0");
+                table.HasCheckConstraint("CK_InventoryEntries_Valuation", "[Valuation] >= 0");
+            });
+            entry.HasKey(e => e.Id);
+            entry.Property(e => e.Id).ValueGeneratedNever();
+            entry.Property(e => e.Quantity).HasPrecision(8, 3);
+            entry.Property(e => e.Valuation).HasPrecision(7, 2);
+            entry.Property(e => e.CreatedById).HasMaxLength(InventoryRun.CreatedByIdMaxLength).IsRequired();
+            entry.Property(e => e.CreatedByName).HasMaxLength(InventoryRun.CreatedByNameMaxLength).IsRequired();
+            entry.Property(e => e.LastChangedById).HasMaxLength(InventoryRun.CreatedByIdMaxLength).IsRequired();
+            entry.Property(e => e.LastChangedByName).HasMaxLength(InventoryRun.CreatedByNameMaxLength).IsRequired();
+            entry.Property(e => e.RowVersion).IsRowVersion();
+            entry.HasIndex(e => new { e.RunId, e.CreatedAt, e.Id }).IsDescending(false, true, true);
+            entry.HasIndex(e => new { e.RunId, e.ArticleId }).IncludeProperties(e => new { e.Quantity, e.Valuation });
+            entry.HasIndex(e => new { e.ArticleId, e.IsValuationAdjusted }).IncludeProperties(e => e.RunId);
+            entry.HasOne<InventoryRun>().WithMany().HasForeignKey(e => e.RunId).OnDelete(DeleteBehavior.Cascade);
+            entry.HasOne<Article>().WithMany().HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<InventoryBookingLine>(line =>
+        {
+            line.ToTable("InventoryBookingLines");
+            line.HasKey(l => new { l.RunId, l.ArticleId });
+            line.Property(l => l.ArticleName).HasMaxLength(InventoryBookingLine.ArticleNameMaxLength).IsRequired();
+            line.Property(l => l.ManufacturerNumber).HasMaxLength(InventoryBookingLine.ManufacturerNumberMaxLength);
+            line.Property(l => l.VendorName).HasMaxLength(InventoryBookingLine.VendorNameMaxLength).IsRequired();
+            line.Property(l => l.CalculationFactor).HasPrecision(3, 2);
+            line.Property(l => l.UnitValue).HasPrecision(7, 2);
+            line.Property(l => l.ValueBasis).HasConversion<byte>().HasColumnType("tinyint");
+            line.Property(l => l.StockBefore).HasPrecision(9, 3);
+            line.Property(l => l.Counted).HasPrecision(9, 3);
+            line.Property(l => l.CountedValue).HasPrecision(12, 2);
+            line.Property(l => l.Change).HasPrecision(9, 3);
+            line.Property(l => l.Eans).HasMaxLength(InventoryBookingLine.EansMaxLength).IsUnicode(false).IsRequired().HasDefaultValue("");
+            line.HasMany(l => l.Valuations).WithOne().HasForeignKey(v => new { v.RunId, v.ArticleId }).OnDelete(DeleteBehavior.Cascade);
+            line.HasOne<InventoryRun>().WithMany().HasForeignKey(l => l.RunId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InventoryBookingLineValuation>(valuation =>
+        {
+            valuation.ToTable("InventoryBookingLineValuations");
+            valuation.HasKey(v => new { v.RunId, v.ArticleId, v.Position });
+            valuation.Property(v => v.UnitValue).HasPrecision(7, 2);
+            valuation.Property(v => v.Counted).HasPrecision(9, 3);
+            valuation.Property(v => v.CountedValue).HasPrecision(12, 2);
         });
 
         modelBuilder.Entity<HistoryEntry>(entry =>

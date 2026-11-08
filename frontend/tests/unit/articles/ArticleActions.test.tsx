@@ -450,6 +450,56 @@ describe("Article list: row actions (US4)", () => {
     ).toBeTruthy();
   });
 
+  it("on 409 hasInventoryEntries closes the dialog, names the count and keeps the row", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasInventoryEntries", count: 3 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ wurde in 3 Inventurzählungen erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("row", { name: /Stumpenkerze rot/ })).toBeTruthy();
+  });
+
+  it("on 409 hasInventoryEntries with one count uses the singular text", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasInventoryEntries", count: 1 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ wurde in einer Inventurzählung erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("Admin deletes after an irreversible confirmation and the row is gone", async () => {
     renderList(admin);
     await screen.findByRole("row", { name: /Stumpenkerze rot/ });
@@ -667,6 +717,32 @@ describe("Article details: header actions (US4)", () => {
     expect(
       await screen.findByText(
         "„Stumpenkerze rot“ hat 2 abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: /Stumpenkerze rot/ })).toBeTruthy();
+  });
+
+  it("on 409 hasInventoryEntries stays on the details page with the refusal message", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderAt(path, admin);
+    await screen.findByRole("heading", { level: 1, name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasInventoryEntries", count: 2 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ wurde in 2 Inventurzählungen erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();

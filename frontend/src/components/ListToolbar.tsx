@@ -1,6 +1,7 @@
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, useRef, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
 import { t } from "../i18n/de";
+import { CameraScanButton } from "./camera/CameraScanButton";
 import { PlusIcon } from "./Icons";
 import styles from "./ListToolbar.module.css";
 
@@ -25,6 +26,8 @@ interface ListToolbarProps {
   extraButtons?: ReactNode;
   /** Controls between the search field and the switch (for example quick filters). */
   filters?: ReactNode;
+  /** Given: a camera button right of the search field; a code is delivered like typed digits. */
+  onCode?: (digits: string) => void;
 }
 
 /** Search on the left; switch, extra buttons and the green add button on the right. */
@@ -43,9 +46,11 @@ export function ListToolbar({
   addButtonRef,
   extraButtons,
   filters,
+  onCode,
 }: ListToolbarProps) {
   const searchId = useId();
   const reasonId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const reason = addDisabled ? addDisabledReason : undefined;
   return (
     <div className={styles.listToolbar}>
@@ -53,14 +58,24 @@ export function ListToolbar({
         <label htmlFor={searchId} className={styles.visuallyHidden}>
           {searchLabel}
         </label>
-        <input
-          id={searchId}
-          type="search"
-          value={search}
-          placeholder={searchPlaceholder}
-          autoComplete="off"
-          onChange={(e) => onSearchChange(e.target.value)}
-        />
+        <div className={styles.searchRow}>
+          <input
+            ref={searchInput}
+            id={searchId}
+            type="search"
+            value={search}
+            placeholder={searchPlaceholder}
+            autoComplete="off"
+            onChange={(e) => onSearchChange(e.target.value)}
+          />
+          {onCode && (
+            <CameraScanButton
+              mode="once"
+              onCode={onCode}
+              onClose={() => searchInput.current?.focus()}
+            />
+          )}
+        </div>
       </div>
       {filters}
       <label className={styles.switch}>

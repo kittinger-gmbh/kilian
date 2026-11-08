@@ -3,7 +3,8 @@
   right: 0;
   bottom: var(--status-bar-offset, 0px);
   left: 0;
-  z-index: 20;
+  /* Above the full-screen camera scanner (z-index 30), so scan messages stay visible while the camera is open. */
+  z-index: 40;
   display: flex;
   flex-direction: column;
   padding: 0 1rem;

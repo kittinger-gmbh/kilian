@@ -22,6 +22,12 @@
 - Q: Does an article keep the system-assigned article number ("internal ID" of the input)? → A: No. It is removed from every screen and the data interface; lists sort by name, then by id. The optional manufacturer number ("Herstellerartikelnummer", any characters, at most 50) replaces it as a human-readable identifier.
 - Q: May an article with stock be deactivated? → A: No (feature 005, FR-044).
 
+### Amended by 007 (2026-11-07)
+
+- Q: Does an article carry a valuation? → A: Yes, optionally: "Bewertung" (euro, 0,00 to 99.999,99; empty = none) in the article form after "VK brutto" (hint "Wird bei der Inventur statt EK netto verwendet."), shown in the "Preise" group ("–" when none) and in the history as "Bewertung". An inventory count uses it instead of EK netto as the default value of its entries (`Valuation`, data-model).
+- Q: How is the valuation changed from a count? → A: "Bewertung merken" in the inventory count stores the adjusted valuation on the article (requires `articles.edit`) and revalues the article's entries in open inventory runs; the article form and the reopening of a run revalue the same way.
+- Q: May an article with count entries be deleted? → A: No. An article that an inventory run counts (an entry in any run, open, closed or booked) is refused with `hasInventoryEntries {count}` (409, the count of entries), like `hasStockMovements` for finalized movements (feature 007, T083). The UI message for this refusal is still to be added.
+
 ## User Scenarios & Testing _(mandatory)_
 
 Articles are the goods the business buys from a vendor and sells. Each article belongs to exactly one vendor and one leaf category (feature 003) and is maintained in the "Artikelverwaltung" section, which this feature opens to both roles (Admin and User). The screens follow the admin section's paradigms (design guidelines): a toolbar above a banded table, icon row actions, a details page per record with created/last-changed and history, confirmations before status changes, and messages in the status bar at the bottom of the screen. The sidebar of "Artikelverwaltung" offers three entries: "Artikelliste", "Neuer Artikel" and "Erweiterte Suche".

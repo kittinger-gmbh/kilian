@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -80,7 +81,7 @@ async function createAccount(
 ) {
   let response = await request.post("/api/proceeds-accounts", {
     headers,
-    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
   });
   for (
     let attempt = 1;
@@ -89,7 +90,7 @@ async function createAccount(
   ) {
     response = await request.post("/api/proceeds-accounts", {
       headers,
-      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+      data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
     });
   }
   expect(response.status(), "/api/proceeds-accounts").toBe(201);

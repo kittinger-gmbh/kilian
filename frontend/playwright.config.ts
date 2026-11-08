@@ -27,12 +27,47 @@ for (const [device, viewport] of Object.entries(viewports)) {
   }
 }
 
+// The package is an ES module, so __dirname is not defined: the fixture path is resolved against import.meta.url.
+// Chromium's fake camera plays this clip (EAN-13 4006381333931) as the video capture device (feature 007, US7).
+const cameraClip = decodeURIComponent(
+  new URL("tests/e2e/fixtures/ean13.y4m", import.meta.url).pathname,
+);
+
+// Only the camera specs use the fake camera; every other spec runs in the phone and desktop projects as before.
+const cameraSpecs = /inventory-us7-camera\.spec\.ts$/;
+
 export default defineConfig({
   testDir: "tests/e2e",
   use: { baseURL: "http://localhost:8080" },
   projects: [
-    { name: "phone", grepInvert: PRINTER_STATE, use: { viewport: viewports.phone } },
-    { name: "desktop", grepInvert: PRINTER_STATE, use: { viewport: viewports.desktop } },
+    {
+      name: "phone",
+      grepInvert: PRINTER_STATE,
+      testIgnore: cameraSpecs,
+      use: { viewport: viewports.phone },
+    },
+    {
+      name: "desktop",
+      grepInvert: PRINTER_STATE,
+      testIgnore: cameraSpecs,
+      use: { viewport: viewports.desktop },
+    },
     ...printerStateProjects,
+    {
+      name: "camera",
+      testMatch: cameraSpecs,
+      use: {
+        viewport: viewports.phone,
+        permissions: ["camera"],
+        launchOptions: {
+          args: [
+            "--use-fake-device-for-media-stream",
+            // Without this flag headless Chromium rejects getUserMedia with NotSupportedError even with the permission granted.
+            "--use-fake-ui-for-media-stream",
+            `--use-file-for-fake-video-capture=${cameraClip}`,
+          ],
+        },
+      },
+    },
   ],
 });

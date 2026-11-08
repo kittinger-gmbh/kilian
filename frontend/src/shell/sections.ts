@@ -67,6 +67,18 @@ export const sections: readonly Section[] = [
     ],
   },
   {
+    path: "/inventur",
+    label: "nav.inventory",
+    requiredPermission: "sections.inventory.view",
+    links: [
+      {
+        path: "/inventur",
+        label: "nav.inventory.list",
+        requiredPermission: "inventory.view",
+      },
+    ],
+  },
+  {
     path: "/admin",
     label: "nav.admin",
     requiredPermission: "sections.admin.view",

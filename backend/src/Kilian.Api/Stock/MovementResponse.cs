@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Vendors;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +14,15 @@ public sealed record LocationRef(Guid Id, string Name, bool IsActive);
 /// <summary>The <c>ReasonRef</c> schema: a movement reason as shown inside a movement.</summary>
 public sealed record ReasonRef(Guid Id, string Name, string? FixedKind);
 
-/// <summary>The <c>MovementRef</c> schema: another movement (the one this reverts, or the revert of this one).</summary>
-public sealed record MovementRef(Guid Id, string Type, string Status, DateTimeOffset CreatedAt);
+/// <summary>
+/// The <c>MovementRef</c> schema: another movement (the one this reverts, or the revert of this one). <see cref="EffectiveAt"/> is
+/// <c>null</c> for drafts; <see cref="InventoryRun"/> is set on the correction an inventory booking created.
+/// </summary>
+public sealed record MovementRef(Guid Id, string Type, string Status, DateTimeOffset CreatedAt, DateTimeOffset? EffectiveAt, InventoryRunRef? InventoryRun)
+{
+    public static MovementRef Of(Guid id, MovementType type, MovementStatus status, DateTimeOffset createdAt, DateTimeOffset? effectiveAt, InventoryRunRef? run) =>
+        new(id, MovementResponse.TypeName(type), MovementResponse.StatusName(status), createdAt, effectiveAt, run);
+}
 
 /// <summary>The <c>LineArticle</c> schema: the article of a line with its current state, including its current main EAN (or none).</summary>
 public sealed record LineArticle(Guid Id, string Name, bool IsActive, string? MainEan);
@@ -50,9 +58,11 @@ public sealed record MovementResponse(
     IReadOnlyList<MovementLineResponse> Lines,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? Reverts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? RevertedBy,
+    InventoryRunRef? InventoryRun,
     MovementStamp Created,
     MovementStamp LastChanged,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementStamp? Finalized,
+    DateTimeOffset? EffectiveAt,
     string Etag)
 {
     public static string TypeName(MovementType type) => type switch
@@ -164,14 +174,21 @@ public sealed record MovementResponse(
         MovementRef? reverts = null;
         if (movement.RevertsMovementId is { } revertsId)
         {
-            reverts = await db.StockMovements.AsNoTracking().Where(m => m.Id == revertsId)
-                .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken) is { } original
-                ? new MovementRef(original.Id, TypeName(original.Type), StatusName(original.Status), original.CreatedAt)
-                : null;
+            if (await db.StockMovements.AsNoTracking().Where(m => m.Id == revertsId)
+                .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt, m.InventoryRunId }).FirstOrDefaultAsync(cancellationToken) is { } original)
+            {
+                var originalRun = (await InventoryRunRef.LoadAsync(db, [original.InventoryRunId], cancellationToken)).GetValueOrDefault(original.InventoryRunId ?? Guid.Empty);
+                reverts = MovementRef.Of(original.Id, original.Type, original.Status, original.CreatedAt, original.EffectiveAt, originalRun);
+            }
         }
 
         var revert = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
-            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
+            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt }).FirstOrDefaultAsync(cancellationToken);
+
+        // The run an inventory booking came from (feature 007): the details title it by its effective time and link the run.
+        var inventoryRun = movement.InventoryRunId is { } runId
+            ? (await InventoryRunRef.LoadAsync(db, [runId], cancellationToken)).GetValueOrDefault(runId)
+            : null;
 
         var available = await AvailableAsync(db, movement, cancellationToken);
         var isDelivery = movement.Type == MovementType.Delivery;
@@ -200,10 +217,12 @@ public sealed record MovementResponse(
             movement.DestinationLocationId is { } destination ? locations[destination] : null,
             lines,
             reverts,
-            revert is null ? null : new MovementRef(revert.Id, TypeName(revert.Type), StatusName(revert.Status), revert.CreatedAt),
+            revert is null ? null : MovementRef.Of(revert.Id, revert.Type, revert.Status, revert.CreatedAt, revert.EffectiveAt, null),
+            inventoryRun,
             new MovementStamp(movement.CreatedAt, movement.CreatedByName),
             new MovementStamp(movement.LastChangedAt, movement.LastChangedByName),
             movement.FinalizedAt is { } finalizedAt ? new MovementStamp(finalizedAt, movement.FinalizedByName ?? string.Empty) : null,
+            movement.EffectiveAt,
             ETags.Format(movement.RowVersion));
     }
 }

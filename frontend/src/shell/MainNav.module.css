@@ -18,6 +18,13 @@
   flex: none;
 }
 
+/* Section icon before the label: decorative, sits on the text line. */
+.link svg {
+  display: inline-block;
+  margin-inline-end: 0.375rem;
+  vertical-align: -0.25em;
+}
+
 .link {
   display: block;
   padding: 0.75rem 0.75rem 0.625rem;

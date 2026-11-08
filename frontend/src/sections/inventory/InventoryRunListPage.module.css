@@ -1,0 +1,14 @@
+/* The row above the table: the add button sits at the right edge, level with the row action buttons. */
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline-end: 0.75rem;
+}
+
+@media (max-width: 767.98px) {
+  .toolbar {
+    padding-inline-end: 0.6875rem;
+  }
+}

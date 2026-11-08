@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -85,7 +86,7 @@ async function seedCatalog(request: APIRequestContext, tag: string): Promise<Cat
   let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountNumber = await freeAccountNumber(request, headers);
     accountName = `E2E Erlöse Suche ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,

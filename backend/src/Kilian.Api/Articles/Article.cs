@@ -35,6 +35,9 @@ public sealed class Article
     /// <summary>Greater than 0 and at most 99999.99, two decimal places; may be below <see cref="BuyingPrice"/>.</summary>
     public decimal SellingPrice { get; set; }
 
+    /// <summary>Optional "Bewertung": 0.00 to 99999.99, two decimal places; <c>null</c> = none. The default valuation of new entries is <c>Valuation ?? BuyingPrice</c>.</summary>
+    public decimal? Valuation { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     /// <summary>SQL Server <c>rowversion</c>; concurrency token and source of the ETag. Also bumped when only the EANs change.</summary>

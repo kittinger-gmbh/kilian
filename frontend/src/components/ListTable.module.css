@@ -113,6 +113,25 @@
   margin-left: 0.5rem;
 }
 
+/* An amount with a pill (the basis, "angepasst") in one numeric cell: the pill sits left, the amount right, so the amounts of a column line up. */
+.hasAmount {
+  white-space: nowrap;
+}
+
+.amountCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.amountCell .amount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .badge {
   display: inline-block;
   padding: 0.125rem 0.5rem;
@@ -190,6 +209,26 @@
 
   .actions:empty {
     display: none;
+  }
+
+  /* In a card the pill and amount follow the label and the amount stays next to them. */
+  .numeric.hasAmount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+  }
+
+  .numeric.hasAmount::before {
+    margin-right: -0.25rem;
+  }
+
+  .amountCell {
+    display: contents;
+  }
+
+  .amountCell .amount {
+    margin-left: 0;
   }
 
   /* Cards are not table cells, so the actions can wrap as a flex row. */

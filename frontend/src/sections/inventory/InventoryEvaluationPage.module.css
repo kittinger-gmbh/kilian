@@ -1,0 +1,194 @@
+/* Summary of the four figures: a wrapping row of tiles with the label above the figure. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.figureLabel {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.figureValue {
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.count:focus {
+  outline-offset: 2px;
+}
+
+.muted {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.link {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.resetRow,
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Outline button in the rust accent, 44 px high. */
+.reset {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reset:hover {
+  background: var(--color-brand-bg);
+}
+
+/* Grouped valuations: the article row keeps its figures, one subordinate row per valuation follows in the same
+   tbody. The article row loses its bottom line, so the group reads as one block; the sub-rows have a lighter
+   background than the zebra rows and muted text. The doubled class beats the zebra rule of ListTable. */
+tbody tr.subRow.subRow:nth-child(n) {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+.subName {
+  padding-left: 1.5rem;
+  border-left: 3px solid var(--color-border);
+}
+
+/* Grouped articles: the article row has no Wert and no Gezählt value; the sum of the counts is the last row of the group,
+   in semibold body text. */
+tbody tr.groupTotal td.total {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  /* Fixed widths sum to 46rem (736 px): 9.5 EAN + 7.5 Kalkulation + 11 Wert + 3 x 6 (Bestand, Gezählt, Differenz).
+     Artikel and Lieferant have no fixed width and share the rest of the table (at 1280 px: about 16rem for both).
+     Kalkulation needs 7.5rem for its header on one line.
+     EAN needs 9.5rem: a 13-digit EAN is about 127 px, 9rem leaves 120 px of content. Wert at 11rem keeps "angepasst" and
+     amounts up to 99,99 € on one line; "Bewertung" or larger amounts wrap below the pill (the amount cell allows that). */
+  th.ean {
+    width: 9.5rem;
+  }
+
+  th.factor {
+    width: 7.5rem;
+  }
+
+  th.value {
+    width: 11rem;
+  }
+
+  th.quantity {
+    width: 6rem;
+  }
+
+  tbody tr.groupHead td {
+    border-bottom: 0;
+  }
+
+  tbody tr.subRow:not(.lastSubRow) td {
+    border-bottom: 0;
+  }
+
+  tbody tr.subRow td {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  /* A thin line above the sum only. */
+  tbody tr.groupTotal td.total {
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+/* Phones: the article card and its sub-rows form one card. The sub-rows are compact lines, "Wert [pill] 4,20 €  Gezählt 3". */
+@media (max-width: 767.98px) {
+  tbody tr.groupHead {
+    margin-bottom: 0;
+    border-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  tbody tr.subRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.5rem;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top: 0;
+    border-radius: 0;
+  }
+
+  /* The card padding plus the indent of the sub-rows; doubled to beat the card padding of ListTable. */
+  tbody tr.subRow.subRow {
+    padding-left: 2.25rem;
+  }
+
+  tbody tr.subRow:not(.lastSubRow) {
+    border-bottom: 0;
+  }
+
+  tbody tr.lastSubRow {
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.25rem;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+  }
+
+  /* The hidden text is the only content of the first cell; it takes no room and no flex gap, so wrapped lines keep the
+     row's indent. */
+  tbody tr.subRow td.subName.subName {
+    position: absolute;
+    width: 0;
+    height: 0;
+    padding: 0;
+    border-left: 0;
+  }
+
+  tbody tr.subRow td.blank {
+    display: none;
+  }
+
+  /* The sum is the last compact line of the card: "Gezählt 3" in semibold, without the line above it. */
+  tbody tr.groupTotal td.total {
+    border-top: 0;
+  }
+
+  tbody tr.groupHead td.blank {
+    display: none;
+  }
+
+  tbody tr.subRow td {
+    width: auto;
+  }
+}

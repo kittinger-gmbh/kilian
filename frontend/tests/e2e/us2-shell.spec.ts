@@ -15,6 +15,8 @@ const SECTIONS = [
     label: t("nav.articles"),
     title: t("articles.list.title"),
   },
+  // The inventory section (feature 007) sits between Artikelverwaltung and Admin.
+  { path: "/inventur", label: t("nav.inventory"), title: t("inventory.list.title") },
   { path: "/admin", label: t("nav.admin"), title: t("nav.admin") },
 ] as const;
 

@@ -64,6 +64,21 @@
   font: inherit;
 }
 
+/* Search input with the camera button right of it (only when a camera exists); the input takes the rest. */
+.searchRow {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* Basis and width 0: the input never reports its built-in width as a minimum next to the camera button. */
+.searchRow input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
 /* Native checkbox with role="switch", drawn as a track and thumb; keeps keyboard and AT behaviour. */
 .switch {
   display: inline-flex;

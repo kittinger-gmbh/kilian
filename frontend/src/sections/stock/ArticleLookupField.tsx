@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { SearchIcon } from "../../components/Icons";
 import { t } from "../../i18n/de";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -145,8 +146,8 @@ export function ArticleLookupField({
     }
   };
 
-  const run = () => {
-    const input = text.trim();
+  const run = (typed?: string) => {
+    const input = (typed ?? text).trim();
     if (input === "" || disabled || busy) return;
     // A text lookup needs 3 characters (C14); an EAN, valid or not, is looked at by the server.
     const ean = ["valid", "invalidCheckDigit"].includes(validate(input));
@@ -163,6 +164,12 @@ export function ArticleLookupField({
       event.preventDefault();
       run();
     }
+  };
+
+  /** A camera code takes the same path as typing it and pressing Enter. */
+  const onCameraCode = (digits: string) => {
+    setText(digits);
+    run(digits);
   };
 
   const otherVendorText = (article: LookupArticle, what: { ean: string }): ReactNode => {
@@ -206,12 +213,19 @@ export function ArticleLookupField({
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
         />
+        {!disabled && (
+          <CameraScanButton
+            mode="once"
+            onCode={onCameraCode}
+            onClose={() => inputRef.current?.focus()}
+          />
+        )}
         <button
           type="button"
           className={styles.button}
           disabled={disabled || busy}
           aria-busy={busy || undefined}
-          onClick={run}
+          onClick={() => run()}
         >
           <SearchIcon />
           <span>{busy ? t("stock.lookup.busy") : t("stock.lookup.button")}</span>

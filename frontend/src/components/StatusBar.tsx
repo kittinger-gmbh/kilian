@@ -58,7 +58,7 @@ export function StatusBar({ message, onDismiss }: StatusBarProps) {
     );
 
   return (
-    <div className={styles.bar}>
+    <div className={styles.bar} data-status-active={message ? "" : undefined}>
       <div role="status" className={styles.region}>
         {render("success")}
       </div>

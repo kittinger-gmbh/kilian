@@ -1,0 +1,48 @@
+/* Action row of the evaluation page: the admin actions of the run and the link to its correction. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--color-row-alt);
+}
+
+.action[data-tone="success"] {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.action[aria-disabled="true"],
+.action[aria-disabled="true"]:hover {
+  border-color: var(--color-text-muted);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.link {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

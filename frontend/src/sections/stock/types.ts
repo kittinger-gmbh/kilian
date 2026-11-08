@@ -19,6 +19,7 @@ export type VendorRef = components["schemas"]["VendorRef"];
 export type LocationRef = components["schemas"]["LocationRef"];
 export type LineArticle = components["schemas"]["LineArticle"];
 export type LineCountResponse = components["schemas"]["LineCountResponse"];
+export type InventoryRunRef = components["schemas"]["InventoryRunRef"];
 export type StockMovement = components["schemas"]["StockMovement"];
 export type StockMovementLine = components["schemas"]["StockMovementLine"];
 export type StockMovementCreate = components["schemas"]["StockMovementCreate"];

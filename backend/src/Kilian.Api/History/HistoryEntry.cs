@@ -11,6 +11,7 @@ public enum HistoryEntityType : byte
     StockLocation = 5,
     MovementReason = 6,
     StockMovement = 7,
+    InventoryRun = 8,
 }
 
 /// <summary>The <c>HistoryEvent</c> schema.</summary>
@@ -22,6 +23,9 @@ public enum HistoryEvent : byte
     Reactivated,
     Deleted,
     Finalized,
+    Closed = 6,
+    Reopened = 7,
+    Booked = 8,
 }
 
 /// <summary>

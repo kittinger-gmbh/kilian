@@ -23,6 +23,7 @@ public sealed record ArticleDetails(
     CategoryRef Category,
     decimal BuyingPrice,
     decimal SellingPrice,
+    decimal? Valuation,
     bool IsActive,
     decimal StockTotal,
     string Etag,
@@ -34,6 +35,7 @@ public sealed record ArticleDetails(
     /// <summary>The EANs as given: use <see cref="ArticleEanResponse.InOrder"/> (main first, then by insertion order).</summary>
     public static ArticleDetails From(
         ArticleResponse article,
+        decimal? valuation,
         IEnumerable<ArticleEanResponse> eans,
         ChangeStamp created,
         ChangeStamp lastChanged,
@@ -46,6 +48,7 @@ public sealed record ArticleDetails(
             article.Category,
             article.BuyingPrice,
             article.SellingPrice,
+            valuation,
             article.IsActive,
             article.StockTotal,
             article.Etag,

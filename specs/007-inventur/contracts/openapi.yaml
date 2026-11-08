@@ -1,0 +1,922 @@
+openapi: 3.1.0
+info:
+  title: kilian API – inventory count
+  version: 0.6.0
+  description: |
+    Endpoints added by feature 007. Extends the contracts of 001–005; the contract test merges `paths` and
+    `components` of all features in folder order, and a later feature wins for a schema defined twice.
+    Redefined here: `Permission` (+ inventory permissions), `FixedKind` (+ `inventory`), `MovementRef`
+    (+ `effectiveAt`, `inventoryRun`), `StockMovement` (+ `effectiveAt`, `inventoryRun`), `ArticleInput` and `ArticleDetails` (+ `valuation`), `HistoryEvent`
+    (+ `Closed`, `Reopened`, `Booked`), `HistoryChange` (+ inventory fields, `valuation`). Reused: `Unauthorized`,
+    `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`, `Location`,
+    `PreconditionRequired`, `History`, `VendorRef`, `LocationRef`, `Quantity`, `MovementType`, `MovementStatus`,
+    `Article`, `ArticleEan`, `StockValidationProblem`, `ItemId`.
+
+    Changed operations of earlier features (added to their contract files in the implementing PR, since paths are
+    not redefined here): `createArticle` / `updateArticle` take `valuation` and revalue the article's entries in
+    open runs (research R6); `listStockMovements` orders and dates the finalized section by `effectiveAt`;
+    `listArticleStockMovements` orders by `effectiveAt` and its `finalizedAt` field carries the effective time;
+    `saveStockMovement` accepts up to the original's line count and 4 MB for revert drafts of an inventory booking;
+    `listArticles` accepts `stock=negative` (total stock below 0, research R16).
+    `deleteStockLocation`'s `409 MasterDataRefusal` code `hasInventoryRuns` (count = inventory runs of the location, any
+    status; checked after the movements, so `inUse` comes first). The code is listed in `MasterDataRefusal` (005).
+
+    Security headers (research R17): `Permissions-Policy: camera=(self), microphone=(), geolocation=()` and
+    `script-src 'self' 'wasm-unsafe-eval'` in the CSP, for the camera scanner. The camera images never reach the API.
+
+    Permissions (research R1): `inventory.view` to read, `inventory.count` to scan and change entries,
+    `inventory.manage` for everything about runs. Without `inventory.manage` only open runs exist: closed and booked
+    runs are missing from the list and answer 404. No token → 401, missing permission → 403.
+
+    Concurrency (constitution): reads return `ETag`; every `PUT`, `DELETE`, `…/close`, `…/reopen`, `…/book`
+    requires `If-Match`. Unknown id → 404 (checked first), missing or `*` → 428, stale → 412. "Bewertung merken"
+    also needs `articleEtag` (stale → 412 `articleChanged` with the current article).
+
+    Bodies: `application/json` (else 415), at most 16 KB (else 413). Validation errors are codes
+    ([data-model.md](../data-model.md#validation-codes)). Unknown body properties are ignored.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ---------------------------------------------------------------------- runs
+  /api/inventory-runs:
+    get:
+      operationId: listInventoryRuns
+      summary: Inventory runs, newest inventory date first
+      description: |
+        Permission `inventory.view`. With `inventory.manage` all runs, otherwise only open runs. Ordered by
+        `inventoryDate` descending, then location name.
+      responses:
+        "200":
+          description: The runs
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/InventoryRun" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createInventoryRun
+      summary: Start an open run for a location and date
+      description: Permission `inventory.manage`. Refused with `runExists` or `dateNotAfterBooked` (research R4).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryRunInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+  /api/inventory-runs/{id}:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getInventoryRun
+      description: Permission `inventory.view`; a closed or booked run needs `inventory.manage` (else 404).
+      responses:
+        "200":
+          description: The run
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+    put:
+      operationId: updateInventoryRun
+      summary: Change location and date
+      description: Permission `inventory.manage`. Not while entries exist (`locked`) or once booked (`booked`).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryRunInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/RunPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteInventoryRun
+      description: Permission `inventory.manage`. Only without entries (`hasEntries`) and not booked (`booked`).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/RunPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/inventory-runs/{id}/close:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: closeInventoryRun
+      description: Permission `inventory.manage`. Open runs only (`notOpen`), from `closableFrom` on (`tooEarly`).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "200":
+          description: Closed
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/RunPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/inventory-runs/{id}/revaluation:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getInventoryRevaluationPreview
+      summary: Valuations that reopening would change
+      description: Permission `inventory.manage`. Empty `items` for open and booked runs and when nothing would change.
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RevaluationPreview" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+  /api/inventory-runs/{id}/reopen:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: reopenInventoryRun
+      description: |
+        Permission `inventory.manage`. Closed runs only (`notClosed`, `booked`). Sets every entry that is not
+        individually adjusted to its article's current default valuation, in the same transaction (research R6).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "200":
+          description: Reopened
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/RunPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/inventory-runs/{id}/evaluation:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getInventoryEvaluation
+      summary: Counted against recorded stock, filtered and paged
+      description: |
+        Permission `inventory.view` (closed and booked runs: `inventory.manage`). Stock at `min(now, Stichzeitpunkt)`;
+        booked runs return the frozen booking result (`frozen: true`). Sorted by vendor name, article name, id.
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: [all, differences, missing], default: all } }
+        - { name: article, in: query, schema: { type: string, maxLength: 200 }, description: Contained in name or manufacturer number }
+        - { name: vendorId, in: query, schema: { type: string, format: uuid } }
+        - { name: calculationFactor, in: query, schema: { type: number } }
+        - { name: valueBasis, in: query, schema: { $ref: "#/components/schemas/ValueBasis" } }
+        - { name: stockFrom, in: query, schema: { type: number } }
+        - { name: stockTo, in: query, schema: { type: number } }
+        - { name: countedFrom, in: query, schema: { type: number } }
+        - { name: countedTo, in: query, schema: { type: number } }
+        - { name: differenceFrom, in: query, schema: { type: number } }
+        - { name: differenceTo, in: query, schema: { type: number } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: One page of rows with counts, summary and filter options
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEvaluation" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+  /api/inventory-runs/{id}/booking-preview:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getInventoryBookingPreview
+      description: Permission `inventory.manage`. What `bookInventoryRun` would do now (research R8).
+      responses:
+        "200":
+          description: The preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingPreview" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+  /api/inventory-runs/{id}/book:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: bookInventoryRun
+      summary: Book the differences ("Differenzen ausbuchen")
+      description: |
+        Permission `inventory.manage`. Closed runs only. One transaction (research R8): one finalized correction with
+        reason "Inventur" effective at the Stichzeitpunkt, frozen booking lines, status `booked`. When the numbers
+        differ from `expectedArticleCount` / `expectedValueChange` → 409 `bookingChanged` with the new preview and
+        nothing written. Exactly once: a repeated request gets 412 or `booked`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedArticleCount, expectedValueChange]
+              properties:
+                expectedArticleCount: { type: integer, minimum: 0 }
+                expectedValueChange: { type: number }
+      responses:
+        "200":
+          description: Booked
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/RunPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/inventory-runs/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getInventoryRunHistory
+      description: Permission `inventory.manage`. Newest first.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+  # ------------------------------------------------------------------- counting
+  /api/inventory-runs/{id}/scans:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: scanInventoryEntry
+      summary: Auto mode — add one piece by EAN
+      description: |
+        Permission `inventory.count`. One request per scan (research R5): EAN seek, default valuation, insert with
+        `quantity` 1. A repeated `entryId` returns the stored entry with 200. No article → 422 `noArticle`; 8, 12 or 13
+        digits with a wrong check digit, or any other non-EAN input → 422 `invalidEan`; run not open → 409 `notOpen`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entryId, ean]
+              properties:
+                entryId: { type: string, format: uuid }
+                ean: { type: string, maxLength: 50, description: Spaces and hyphens are removed }
+      responses:
+        "200":
+          description: Already saved (retry of the same entryId)
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEntrySaved" }
+        "201":
+          description: Saved
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEntrySaved" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "422": { $ref: "#/components/responses/LookupMiss" }
+  /api/inventory-runs/{id}/lookup:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: lookupInventoryArticle
+      summary: Manual mode — the article for the count dialog
+      description: |
+        Permission `inventory.count`. Exactly one of `ean` and `articleId`. Includes deactivated articles. No article →
+        422 `noArticle`; not an EAN → 422 `invalidEan` (the client then offers the advanced search).
+      parameters:
+        - { name: ean, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: articleId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The article with its default valuation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryArticle" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "422": { $ref: "#/components/responses/LookupMiss" }
+  /api/inventory-runs/{id}/entries:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: listInventoryEntries
+      summary: Entries, newest first, 25 per page
+      description: Permission `inventory.view` (closed and booked runs `inventory.manage`).
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEntryPage" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+    post:
+      operationId: createInventoryEntry
+      summary: Manual mode — save an entry from the count dialog
+      description: |
+        Permission `inventory.count`; with `rememberValuation` also `articles.edit` and a current `articleEtag`.
+        A repeated `id` in this run returns the stored entry with 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryEntryCreate" }
+      responses:
+        "200":
+          description: Already saved (retry of the same id)
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEntrySaved" }
+        "201":
+          description: Saved
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEntrySaved" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/ArticleChanged" }
+  /api/inventory-runs/{id}/entries/{entryId}:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateInventoryEntry
+      description: Permission `inventory.count` (with `rememberValuation` also `articles.edit` and `articleEtag`). Open runs only.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventoryEntryInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryEntrySaved" }
+        "400": { $ref: "#/components/responses/StockValidationProblem" }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/EntryPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteInventoryEntry
+      description: Permission `inventory.count`. Open runs only.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/InventoryNotFound" }
+        "409": { $ref: "#/components/responses/InventoryConflict" }
+        "412": { $ref: "#/components/responses/EntryPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+components:
+  responses:
+    InventoryNotFound:
+      description: No such run or entry, or a closed or booked run requested without `inventory.manage`
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ProblemDetails" }
+    RunPreconditionFailed:
+      description: The run changed since the given ETag; the body is the current run
+      headers: { ETag: { $ref: "#/components/headers/ETag" } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/InventoryRunDetails" }
+    EntryPreconditionFailed:
+      description: |
+        The entry changed since the given ETag (body: current entry), or `articleEtag` is stale (body: current
+        article, `code` `articleChanged` in the `X-Kilian-Refusal` header)
+      headers: { ETag: { $ref: "#/components/headers/ETag" } }
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/InventoryEntry"
+              - $ref: "#/components/schemas/InventoryArticle"
+    ArticleChanged:
+      description: "`articleEtag` is stale; the body is the current article (header `X-Kilian-Refusal: articleChanged`)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/InventoryArticle" }
+    InventoryConflict:
+      description: Refused because of stored state; nothing written
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ValidationProblemDetails"
+              - $ref: "#/components/schemas/InventoryRefusal"
+    LookupMiss:
+      description: The input found no article; nothing saved
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/InventoryRefusal" }
+  schemas:
+    Permission:
+      type: string
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - sections.admin.view
+        - sections.inventory.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print
+        - inventory.view
+        - inventory.count
+        - inventory.manage
+    FixedKind:
+      type: [string, "null"]
+      enum: [purchase, sale, transfer, reversal, inventory, null]
+    InventoryStatus:
+      type: string
+      enum: [open, closed, booked]
+    ValueBasis:
+      type: string
+      enum: [valuation, buyingPrice]
+      description: "`valuation`: the article's stored valuation (\"Bewertung\"); `buyingPrice`: EK netto"
+    Money:
+      type: number
+      description: Euros, two decimals
+      example: 4.2
+    InventoryRunRef:
+      type: object
+      description: Named "Inventur {Lagerort} zum {dd.MM.yyyy}"
+      required: [id, location, inventoryDate]
+      properties:
+        id: { type: string, format: uuid }
+        location: { $ref: "#/components/schemas/LocationRef" }
+        inventoryDate: { type: string, format: date }
+    InventoryRunInput:
+      type: object
+      required: [locationId, inventoryDate]
+      properties:
+        locationId: { type: string, format: uuid }
+        inventoryDate: { type: string, format: date, example: "2026-12-31" }
+    InventoryRun:
+      type: object
+      required: [id, location, inventoryDate, status, articleCount, inventoryValue, closableFrom, etag]
+      properties:
+        id: { type: string, format: uuid }
+        location: { $ref: "#/components/schemas/LocationRef" }
+        inventoryDate: { type: string, format: date }
+        closableFrom: { type: string, format: date, description: "The day after `inventoryDate`; closing is allowed from then on (shop time)" }
+        status: { $ref: "#/components/schemas/InventoryStatus" }
+        articleCount: { type: integer, minimum: 0, description: Distinct counted articles }
+        inventoryValue: { $ref: "#/components/schemas/Money", description: "Σ quantity × valuation of the entries" }
+        etag: { type: string }
+    InventoryRunDetails:
+      allOf:
+        - $ref: "#/components/schemas/InventoryRun"
+        - type: object
+          required: [stichzeitpunkt, cutoffPassed, hasEntries, movement, created, lastChanged, booked]
+          properties:
+            stichzeitpunkt: { type: string, format: date-time, description: "{inventoryDate} 23:59:59.9999999 in the shop time zone" }
+            cutoffPassed: { type: boolean }
+            hasEntries: { type: boolean, description: "`true` locks location and date" }
+            movement: { oneOf: [{ $ref: "#/components/schemas/MovementRef" }, { type: "null" }] }
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            booked: { oneOf: [{ $ref: "#/components/schemas/ChangeStamp" }, { type: "null" }] }
+    InventoryArticle:
+      type: object
+      required: [id, name, manufacturerNumber, vendor, categoryDisplayName, buyingPrice, sellingPrice, valuation, defaultValuation, valueBasis, isActive, etag]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        manufacturerNumber: { type: [string, "null"] }
+        vendor:
+          type: object
+          required: [id, name, calculationFactor]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            calculationFactor: { type: number, example: 2.5 }
+        categoryDisplayName: { type: string }
+        buyingPrice: { $ref: "#/components/schemas/Money" }
+        sellingPrice: { $ref: "#/components/schemas/Money" }
+        valuation: { type: [number, "null"], description: "The stored valuation, `null` when none" }
+        defaultValuation: { $ref: "#/components/schemas/Money" }
+        valueBasis: { $ref: "#/components/schemas/ValueBasis" }
+        isActive: { type: boolean }
+        etag: { type: string, description: "The article's ETag; send as `articleEtag` with `rememberValuation`" }
+    InventoryEntryInput:
+      type: object
+      required: [quantity, valuation]
+      properties:
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        valuation: { $ref: "#/components/schemas/Money" }
+        rememberValuation: { type: boolean, default: false, description: "\"Bewertung merken\"" }
+        articleEtag: { type: string, description: "Required with `rememberValuation`" }
+    InventoryEntryCreate:
+      allOf:
+        - $ref: "#/components/schemas/InventoryEntryInput"
+        - type: object
+          required: [id, articleId]
+          properties:
+            id: { type: string, format: uuid, description: Created by the client (research R5) }
+            articleId: { type: string, format: uuid }
+    InventoryEntry:
+      type: object
+      required: [id, article, vendor, buyingPrice, valuation, isValuationAdjusted, quantity, created, lastChanged, etag]
+      properties:
+        id: { type: string, format: uuid }
+        article:
+          type: object
+          required: [id, name, isActive, eans]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            isActive: { type: boolean }
+            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs, main EAN first, then in the order added" }
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        buyingPrice: { $ref: "#/components/schemas/Money" }
+        valuation: { $ref: "#/components/schemas/Money" }
+        isValuationAdjusted: { type: boolean, description: "Shown as \"angepasst\"" }
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        created: { $ref: "#/components/schemas/ChangeStamp" }
+        lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+        etag: { type: string }
+    InventoryEntrySaved:
+      allOf:
+        - $ref: "#/components/schemas/InventoryEntry"
+        - type: object
+          required: [revaluedCount]
+          properties:
+            revaluedCount: { type: integer, minimum: 0, description: Other entries in open runs that took the remembered valuation }
+    InventoryEntryPage:
+      type: object
+      required: [items, page, pageSize, pageCount, matchCount]
+      properties:
+        items:
+          type: array
+          maxItems: 25
+          items: { $ref: "#/components/schemas/InventoryEntry" }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, const: 25 }
+        pageCount: { type: integer, minimum: 1 }
+        matchCount: { type: integer, description: All entries of the run }
+    EvaluationRow:
+      type: object
+      required: [article, vendor, calculationFactor, unitValue, valueBasis, stock, counted, difference, countedValue, valuations]
+      properties:
+        article:
+          type: object
+          required: [id, name, manufacturerNumber, isActive, eans]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            manufacturerNumber: { type: [string, "null"] }
+            isActive: { type: boolean, description: "`true` for frozen rows" }
+            eans: { type: array, maxItems: 20, items: { type: string }, description: "The article's EANs, main EAN first, then in the order added (booked: as at booking)" }
+        vendor:
+          type: object
+          required: [name]
+          properties:
+            id: { type: [string, "null"], format: uuid, description: "`null` for frozen rows" }
+            name: { type: string }
+        calculationFactor: { type: number }
+        unitValue: { $ref: "#/components/schemas/Money" }
+        valueBasis: { $ref: "#/components/schemas/ValueBasis" }
+        stock: { $ref: "#/components/schemas/Quantity", description: "Bestand (booked: Bestand alt)" }
+        counted: { $ref: "#/components/schemas/Quantity", description: "Gezählt (booked: Bestand neu)" }
+        difference: { $ref: "#/components/schemas/Quantity", description: "counted − stock (booked: the applied correction)" }
+        countedValue: { $ref: "#/components/schemas/Money" }
+        valuations:
+          type: array
+          description: |-
+            The counted quantity and value per distinct valuation of the article's entries, in a fixed order: not adjusted
+            first, then adjusted, each by `unitValue` descending. The `counted` of the groups sum to `counted`. Empty when
+            nothing was counted. `unitValue` and `valueBasis` above stay the article's default, used for stock and difference.
+          items: { $ref: "#/components/schemas/EvaluationValuation" }
+    EvaluationValuation:
+      type: object
+      required: [unitValue, isAdjusted, counted, countedValue]
+      properties:
+        unitValue: { $ref: "#/components/schemas/Money", description: The valuation of these entries }
+        isAdjusted: { type: boolean, description: "Shown as \"angepasst\"" }
+        counted: { $ref: "#/components/schemas/Quantity" }
+        countedValue: { $ref: "#/components/schemas/Money", description: "Rounded to cents" }
+    EvaluationSummary:
+      type: object
+      required: [articleCount, countedValue, stockValue, differenceValue]
+      properties:
+        articleCount: { type: integer }
+        countedValue: { $ref: "#/components/schemas/Money" }
+        stockValue: { $ref: "#/components/schemas/Money" }
+        differenceValue: { $ref: "#/components/schemas/Money" }
+    InventoryEvaluation:
+      type: object
+      required: [rows, page, pageSize, pageCount, matchCount, totalCount, stockAt, stockIsCurrent, frozen, summary, options]
+      properties:
+        rows:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/EvaluationRow" }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, const: 50 }
+        pageCount: { type: integer, minimum: 1 }
+        matchCount: { type: integer, description: Rows after view and filters }
+        totalCount: { type: integer, description: All rows of the evaluation }
+        stockAt: { type: string, format: date-time, description: The moment the stock refers to }
+        stockIsCurrent: { type: boolean, description: "`true` while the Stichzeitpunkt has not been reached" }
+        frozen: { type: boolean, description: "`true` for booked runs" }
+        summary:
+          type: object
+          required: [shown, all]
+          properties:
+            shown: { $ref: "#/components/schemas/EvaluationSummary" }
+            all: { $ref: "#/components/schemas/EvaluationSummary" }
+        options:
+          type: object
+          required: [vendors, calculationFactors]
+          properties:
+            vendors:
+              type: array
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+            calculationFactors: { type: array, items: { type: number } }
+    RevaluationPreview:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [article, oldValuation, newValuation, entryCount]
+            properties:
+              article:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+              oldValuation: { $ref: "#/components/schemas/Money" }
+              newValuation: { $ref: "#/components/schemas/Money" }
+              entryCount: { type: integer, minimum: 1 }
+    BookingPreview:
+      type: object
+      required: [articleCount, valueChange, negativeStock]
+      properties:
+        articleCount: { type: integer, minimum: 0, description: Articles with a difference other than 0 }
+        valueChange: { $ref: "#/components/schemas/Money", description: "Σ difference × unit value, signed" }
+        negativeStock:
+          type: array
+          description: Articles whose stock at the location would go below 0 after the Stichzeitpunkt
+          items:
+            type: object
+            required: [article, lowestStock]
+            properties:
+              article:
+                type: object
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+              lowestStock: { $ref: "#/components/schemas/Quantity" }
+    InventoryRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum: [runExists, dateNotAfterBooked, locked, booked, hasEntries, notOpen, notClosed, tooEarly, bookingChanged, noArticle, invalidEan]
+            run: { $ref: "#/components/schemas/InventoryRunRef", description: "`runExists`" }
+            lastBookedDate: { type: string, format: date, description: "`dateNotAfterBooked`" }
+            fields: { type: array, items: { type: string, enum: [locationId, inventoryDate] }, description: "`locked`" }
+            count: { type: integer, description: "`hasEntries`" }
+            closableFrom: { type: string, format: date, description: "`tooEarly`" }
+            preview: { $ref: "#/components/schemas/BookingPreview", description: "`bookingChanged`" }
+            ean: { type: string, description: "`noArticle`: the normalised EAN" }
+            input: { type: string, description: "`invalidEan`: the input as sent" }
+
+    # ---------------------------------------------------- redefined from 004 / 005
+    MovementRef:
+      type: object
+      description: |
+        A movement named by `type` and `createdAt` ("Lieferung vom 01.11.2026, 14:32"); an inventory booking
+        (`inventoryRun` set) is named by `effectiveAt` ("Korrektur vom 31.12.2026, 23:59")
+      required: [id, type, status, createdAt, effectiveAt, inventoryRun]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        createdAt: { type: string, format: date-time }
+        effectiveAt: { type: [string, "null"], format: date-time, description: "`null` for drafts" }
+        inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }] }
+    StockMovement:
+      type: object
+      required: [id, type, status, reason, lines, created, lastChanged, effectiveAt, inventoryRun, etag]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonRef"
+            - type: "null"
+        vendor: { $ref: "#/components/schemas/VendorRef", description: Delivery only }
+        locations:
+          type: array
+          description: Delivery only; in column order
+          items: { $ref: "#/components/schemas/LocationRef" }
+        sourceLocation: { $ref: "#/components/schemas/LocationRef", description: Transfer only }
+        destinationLocation: { $ref: "#/components/schemas/LocationRef", description: Transfer only }
+        lines:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/StockMovementLine" }
+        reverts: { $ref: "#/components/schemas/MovementRef", description: The movement this correction reverts }
+        revertedBy: { $ref: "#/components/schemas/MovementRef", description: The revert draft or revert of this movement }
+        created: { $ref: "#/components/schemas/MovementStamp" }
+        lastChanged: { $ref: "#/components/schemas/MovementStamp" }
+        finalized: { $ref: "#/components/schemas/MovementStamp" }
+        effectiveAt: { type: [string, "null"], format: date-time, description: "The Stichzeitpunkt of an inventory booking (`Korrektur vom {effectiveAt}`); the finalize time otherwise; `null` for drafts" }
+        inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }], description: "Set on the booking of an inventory run" }
+        etag: { type: string }
+    StockMovementListItem:
+      type: object
+      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, effectiveAt, inventoryRun]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/MovementType" }
+        status: { $ref: "#/components/schemas/MovementStatus" }
+        createdAt: { type: string, format: date-time, description: "Names the movement (with `type`); the list shows `date`" }
+        date: { type: string, format: date-time, description: Effective at (finalized movements; for an inventory booking the Stichzeitpunkt); for drafts created at }
+        reason:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonRef"
+            - type: "null"
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        sources:
+          type: array
+          description: Transfer source, or correction locations that decrease (deliveries use `vendor`)
+          items: { $ref: "#/components/schemas/LocationRef" }
+        destinations:
+          type: array
+          description: Delivery locations, transfer destination, or correction locations that increase
+          items: { $ref: "#/components/schemas/LocationRef" }
+        totalQuantity: { $ref: "#/components/schemas/Quantity", description: Sum of counts; corrections sum absolute changes }
+        revertedBy: { $ref: "#/components/schemas/MovementRef", description: "Finalized movements only: the revert draft or revert (the \"storniert\" marker of the list)" }
+        effectiveAt: { type: [string, "null"], format: date-time, description: "`null` for drafts" }
+        inventoryRun:
+          description: The run of an inventory booking (named by `effectiveAt`); `null` for every other movement
+          oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }]
+        etag: { type: string }
+    ArticleInput:
+      type: object
+      required: [name, vendorId, categoryId, buyingPrice, sellingPrice, eans]
+      properties:
+        name: { type: string, maxLength: 200, example: Stumpenkerze rot }
+        manufacturerNumber:
+          type: [string, "null"]
+          maxLength: 50
+          description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
+        vendorId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
+        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        valuation:
+          type: [number, "null"]
+          example: 2.0
+          description: |
+            Optional "Bewertung", euros, 0–99999.99, two decimals; `null` or missing = none. A change of the default
+            valuation revalues the article's non-adjusted entries in open runs (research R6).
+        eans:
+          type: array
+          maxItems: 20
+          description: The complete EAN list after the save, in the order the client shows them (new EANs get their insertion order from it). 8, 12 (UPC-A) or 13 digits; spaces and hyphens allowed.
+          items: { type: string, example: "4006381333931" }
+        generateCustomEan:
+          type: boolean
+          default: false
+          description: Assign the next custom EAN (2100000…) in addition, after the listed EANs; refused if `eans` already holds a custom EAN.
+        mainEan:
+          type: [string, "null"]
+          example: "4006381333931"
+          description: |
+            The main EAN after the save; must be in `eans` (400 `notInList`). Absent or `null`: the current main
+            EAN if kept, else the earliest added kept EAN, else the first EAN of the list (feature 006 data-model "Main EAN rule").
+    ArticleDetails:
+      allOf:
+        - $ref: "#/components/schemas/Article"
+        - type: object
+          required: [eans, created, lastChanged, stock, valuation]
+          properties:
+            eans:
+              type: array
+              items: { $ref: "#/components/schemas/ArticleEan" }
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            valuation: { type: [number, "null"], description: "Bewertung; `null` when none" }
+            stock:
+              type: object
+              required: [total, locations]
+              properties:
+                total: { $ref: "#/components/schemas/Quantity" }
+                locations:
+                  type: array
+                  description: Locations with stock other than 0, by name
+                  items:
+                    type: object
+                    required: [location, quantity]
+                    properties:
+                      location: { $ref: "#/components/schemas/LocationRef" }
+                      quantity: { $ref: "#/components/schemas/Quantity" }
+    HistoryEvent:
+      type: string
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized, Closed, Reopened, Booked]
+      description: For movements, `deleted` means the draft was discarded.
+    HistoryChange:
+      type: object
+      required: [field, old, new]
+      properties:
+        field:
+          type: string
+          enum:
+            - name
+            - calculationFactor
+            - isActive
+            - percentage
+            - accountNumber
+            - taxRate
+            - parent
+            - proceedsAccount
+            - vendor
+            - category
+            - buyingPrice
+            - sellingPrice
+            - manufacturerNumber
+            - valuation
+            - ean
+            - mainEan
+            - locations
+            - sourceLocation
+            - destinationLocation
+            - reason
+            - reverts
+            - line
+            - lineCount
+            - totalQuantity
+            - location
+            - inventoryDate
+            - revaluedEntries
+            - movement
+            - articleCount
+            - valueChange
+        old:
+          description: "Value before; `null` for `Created` and for an added line or EAN. `mainEan`: EAN string or `null`. Shapes in data-model 'History'."
+          type: [string, number, boolean, object, array, "null"]
+        new:
+          description: "Value after; `null` for `Deleted` and for a removed line or EAN. `mainEan`: EAN string or `null`."
+          type: [string, number, boolean, object, array, "null"]

@@ -153,6 +153,55 @@ public sealed class ArticleStockTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task StockFilter_Negative_KeepsOnlyTheArticlesWithATotalBelowZero()
+    {
+        using var admin = _stock.Admin();
+        var (seed, ids) = await Articles(
+            admin,
+            StockApi.UniqueName("Negativ"),
+            StockApi.UniqueName("Negativ"),
+            StockApi.UniqueName("Negativ"),
+            StockApi.UniqueName("Negativ"));
+        var (shelf, _) = await _stock.CreateLocation(admin);
+        var (cellar, _) = await _stock.CreateLocation(admin);
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[0], shelf, 2m);
+        // Total -2 at one location: a booking may take the stock below 0 (research R16).
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[1], shelf, 1m);
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[1], shelf, -3m);
+        // Total -2 across two locations: the filter sums the locations, as the total does.
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[2], shelf, 1m);
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[2], cellar, -3m);
+        // Total 0: neither negative nor in stock.
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[3], shelf, 4m);
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[3], shelf, -4m);
+
+        var negative = await ListOf(admin, $"vendorId={seed.VendorId}&stock=negative");
+        var inStock = await ListOf(admin, $"vendorId={seed.VendorId}&stock=inStock");
+        var noStock = await ListOf(admin, $"vendorId={seed.VendorId}&stock=noStock");
+
+        Assert.Equal(new HashSet<Guid> { ids[1], ids[2] }, ItemsById(negative).Keys.ToHashSet());
+        Assert.Equal(2, negative.GetProperty("matchCount").GetInt32());
+        Assert.Equal(-2m, ItemsById(negative)[ids[1]].GetProperty("stockTotal").GetDecimal());
+        Assert.Equal(-2m, ItemsById(negative)[ids[2]].GetProperty("stockTotal").GetDecimal());
+        Assert.Equal([ids[0]], ItemsById(inStock).Keys);
+        Assert.Equal([ids[3]], ItemsById(noStock).Keys);
+    }
+
+    [Fact]
+    public async Task StockFilter_Negative_ExcludesTheArticlesThatAreStillInStock()
+    {
+        using var admin = _stock.Admin();
+        var (seed, ids) = await Articles(admin, StockApi.UniqueName("Positiv"));
+        var (location, _) = await _stock.CreateLocation(admin);
+        await _stock.InsertFinalizedDelivery(seed.VendorId, ids[0], location, 1m);
+
+        var negative = await ListOf(admin, $"vendorId={seed.VendorId}&stock=negative");
+
+        Assert.Equal(0, negative.GetProperty("matchCount").GetInt32());
+        Assert.Empty(negative.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task StockLocationFilter_KeepsTheArticlesWithStockThere()
     {
         using var admin = _stock.Admin();
@@ -187,6 +236,7 @@ public sealed class ArticleStockTests : IClassFixture<KilianFactory>
 
     [Theory]
     [InlineData("stock=foo", "stock")]
+    [InlineData("stock=negatives", "stock")]
     [InlineData("stock=", null)]
     [InlineData("stockLocationId=nicht-eine-id", "stockLocationId")]
     public async Task InvalidStockParameters_AreRefused(string query, string? field)

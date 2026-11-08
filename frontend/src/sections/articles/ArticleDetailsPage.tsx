@@ -106,6 +106,17 @@ export function ArticleDetailsPage() {
       });
       return false;
     }
+    if (result.kind === "hasInventoryEntries") {
+      setPending(null);
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
+          { name: article.name, count: result.count },
+        ),
+      });
+      return false;
+    }
     if (result.kind === "hasStock") {
       setPending(null);
       setMessage({
@@ -208,6 +219,12 @@ export function ArticleDetailsPage() {
             items={[
               [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
               [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
+              [
+                t("articles.form.valuation"),
+                article.valuation === null || article.valuation === undefined
+                  ? t("articles.details.noValuation")
+                  : formatEuro(Number(article.valuation)),
+              ],
             ]}
           />
         </Group>
