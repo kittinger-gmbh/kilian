@@ -1,0 +1,232 @@
+using Kilian.Import.Cli;
+
+namespace Kilian.Import.Tests.Cli;
+
+/// <summary>Parsing of the command line per contracts/cli.md. Connection strings never come through here.</summary>
+public sealed class CommandLineTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 9, 14, 30, 0, TimeSpan.FromHours(1));
+
+    [Fact]
+    public void TrialWithoutBackupIsRefused()
+    {
+        var result = CommandLine.Parse(["trial"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.Contains("--backup", result.Error);
+    }
+
+    [Fact]
+    public void ImportWithoutBackupIsRefused()
+    {
+        var result = CommandLine.Parse(["import"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.Contains("--backup", result.Error);
+    }
+
+    [Fact]
+    public void ReportDefaultsToTimestampedFileInBackupFolder()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak"], Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(CommandKind.Trial, result.Options!.Command);
+        Assert.Equal("/import/KILIAN.bak", result.Options.Backup);
+        Assert.Equal("/import/kilian-import-20261109-143000.txt", result.Options.Report);
+    }
+
+    [Fact]
+    public void ExplicitReportIsUsed()
+    {
+        var result = CommandLine.Parse(["import", "--backup", "/import/KILIAN.bak", "--report", "/import/bericht.txt"], Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(CommandKind.Import, result.Options!.Command);
+        Assert.Equal("/import/bericht.txt", result.Options.Report);
+    }
+
+    [Fact]
+    public void OptionsAcceptEqualsSyntax()
+    {
+        var result = CommandLine.Parse(["trial", "--backup=/import/KILIAN.bak", "--client-ip=10.0.0.7"], Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal("/import/KILIAN.bak", result.Options!.Backup);
+        Assert.Equal("10.0.0.7", result.Options.ClientIp);
+    }
+
+    [Fact]
+    public void VendorFactorAcceptsCommaDecimal()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--vendor-factor", "Schaut=2,5"], Now);
+
+        Assert.Null(result.Error);
+        var answer = Assert.Single(result.Options!.VendorFactors);
+        Assert.Equal("Schaut", answer.Name);
+        Assert.Equal(2.5m, answer.Factor);
+    }
+
+    [Fact]
+    public void VendorFactorAcceptsPointDecimal()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--vendor-factor", "Schaut=2.5"], Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(2.5m, Assert.Single(result.Options!.VendorFactors).Factor);
+    }
+
+    [Fact]
+    public void VendorFactorIsRepeatableWithDistinctNames()
+    {
+        var result = CommandLine.Parse(
+            ["import", "--backup", "/import/KILIAN.bak", "--vendor-factor", "Schaut=2,5", "--vendor-factor", "Nordic=3,0"],
+            Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(2, result.Options!.VendorFactors.Count);
+        Assert.Equal("Nordic", result.Options.VendorFactors[1].Name);
+    }
+
+    [Fact]
+    public void VendorFactorNameDuplicateIgnoringCaseIsRefused()
+    {
+        var result = CommandLine.Parse(
+            ["import", "--backup", "/import/KILIAN.bak", "--vendor-factor", "Schaut=2,5", "--vendor-factor", "schaut=3,0"],
+            Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.Contains("Schaut", result.Error);
+    }
+
+    [Fact]
+    public void VendorFactorWithoutNumberIsRefused()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--vendor-factor", "Schaut=viel"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+    }
+
+    [Fact]
+    public void RestoreFirewallRequiresSnapshotAndServer()
+    {
+        var missingSnapshot = CommandLine.Parse(
+            ["restore-firewall", "--azure-sql-server", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Sql/servers/kilian"],
+            Now);
+        var missingServer = CommandLine.Parse(["restore-firewall", "--snapshot", "/import/KILIAN.firewall.json"], Now);
+
+        Assert.Null(missingSnapshot.Options);
+        Assert.Contains("--snapshot", missingSnapshot.Error);
+        Assert.Null(missingServer.Options);
+        Assert.Contains("--azure-sql-server", missingServer.Error);
+    }
+
+    [Fact]
+    public void RestoreFirewallWithBothOptionsParses()
+    {
+        var result = CommandLine.Parse(
+            [
+                "restore-firewall",
+                "--snapshot", "/import/KILIAN.firewall.json",
+                "--azure-sql-server", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Sql/servers/kilian",
+            ],
+            Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(CommandKind.RestoreFirewall, result.Options!.Command);
+        Assert.Equal("/import/KILIAN.firewall.json", result.Options.Snapshot);
+    }
+
+    [Fact]
+    public void OptionOfAnotherCommandIsRefused()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--snapshot", "/import/x.json"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+    }
+
+    [Fact]
+    public void UnknownOptionIsRefusedInGerman()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--turbo"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.Contains("Unbekannte Option", result.Error);
+        Assert.Contains("--turbo", result.Error);
+    }
+
+    [Fact]
+    public void OptionWithoutValueIsRefused()
+    {
+        var result = CommandLine.Parse(["trial", "--backup"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+    }
+
+    [Fact]
+    public void InvalidClientIpIsRefused()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--client-ip", "kein-ip"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+    }
+
+    [Fact]
+    public void ConnectionStringArgumentIsRefusedWithoutEchoingIt()
+    {
+        var result = CommandLine.Parse(
+            ["trial", "--backup", "/import/KILIAN.bak", "Server=tcp:kilian.database.windows.net;Database=kilian;Password=GeheimesWort1!"],
+            Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.DoesNotContain("GeheimesWort1", result.Error);
+        Assert.DoesNotContain("kilian.database.windows.net", result.Error);
+    }
+
+    [Fact]
+    public void ConnectionStringInOptionValueIsRefused()
+    {
+        var result = CommandLine.Parse(
+            ["trial", "--backup", "Server=tcp:x;Password=GeheimesWort1!"],
+            Now);
+
+        Assert.Null(result.Options);
+        Assert.DoesNotContain("GeheimesWort1", result.Error);
+    }
+
+    [Fact]
+    public void MissingCommandIsRefused()
+    {
+        var result = CommandLine.Parse([], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+    }
+
+    [Fact]
+    public void UnknownCommandIsRefused()
+    {
+        var result = CommandLine.Parse(["probelauf", "--backup", "/import/KILIAN.bak"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+    }
+
+    [Fact]
+    public void HelpIsAcceptedWithoutOtherOptions()
+    {
+        var result = CommandLine.Parse(["--help"], Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(CommandKind.Help, result.Options!.Command);
+    }
+}
