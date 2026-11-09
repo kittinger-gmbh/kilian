@@ -49,7 +49,7 @@ When you are done, remove the container with `podman rm -f kilian-sql`.
 
 ## Datenübernahme
 
-The legacy KILIAN data (stock, articles, vendors, movements) is imported with the separate `kilian-import` tool in `backend/src/Kilian.Import`. A `trial` run reads the backup, reports every problem it finds and rolls back, so it never changes the target. Everything runs in Podman. How to run it, read the report, fix the old data and do the switch-over is in the usage guide [backend/src/Kilian.Import/README.md](backend/src/Kilian.Import/README.md); the validation steps are in [specs/006-legacy-data-import/quickstart.md](specs/006-legacy-data-import/quickstart.md).
+The legacy KILIAN data (stock, articles, vendors, movements) is imported with the separate `kilian-import` tool in `backend/src/Kilian.Import`. A `trial` run reads the backup, reports every problem it finds and rolls back, so it never changes the target. Everything runs in Podman. How to run it, read the report, fix the old data and do the switch-over is in the usage guide [backend/src/Kilian.Import/README.md](backend/src/Kilian.Import/README.md); the validation steps are in [specs/009-legacy-data-import/quickstart.md](specs/009-legacy-data-import/quickstart.md).
 
 ```bash
 podman build -f backend/src/Kilian.Import/Dockerfile -t kilian-import .

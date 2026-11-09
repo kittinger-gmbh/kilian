@@ -8,9 +8,9 @@ the old system, and every movement keeps its original date.
 The tool ships as one container image. It contains its own SQL Server, which restores the backup
 file, so all you need is Podman, the `.bak` file and an empty, migrated kilian database.
 
-Design and background: [spec](../../../specs/006-legacy-data-import/spec.md),
-[CLI contract](../../../specs/006-legacy-data-import/contracts/cli.md) (every option, exit code and
-report section), [quickstart](../../../specs/006-legacy-data-import/quickstart.md) (validation steps).
+Design and background: [spec](../../../specs/009-legacy-data-import/spec.md),
+[CLI contract](../../../specs/009-legacy-data-import/contracts/cli.md) (every option, exit code and
+report section), [quickstart](../../../specs/009-legacy-data-import/quickstart.md) (validation steps).
 
 ## How it works
 
@@ -62,7 +62,7 @@ The target is given only through the environment variable `KILIAN_IMPORT_TARGET`
 argument, and the tool never prints it.
 
 - **Local test database:** start `kilian-sql` as described in `CLAUDE.md`, then create and migrate a
-  database (see [quickstart step 3](../../../specs/006-legacy-data-import/quickstart.md#3-local-trial-against-an-empty-kilian-database)):
+  database (see [quickstart step 3](../../../specs/009-legacy-data-import/quickstart.md#3-local-trial-against-an-empty-kilian-database)):
 
   ```bash
   export KILIAN_IMPORT_TARGET="Server=kilian-sql,1433;Database=kilian_import;User Id=sa;Password=$KILIAN_SQL_PASSWORD;TrustServerCertificate=True"
