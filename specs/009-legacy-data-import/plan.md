@@ -2,7 +2,7 @@
 
 **Branch**: `claude/kilian-db-import-script-b965d9` | **Date**: 2026-11-09 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `specs/006-legacy-data-import/spec.md`
+**Input**: Feature specification from `specs/009-legacy-data-import/spec.md`
 
 ## Summary
 
@@ -89,7 +89,7 @@ Azure resource; the only deviations are the two tracked below.
 ### Documentation (this feature)
 
 ```text
-specs/006-legacy-data-import/
+specs/009-legacy-data-import/
 ├── plan.md              # This file
 ├── research.md          # Phase 0: decisions R1–R15
 ├── data-model.md        # Phase 1: old schema read, in-memory model, mapping, checks

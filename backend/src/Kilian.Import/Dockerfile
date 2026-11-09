@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Legacy data import tool (feature 006, research R1): one image holding a SQL Server (to restore the
+# Legacy data import tool (feature 009, research R1): one image holding a SQL Server (to restore the
 # old .bak) and the self-contained import tool as entry point.
 #
 # Build from the repository root:

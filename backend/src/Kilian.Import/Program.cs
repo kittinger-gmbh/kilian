@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 namespace Kilian.Import;
 
 /// <summary>
-/// Entry point of the legacy data import command line tool (feature 006).
+/// Entry point of the legacy data import command line tool (feature 009).
 /// </summary>
 public static class Program
 {
