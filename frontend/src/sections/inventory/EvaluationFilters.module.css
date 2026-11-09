@@ -1,8 +1,16 @@
 /* Filters of the evaluation: the von/bis pairs (stacked) in their columns, the phone disclosure. */
 .pair {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* The stacked von/bis filters with their one sort button beside both. */
+.pairRow {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .pair > * {

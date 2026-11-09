@@ -268,7 +268,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 - Amended by 005: there is no system-assigned article number any more; the "internal ID" of the input is the technical id, not shown. The manufacturer number is the human-readable identifier, entered by hand.
 - Prices are in euros with two decimals; the buying price is net, the selling price gross. Tax rates (via category → proceeds account) are not used by this feature.
 - Rounding to "the nearest 10 cents" means commercial rounding: x,x5 rounds up.
-- 50 rows per page is a fixed value; there is no choice of page size and no column sorting other than by name in this feature.
+- 50 rows per page is a fixed value; there is no choice of page size and no column sorting other than by name in this feature (amended by 008: the filter columns of the list are sortable, see [008](../008-list-sorting/spec.md)).
 - Vendor and category can be changed after creation (the "upfront" selection is about the form order); changing them does not recalculate the selling price.
 - The quick filters and the search on the list combine with each other; the advanced search is a separate page and does not share its criteria with the list.
 - The status (active/deactivated) has no effect beyond display in this feature; later features (for example selling) will decide what deactivated articles may do.

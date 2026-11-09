@@ -1,15 +1,12 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { FilterInput, FilterSelect } from "../../components/FilterControls";
+import { RangeFilter } from "../../components/RangeFilter";
+import { nextSort, stateOf } from "../../components/sortState";
 import tableStyles from "../../components/ListTable.module.css";
 import { t } from "../../i18n/de";
-import type { EvaluationCriteria } from "./evaluationQuery";
+import type { EvaluationCriteria, EvaluationSortKey } from "./evaluationQuery";
 import type { InventoryEvaluation } from "./types";
 import styles from "./EvaluationFilters.module.css";
-
-const factor = new Intl.NumberFormat("de-DE", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
 
 /** What the person typed into the text fields; written to the address after the debounce. */
 export interface EvaluationDrafts {
@@ -24,30 +21,62 @@ export interface EvaluationDrafts {
 
 export type RangeField = Exclude<keyof EvaluationDrafts, "article">;
 
+/** The column header text of a sortable column; a booked run names its stock columns differently. */
+export function evaluationColumnName(key: EvaluationSortKey, frozen: boolean): string {
+  switch (key) {
+    case "stock":
+      return t(
+        frozen ? "inventory.evaluation.column.stockOld" : "inventory.evaluation.column.stock",
+      );
+    case "counted":
+      return t(
+        frozen ? "inventory.evaluation.column.stockNew" : "inventory.evaluation.column.counted",
+      );
+    case "difference":
+      return t(
+        frozen
+          ? "inventory.evaluation.column.correction"
+          : "inventory.evaluation.column.difference",
+      );
+    default:
+      return t(`inventory.evaluation.column.${key}`);
+  }
+}
+
 export interface EvaluationFilterProps {
   drafts: EvaluationDrafts;
   criteria: EvaluationCriteria;
   options: InventoryEvaluation["options"];
+  /** A booked run: the sort buttons are named after its headers ("Bestand alt", "Bestand neu", "Korrektur"). */
+  frozen?: boolean;
   onDraftChange: (field: keyof EvaluationDrafts, value: string) => void;
+  /** A range popover has closed: a reversed range (von above bis) is put in order. */
+  onRangeClose: (range: "stock" | "counted" | "difference") => void;
   onApply: (change: Partial<Omit<EvaluationCriteria, "page">>) => void;
 }
 
 /** The controls, one element per filter (named, not yet laid out); `stacked` gives them visible labels. */
 function useFilterControls(
-  { drafts, criteria, options, onDraftChange, onApply }: EvaluationFilterProps,
+  {
+    drafts,
+    criteria,
+    options,
+    frozen = false,
+    onDraftChange,
+    onRangeClose,
+    onApply,
+  }: EvaluationFilterProps,
   stacked: boolean,
 ) {
+  /** The sort button props of a column beside its filter (feature 008). */
+  const sortOf = (key: EvaluationSortKey) => ({
+    column: evaluationColumnName(key, frozen),
+    state: stateOf(criteria.sort, key),
+    onChange: () => onApply({ sort: nextSort(criteria.sort, key) }),
+  });
   const vendorOptions = useMemo(
     () => options.vendors.map((vendor) => ({ value: vendor.id, label: vendor.name })),
     [options.vendors],
-  );
-  const factorOptions = useMemo(
-    () =>
-      options.calculationFactors.map((value) => ({
-        value: String(value),
-        label: factor.format(value),
-      })),
-    [options.calculationFactors],
   );
   const basisOptions = useMemo(
     () => [
@@ -56,22 +85,27 @@ function useFilterControls(
     ],
     [],
   );
-  const range = (field: RangeField, text: string, placeholder: string) => (
-    <FilterInput
+  /** A from/to filter: one field with a popover in the filter row, two stacked inputs on phones (feature 008). */
+  const range = (field: "stock" | "counted" | "difference") => (
+    <RangeFilter
       stacked={stacked}
-      text={text}
-      placeholder={stacked ? undefined : placeholder}
+      onClose={() => onRangeClose(field)}
+      text={t(`inventory.evaluation.filter.${field}`)}
+      fromLabel={t(`inventory.evaluation.filter.${field}From`)}
+      toLabel={t(`inventory.evaluation.filter.${field}To`)}
       inputMode="decimal"
-      value={drafts[field]}
-      onChange={(event) => onDraftChange(field, event.target.value)}
+      from={drafts[`${field}From`]}
+      to={drafts[`${field}To`]}
+      onFromChange={(value) => onDraftChange(`${field}From`, value)}
+      onToChange={(value) => onDraftChange(`${field}To`, value)}
+      sort={sortOf(field)}
     />
   );
-  const from = t("inventory.evaluation.filter.from");
-  const to = t("inventory.evaluation.filter.to");
   return {
     article: (
       <FilterInput
         stacked={stacked}
+        sort={sortOf("article")}
         text={t("inventory.evaluation.filter.article")}
         value={drafts.article}
         onChange={(event) => onDraftChange("article", event.target.value)}
@@ -80,6 +114,7 @@ function useFilterControls(
     vendor: (
       <FilterSelect
         stacked={stacked}
+        sort={sortOf("vendor")}
         text={t("inventory.evaluation.filter.vendor")}
         value={criteria.vendorId ?? ""}
         onChange={(value) => onApply({ vendorId: value || undefined })}
@@ -87,19 +122,10 @@ function useFilterControls(
         allLabel={t("inventory.evaluation.filter.vendor.all")}
       />
     ),
-    factor: (
-      <FilterSelect
-        stacked={stacked}
-        text={t("inventory.evaluation.filter.factor")}
-        value={criteria.calculationFactor === undefined ? "" : String(criteria.calculationFactor)}
-        onChange={(value) => onApply({ calculationFactor: value ? Number(value) : undefined })}
-        options={factorOptions}
-        allLabel={t("inventory.evaluation.filter.factor.all")}
-      />
-    ),
     basis: (
       <FilterSelect
         stacked={stacked}
+        sort={sortOf("value")}
         text={t("inventory.evaluation.filter.basis")}
         value={criteria.valueBasis ?? ""}
         onChange={(value) =>
@@ -111,16 +137,13 @@ function useFilterControls(
         allLabel={t("inventory.evaluation.filter.basis.all")}
       />
     ),
-    stockFrom: range("stockFrom", t("inventory.evaluation.filter.stockFrom"), from),
-    stockTo: range("stockTo", t("inventory.evaluation.filter.stockTo"), to),
-    countedFrom: range("countedFrom", t("inventory.evaluation.filter.countedFrom"), from),
-    countedTo: range("countedTo", t("inventory.evaluation.filter.countedTo"), to),
-    differenceFrom: range("differenceFrom", t("inventory.evaluation.filter.differenceFrom"), from),
-    differenceTo: range("differenceTo", t("inventory.evaluation.filter.differenceTo"), to),
+    stock: range("stock"),
+    counted: range("counted"),
+    difference: range("difference"),
   };
 }
 
-/** The filter row of the table header (desktop and tablet): one cell per column, "von" over "bis". */
+/** The filter row of the table header (desktop and tablet): one cell per column; a range is one field with a von/bis popover. */
 export function EvaluationFilterRow(props: EvaluationFilterProps) {
   const controls = useFilterControls(props, false);
   return (
@@ -128,26 +151,10 @@ export function EvaluationFilterRow(props: EvaluationFilterProps) {
       <td>{controls.article}</td>
       <td />
       <td>{controls.vendor}</td>
-      <td>{controls.factor}</td>
       <td>{controls.basis}</td>
-      <td>
-        <div className={styles.pair}>
-          {controls.stockFrom}
-          {controls.stockTo}
-        </div>
-      </td>
-      <td>
-        <div className={styles.pair}>
-          {controls.countedFrom}
-          {controls.countedTo}
-        </div>
-      </td>
-      <td>
-        <div className={styles.pair}>
-          {controls.differenceFrom}
-          {controls.differenceTo}
-        </div>
-      </td>
+      <td>{controls.stock}</td>
+      <td>{controls.counted}</td>
+      <td>{controls.difference}</td>
     </tr>
   );
 }
@@ -184,14 +191,10 @@ export function EvaluationFilterDisclosure({
       <div id={panelId} className={styles.panel} hidden={!open}>
         {controls.article}
         {controls.vendor}
-        {controls.factor}
         {controls.basis}
-        {controls.stockFrom}
-        {controls.stockTo}
-        {controls.countedFrom}
-        {controls.countedTo}
-        {controls.differenceFrom}
-        {controls.differenceTo}
+        {controls.stock}
+        {controls.counted}
+        {controls.difference}
         {extra}
       </div>
     </div>

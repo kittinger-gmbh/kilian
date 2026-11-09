@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kilian.Api.Hosting;
 
 namespace Kilian.Api.Articles;
 
@@ -22,6 +23,16 @@ public enum ArticleStockFilter
     Negative,
 }
 
+/// <summary>The column the list is ordered by (query parameter <c>sort</c>, feature 008).</summary>
+public enum ArticleSortKey
+{
+    Name,
+    Vendor,
+    Category,
+    SellingPrice,
+    Stock,
+}
+
 /// <summary>
 /// The typed criteria of <c>GET /api/articles</c>. All criteria are combined with AND. <see cref="Ean"/> is the typed pattern (digits and
 /// <c>?</c>, each <c>?</c> one digit), not yet translated to SQL wildcards. <see cref="StockLocationId"/> keeps the articles with stock
@@ -41,7 +52,9 @@ public sealed record ArticleCriteria(
     ArticleStatusFilter Status,
     ArticleStockFilter Stock,
     Guid? StockLocationId,
-    int Page);
+    int Page,
+    ArticleSortKey? Sort = null,
+    SortDirection Direction = SortDirection.Asc);
 
 /// <summary>
 /// The query string of <c>GET /api/articles</c> (research R4, data-model.md "Validation codes"), parsed once into <see cref="Criteria"/>.
@@ -55,7 +68,8 @@ public sealed record ArticleCriteria(
 /// (price below 0 or above 99999.99; page below 1), and <c>rangeReversed</c> on the <c>…From</c> field when it is above the <c>…To</c>.
 /// <c>ean</c> <c>invalidPattern</c> (more than 13 characters, or anything but digits and <c>?</c>).
 /// Price filters accept 0 (article prices may not be 0; a filter may still ask for "from 0"). <c>stock</c> `invalidValue` (not all, inStock, noStock or negative)
-/// and <c>stockLocationId</c> `invalidValue` (not a GUID). The field names are the JSON names.
+/// and <c>stockLocationId</c> `invalidValue` (not a GUID). <c>sort</c> `invalidValue` (not name, vendor, category, sellingPrice or stock) and <c>dir</c> `invalidValue`
+/// (not asc or desc; feature 008). The field names are the JSON names.
 /// </remarks>
 public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<string, string[]> Errors)
 {
@@ -160,7 +174,37 @@ public sealed record ArticleQuery(ArticleCriteria Criteria, IReadOnlyDictionary<
             }
         }
 
-        var criteria = new ArticleCriteria(search, nameWords, manufacturerNumber, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, stock, stockLocationId, page);
+        ArticleSortKey? sort = null;
+        switch (Text(query, "sort"))
+        {
+            case null:
+                break;
+            case "name":
+                sort = ArticleSortKey.Name;
+                break;
+            case "vendor":
+                sort = ArticleSortKey.Vendor;
+                break;
+            case "category":
+                sort = ArticleSortKey.Category;
+                break;
+            case "sellingPrice":
+                sort = ArticleSortKey.SellingPrice;
+                break;
+            case "stock":
+                sort = ArticleSortKey.Stock;
+                break;
+            default:
+                errors["sort"] = ["invalidValue"];
+                break;
+        }
+
+        if (!SortDirections.TryParse(Text(query, "dir"), out var direction))
+        {
+            errors["dir"] = ["invalidValue"];
+        }
+
+        var criteria = new ArticleCriteria(search, nameWords, manufacturerNumber, vendorId, categoryId, sellingFrom, sellingTo, buyingFrom, buyingTo, ean, status, stock, stockLocationId, page, sort, direction);
         return new ArticleQuery(criteria, errors);
     }
 

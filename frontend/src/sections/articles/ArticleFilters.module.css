@@ -1,14 +1,4 @@
-/* Quick filters of the article list: the price pair (stacked) in its column, the phone disclosure. */
-.pair {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.pair > * {
-  min-width: 0;
-}
-
+/* Quick filters of the article list: the toolbar row of the error state and the phone disclosure. */
 /* The toolbar row of the desktop error state: the controls wrap instead of widening the page. */
 .toolbarFilters {
   display: flex;

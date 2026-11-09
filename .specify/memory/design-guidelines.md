@@ -6,9 +6,9 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.12.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-08
+**Version**: 1.13.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-09
 
-**Changelog**: 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+**Changelog**: 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
 the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
 row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
@@ -114,7 +114,8 @@ information with an icon and text, never an error, and it never sets `aria-inval
 - Radii: 0.5rem for icon buttons, list toolbar and filter inputs, pagination buttons, status bar and
   dialogs; 0.25rem for dialog and form-page fields and their buttons, the EAN field and its buttons, and
   text buttons in dialogs; 6px for phone cards; 999px for badges and the switch.
-- Touch targets: interactive controls on list pages are at least 44 x 44 px (2.75rem).
+- Touch targets: interactive controls on list pages are at least 44 x 44 px (2.75rem). The one exception is the sort button in the
+  filter row of a table (32 x 32 px, section 3o).
 - Text wraps rather than overflows (`overflow-wrap: anywhere` in table cells); page and `html`
   never scroll horizontally (360 px minimum width).
 
@@ -321,14 +322,26 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
   second `<tr class="filterRow">` in the `<thead>` with one `<td>` per column (empty where a column has no
   filter), so each control has its column's width (cell padding 0.5 rem 0.75 rem, the control fills the
   cell). No visible labels: each control is named "Filter {Spalte}" (`aria-label`; `FilterSelect` and
-  `FilterInput` in `components/FilterControls.tsx`). Article list: Name (text), Lieferant, Kategorie,
-  VK von and VK bis stacked in the VK column (9 rem, each as wide as the cell), Bestand. Every master-data filter and every
+  `FilterInput` in `components/FilterControls.tsx`). The controls of a filter row are 36 px high (2.25 rem,
+  padding 0.25 rem 0.5 rem), tighter than the 44 px stacked controls of phones, to leave room for the sort
+  button beside each of them (section 3o). Article list: Name (text), Lieferant (10.5 rem), Kategorie (11.5 rem),
+  VK (9.5 rem; one field that shows the range, see "Range filter" below), Bestand (9.5 rem). Every master-data filter and every
   short fixed list uses the searchable dropdown (section 3i), so all selects look alike; vendors and
   categories, deactivated ones included, are read once (`useReferenceLists`) and read "{name}
   (deaktiviert)"; categories are sorted with the `de` collation. If they cannot be read, the dropdowns
   offer only "Alle ...". The table, with the filter row, is shown also when nothing matches (the
   no-match text stands below the header), so the filters never disappear. Filters that belong to no column
   (the movement list's Status) stay in the toolbar above the table.
+- **Range filter** (`RangeFilter`, `components/RangeFilter.tsx`, feature 008). A from/to filter in a filter row is one field that looks like
+  the text filters (36 px, muted border) and shows the range: "{von} – {bis}", "ab {von}", "bis {bis}", or the column name in muted
+  text while no range is set ("VK"). A click opens a small popover under the field (fixed, 224 px, 1 px muted border, 0.5 rem radius,
+  shadow like the dropdown popup, kept inside the viewport) with two labelled inputs "VK von" and "VK bis" (`Filter VK von`, `Filter VK
+  bis` as accessible names); the first input takes the focus. The popover has `role="dialog"` named "Filter VK"; the field has
+  `aria-haspopup="dialog"`, `aria-expanded`, and the name "Filter VK, {range}". Escape and Enter close it and return the focus to the
+  field; a second click on the field, a click outside and leaving it with Tab close it. Typing changes the field at once and is
+  applied to the list after the usual debounce (section 3d, "Address state"). A range typed the wrong way round (von above bis)
+  is swapped and filters as von to bis; when the popover closes the two inputs are put in order. On phones the two inputs are shown stacked with
+  visible labels, no popover.
 - **Reset.** "Filter zurücksetzen" (outline rust, 44 px high) clears the text fields, the selects, the
   prices, the search term and the switch, and goes back to page 1. It has one place whatever the list
   shows (results, no matches, one page or many): in the toolbar (`extraButtons`, between switch and add
@@ -350,12 +363,12 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
   network text, or the unexpected-error text with the trace id); no articles "Es gibt noch keine Artikel."
   with the link "Neuen Artikel anlegen" (only with `articles.edit`).
 - **Table** (`ArticleTable`, mode `list`). Columns with `table-layout: fixed`: Name (flexible; link to the
-  details page, bold rust, inline badge "Deaktiviert"), Lieferant (10 rem; when the article has a manufacturer number it is the muted second line
+  details page, bold rust, inline badge "Deaktiviert"), Lieferant (10.5 rem; when the article has a manufacturer number it is the muted second line
   "Hersteller-Nr. {number}" in smaller text, otherwise nothing; there is no column of its own and no article number
-  column: at 1280 px the content is 62 rem wide, and a further column left the name a few rem), Kategorie (11 rem from 768 px),
-  VK brutto (9 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2, the VK filters stacked),
-  Bestand (8.5 rem), Aktionen (11 rem with the delete action, three 2.75 rem buttons; 7.5 rem for Users without it; the
-  header never wraps, `white-space: nowrap`). The name takes the rest (Admins 12.5 rem, Users 16 rem at 1280 px) and wraps
+  column: at 1280 px the content is 62 rem wide, and a further column left the name a few rem), Kategorie (11.5 rem from 768 px),
+  VK brutto (9.5 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2, the VK filters stacked),
+  Bestand (9.5 rem; each filter column is 2.25 rem wider since feature 008 for its sort button), Aktionen (11 rem with the delete action, three 2.75 rem buttons; 7.5 rem for Users without it; the
+  header never wraps, `white-space: nowrap`). The name takes the rest (about 10 rem for Users with the print action at 1280 px) and wraps
   (`overflow-wrap: anywhere`, no truncation). In the search result the number columns are 7 rem, Status 7 rem. A deactivated vendor or category is followed by the muted text
   "(deaktiviert)". Below 768 px the rows are cards with `data-label` for Lieferant, Kategorie and VK brutto.
 - **Row actions** (`ArticleActionButtons`, section 3 pattern): the cell is a plain table cell and links and
@@ -625,8 +638,10 @@ From top to bottom:
   ends. The checked segment has a heavier weight, a filled background and an underline, never colour alone. The choice
   is written to the address (`view`).
 - **Filters** (the toolbar of section 3d): on tablet and desktop a filter row in the table header with one cell per
-  column: Artikel (text), Lieferant (select), Kalkulation (select), Wert (select "Alle", "Bewertung", "EK netto") and
-  "von" / "bis" pairs for Bestand, Gezählt and Differenz. On phones the same controls sit in the disclosure button
+  column: Artikel (text), Lieferant (select), Wert (select "Alle", "Bewertung", "EK netto") and one range field each for
+  Bestand, Gezählt and Differenz (the range filter of section 3d: the range is shown in the field, a click opens a von/bis popover),
+  each with its sort button (section 3o; widths on desktop: Wert 9.5 rem, the three quantity columns 9 rem, EAN 9.5 rem, Artikel and
+  Lieferant share the rest). On phones the same controls sit in the disclosure button
   "Filter" (`aria-expanded` and `aria-controls`; the button names the number of active filters). Text and range fields
   are written to the address after a short debounce; unusable text counts as not set. "Filter zurücksetzen" appears
   while a filter, a page after the first or a view other than "Alle anzeigen" is set.
@@ -634,19 +649,19 @@ From top to bottom:
   "Seite x von y" when there are several pages.
 - **Table**, 50 per page with the pagination of section 3d. Columns: **Artikel** (name link, manufacturer number muted
   below it, the "Deaktiviert" badge), **EAN** (section 3l, "EAN cell"), **Lieferant** (Artikel and Lieferant share the free width;
-  the other columns are fixed on desktop), **Kalkulation** (right, "2,50"), **Wert** (right, euro, the unit value, with the
+  the other columns are fixed on desktop; there is no Kalkulation column, the vendor's factor is shown in the count dialog), **Wert** (right, euro, the unit value, with the
   basis pill "Bewertung" or "EK netto" at the left of the cell), **Bestand**, **Gezählt** and **Differenz** (right; negative stock with a
   true minus; the difference signed: "+2", "−5", "0"). Each cell carries its column name as `data-label` for the card
   layout below 768 px; on phones the filter row becomes the disclosure.
 - **Valuation groups**: an article counted at two or more valuations (an "angepasst" entry next to the default, or
   different adjusted values) is one group of rows in the same `tbody`. The article row keeps Artikel, EAN, Lieferant,
-  Kalkulation, Bestand and Differenz; its Wert and Gezählt cells stay empty. One sub-row per valuation follows (muted
+  Kalkulation, Bestand and Differenz; its Wert cell stays empty and its Gezählt cell is the sum of the counts of all
+  valuations in semibold (no sum row). One sub-row per valuation follows (muted
   text, plain background, the first cell indented 1.5 rem with a 3 px border-colour line on the left): the Wert cell
-  with the pill "angepasst" or the basis pill and the amount, and Gezählt. The last row of the group is the sum: the
-  total of Gezählt in semibold under a 1 px line. The first cell of each sub-row and of the sum row carries visually
-  hidden text ("{Artikel}, Bewertung {n} von {m}", "{Artikel}, gezählt gesamt"). An article with a single adjusted
-  valuation stays one row with the pill "angepasst" and that value. On phones the group is one card; sub-rows and the
-  sum are compact indented lines.
+  with the pill "angepasst" or the basis pill and the amount, and Gezählt. The last sub-row carries the bottom line
+  of the group. The first cell of each sub-row carries visually hidden text ("{Artikel}, Bewertung {n} von {m}"). An
+  article with a single adjusted valuation stays one row with the pill "angepasst" and that value. On phones the group
+  is one card; the sub-rows are compact indented lines.
 - **Booked runs**: the three quantity columns are named **Bestand alt**, **Bestand neu** and **Korrektur**; the same
   names are the card labels.
 - **Admin actions**: in the run header. An open run offers "Inventur schließen" (rust, section 5). A closed run offers
@@ -691,6 +706,28 @@ not started). Research R17 applies: the camera images stay in the browser and ne
   owner moves the focus back: the capture page returns it to the scan field (section 3l), the lookup field returns
   it to its input.
 - **Motion**: the frame's colour transition is removed under `prefers-reduced-motion`.
+
+## 3o. Sort button (`SortButton`, `frontend/src/components/SortButton.tsx`, feature 008)
+
+- **Where.** Every column that has a filter control in the article list and in the inventory evaluation has a sort button on the
+  same line as its control, directly after it, never above or below. In a table's filter row the control and the button share a
+  flex row (`FilterControls`, optional `sort` prop; the control takes the remaining width). A range filter is one field
+  (section 3d, "Range filter") and has one button; the evaluation's ranges (Bestand, Gezählt, Differenz) are range filters too. In the stacked phone layout the label stays above and the button sits beside the control. The movement
+  list, the admin lists, the run list, the run entries and the advanced search have no sort button.
+- **Look.** Icon-only outline button like the other icon buttons (1 px muted border, muted icon); the sorted column is rust (border,
+  icon, `--color-brand-bg` fill). Shapes: up-down arrows (not sorted), arrow up (ascending), arrow down (descending); the state is
+  never shown by colour alone.
+- **Size.** 32 x 32 px (2 rem, 20 px icon, 0.375 rem radius) in the filter row of a table, 44 x 44 px (24 px icon) in the stacked
+  layout. The 32 px is a deviation from the 44 px rule of section 2: the table has about 62 rem at 1280 px and every filter column
+  also holds its control; 32 px is above the 24 px minimum of WCAG 2.2 (2.5.8). Do not use it outside a table's filter row.
+- **Behaviour.** One activation sorts ascending, the next descending, the next removes the sort (the list's default order); another
+  column's button starts ascending and replaces the sort (one column at a time). The sort applies to the whole result, goes to page 1
+  and is kept by changes of filters, the view and "Filter zurücksetzen". It lives in the address (`sort`, `dir`).
+- **Names.** `aria-label` and `title` name the next action: "Nach {Spalte} aufsteigend sortieren" (off), "Nach {Spalte} absteigend
+  sortieren" (ascending), "Sortierung nach {Spalte} aufheben" (descending). {Spalte} is the column header ("Bestand alt",
+  "Bestand neu", "Korrektur" in a booked evaluation). The `<th>` of the sorted column has `aria-sort="ascending"` or `"descending"`.
+  After the list has reloaded a visually hidden `role="status"` says "Sortiert nach {Spalte}, aufsteigend." / "…, absteigend." /
+  "Sortierung aufgehoben." (`useSortAnnouncement`).
 
 ## 4. Feedback: status bar
 
@@ -865,6 +902,8 @@ for "Deleted" and "Finalized" and the common names for the others.
   shapes differ clearly.
   Inventur (feature 007) adds two: camera (the scanner button, `CameraIcon`) and sun (the camera light "Licht", `SunIcon`). Close and reopen reuse the pause circle and the
   counter-clockwise arrow.
+  List sorting (feature 008) adds three: `SortOffIcon` (up and down arrows), `SortAscIcon` (arrow up) and `SortDescIcon` (arrow down),
+  used by the sort button (section 3o) at 20 px (filter row) and 24 px.
 - Icons are decorative; the accessible name always sits on the button.
 
 ## 7. German texts

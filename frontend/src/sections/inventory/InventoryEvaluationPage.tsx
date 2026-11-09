@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import { orderedRange } from "../../components/rangeText";
+import { ariaSortOf } from "../../components/sortState";
+import { useSortAnnouncement } from "../../components/useSortAnnouncement";
 import listStyles from "../../components/ListPage.module.css";
 import tableStyles from "../../components/ListTable.module.css";
 import { t } from "../../i18n/de";
@@ -12,6 +15,7 @@ import { formatQuantity, formatSignedQuantity } from "../stock/formatQuantity";
 import {
   EvaluationFilterDisclosure,
   EvaluationFilterRow,
+  evaluationColumnName,
   type EvaluationDrafts,
 } from "./EvaluationFilters";
 import {
@@ -21,6 +25,7 @@ import {
 } from "./evaluationQuery";
 import { EanCell } from "./EanCell";
 import { EvaluationActions } from "./EvaluationActions";
+import type { EvaluationSortKey } from "./evaluationQuery";
 import { formatSignedEuro, formatStock } from "./formatSigned";
 import { InventoryRunHeader } from "./InventoryRunHeader";
 import { runName } from "./inventoryTexts";
@@ -48,11 +53,6 @@ const RANGE_FIELDS = [
   "differenceTo",
 ] as const;
 
-const factorFormat = new Intl.NumberFormat("de-DE", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 type TextCriteria = Pick<EvaluationCriteria, "article" | (typeof RANGE_FIELDS)[number]>;
 
 const numberText = (value: number | undefined) =>
@@ -70,7 +70,7 @@ function toDrafts(criteria: EvaluationCriteria): EvaluationDrafts {
   };
 }
 
-/** The criteria the drafts stand for; unusable text (and a reversed range) counts as not set. */
+/** The criteria the drafts stand for; unusable text counts as not set and a reversed range is swapped. */
 function draftCriteria(drafts: EvaluationDrafts): TextCriteria {
   const params = new URLSearchParams();
   params.set("article", drafts.article);
@@ -109,6 +109,12 @@ export function InventoryEvaluationPage() {
   const { state, reload: reloadRun, replace } = useInventoryRun(id);
   const evaluation = useEvaluation(id);
   const { criteria, data, error, loading } = evaluation;
+  const frozen = data?.frozen ?? false;
+  const sortColumn = useCallback(
+    (key: EvaluationSortKey) => evaluationColumnName(key, frozen),
+    [frozen],
+  );
+  const sortMessage = useSortAnnouncement(criteria.sort, sortColumn, loading);
   const phone = useIsPhone();
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const dismissMessage = useCallback(() => setMessage(null), []);
@@ -161,6 +167,13 @@ export function InventoryEvaluationPage() {
       setDrafts((current) => ({ ...current, [field]: value })),
     [],
   );
+  /** A range typed the wrong way round is put in order when its popover closes. */
+  const onRangeClose = useCallback((range: "stock" | "counted" | "difference") => {
+    setDrafts((current) => {
+      const [from, to] = orderedRange(current[`${range}From`], current[`${range}To`]);
+      return { ...current, [`${range}From`]: from, [`${range}To`]: to };
+    });
+  }, []);
   const onApply = (change: Partial<Omit<EvaluationCriteria, "page">>) =>
     update({ ...typed, ...change });
   const onReset = () => {
@@ -175,7 +188,6 @@ export function InventoryEvaluationPage() {
   const filterCount = [
     typed.article,
     criteria.vendorId,
-    criteria.calculationFactor,
     criteria.valueBasis,
     ...RANGE_FIELDS.map((field) => typed[field]),
   ].filter((value) => value !== undefined).length;
@@ -220,7 +232,9 @@ export function InventoryEvaluationPage() {
     drafts,
     criteria,
     options: data.options,
+    frozen: data.frozen,
     onDraftChange,
+    onRangeClose,
     onApply,
   };
 
@@ -283,6 +297,9 @@ export function InventoryEvaluationPage() {
             />
           )}
           {!phone && <div className={styles.resetRow}>{resetButton}</div>}
+          <p role="status" className={tableStyles.visuallyHidden}>
+            {sortMessage}
+          </p>
           <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>
             {countText(data)}
           </p>
@@ -292,34 +309,53 @@ export function InventoryEvaluationPage() {
             </caption>
             <thead>
               <tr>
-                <th scope="col">{t("inventory.evaluation.column.article")}</th>
+                <th scope="col" aria-sort={ariaSortOf(criteria.sort, "article")}>
+                  {t("inventory.evaluation.column.article")}
+                </th>
                 <th scope="col" className={styles.ean}>
                   {t("inventory.evaluation.column.ean")}
                 </th>
-                <th scope="col" className={styles.vendor}>
+                <th
+                  scope="col"
+                  className={styles.vendor}
+                  aria-sort={ariaSortOf(criteria.sort, "vendor")}
+                >
                   {t("inventory.evaluation.column.vendor")}
                 </th>
-                <th scope="col" className={`${tableStyles.numeric} ${styles.factor}`}>
-                  {t("inventory.evaluation.column.factor")}
-                </th>
-                <th scope="col" className={`${tableStyles.numeric} ${styles.value}`}>
+                <th
+                  scope="col"
+                  className={`${tableStyles.numeric} ${styles.value}`}
+                  aria-sort={ariaSortOf(criteria.sort, "value")}
+                >
                   {t("inventory.evaluation.column.value")}
                 </th>
-                <th scope="col" className={`${tableStyles.numeric} ${styles.quantity}`}>
+                <th
+                  scope="col"
+                  className={`${tableStyles.numeric} ${styles.quantity}`}
+                  aria-sort={ariaSortOf(criteria.sort, "stock")}
+                >
                   {t(
                     data.frozen
                       ? "inventory.evaluation.column.stockOld"
                       : "inventory.evaluation.column.stock",
                   )}
                 </th>
-                <th scope="col" className={`${tableStyles.numeric} ${styles.quantity}`}>
+                <th
+                  scope="col"
+                  className={`${tableStyles.numeric} ${styles.quantity}`}
+                  aria-sort={ariaSortOf(criteria.sort, "counted")}
+                >
                   {t(
                     data.frozen
                       ? "inventory.evaluation.column.stockNew"
                       : "inventory.evaluation.column.counted",
                   )}
                 </th>
-                <th scope="col" className={`${tableStyles.numeric} ${styles.quantity}`}>
+                <th
+                  scope="col"
+                  className={`${tableStyles.numeric} ${styles.quantity}`}
+                  aria-sort={ariaSortOf(criteria.sort, "difference")}
+                >
                   {t(
                     data.frozen
                       ? "inventory.evaluation.column.correction"
@@ -451,9 +487,6 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
         <td className={tableStyles.labelled} data-label={t("inventory.evaluation.column.vendor")}>
           {row.vendor.name}
         </td>
-        <td className={tableStyles.numeric} data-label={t("inventory.evaluation.column.factor")}>
-          {factorFormat.format(row.calculationFactor)}
-        </td>
         {grouped ? (
           <td className={styles.blank} />
         ) : (
@@ -466,20 +499,25 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
         <td className={tableStyles.numeric} data-label={labels[0]}>
           {formatStock(row.stock)}
         </td>
-        {grouped ? (
-          <td className={styles.blank} />
-        ) : (
-          <td className={tableStyles.numeric} data-label={labels[1]}>
-            {formatStock(row.counted)}
-          </td>
-        )}
+        {/* The sum of the counts of all valuations; bold when the valuations are listed below. */}
+        <td
+          className={grouped ? `${tableStyles.numeric} ${styles.total}` : tableStyles.numeric}
+          data-label={labels[1]}
+        >
+          {formatStock(row.counted)}
+        </td>
         <td className={tableStyles.numeric} data-label={labels[2]}>
           {formatSignedQuantity(row.difference)}
         </td>
       </tr>
       {grouped &&
         groups.map((group, index) => (
-          <tr key={`${group.isAdjusted ? "a" : "d"}-${group.unitValue}`} className={styles.subRow}>
+          <tr
+            key={`${group.isAdjusted ? "a" : "d"}-${group.unitValue}`}
+            className={
+              index === groups.length - 1 ? `${styles.subRow} ${styles.lastSubRow}` : styles.subRow
+            }
+          >
             <td className={styles.subName}>
               <span className={tableStyles.visuallyHidden}>
                 {t("inventory.evaluation.valuationGroup", {
@@ -504,25 +542,6 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
             <td className={styles.blank} />
           </tr>
         ))}
-      {grouped && (
-        // The sum of the valuations closes the group; it carries the bottom line of the group.
-        <tr className={`${styles.subRow} ${styles.groupTotal} ${styles.lastSubRow}`}>
-          <td className={styles.subName}>
-            <span className={tableStyles.visuallyHidden}>
-              {t("inventory.evaluation.groupTotal", { name: row.article.name })}
-            </span>
-          </td>
-          <td className={styles.blank} />
-          <td className={styles.blank} />
-          <td className={styles.blank} />
-          <td className={styles.blank} />
-          <td className={styles.blank} />
-          <td className={`${tableStyles.numeric} ${styles.total}`} data-label={labels[1]}>
-            {formatStock(row.counted)}
-          </td>
-          <td className={styles.blank} />
-        </tr>
-      )}
     </>
   );
 }

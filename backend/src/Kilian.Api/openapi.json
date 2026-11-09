@@ -2534,6 +2534,22 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "Direction of `sort`: `asc` (default) or `desc`; ignored without `sort`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "1-based page; beyond the last page the last page is returned.",
@@ -6041,6 +6057,22 @@
             "description": "Difference, upper bound.",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Column to order the filtered rows by: article, vendor, factor, value, stock, counted or difference. Absent = vendor, then article name. Ties fall back to that order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "Direction of `sort`: asc (default) or desc; ignored without `sort`.",
+            "schema": {
+              "type": "string"
             }
           },
           {

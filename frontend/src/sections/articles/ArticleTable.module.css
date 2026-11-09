@@ -1,5 +1,6 @@
 /* Column widths of the desktop table (ui-routes "Artikelliste"); on phones the rows are cards. At 1280 px the
-   content is 62 rem wide, the name takes the rest. */
+   content is 62 rem wide, the name takes the rest. The filter columns hold their control and a 32 px sort
+   button (feature 008), 2.25 rem wider than before. */
 .muted {
   color: var(--color-text-muted);
 }
@@ -13,20 +14,20 @@
 
 @media (min-width: 768px) {
   th.vendor {
-    width: 10rem;
+    width: 10.5rem;
   }
 
   th.category {
-    width: 11rem;
+    width: 11.5rem;
   }
 
-  /* Room for the "von" and "bis" filters, stacked. */
+  /* Room for the "von" and "bis" filters, stacked, and one sort button. */
   th.price {
-    width: 9rem;
+    width: 9.5rem;
   }
 
   th.stock {
-    width: 8.5rem;
+    width: 9.5rem;
   }
 
   th.status {

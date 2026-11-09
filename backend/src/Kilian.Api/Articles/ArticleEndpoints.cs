@@ -155,6 +155,8 @@ public static class ArticleEndpoints
         new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
         new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0), `noStock` (total stock 0) or `negative` (total stock below 0)."),
         new("stockLocationId", JsonSchemaType.String, "Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item."),
+        new("sort", JsonSchemaType.String, "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id."),
+        new("dir", JsonSchemaType.String, "Direction of `sort`: `asc` (default) or `desc`; ignored without `sort`."),
         new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
     ];
 
@@ -185,7 +187,7 @@ public static class ArticleEndpoints
         var articles = await matches
             .Include(a => a.Vendor)
             .Include(a => a.Category!).ThenInclude(c => c.Parent)
-            .OrderBy(a => a.Name).ThenBy(a => a.Id)
+            .OrderedBy(db, query.Criteria)
             .Skip((page - 1) * ArticlePage.Size)
             .Take(ArticlePage.Size)
             .ToListAsync(cancellationToken);
@@ -201,6 +203,44 @@ public static class ArticleEndpoints
             .ToList();
 
         return Results.Ok(ArticlePage.Of(items, page, matchCount, totalCount));
+    }
+
+    /// <summary>
+    /// The order of the list (feature 008, research R2, R3): the chosen column, then the default order (name, id) so that equal values page stably. The
+    /// column comes from a closed set and every expression is fixed; nothing of the query string reaches the SQL text.
+    /// </summary>
+    private static IOrderedQueryable<Article> OrderedBy(this IQueryable<Article> articles, KilianDbContext db, ArticleCriteria criteria)
+    {
+        var descending = criteria.Direction == SortDirection.Desc;
+        IOrderedQueryable<Article> Ordered<TKey>(System.Linq.Expressions.Expression<Func<Article, TKey>> key) =>
+            descending ? articles.OrderByDescending(key) : articles.OrderBy(key);
+        IOrderedQueryable<Article> Then<TKey>(IOrderedQueryable<Article> ordered, System.Linq.Expressions.Expression<Func<Article, TKey>> key) =>
+            descending ? ordered.ThenByDescending(key) : ordered.ThenBy(key);
+
+        IOrderedQueryable<Article> chosen;
+        switch (criteria.Sort)
+        {
+            case ArticleSortKey.Vendor:
+                chosen = Ordered(a => a.Vendor!.Name);
+                break;
+            case ArticleSortKey.Category:
+                // The display name is "Parent | Child": the parent (or the category itself) first, then the child.
+                chosen = Then(Ordered(a => a.Category!.Parent != null ? a.Category.Parent.Name : a.Category.Name), a => a.Category!.Parent != null ? a.Category.Name : "");
+                break;
+            case ArticleSortKey.SellingPrice:
+                chosen = Ordered(a => a.SellingPrice);
+                break;
+            case ArticleSortKey.Stock:
+                chosen = Ordered(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => (decimal?)e.Delta) ?? 0m);
+                break;
+            default:
+                // Name is the default order itself: only the direction applies, ties fall back to the id in the same direction.
+                return criteria.Sort == ArticleSortKey.Name && descending
+                    ? articles.OrderByDescending(a => a.Name).ThenBy(a => a.Id)
+                    : articles.OrderBy(a => a.Name).ThenBy(a => a.Id);
+        }
+
+        return chosen.ThenBy(a => a.Name).ThenBy(a => a.Id);
     }
 
     /// <summary>The criteria as one AND-combined filter that translates to SQL (research R4); EAN and stock conditions are subqueries.</summary>

@@ -4072,6 +4072,10 @@ export interface operations {
                 stock?: string;
                 /** @description Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item. */
                 stockLocationId?: string;
+                /** @description Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id. */
+                sort?: string;
+                /** @description Direction of `sort`: `asc` (default) or `desc`; ignored without `sort`. */
+                dir?: string;
                 /** @description 1-based page; beyond the last page the last page is returned. */
                 page?: number;
             };
@@ -6842,6 +6846,10 @@ export interface operations {
                 differenceFrom?: number;
                 /** @description Difference, upper bound. */
                 differenceTo?: number;
+                /** @description Column to order the filtered rows by: article, vendor, factor, value, stock, counted or difference. Absent = vendor, then article name. Ties fall back to that order. */
+                sort?: string;
+                /** @description Direction of `sort`: asc (default) or desc; ignored without `sort`. */
+                dir?: string;
                 /** @description Page number from 1 (50 rows per page). */
                 page?: number;
             };

@@ -300,7 +300,7 @@ test.describe("Inventory US5: evaluation", () => {
 
   /** The filter disclosure of the phones ("Filter"); on wider screens the filters are always shown. */
   async function openFilters(page: Page) {
-    const toggle = page.getByRole("button", { name: /^Filter/ });
+    const toggle = page.getByRole("button", { name: /^Filter( \(\d+\))?$/ });
     if (await toggle.isVisible()) {
       await toggle.click();
     }

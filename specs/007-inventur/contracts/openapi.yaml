@@ -181,6 +181,7 @@ paths:
       description: |
         Permission `inventory.view` (closed and booked runs: `inventory.manage`). Stock at `min(now, Stichzeitpunkt)`;
         booked runs return the frozen booking result (`frozen: true`). Sorted by vendor name, article name, id.
+        Amended by 008: `sort` and `dir` order the filtered rows before paging; ties fall back to the default order.
       parameters:
         - { name: view, in: query, schema: { type: string, enum: [all, differences, missing], default: all } }
         - { name: article, in: query, schema: { type: string, maxLength: 200 }, description: Contained in name or manufacturer number }
@@ -193,6 +194,8 @@ paths:
         - { name: countedTo, in: query, schema: { type: number } }
         - { name: differenceFrom, in: query, schema: { type: number } }
         - { name: differenceTo, in: query, schema: { type: number } }
+        - { name: sort, in: query, schema: { type: string, enum: [article, vendor, factor, value, stock, counted, difference] }, description: "Column to order the filtered rows by (feature 008); absent = vendor, article name. Invalid → 400 `sort` / `invalidValue`." }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc], default: asc }, description: "Direction of `sort`; ignored without `sort`. Invalid → 400 `dir` / `invalidValue`." }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       responses:
         "200":
