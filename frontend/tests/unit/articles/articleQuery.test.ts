@@ -65,10 +65,10 @@ describe("criteria in the address", () => {
     ).toBeUndefined();
   });
 
-  it("drops both prices when the range is reversed", () => {
+  it("swaps the prices when the range is reversed, so the filter still works", () => {
     const criteria = parseCriteria(new URLSearchParams("sellingPriceFrom=30&sellingPriceTo=10"));
-    expect(criteria.sellingPriceFrom).toBeUndefined();
-    expect(criteria.sellingPriceTo).toBeUndefined();
+    expect(criteria.sellingPriceFrom).toBe(10);
+    expect(criteria.sellingPriceTo).toBe(30);
   });
 
   it("drops a page that is not a whole number", () => {
@@ -119,6 +119,53 @@ describe("changeCriteria", () => {
       q: "b",
       vendorId,
       page: 1,
+    });
+  });
+});
+
+describe("sort in the address (feature 008)", () => {
+  it("reads sort and dir, defaulting the direction to ascending", () => {
+    expect(parseCriteria(new URLSearchParams("sort=sellingPrice&dir=desc")).sort).toEqual({
+      key: "sellingPrice",
+      dir: "desc",
+    });
+    expect(parseCriteria(new URLSearchParams("sort=stock")).sort).toEqual({
+      key: "stock",
+      dir: "asc",
+    });
+  });
+
+  it("drops an unknown column or direction and a direction alone", () => {
+    expect(parseCriteria(new URLSearchParams("sort=buyingPrice")).sort).toBeUndefined();
+    expect(parseCriteria(new URLSearchParams("sort=name&dir=up")).sort).toBeUndefined();
+    expect(parseCriteria(new URLSearchParams("dir=desc")).sort).toBeUndefined();
+  });
+
+  it("writes sort and dir to the address and to the API query only with a sort", () => {
+    const sorted: ArticleCriteria = { sort: { key: "vendor", dir: "desc" }, page: 1 };
+    expect(toSearchParams(sorted).toString()).toBe("sort=vendor&dir=desc");
+    expect(toApiParams(sorted).get("sort")).toBe("vendor");
+    expect(toApiParams(sorted).get("dir")).toBe("desc");
+    expect(toSearchParams({ page: 1 }).has("sort")).toBe(false);
+    expect(toApiParams({ page: 1 }).has("dir")).toBe(false);
+  });
+
+  it("keeps the sort and the filters when the sort changes, and starts again on page 1", () => {
+    const current: ArticleCriteria = { vendorId, page: 4, sort: { key: "name", dir: "asc" } };
+    expect(changeCriteria(current, { sort: { key: "stock", dir: "asc" } })).toEqual({
+      vendorId,
+      page: 1,
+      sort: { key: "stock", dir: "asc" },
+    });
+    expect(changeCriteria(current, { sort: undefined }).sort).toBeUndefined();
+  });
+
+  it("keeps the sort when a filter changes", () => {
+    const current: ArticleCriteria = { page: 2, sort: { key: "category", dir: "desc" } };
+    expect(changeCriteria(current, { vendorId })).toEqual({
+      vendorId,
+      page: 1,
+      sort: { key: "category", dir: "desc" },
     });
   });
 });

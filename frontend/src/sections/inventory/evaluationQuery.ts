@@ -1,5 +1,17 @@
+import { readSort, writeSort, type SortState } from "../../components/sortState";
 import { text, uuid } from "../articles/articleQuery";
 import type { ValueBasis } from "./types";
+
+/** The columns of the evaluation that can be sorted (the columns with a filter, feature 008). */
+export const EVALUATION_SORT_KEYS = [
+  "article",
+  "vendor",
+  "value",
+  "stock",
+  "counted",
+  "difference",
+] as const;
+export type EvaluationSortKey = (typeof EVALUATION_SORT_KEYS)[number];
 
 /** The display of the evaluation: "Alle anzeigen", "Nur Differenzen anzeigen", "Nur Fehlende anzeigen". */
 export type EvaluationView = "all" | "differences" | "missing";
@@ -13,8 +25,6 @@ export interface EvaluationCriteria {
   /** Contained in the article name or manufacturer number. */
   article?: string;
   vendorId?: string;
-  /** The "Kalkulation" factor, e.g. 2.5. */
-  calculationFactor?: number;
   /** The "Wert" select: the stored valuation or EK netto; absent = all. */
   valueBasis?: ValueBasis;
   stockFrom?: number;
@@ -23,26 +33,18 @@ export interface EvaluationCriteria {
   countedTo?: number;
   differenceFrom?: number;
   differenceTo?: number;
+  /** The sorted column and direction; absent = vendor, then article name. */
+  sort?: SortState<EvaluationSortKey>;
   page: number;
 }
 
 /** Stock quantities: signed (differences and negative stock), at most three decimals, written with a point. */
 const QUANTITY_PATTERN = /^-?\d{1,9}(?:\.\d{1,3})?$/;
-/** A calculation factor: positive, at most two decimals. */
-const FACTOR_PATTERN = /^\d{1,3}(?:\.\d{1,2})?$/;
 
 const VIEWS: readonly EvaluationView[] = ["all", "differences", "missing"];
 
 function quantity(value: string | null): number | undefined {
   return value && QUANTITY_PATTERN.test(value) ? Number(value) : undefined;
-}
-
-function factor(value: string | null): number | undefined {
-  if (!value || !FACTOR_PATTERN.test(value)) {
-    return undefined;
-  }
-  const parsed = Number(value);
-  return parsed > 0 ? parsed : undefined;
 }
 
 function viewOf(value: string | null): EvaluationView {
@@ -53,7 +55,7 @@ function valueBasisOf(value: string | null): ValueBasis | undefined {
   return value === "valuation" || value === "buyingPrice" ? value : undefined;
 }
 
-/** A from/to pair; a reversed range is dropped as a whole. */
+/** A from/to pair; a reversed range is swapped, so the filter still works. */
 function range(
   params: URLSearchParams,
   fromKey: string,
@@ -62,7 +64,7 @@ function range(
   const from = quantity(params.get(fromKey));
   const to = quantity(params.get(toKey));
   if (from !== undefined && to !== undefined && from > to) {
-    return [undefined, undefined];
+    return [to, from];
   }
   return [from, to];
 }
@@ -77,7 +79,6 @@ export function parseEvaluationCriteria(params: URLSearchParams): EvaluationCrit
     view: viewOf(params.get("view")),
     article: text(params, "article"),
     vendorId: uuid(params, "vendorId"),
-    calculationFactor: factor(params.get("calculationFactor")),
     valueBasis: valueBasisOf(params.get("valueBasis")),
     stockFrom,
     stockTo,
@@ -85,6 +86,7 @@ export function parseEvaluationCriteria(params: URLSearchParams): EvaluationCrit
     countedTo,
     differenceFrom,
     differenceTo,
+    sort: readSort(params, EVALUATION_SORT_KEYS),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
 }
@@ -96,7 +98,6 @@ export function toSearchParams(criteria: EvaluationCriteria): URLSearchParams {
     ["view", criteria.view === "all" ? undefined : criteria.view],
     ["article", criteria.article],
     ["vendorId", criteria.vendorId],
-    ["calculationFactor", criteria.calculationFactor],
     ["valueBasis", criteria.valueBasis],
     ["stockFrom", criteria.stockFrom],
     ["stockTo", criteria.stockTo],
@@ -111,6 +112,7 @@ export function toSearchParams(criteria: EvaluationCriteria): URLSearchParams {
       params.set(key, String(value));
     }
   }
+  writeSort(params, criteria.sort);
   return params;
 }
 
@@ -130,7 +132,7 @@ export function changeCriteria(
   return { ...current, ...change, page: 1 };
 }
 
-/** "Filter zurücksetzen": every filter goes, the view ("Anzeige") stays. */
+/** "Filter zurücksetzen": every filter goes, the view ("Anzeige") and the sort stay. */
 export function resetFilters(current: EvaluationCriteria): EvaluationCriteria {
-  return { view: current.view, page: 1 };
+  return { view: current.view, sort: current.sort, page: 1 };
 }

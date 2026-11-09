@@ -139,6 +139,8 @@ public static class InventoryRunEndpoints
                 new QueryParameter("countedTo", JsonSchemaType.Number, "Counted, upper bound."),
                 new QueryParameter("differenceFrom", JsonSchemaType.Number, "Difference, lower bound."),
                 new QueryParameter("differenceTo", JsonSchemaType.Number, "Difference, upper bound."),
+                new QueryParameter("sort", JsonSchemaType.String, "Column to order the filtered rows by: article, vendor, factor, value, stock, counted or difference. Absent = vendor, then article name. Ties fall back to that order."),
+                new QueryParameter("dir", JsonSchemaType.String, "Direction of `sort`: asc (default) or desc; ignored without `sort`."),
                 new QueryParameter("page", JsonSchemaType.Integer, "Page number from 1 (50 rows per page)."),
             ]))
             .RequireAuthorization(Permissions.InventoryView);
@@ -474,8 +476,30 @@ public static class InventoryRunEndpoints
             page = 1;
         }
 
+        EvaluationSortKey? sort = null;
+        text = query["sort"].ToString().Trim();
+        if (text.Length > 0)
+        {
+            switch (text)
+            {
+                case "article": sort = EvaluationSortKey.Article; break;
+                case "vendor": sort = EvaluationSortKey.Vendor; break;
+                case "factor": sort = EvaluationSortKey.Factor; break;
+                case "value": sort = EvaluationSortKey.Value; break;
+                case "stock": sort = EvaluationSortKey.Stock; break;
+                case "counted": sort = EvaluationSortKey.Counted; break;
+                case "difference": sort = EvaluationSortKey.Difference; break;
+                default: found["sort"] = ["invalidValue"]; break;
+            }
+        }
+
+        if (!SortDirections.TryParse(query["dir"].ToString(), out var direction))
+        {
+            found["dir"] = ["invalidValue"];
+        }
+
         var article = query["article"].ToString();
-        criteria = new EvaluationCriteria(view, article.Length > 0 ? article : null, vendorId, factor, basis, stockFrom, stockTo, countedFrom, countedTo, differenceFrom, differenceTo);
+        criteria = new EvaluationCriteria(view, article.Length > 0 ? article : null, vendorId, factor, basis, stockFrom, stockTo, countedFrom, countedTo, differenceFrom, differenceTo, sort, direction);
 
         foreach (var (field, code) in InventoryEvaluation.Validate(criteria, page))
         {

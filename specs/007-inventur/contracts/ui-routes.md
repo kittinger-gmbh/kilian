@@ -116,8 +116,8 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
   {±€}", each "angezeigt / gesamt".
 - `SegmentedControl` (radio group, label "Anzeige"): **Alle anzeigen** · **Nur Differenzen anzeigen** · **Nur Fehlende
   anzeigen**.
-- Filter row (guidelines 3d toolbar, phone disclosure "Filter"): Artikel (text), Lieferant (select), Kalkulation
-  (select), Wert (select "Alle", "Bewertung", "EK netto"), Bestand von/bis, Gezählt von/bis, Differenz von/bis;
+- Filter row (guidelines 3d toolbar, phone disclosure "Filter"): Artikel (text), Lieferant (select),
+  Wert (select "Alle", "Bewertung", "EK netto"), Bestand, Gezählt, Differenz (each a von/bis range, one field with a popover, amended by 008);
   "Filter zurücksetzen". Count line "{n} von {total} Artikeln".
 - Table, 50 per page:
 
@@ -126,15 +126,15 @@ result row has the button "Auswählen" (Enter on the row picks it); picking open
 | Artikel | name (link) and manufacturer number muted |
 | EAN | as in the entries table |
 | Lieferant | |
-| Kalkulation | right, "2,50" |
 | Wert | right, euro (unit value); the basis "Bewertung" or "EK netto" is a pill at the left of the cell, the amount right-aligned |
 | Bestand / **Bestand alt** (booked) | right, quantity, negative with "−" |
 | Gezählt / **Bestand neu** (booked) | right |
 | Differenz / **Korrektur** (booked) | right, signed ("+2", "−5", "0") |
 
 An article counted at two or more valuations (`valuations` with 2+ groups) is a group of rows: the article row with
-Artikel, EAN, Lieferant, Kalkulation, Bestand and Differenz (Wert and Gezählt empty), one sub-row per valuation (Wert
-with the pill "angepasst" or the basis pill and the amount; Gezählt) and a sum row with the total of Gezählt in bold.
+Artikel, EAN, Lieferant, Bestand and Differenz (Wert empty; Gezählt is the sum of the counts of all
+valuations in bold) and one sub-row per valuation (Wert with the pill "angepasst" or the basis pill and the amount; Gezählt).
+There is no sum row (amended by 008).
 A single adjusted valuation shows "angepasst" and that value in the article row.
 
 - Admin actions at the top: open run → "Inventur schließen" (deactivate icon/colour; disabled with hint before

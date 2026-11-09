@@ -13,9 +13,9 @@ import { setViewport } from "../shellTestUtils";
 //     "Wert der Differenzen", each "angezeigt / gesamt".
 //   - Radio group "Anzeige" with "Alle anzeigen", "Nur Differenzen anzeigen", "Nur Fehlende anzeigen" (SegmentedControl).
 //   - Filter row (desktop: "Filter {Name}" controls; phone: disclosure "Filter" with stacked labels): Artikel, Lieferant,
-//     Kalkulation, Wert, Bestand von/bis, Gezählt von/bis, Differenz von/bis; "Filter zurücksetzen" keeps the view.
+//     Wert, Bestand, Gezählt, Differenz (each range one field with a von/bis popover, feature 008); "Filter zurücksetzen" keeps the view.
 //   - Count line "{n} von {total} Artikeln"; table with 50 rows per page and pagination.
-//   - Columns Artikel, Lieferant, Kalkulation, Wert ("Bewertung" / "EK netto" muted), Bestand, Gezählt, Differenz
+//   - Columns Artikel, Lieferant, Wert ("Bewertung" / "EK netto" muted), Bestand, Gezählt, Differenz
 //     (signed: "+2", "−2", "0"); booked runs: "Bestand alt", "Bestand neu", "Korrektur".
 //   - Stock line: "Stichtag 31.12.2026 · Bestand zum 31.12.2026, 23:59:59", or while the Stichzeitpunkt has not been
 //     reached "Stichtag 31.12.2026 · Aktueller Bestand – wird am 31.12.2026 um 23:59:59 festgeschrieben".
@@ -308,25 +308,52 @@ describe("Auswertung page: view and filters", () => {
     ).toBe("true");
   });
 
-  it("shows the filter row with the article, vendor, factor, value and range filters", async () => {
+  it("shows the filter row with the article, vendor and value filters and one field per range", async () => {
     serve();
     renderAt(PATH, inventoryUser);
     await screen.findByText("Kerzen Stumpen rot");
-    for (const name of [
-      /^Filter Artikel/,
-      /^Filter Bestand von/,
-      /^Filter Bestand bis/,
-      /^Filter Gezählt von/,
-      /^Filter Gezählt bis/,
-      /^Filter Differenz von/,
-      /^Filter Differenz bis/,
-    ]) {
-      expect(screen.getByRole("textbox", { name })).toBeTruthy();
-    }
-    for (const name of [/^Filter Lieferant/, /^Filter Kalkulation/, /^Filter Wert/]) {
+    expect(screen.getByRole("textbox", { name: /^Filter Artikel/ })).toBeTruthy();
+    for (const name of [/^Filter Lieferant/, /^Filter Wert/]) {
       expect(screen.getByRole("combobox", { name })).toBeTruthy();
     }
+    expect(screen.queryByRole("combobox", { name: /^Filter Kalkulation/ })).toBeNull();
+    // A range is one field; its von and bis inputs appear in a popover.
+    for (const name of [/^Filter Bestand/, /^Filter Gezählt/, /^Filter Differenz/]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("textbox", { name: /^Filter Bestand von/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Filter zurücksetzen" })).toBeTruthy();
+  });
+
+  it("opens the range popover, shows the range in the field and sends it to the server", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    expect(screen.getByRole("button", { name: /^Filter Differenz/ }).textContent).toBe("Differenz");
+    await userEvent.click(screen.getByRole("button", { name: /^Filter Differenz/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Filter Differenz von" }), "-3");
+    await userEvent.type(screen.getByRole("textbox", { name: "Filter Differenz bis" }), "2,5");
+
+    expect(screen.getByRole("button", { name: /^Filter Differenz/ }).textContent).toBe("-3 – 2,5");
+    await waitFor(() => expect(evaluationQueries().at(-1)!.get("differenceFrom")).toBe("-3"));
+    expect(evaluationQueries().at(-1)!.get("differenceTo")).toBe("2.5");
+    expect(searchOf(router)).toContain("differenceFrom=-3");
+  });
+
+  it("puts a reversed range in order: the filter works and the field shows von below bis", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    await userEvent.click(screen.getByRole("button", { name: /^Filter Bestand/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Filter Bestand von" }), "20");
+    await userEvent.type(screen.getByRole("textbox", { name: "Filter Bestand bis" }), "5");
+    await waitFor(() => expect(evaluationQueries().at(-1)!.get("stockFrom")).toBe("5"));
+    expect(evaluationQueries().at(-1)!.get("stockTo")).toBe("20");
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /^Filter Bestand/ }).textContent).toBe("5 – 20");
   });
 
   it("writes the article filter to the address and sends it to the server", async () => {
@@ -411,13 +438,13 @@ describe("Auswertung page: table", () => {
         "Artikel",
         "EAN",
         "Lieferant",
-        "Kalkulation",
         "Wert",
         "Bestand",
         "Gezählt",
         "Differenz",
       ]),
     );
+    expect(headers).not.toContain("Kalkulation");
     expect(headers).not.toContain("Gesamtwert");
     expect(headers.at(-1)).toBe("Differenz");
     expect(headers).not.toContain("Bestand alt");
@@ -544,15 +571,18 @@ describe("Auswertung page: grouped valuations", () => {
     await screen.findByText("Kerzen Stumpen rot");
 
     const head = rowOf("Kerzen Stumpen rot");
-    // The article row keeps the article, the stock and the difference; its Wert and Gezählt cells are empty.
+    // The article row keeps the article, the stock and the difference; its Wert cell is empty and its Gezählt cell holds
+    // the sum of the counts (9 + 3) in bold.
     expect(within(head).queryByText("Bewertung")).toBeNull();
     expect(within(head).queryByText("4,20 €")).toBeNull();
-    expect(within(head).queryByText("12")).toBeNull();
     expect(within(head).getByText("10")).toBeTruthy();
+    const sum = within(head).getByText("12");
+    expect(sum.tagName).toBe("TD");
+    expect(sum.className).toContain("total");
     const first = head.nextElementSibling as HTMLElement;
     const second = first.nextElementSibling as HTMLElement;
-    const total = second.nextElementSibling as HTMLElement;
-    expect(total.nextElementSibling).toBeNull();
+    // No sum row: the group ends with its last valuation.
+    expect(second.nextElementSibling).toBeNull();
     // Sub-row 1: the default valuation, 9 counted.
     expect(within(first).getByText("Bewertung")).toBeTruthy();
     expect(within(first).getByText("4,20 €")).toBeTruthy();
@@ -566,12 +596,8 @@ describe("Auswertung page: grouped valuations", () => {
     expect(within(second).getByText("3")).toBeTruthy();
     expect(within(second).getByText("Kerzen Stumpen rot, Bewertung 2 von 2")).toBeTruthy();
     expect(within(second).queryByText("Dekowelt")).toBeNull();
-    // The total row closes the group: the bold sum of the counts (9 + 3) in the Gezählt cell, the hidden text, no value elsewhere.
-    expect(within(total).getByText("Kerzen Stumpen rot, gezählt gesamt")).toBeTruthy();
-    expect(within(total).getByText("12").tagName).toBe("TD");
-    expect(within(total).queryByText("4,20 €")).toBeNull();
-    expect(within(total).queryByText("Bewertung")).toBeNull();
-    expect(screen.getAllByRole("row")).toHaveLength(1 + 1 + 1 + 2 + 1); // header, filter row, article, 2 sub-rows, total
+    expect(screen.queryByText(/gezählt gesamt/)).toBeNull();
+    expect(screen.getAllByRole("row")).toHaveLength(1 + 1 + 1 + 2); // header, filter row, article, 2 sub-rows
   });
 
   it("shows a single adjusted valuation in the Wert cell without sub-rows", async () => {
@@ -604,5 +630,151 @@ describe("Auswertung page: grouped valuations", () => {
     renderAt(PATH, inventoryUser);
     await screen.findByText("Kerzen Stumpen rot");
     expect((await axe(document.body)).violations).toEqual([]);
+  });
+});
+
+// Contract (specs/008-list-sorting/contracts/ui-routes.md): a sort button follows each column filter of the evaluation;
+// it cycles ascending, descending, off and sends `sort` and `dir`; the active header has `aria-sort`; the view toggle keeps
+// the sort; the stacked phone filters show the buttons beside their fields; booked runs name the columns of their headers.
+const sortButton = (column: string) =>
+  screen.getByRole("button", {
+    name: new RegExp(
+      `^(Nach ${column} (auf|ab)steigend sortieren|Sortierung nach ${column} aufheben)$`,
+    ),
+  });
+const lastQuery = () => evaluationQueries().at(-1)!;
+
+describe("Auswertung page: sorting (feature 008)", () => {
+  it("has a sort button for each filtered column", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    for (const column of ["Artikel", "Lieferant", "Wert", "Bestand", "Gezählt", "Differenz"]) {
+      expect(sortButton(column)).toBeTruthy();
+    }
+    expect(screen.getAllByRole("button", { name: /sortier/i })).toHaveLength(6);
+  });
+
+  it("puts one button beside the field of a range", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    const field = screen.getByRole("button", { name: /^Filter Bestand/ });
+    expect(field.closest("td")?.contains(sortButton("Bestand"))).toBe(true);
+    expect(sortButton("Bestand").parentElement?.contains(field)).toBe(true);
+    expect(
+      screen
+        .getByRole("combobox", { name: /^Filter Lieferant/ })
+        .closest("td")
+        ?.contains(sortButton("Lieferant")),
+    ).toBe(true);
+  });
+
+  it("cycles ascending, descending, off and sends sort and dir", async () => {
+    serve();
+    const router = renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    await userEvent.click(sortButton("Differenz"));
+    await waitFor(() => expect(lastQuery().get("sort")).toBe("difference"));
+    expect(lastQuery().get("dir")).toBe("asc");
+    expect(searchOf(router)).toContain("sort=difference");
+
+    await userEvent.click(sortButton("Differenz"));
+    await waitFor(() => expect(lastQuery().get("dir")).toBe("desc"));
+
+    await userEvent.click(sortButton("Differenz"));
+    await waitFor(() => expect(lastQuery().has("sort")).toBe(false));
+    expect(searchOf(router)).not.toContain("sort=");
+  });
+
+  it("marks the sorted header with aria-sort and replaces the sort of another column", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    await userEvent.click(sortButton("Lieferant"));
+    await userEvent.click(sortButton("Gezählt"));
+    await waitFor(() => expect(lastQuery().get("sort")).toBe("counted"));
+
+    const sorted = within(table())
+      .getAllByRole("columnheader")
+      .filter((header) => header.getAttribute("aria-sort"));
+    expect(sorted.map(text)).toEqual(["Gezählt"]);
+    expect(sorted[0]!.getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("keeps the sort when the view changes and when the filters are reset", async () => {
+    serve();
+    const router = renderAt(`${PATH}?sort=stock&dir=desc&article=Kerze`, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    await userEvent.click(
+      within(viewGroup()).getByRole("radio", { name: "Nur Differenzen anzeigen" }),
+    );
+    await waitFor(() => expect(lastQuery().get("view")).toBe("differences"));
+    expect(lastQuery().get("sort")).toBe("stock");
+    expect(lastQuery().get("dir")).toBe("desc");
+
+    await userEvent.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+    await waitFor(() => expect(searchOf(router)).not.toContain("article="));
+    expect(searchOf(router)).toContain("sort=stock");
+  });
+
+  it("restores the sort from the address and ignores an unknown one", async () => {
+    serve();
+    renderAt(`${PATH}?sort=value&dir=desc`, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(lastQuery().get("sort")).toBe("value");
+    expect(sortButton("Wert").getAttribute("title")).toBe("Sortierung nach Wert aufheben");
+  });
+
+  it("ignores an unknown sort in the address", async () => {
+    serve();
+    renderAt(`${PATH}?sort=nope`, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+    expect(lastQuery().has("sort")).toBe(false);
+  });
+
+  it("announces the new sort once the list has reloaded", async () => {
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    await userEvent.click(sortButton("Artikel"));
+    await screen.findByText("Sortiert nach Artikel, aufsteigend.");
+    await userEvent.click(sortButton("Artikel"));
+    await screen.findByText("Sortiert nach Artikel, absteigend.");
+    await userEvent.click(sortButton("Artikel"));
+    await screen.findByText("Sortierung aufgehoben.");
+  });
+
+  it("names the columns of a booked run after its headers", async () => {
+    serve(
+      { frozen: true },
+      runOf({ status: "booked", booked: stamp, movement: null, cutoffPassed: true }),
+    );
+    renderAt(PATH, inventoryAdmin);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    expect(sortButton("Bestand alt")).toBeTruthy();
+    expect(sortButton("Bestand neu")).toBeTruthy();
+    expect(sortButton("Korrektur")).toBeTruthy();
+  });
+
+  it("shows the buttons beside their fields in the stacked phone filters", async () => {
+    setViewport(true);
+    serve();
+    renderAt(PATH, inventoryUser);
+    await screen.findByText("Kerzen Stumpen rot");
+
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    for (const column of ["Artikel", "Lieferant", "Wert", "Bestand", "Gezählt", "Differenz"]) {
+      expect(sortButton(column)).toBeTruthy();
+    }
+    const label = screen.getByText("Lieferant", { selector: "label" });
+    expect(label.parentElement?.contains(sortButton("Lieferant"))).toBe(true);
   });
 });

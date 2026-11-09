@@ -2,8 +2,10 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
 import { FilterInput, FilterSelect } from "../../components/FilterControls";
+import { RangeFilter } from "../../components/RangeFilter";
 import { t } from "../../i18n/de";
-import { stockOf, type ArticleCriteria } from "./articleQuery";
+import { nextSort, stateOf } from "../../components/sortState";
+import { stockOf, type ArticleCriteria, type ArticleSortKey } from "./articleQuery";
 import type { Drafts } from "./useArticleList";
 import tableStyles from "../../components/ListTable.module.css";
 import styles from "./ArticleFilters.module.css";
@@ -73,12 +75,22 @@ interface FilterFieldsProps {
   vendors: readonly VendorOption[];
   categories: readonly CategoryOption[];
   onDraftChange: (field: keyof Drafts, value: string) => void;
+  /** The price popover has closed: a reversed range is put in order. */
+  onPriceClose: () => void;
   onApply: (change: Partial<Omit<ArticleCriteria, "page">>) => void;
 }
 
 /** The controls of the quick filters, one element per filter (named, not yet laid out). */
 function useFilterControls(
-  { drafts, criteria, vendors, categories, onDraftChange, onApply }: FilterFieldsProps,
+  {
+    drafts,
+    criteria,
+    vendors,
+    categories,
+    onDraftChange,
+    onPriceClose,
+    onApply,
+  }: FilterFieldsProps,
   stacked: boolean,
 ) {
   const vendorOptions = useMemo(
@@ -97,10 +109,17 @@ function useFilterControls(
     ],
     [],
   );
+  /** The sort button of a column beside its filter (feature 008). */
+  const sortOf = (key: ArticleSortKey, column: string) => ({
+    column,
+    state: stateOf(criteria.sort, key),
+    onChange: () => onApply({ sort: nextSort(criteria.sort, key) }),
+  });
   return {
     name: (
       <FilterInput
         stacked={stacked}
+        sort={sortOf("name", t("articles.column.name"))}
         text={t("articles.filter.name")}
         value={drafts.name}
         onChange={(e) => onDraftChange("name", e.target.value)}
@@ -109,6 +128,7 @@ function useFilterControls(
     vendor: (
       <FilterSelect
         stacked={stacked}
+        sort={sortOf("vendor", t("articles.column.vendor"))}
         text={t("articles.filter.vendor")}
         value={criteria.vendorId ?? ""}
         onChange={(value) => onApply({ vendorId: value || undefined })}
@@ -119,6 +139,7 @@ function useFilterControls(
     category: (
       <FilterSelect
         stacked={stacked}
+        sort={sortOf("category", t("articles.column.category"))}
         text={t("articles.filter.category")}
         value={criteria.categoryId ?? ""}
         onChange={(value) => onApply({ categoryId: value || undefined })}
@@ -129,6 +150,7 @@ function useFilterControls(
     stock: (
       <FilterSelect
         stacked={stacked}
+        sort={sortOf("stock", t("articles.column.stock"))}
         text={t("articles.filter.stock")}
         value={criteria.stock ?? "all"}
         onChange={(value) => onApply({ stock: value === "all" ? undefined : stockOf(value) })}
@@ -137,24 +159,20 @@ function useFilterControls(
         allValue="all"
       />
     ),
-    priceFrom: (
-      <FilterInput
+    /** One field in the filter row (a popover with von and bis), both inputs on phones. */
+    price: (
+      <RangeFilter
         stacked={stacked}
-        text={t("articles.filter.sellingPriceFrom")}
-        placeholder={stacked ? undefined : t("articles.filter.sellingPriceFrom")}
+        onClose={onPriceClose}
+        text={t("articles.filter.sellingPrice")}
+        fromLabel={t("articles.filter.sellingPriceFrom")}
+        toLabel={t("articles.filter.sellingPriceTo")}
         inputMode="decimal"
-        value={drafts.sellingPriceFrom}
-        onChange={(e) => onDraftChange("sellingPriceFrom", e.target.value)}
-      />
-    ),
-    priceTo: (
-      <FilterInput
-        stacked={stacked}
-        text={t("articles.filter.sellingPriceTo")}
-        placeholder={stacked ? undefined : t("articles.filter.sellingPriceTo")}
-        inputMode="decimal"
-        value={drafts.sellingPriceTo}
-        onChange={(e) => onDraftChange("sellingPriceTo", e.target.value)}
+        from={drafts.sellingPriceFrom}
+        to={drafts.sellingPriceTo}
+        onFromChange={(value) => onDraftChange("sellingPriceFrom", value)}
+        onToChange={(value) => onDraftChange("sellingPriceTo", value)}
+        sort={sortOf("sellingPrice", t("articles.column.sellingPrice"))}
       />
     ),
   };
@@ -172,12 +190,7 @@ export function ArticleFilterRow(props: FilterFieldsProps) {
       <td>{controls.name}</td>
       <td>{controls.vendor}</td>
       <td>{controls.category}</td>
-      <td>
-        <div className={styles.pair}>
-          {controls.priceFrom}
-          {controls.priceTo}
-        </div>
-      </td>
+      <td>{controls.price}</td>
       <td>{controls.stock}</td>
       <td />
     </tr>
@@ -195,8 +208,7 @@ export function ArticleToolbarFilters(props: FilterFieldsProps) {
       {controls.name}
       {controls.vendor}
       {controls.category}
-      {controls.priceFrom}
-      {controls.priceTo}
+      {controls.price}
       {controls.stock}
     </div>
   );
@@ -233,8 +245,7 @@ export function ArticleFilters({ filterCount, extra, ...props }: ArticleFiltersP
         {controls.vendor}
         {controls.category}
         {controls.stock}
-        {controls.priceFrom}
-        {controls.priceTo}
+        {controls.price}
         {extra}
       </div>
     </div>

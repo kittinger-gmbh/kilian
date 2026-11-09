@@ -5,6 +5,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ListToolbar } from "../../components/ListToolbar";
 import listStyles from "../../components/ListPage.module.css";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import tableStyles from "../../components/ListTable.module.css";
+import { useSortAnnouncement } from "../../components/useSortAnnouncement";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { useIsPhone } from "../../shell/useIsPhone";
@@ -20,6 +22,7 @@ import {
   useReferenceLists,
 } from "./ArticleFilters";
 import { ArticleTable } from "./ArticleTable";
+import type { ArticleSortKey } from "./articleQuery";
 import {
   articleConfirmTexts,
   articleDoneText,
@@ -71,6 +74,8 @@ export function ArticleListPage() {
   }, [location, navigate]);
 
   const { data, loading, error, criteria } = list;
+  const sortColumn = useCallback((key: ArticleSortKey) => t(`articles.column.${key}`), []);
+  const sortMessage = useSortAnnouncement(criteria.sort, sortColumn, loading);
   useEffect(() => {
     if (focusCount.current && !loading && data) {
       focusCount.current = false;
@@ -180,6 +185,7 @@ export function ArticleListPage() {
               vendors={lists.vendors}
               categories={lists.categories}
               onDraftChange={list.setDraft}
+              onPriceClose={list.normalizePrice}
               onApply={list.apply}
               filterCount={list.filterCount}
               extra={showReset ? resetButton : undefined}
@@ -192,6 +198,7 @@ export function ArticleListPage() {
               vendors={lists.vendors}
               categories={lists.categories}
               onDraftChange={list.setDraft}
+              onPriceClose={list.normalizePrice}
               onApply={list.apply}
             />
           ) : undefined
@@ -224,6 +231,9 @@ export function ArticleListPage() {
         </>
       ) : (
         <>
+          <p role="status" className={tableStyles.visuallyHidden}>
+            {sortMessage}
+          </p>
           <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>
             {countText(data.matchCount, data.totalCount, data.page, data.pageCount)}
           </p>
@@ -233,6 +243,7 @@ export function ArticleListPage() {
             withDelete={canDelete}
             withPrint={canPrint}
             busy={loading}
+            sort={criteria.sort}
             filterRow={
               phone ? undefined : (
                 <ArticleFilterRow
@@ -241,6 +252,7 @@ export function ArticleListPage() {
                   vendors={lists.vendors}
                   categories={lists.categories}
                   onDraftChange={list.setDraft}
+                  onPriceClose={list.normalizePrice}
                   onApply={list.apply}
                 />
               )

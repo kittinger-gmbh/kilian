@@ -17,7 +17,7 @@
 - Q: What does "Lagerbewegungen" show by default? → A: All movements, in two sections: open drafts ("Offen") on top, then finalized movements ("Abgeschlossen"), each newest first.
 - Q: Who may continue, finalize or discard an open draft? → A: Everyone who can enter movements (Users and Admins); drafts are shared, and the movement page shows who started and who last changed each draft.
 - Q: How detailed should a draft's history be, given autosave? → A: One entry per editing pause: saves by the same person are combined until they stop for 1 minute; the entry lists every changed field or line with old and new values.
-- Q: Should the article list and the advanced search filter by stock? → A: Both get a stock filter ("Alle", "Mit Bestand", "Ohne Bestand"; default "Alle"); the advanced search additionally filters by location (stock greater than 0 at the chosen location). No sorting by stock.
+- Q: Should the article list and the advanced search filter by stock? → A: Both get a stock filter ("Alle", "Mit Bestand", "Ohne Bestand"; default "Alle"); the advanced search additionally filters by location (stock greater than 0 at the chosen location). No sorting by stock. *(Lifted by feature 008: "Bestand" of the article list is sortable like the other filter columns, see [008](../008-list-sorting/spec.md).)*
 
 ### Session 2026-11-01 (review of the running preview, decisions C1–C10 of [change-plan.md](./change-plan.md))
 

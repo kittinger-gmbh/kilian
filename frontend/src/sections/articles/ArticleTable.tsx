@@ -4,6 +4,8 @@ import { t } from "../../i18n/de";
 import tableStyles from "../../components/ListTable.module.css";
 import { formatQuantity } from "../stock/formatQuantity";
 import { formatEuro } from "./formatEuro";
+import { ariaSortOf as ariaSort, type SortState } from "../../components/sortState";
+import type { ArticleSortKey } from "./articleQuery";
 import type { Article } from "./types";
 import styles from "./ArticleTable.module.css";
 
@@ -21,6 +23,8 @@ interface ArticleTableProps {
   busy?: boolean;
   /** List mode: the filter row (a `<tr>` with one cell per column) under the column headers. */
   filterRow?: ReactNode;
+  /** List mode: the sorted column; its header carries `aria-sort` (feature 008). */
+  sort?: SortState<ArticleSortKey>;
   /** Search with a location: its name for the column "Bestand {Lagerort}" (the figure is `stockAtLocation`). */
   stockLocation?: string;
   /**
@@ -61,6 +65,7 @@ export function ArticleTable({
   withPrint = false,
   busy = false,
   filterRow,
+  sort,
   stockLocation,
   pick,
 }: ArticleTableProps) {
@@ -80,11 +85,13 @@ export function ArticleTable({
       </caption>
       <thead>
         <tr>
-          <th scope="col">{t("articles.column.name")}</th>
-          <th scope="col" className={styles.vendor}>
+          <th scope="col" aria-sort={ariaSort(sort, "name")}>
+            {t("articles.column.name")}
+          </th>
+          <th scope="col" className={styles.vendor} aria-sort={ariaSort(sort, "vendor")}>
             {t("articles.column.vendor")}
           </th>
-          <th scope="col" className={styles.category}>
+          <th scope="col" className={styles.category} aria-sort={ariaSort(sort, "category")}>
             {t("articles.column.category")}
           </th>
           {!list && (
@@ -95,12 +102,14 @@ export function ArticleTable({
           <th
             scope="col"
             className={`${tableStyles.numeric} ${list ? styles.price : styles.compact}`}
+            aria-sort={ariaSort(sort, "sellingPrice")}
           >
             {t("articles.column.sellingPrice")}
           </th>
           <th
             scope="col"
             className={`${tableStyles.numeric} ${list ? styles.stock : styles.compact}`}
+            aria-sort={ariaSort(sort, "stock")}
           >
             {t("articles.column.stock")}
           </th>

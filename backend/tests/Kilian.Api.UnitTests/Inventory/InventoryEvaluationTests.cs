@@ -48,6 +48,7 @@
 
 namespace Kilian.Api.UnitTests.Inventory;
 
+using Kilian.Api.Hosting;
 using Kilian.Api.Inventory;
 
 /// <summary>The evaluation of a count (US5, research R7, data-model "Derived values"): rows, view and filters, sort and paging,
@@ -476,5 +477,125 @@ public sealed class InventoryEvaluationTests
         Assert.Equal(1, result.MatchCount);
         Assert.Equal(new[] { (Alpha.Id, "Alpha"), (Beta.Id, "Beta") }, result.Options.Vendors);
         Assert.Equal(new[] { 2.5m, 3m }, result.Options.CalculationFactors);
+    }
+
+    // ------------------------------------------------------------------ sort (feature 008)
+
+    private static string[] Names(EvaluationResult result) => result.Rows.Select(r => r.ArticleName).ToArray();
+
+    private static EvaluationCriteria Sorted(EvaluationSortKey key, SortDirection direction = SortDirection.Asc) =>
+        new() { Sort = key, Direction = direction };
+
+    [Fact]
+    public void Sort_Text_UsesGermanRules_IgnoringCapitalisation()
+    {
+        var lines = new[]
+        {
+            new Line(Article(1, "Zebra"), Stock: 1),
+            new Line(Article(2, "Ärmel"), Stock: 1),
+            new Line(Article(3, "anker"), Stock: 1),
+        };
+
+        Assert.Equal(["anker", "Ärmel", "Zebra"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Article))));
+        Assert.Equal(["Zebra", "Ärmel", "anker"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Article, SortDirection.Desc))));
+    }
+
+    [Fact]
+    public void Sort_Vendor_OrdersByVendorName_ThenTheDefaultOrder()
+    {
+        var lines = new[]
+        {
+            new Line(Article(1, "B", Beta), Stock: 1),
+            new Line(Article(2, "D", Alpha), Stock: 1),
+            new Line(Article(3, "A", Beta), Stock: 1),
+            new Line(Article(4, "C", Alpha), Stock: 1),
+        };
+
+        Assert.Equal(["C", "D", "A", "B"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Vendor))));
+        // Ties keep the default order (article name ascending) in both directions.
+        Assert.Equal(["A", "B", "C", "D"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Vendor, SortDirection.Desc))));
+    }
+
+    [Fact]
+    public void Sort_Numbers_OrderByValue_Signed()
+    {
+        var lines = new[]
+        {
+            new Line(Article(1, "zehn"), Stock: 10, Counted: 1, CountedValue: 4m),
+            new Line(Article(2, "neun"), Stock: 9, Counted: 20, CountedValue: 80m),
+            new Line(Article(3, "minus"), Stock: -5, Counted: 2, CountedValue: 8m),
+        };
+
+        Assert.Equal(["minus", "neun", "zehn"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Stock))));
+        Assert.Equal(["neun", "minus", "zehn"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Counted, SortDirection.Desc))));
+        // Differences: zehn -9, neun +11, minus +7.
+        Assert.Equal(["zehn", "minus", "neun"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Difference))));
+    }
+
+    [Fact]
+    public void Sort_Value_UsesTheUnitValue_NotTheBasis()
+    {
+        var lines = new[]
+        {
+            new Line(Article(1, "Bewertet", valuation: 9m, buyingPrice: 1m), Stock: 1),
+            new Line(Article(2, "Einkauf", valuation: null, buyingPrice: 5m), Stock: 1),
+            new Line(Article(3, "Null", valuation: 0m, buyingPrice: 7m), Stock: 1),
+        };
+
+        Assert.Equal(["Null", "Einkauf", "Bewertet"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Value))));
+    }
+
+    [Fact]
+    public void Sort_Factor_OrdersByTheCalculationFactor()
+    {
+        var lines = new[]
+        {
+            new Line(Article(1, "Beta-Artikel", Beta), Stock: 1),
+            new Line(Article(2, "Alpha-Artikel", Alpha), Stock: 1),
+        };
+
+        Assert.Equal(["Beta-Artikel", "Alpha-Artikel"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Factor, SortDirection.Desc))));
+    }
+
+    [Fact]
+    public void Sort_EqualValues_FallBackToTheDefaultOrder()
+    {
+        var lines = new[]
+        {
+            new Line(Article(3, "C"), Stock: 5),
+            new Line(Article(1, "A"), Stock: 5),
+            new Line(Article(2, "B"), Stock: 5),
+        };
+
+        Assert.Equal(["A", "B", "C"], Names(Evaluate(lines, Sorted(EvaluationSortKey.Stock, SortDirection.Desc))));
+    }
+
+    [Fact]
+    public void Sort_IsAppliedBeforePaging_AndCombinesWithTheViewAndFilters()
+    {
+        var lines = Enumerable.Range(1, 120)
+            .Select(i => new Line(Article(i, $"Artikel {i:D3}"), Stock: i, Counted: i % 2 == 0 ? 0 : 1, CountedValue: i % 2 == 0 ? 0 : 1m))
+            .ToList();
+
+        var firstOfSecondPage = Evaluate(lines, Sorted(EvaluationSortKey.Stock, SortDirection.Desc), page: 2);
+        var missing = Evaluate(lines, new EvaluationCriteria(EvaluationView.Missing) { Sort = EvaluationSortKey.Stock, Direction = SortDirection.Desc });
+
+        // Descending by stock: 120, 119, ... so row 1 of page 2 is the 51st: stock 70.
+        Assert.Equal("Artikel 070", firstOfSecondPage.Rows[0].ArticleName);
+        Assert.Equal(60, missing.MatchCount);
+        Assert.Equal("Artikel 120", missing.Rows[0].ArticleName);
+    }
+
+    [Fact]
+    public void WithoutSort_TheOrderIsVendorThenArticleName()
+    {
+        var lines = new[]
+        {
+            new Line(Article(1, "B", Beta), Stock: 1),
+            new Line(Article(2, "A", Beta), Stock: 1),
+            new Line(Article(3, "C", Alpha), Stock: 1),
+        };
+
+        Assert.Equal(["C", "A", "B"], Names(Evaluate(lines)));
     }
 }

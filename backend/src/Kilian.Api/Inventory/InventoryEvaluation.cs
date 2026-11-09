@@ -1,3 +1,6 @@
+using System.Globalization;
+using Kilian.Api.Hosting;
+
 namespace Kilian.Api.Inventory;
 
 /// <summary>Which rows of the evaluation are shown (query <c>view</c>): all, those with a difference, or those not counted at all.</summary>
@@ -6,6 +9,18 @@ public enum EvaluationView
     All,
     Differences,
     Missing,
+}
+
+/// <summary>The column the evaluation is ordered by (query parameter <c>sort</c>, feature 008).</summary>
+public enum EvaluationSortKey
+{
+    Article,
+    Vendor,
+    Factor,
+    Value,
+    Stock,
+    Counted,
+    Difference,
 }
 
 /// <summary>The article and vendor data of one evaluation row.</summary>
@@ -45,7 +60,9 @@ public sealed record EvaluationCriteria(
     decimal? CountedFrom = null,
     decimal? CountedTo = null,
     decimal? DifferenceFrom = null,
-    decimal? DifferenceTo = null);
+    decimal? DifferenceTo = null,
+    EvaluationSortKey? Sort = null,
+    SortDirection Direction = SortDirection.Asc);
 
 /// <summary>One evaluated article.</summary>
 public sealed record EvaluationRow(
@@ -136,11 +153,7 @@ public static class InventoryEvaluation
     {
         var all = Rows(articles, stock, counted);
 
-        var matches = all.Where(row => Matches(row, criteria))
-            .OrderBy(r => r.VendorName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.ArticleName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.ArticleId)
-            .ToList();
+        var matches = Ordered(all.Where(row => Matches(row, criteria)), criteria).ToList();
 
         var pageCount = Math.Max(1, (matches.Count + PageSize - 1) / PageSize);
         var shownPage = Math.Min(Math.Max(page, 1), pageCount);
@@ -151,6 +164,38 @@ public static class InventoryEvaluation
             all.Select(r => r.CalculationFactor).Distinct().Order().ToList());
 
         return new EvaluationResult(rows, shownPage, pageCount, matches.Count, all.Count, Summarize(matches), Summarize(all), options);
+    }
+
+    /// <summary>Text compares by German rules ignoring capitalisation (Ä next to A); the default order stays ordinal as before.</summary>
+    private static readonly StringComparer German = StringComparer.Create(CultureInfo.GetCultureInfo("de-DE"), ignoreCase: true);
+
+    /// <summary>
+    /// The order of the rows (feature 008, research R4): the chosen column in the chosen direction, then the default order (vendor name, article
+    /// name, article id) in both directions so that equal values page stably. Without a sort it is the default order alone.
+    /// </summary>
+    private static IOrderedEnumerable<EvaluationRow> Ordered(IEnumerable<EvaluationRow> rows, EvaluationCriteria criteria)
+    {
+        var descending = criteria.Direction == SortDirection.Desc;
+        IOrderedEnumerable<EvaluationRow> By<TKey>(Func<EvaluationRow, TKey> key, IComparer<TKey>? comparer = null) =>
+            descending ? rows.OrderByDescending(key, comparer) : rows.OrderBy(key, comparer);
+
+        var chosen = criteria.Sort switch
+        {
+            EvaluationSortKey.Article => By(r => r.ArticleName, German),
+            EvaluationSortKey.Vendor => By(r => r.VendorName, German),
+            EvaluationSortKey.Factor => By(r => r.CalculationFactor),
+            EvaluationSortKey.Value => By(r => r.UnitValue),
+            EvaluationSortKey.Stock => By(r => r.Stock),
+            EvaluationSortKey.Counted => By(r => r.Counted),
+            EvaluationSortKey.Difference => By(r => r.Difference),
+            _ => null,
+        };
+
+        return (chosen is null
+                ? rows.OrderBy(r => r.VendorName, StringComparer.OrdinalIgnoreCase)
+                : chosen.ThenBy(r => r.VendorName, StringComparer.OrdinalIgnoreCase))
+            .ThenBy(r => r.ArticleName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.ArticleId);
     }
 
     /// <summary>

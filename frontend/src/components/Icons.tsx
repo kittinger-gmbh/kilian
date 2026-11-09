@@ -287,3 +287,29 @@ export const SunIcon = (p: IconProps) => (
     <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
   </Icon>
 );
+
+/** Up and down arrows: a sortable column that is not sorted. */
+export const SortOffIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 4v16" />
+    <path d="m4 8 4-4 4 4" />
+    <path d="M16 20V4" />
+    <path d="m12 16 4 4 4-4" />
+  </Icon>
+);
+
+/** Arrow up: sorted ascending. */
+export const SortAscIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 20V4" />
+    <path d="m6 10 6-6 6 6" />
+  </Icon>
+);
+
+/** Arrow down: sorted descending. */
+export const SortDescIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 4v16" />
+    <path d="m6 14 6 6 6-6" />
+  </Icon>
+);

@@ -1,3 +1,9 @@
+import { readSort, writeSort, type SortState } from "../../components/sortState";
+
+/** The columns of the article list that can be sorted (the columns with a filter, feature 008). */
+export const ARTICLE_SORT_KEYS = ["name", "vendor", "category", "sellingPrice", "stock"] as const;
+export type ArticleSortKey = (typeof ARTICLE_SORT_KEYS)[number];
+
 /**
  * The criteria of the article list, kept in the address (research R4, ui-routes "Routes"). Unknown
  * or invalid values are dropped when the address is read; the page starts at 1.
@@ -13,6 +19,8 @@ export interface ArticleCriteria {
   stock?: "inStock" | "noStock" | "negative";
   /** The switch "Deaktivierte anzeigen". */
   inactive?: boolean;
+  /** The sorted column and direction; absent = the default order (name). */
+  sort?: SortState<ArticleSortKey>;
   page: number;
 }
 
@@ -39,7 +47,7 @@ export function stockOf(value: string | null): "inStock" | "noStock" | "negative
   return value === "inStock" || value === "noStock" || value === "negative" ? value : undefined;
 }
 
-/** Reads the criteria from the address. A reversed price range is dropped as a whole. */
+/** Reads the criteria from the address. A reversed price range is swapped, so the filter still works. */
 export function parseCriteria(params: URLSearchParams): ArticleCriteria {
   const page = Number(params.get("page"));
   let sellingPriceFrom = price(params.get("sellingPriceFrom"));
@@ -49,8 +57,7 @@ export function parseCriteria(params: URLSearchParams): ArticleCriteria {
     sellingPriceTo !== undefined &&
     sellingPriceFrom > sellingPriceTo
   ) {
-    sellingPriceFrom = undefined;
-    sellingPriceTo = undefined;
+    [sellingPriceFrom, sellingPriceTo] = [sellingPriceTo, sellingPriceFrom];
   }
   return {
     q: text(params, "q"),
@@ -61,6 +68,7 @@ export function parseCriteria(params: URLSearchParams): ArticleCriteria {
     sellingPriceTo,
     stock: stockOf(params.get("stock")),
     inactive: params.get("inactive") === "1" ? true : undefined,
+    sort: readSort(params, ARTICLE_SORT_KEYS),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
 }
@@ -84,6 +92,7 @@ export function toSearchParams(criteria: ArticleCriteria): URLSearchParams {
       params.set(key, String(value));
     }
   }
+  writeSort(params, criteria.sort);
   return params;
 }
 

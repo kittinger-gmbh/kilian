@@ -333,6 +333,35 @@ public sealed class EvaluationTests : IClassFixture<KilianFactory>
         Assert.False((await InventoryApi.ReadJson(adminView)).GetProperty("frozen").GetBoolean());
     }
 
+    // ------------------------------------------------------------------ sort (feature 008)
+
+    [Fact]
+    public async Task Sort_OrdersTheRows_BothWays_AndTheUserMaySortAnOpenRun()
+    {
+        var admin = Admin();
+        var seed = await _api.Stock.Articles.SeedMasterData(admin);
+        var location = await NewLocation(admin);
+        var run = await _api.CreateRun(location, InventoryApi.Yesterday);
+        var five = (await _api.Stock.CreateArticle(admin, seed)).Id;
+        var minus = (await _api.Stock.CreateArticle(admin, seed)).Id;
+        var twelve = (await _api.Stock.CreateArticle(admin, seed)).Id;
+        await SeedLedger(location, five, seed.VendorId, 5m, BeforeAnyCutoff);
+        await SeedLedger(location, minus, seed.VendorId, -2m, BeforeAnyCutoff);
+        await SeedLedger(location, twelve, seed.VendorId, 12m, BeforeAnyCutoff);
+
+        Guid[] Order(JsonElement body) => body.GetProperty("rows").EnumerateArray()
+            .Select(r => r.GetProperty("article").GetProperty("id").GetGuid()).ToArray();
+
+        var ascending = await InventoryApi.ReadJson(await Evaluate(admin, run.Id, "?sort=stock&dir=asc"));
+        var descending = await InventoryApi.ReadJson(await Evaluate(admin, run.Id, "?sort=stock&dir=desc"));
+        var byDifference = await InventoryApi.ReadJson(await Evaluate(admin, run.Id, "?sort=difference"));
+
+        Assert.Equal([minus, five, twelve], Order(ascending).Where(id => id == minus || id == five || id == twelve));
+        Assert.Equal([twelve, five, minus], Order(descending).Where(id => id == minus || id == five || id == twelve));
+        // Difference = counted (0) - stock: the biggest stock has the most negative difference.
+        Assert.Equal([twelve, five, minus], Order(byDifference).Where(id => id == minus || id == five || id == twelve));
+    }
+
     [Fact]
     public async Task Anonymous_IsUnauthorized()
     {
@@ -366,6 +395,8 @@ public sealed class EvaluationTests : IClassFixture<KilianFactory>
 
     [Theory]
     [InlineData("?view=sometimes", "view", "invalidValue")]
+    [InlineData("?sort=nope", "sort", "invalidValue")]
+    [InlineData("?sort=difference&dir=up", "dir", "invalidValue")]
     [InlineData("?vendorId=not-a-guid", "vendorId", "invalidValue")]
     [InlineData("?valueBasis=cost", "valueBasis", "invalidValue")]
     [InlineData("?calculationFactor=abc", "calculationFactor", "invalidValue")]
