@@ -1,7 +1,9 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { seedTaxRate } from "./seedTaxRate";
 
 // Feature 005, US7 Independent Test (spec US7): a User sees the open count on the start tile, opens the movement list, finds
 // a finalized delivery, reverts it with "Stornieren" (a "Storno" correction draft, shown as "Storno zu Lieferung vom …"),
@@ -67,7 +69,7 @@ async function createAccount(
 ) {
   let response = await request.post("/api/proceeds-accounts", {
     headers,
-    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
   });
   for (
     let attempt = 1;
@@ -76,7 +78,7 @@ async function createAccount(
   ) {
     response = await request.post("/api/proceeds-accounts", {
       headers,
-      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+      data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
     });
   }
   expect(response.status(), "/api/proceeds-accounts").toBe(201);
@@ -99,9 +101,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   const account = await createAccount(
     request,
     headers,

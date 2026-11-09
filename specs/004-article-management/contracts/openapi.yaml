@@ -30,6 +30,11 @@ info:
     `409 manufacturerNumberAssigned`; the list sorts by name, then id; `setArticleActive` answers `409 hasStock`
     for an article whose total stock is not 0. The schemas are redefined with stock fields in 005's contract.
 
+    Amended by 005 and 006 (2026-11-07): `listArticles` gains the query parameter `stock` (enum `all`, `inStock`,
+    `noStock`, `negative`; `negative` is the "Negativer Bestand" filter, research R16). `createArticle` and
+    `updateArticle` take the optional `valuation` (`ArticleInput`) and revalue the article's entries in open
+    inventory runs (research R6); the response is unchanged.
+
     Bodies: `application/json` (else 415), at most 16 KB (else 413). Validation errors are codes
     ([data-model.md](../data-model.md#validation-codes)). Unknown body properties are ignored.
 servers:
@@ -44,6 +49,9 @@ paths:
       description: |
         Permission `articles.view`. Serves the article list and the advanced search (research R4). All
         criteria are optional and combined with AND. Sorted by name (ignoring capitalisation), then id. Invalid criteria → 400 with field codes; a `page` beyond the last page returns the last page.
+        Amended by 007: `stock=negative` keeps the articles whose total stock is below 0 (research R16); the
+        other values are described on the parameter.
+        Amended by 008: `sort` and `dir` order the whole result before paging; ties fall back to name, then id.
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "Name contains `q`, or an EAN contains the digits of `q` (spaces and hyphens removed). 13 digits → exact EAN match." }
         - { name: name, in: query, schema: { type: string, maxLength: 200 }, description: "Every whitespace-separated word (at most 10) is contained in the name, ignoring capitalisation." }
@@ -56,6 +64,9 @@ paths:
         - { name: buyingPriceTo, in: query, schema: { type: number } }
         - { name: ean, in: query, schema: { type: string, pattern: "^[0-9?]{1,13}$" }, description: "Contained in an EAN; each `?` is exactly one unknown digit." }
         - { name: status, in: query, schema: { type: string, enum: [active, inactive, all], default: active } }
+        - { name: stock, in: query, schema: { type: string, enum: [all, inStock, noStock, negative], default: all }, description: "Total stock (feature 005): `all`, `inStock` (above 0), `noStock` (0) or `negative` (below 0, feature 007)" }
+        - { name: sort, in: query, schema: { type: string, enum: [name, vendor, category, sellingPrice, stock] }, description: "Column to order the whole result by (feature 008); absent = name. Invalid → 400 `sort` / `invalidValue`." }
+        - { name: dir, in: query, schema: { type: string, enum: [asc, desc], default: asc }, description: "Direction of `sort`; ignored without `sort`. Invalid → 400 `dir` / `invalidValue`." }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       responses:
         "200":
@@ -72,6 +83,8 @@ paths:
       description: |
         Permission `articles.edit`. Vendor must be active, category active and a leaf (read with an update
         lock). `generateCustomEan: true` assigns the next custom EAN in the same transaction.
+        Amended by 007: optional `valuation` (0,00–99.999,99; absent or `null` means the default valuation is the
+        buying price). A new article has no open-run entries to revalue.
       requestBody:
         required: true
         content:
@@ -117,6 +130,9 @@ paths:
         Permission `articles.edit`. A vendor or category that is unchanged is kept even if deactivated; a
         changed one must be active (category: active leaf). EANs not in the list are removed. No change →
         200 without a history entry and with the same ETag.
+        Amended by 007: `valuation` may change. When the default valuation changes (`valuation` changed, or
+        `buyingPrice` changed while `valuation` is `null`), the entries of open inventory runs that are not
+        individually adjusted are revalued in the same transaction (research R6); closed runs are untouched.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:

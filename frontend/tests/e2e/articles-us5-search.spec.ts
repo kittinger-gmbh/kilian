@@ -1,8 +1,10 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US5 of feature 004: "Erweiterte Suche". Catalog and articles are seeded through the API with a random
 // tag (the same set-up as US3); the search is run through the form as a User. Runs against the container in
@@ -78,15 +80,13 @@ interface Catalog {
 /** Two vendors, a parent with two leaves; the tag keeps the names unique across runs. */
 async function seedCatalog(request: APIRequestContext, tag: string): Promise<Catalog> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountNumber = await freeAccountNumber(request, headers);
     accountName = `E2E Erlöse Suche ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,

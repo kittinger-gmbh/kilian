@@ -20,6 +20,10 @@ public sealed class PermissionTests
     [InlineData("articles.edit")]
     [InlineData("articles.delete")]
     [InlineData("sections.future.view")]
+    [InlineData("sections.inventory.view")]
+    [InlineData("inventory.view")]
+    [InlineData("inventory.count")]
+    [InlineData("inventory.manage")]
     public void Admin_HasEveryPermission(string permission) =>
         Assert.True(Permissions.Has(Roles.Admin, permission));
 
@@ -184,9 +188,13 @@ public sealed class PermissionTests
                 "articles.edit",
                 "articles.view",
                 "categories.view",
+                "inventory.count",
+                "inventory.view",
+                "labels.print",
                 "movementReasons.view",
                 "proceedsAccounts.view",
                 "sections.articles.view",
+                "sections.inventory.view",
                 "sections.start.view",
                 "stockLocations.view",
                 "stockMovements.edit",
@@ -202,12 +210,17 @@ public sealed class PermissionTests
                 "articles.view",
                 "categories.manage",
                 "categories.view",
+                "inventory.count",
+                "inventory.manage",
+                "inventory.view",
+                "labels.print",
                 "movementReasons.manage",
                 "movementReasons.view",
                 "proceedsAccounts.manage",
                 "proceedsAccounts.view",
                 "sections.admin.view",
                 "sections.articles.view",
+                "sections.inventory.view",
                 "sections.start.view",
                 "stockLocations.manage",
                 "stockLocations.view",
@@ -220,5 +233,62 @@ public sealed class PermissionTests
             ],
             Permissions.For(Roles.Admin).Order(StringComparer.Ordinal).ToArray());
         Assert.Empty(Permissions.For(null));
+    }
+
+    [Theory]
+    [InlineData(Roles.User)]
+    [InlineData(Roles.Admin)]
+    public void LabelsPrint_IsGrantedToUserAndAdmin(string role) =>
+        Assert.True(Permissions.Has(role, "labels.print"));
+
+    [Fact]
+    public void LabelsPrint_IsDeniedWithoutRole() =>
+        Assert.False(Permissions.Has(null, "labels.print"));
+
+    [Fact]
+    public void LabelsPrint_IsContainedInAll()
+    {
+        Assert.Contains("labels.print", Permissions.All);
+        Assert.Contains("labels.print", Permissions.UserGrants);
+    }
+
+    [Theory]
+    [InlineData("sections.inventory.view")]
+    [InlineData("inventory.view")]
+    [InlineData("inventory.count")]
+    public void User_CanCountInventory(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Fact]
+    public void User_CannotManageInventory()
+    {
+        Assert.False(Permissions.Has(Roles.User, "inventory.manage"));
+        Assert.True(Permissions.Has(Roles.Admin, "inventory.manage"));
+    }
+
+    [Theory]
+    [InlineData("sections.inventory.view")]
+    [InlineData("inventory.view")]
+    [InlineData("inventory.count")]
+    [InlineData("inventory.manage")]
+    public void NoRole_HasNoInventoryPermissions(string permission) =>
+        Assert.False(Permissions.Has(null, permission));
+
+    [Fact]
+    public void InventoryPermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("sections.inventory.view", Permissions.InventorySectionView);
+        Assert.Equal("inventory.view", Permissions.InventoryView);
+        Assert.Equal("inventory.count", Permissions.InventoryCount);
+        Assert.Equal("inventory.manage", Permissions.InventoryManage);
+    }
+
+    [Fact]
+    public void InventoryPermissions_AreInAll()
+    {
+        Assert.Contains(Permissions.InventorySectionView, Permissions.All);
+        Assert.Contains(Permissions.InventoryView, Permissions.All);
+        Assert.Contains(Permissions.InventoryCount, Permissions.All);
+        Assert.Contains(Permissions.InventoryManage, Permissions.All);
     }
 }

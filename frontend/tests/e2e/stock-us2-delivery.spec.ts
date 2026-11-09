@@ -1,8 +1,10 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // Feature 005, US2 Independent Test: a User records a delivery by scanning and searching, creates a missing article
 // on the way, reloads in the middle, finalizes, and sees the stock on the article (spec US2).
@@ -79,7 +81,7 @@ async function createAccount(
 ) {
   let response = await request.post("/api/proceeds-accounts", {
     headers,
-    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
   });
   for (
     let attempt = 1;
@@ -88,7 +90,7 @@ async function createAccount(
   ) {
     response = await request.post("/api/proceeds-accounts", {
       headers,
-      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+      data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
     });
   }
   expect(response.status(), "/api/proceeds-accounts").toBe(201);
@@ -108,9 +110,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   const account = await createAccount(
     request,
     headers,

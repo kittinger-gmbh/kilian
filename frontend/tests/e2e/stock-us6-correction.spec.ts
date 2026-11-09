@@ -1,8 +1,10 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // Feature 005, US6 Independent Test: with 10 pieces in "Regal", a User starts a correction, picks the Admin-created reason
 // "Bruch" and the location, enters the new count 8 (the change shows −2), sees reason and location locked, removes the line, switches to "Keller",
@@ -68,7 +70,7 @@ async function createAccount(
 ) {
   let response = await request.post("/api/proceeds-accounts", {
     headers,
-    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
   });
   for (
     let attempt = 1;
@@ -77,7 +79,7 @@ async function createAccount(
   ) {
     response = await request.post("/api/proceeds-accounts", {
       headers,
-      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+      data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
     });
   }
   expect(response.status(), "/api/proceeds-accounts").toBe(201);
@@ -101,9 +103,7 @@ interface Seed {
 
 async function seed(request: APIRequestContext): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   const account = await createAccount(
     request,
     headers,

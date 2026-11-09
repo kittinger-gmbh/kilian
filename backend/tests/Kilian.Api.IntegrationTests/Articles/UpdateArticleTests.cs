@@ -185,7 +185,7 @@ public sealed class UpdateArticleTests : IClassFixture<KilianFactory>
         Assert.NotEqual(etag, response.Headers.ETag!.Tag);
         var history = await _api.History(admin, id);
         Assert.Equal(["Changed", "Created"], ArticleApi.Events(history));
-        Assert.Equal(["ean"], history[0].GetProperty("changes").EnumerateArray().Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["ean", "mainEan"], history[0].GetProperty("changes").EnumerateArray().Select(c => c.GetProperty("field").GetString()!));
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public sealed class UpdateArticleTests : IClassFixture<KilianFactory>
         var changed = history[0];
         Assert.Equal(AdminName, changed.GetProperty("by").GetString());
         var changes = changed.GetProperty("changes").EnumerateArray().ToArray();
-        Assert.Equal(["name", "buyingPrice", "sellingPrice", "ean"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["name", "buyingPrice", "sellingPrice", "ean", "mainEan"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.Equal("Alt", changes[0].GetProperty("old").GetString());
         Assert.Equal(newName, changes[0].GetProperty("new").GetString());
         Assert.Equal(3.98m, changes[1].GetProperty("old").GetDecimal());

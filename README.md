@@ -16,6 +16,13 @@ The application is a single container: an ASP.NET Core API (.NET 10) serves the 
 - Admins (`vendors.manage`) manage vendors on the Admin page **Lieferanten** (`/admin/lieferanten`): add, edit, deactivate, reactivate, delete, and view the history. Users have no access to the page.
 - The API is `/api/vendors`. Reading the list and a single vendor needs `vendors.view`. Creating, changing, activating, deleting and reading the history (`/api/vendors/{id}/history`) need `vendors.manage`. Changes use ETags (`If-Match`). Details are in [specs/002-vendor-management](specs/002-vendor-management/spec.md).
 
+## Label printing
+
+- Users with `labels.print` print price labels for the **Dymo LabelWriter 450** (25.4 × 25.4 mm labels). A label shows the article's **main EAN** as a barcode and the selling price below it. The main EAN is chosen on the article form and marked "Haupt-EAN"; with one EAN it is always the main one.
+- Labels can be printed from the article details page (one label, or a chosen count), from a delivery line in the editor (the line total at once, or a chosen count), and for all lines of a finalized delivery in one job. Nothing is printed without a main EAN.
+- The printer is not reachable from the cloud. A **shop connector** (`Kilian.LabelConnector`, a Windows service on the shop's print server, source in `backend/src/Kilian.LabelConnector`) receives print jobs from KILIAN through Azure Web PubSub and prints them. It has no inbound port and holds no business data. Setup, installation and the checks are in [quickstart.md](specs/006-label-printing/quickstart.md#shop-setup); the contract is in [contracts/connector.md](specs/006-label-printing/contracts/connector.md).
+- The label relay uses an **Azure Web PubSub** resource (tier `Free_F1`, **€0 per month**), enabled by `deployLabelRelay` in the infrastructure parameters. The feature is specified in [specs/006-label-printing](specs/006-label-printing/spec.md).
+
 ## Database
 
 The app uses SQL Server through EF Core. The connection string is `ConnectionStrings__Kilian`. Migrations live in `backend/src/Kilian.Api/Data/Migrations/` and are applied at startup, before the app starts listening. If a migration fails, the process exits and the platform keeps the previous revision serving.

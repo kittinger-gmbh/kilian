@@ -5,11 +5,13 @@ public sealed class MovementReason
 {
     public const int NameMaxLength = 100;
 
-    /// <summary>Fixed Guids of the four seeded reasons (data-model.md); the migration inserts them.</summary>
+    /// <summary>Fixed Guids of the five seeded reasons (data-model.md); the migration inserts them.</summary>
     public static readonly Guid PurchaseId = Guid.Parse("00000000-0000-7000-8000-000000000001");
     public static readonly Guid SaleId = Guid.Parse("00000000-0000-7000-8000-000000000002");
     public static readonly Guid TransferId = Guid.Parse("00000000-0000-7000-8000-000000000003");
     public static readonly Guid ReversalId = Guid.Parse("00000000-0000-7000-8000-000000000004");
+    /// <summary>The reason of an inventory booking ("Inventur"); not selectable for manual corrections.</summary>
+    public static readonly Guid InventoryId = Guid.Parse("00000000-0000-7000-8000-000000000005");
 
     /// <summary>Assigned by the server with <see cref="Guid.CreateVersion7()"/>; never changes, never reused.</summary>
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -38,6 +40,7 @@ public enum MovementReasonKind : byte
     Sale = 2,
     Transfer = 3,
     Reversal = 4,
+    Inventory = 5,
 }
 
 /// <summary>The stock changes a correction with a reason may book. Stored as <c>tinyint</c>; append only, never renumber.</summary>

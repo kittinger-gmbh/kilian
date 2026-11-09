@@ -314,6 +314,20 @@ describe("Advanced article search (US5)", () => {
     vi.unstubAllGlobals();
   });
 
+  describe("sorting (feature 008)", () => {
+    it("shows no sort buttons and sends no sort", async () => {
+      renderAt(ROUTE, viewer);
+      await heading("Erweiterte Suche");
+
+      await search({ name: "kerze" });
+      await waitFor(() => expect(resultTable()).toBeTruthy());
+
+      expect(screen.queryAllByRole("button", { name: /sortier/i })).toHaveLength(0);
+      expect(lastParams().has("sort")).toBe(false);
+      expect(lastParams().has("dir")).toBe(false);
+    });
+  });
+
   describe("form", () => {
     it("shows the heading, the title and every field with its label", async () => {
       renderAt(ROUTE, viewer);

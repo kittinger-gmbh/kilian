@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
 import { parseDecimal } from "../../components/decimal";
+import { orderedRange } from "../../components/rangeText";
 import {
   changeCriteria,
   parseCriteria,
@@ -36,7 +37,7 @@ function toDrafts(criteria: ArticleCriteria): Drafts {
   };
 }
 
-/** The criteria the drafts stand for; unusable text (and a reversed price range) counts as not set. */
+/** The criteria the drafts stand for; unusable text counts as not set and a reversed price range is swapped. */
 function draftCriteria(
   drafts: Drafts,
 ): Pick<ArticleCriteria, "q" | "name" | "sellingPriceFrom" | "sellingPriceTo"> {
@@ -193,14 +194,27 @@ export function useArticleList() {
       setDrafts((current) => ({ ...current, [field]: value })),
     [],
   );
+  /** A price range typed the wrong way round is put in order when its popover closes. */
+  const normalizePrice = useCallback(
+    () =>
+      setDrafts((current) => {
+        const [sellingPriceFrom, sellingPriceTo] = orderedRange(
+          current.sellingPriceFrom,
+          current.sellingPriceTo,
+        );
+        return { ...current, sellingPriceFrom, sellingPriceTo };
+      }),
+    [],
+  );
   const setPage = useCallback(
     (page: number) => navigateTo({ ...criteria, page }),
     [criteria, navigateTo],
   );
   const reset = useCallback(() => {
     setDrafts(EMPTY_DRAFTS);
-    navigateTo({ page: 1 });
-  }, [navigateTo]);
+    // The sort is not a filter: "Filter zurücksetzen" keeps it.
+    navigateTo({ page: 1, sort: criteria.sort });
+  }, [criteria.sort, navigateTo]);
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
   const filterCount = [
@@ -217,6 +231,7 @@ export function useArticleList() {
     criteria,
     drafts,
     setDraft,
+    normalizePrice,
     apply,
     setPage,
     reset,

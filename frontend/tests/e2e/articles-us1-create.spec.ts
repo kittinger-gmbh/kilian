@@ -1,8 +1,10 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US1 of feature 004: create an article with a suggested selling price and open its details.
 // Runs against the container in environment E2E with the test-auth adapter (research R15), once per
@@ -82,15 +84,13 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountNumber = await freeAccountNumber(request, headers);
     accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,

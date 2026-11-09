@@ -112,6 +112,17 @@ public sealed class CorrectionTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task Create_WithTheInventoryReason_IsNotAllowed()
+    {
+        using var admin = _api.Admin();
+
+        var response = await _api.Create(admin, Correction(MovementReason.InventoryId));
+
+        var problem = await Refusal(response, HttpStatusCode.Conflict);
+        Assert.Equal(["notAllowed"], problem.GetProperty("errors").GetProperty("reasonId").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
     public async Task Save_WithAnAdminReason_ShowsItAsTheReason()
     {
         using var admin = _api.Admin();

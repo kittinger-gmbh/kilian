@@ -1,5 +1,6 @@
 /* Column widths of the desktop table (ui-routes "Artikelliste"); on phones the rows are cards. At 1280 px the
-   content is 62 rem wide, the name takes the rest. */
+   content is 62 rem wide, the name takes the rest. The filter columns hold their control and a 32 px sort
+   button (feature 008), 2.25 rem wider than before. */
 .muted {
   color: var(--color-text-muted);
 }
@@ -13,20 +14,20 @@
 
 @media (min-width: 768px) {
   th.vendor {
-    width: 10rem;
+    width: 10.5rem;
   }
 
   th.category {
-    width: 11rem;
+    width: 11.5rem;
   }
 
-  /* Room for the "von" and "bis" filters, stacked. */
+  /* Room for the "von" and "bis" filters, stacked, and one sort button. */
   th.price {
-    width: 9rem;
+    width: 9.5rem;
   }
 
   th.stock {
-    width: 8.5rem;
+    width: 9.5rem;
   }
 
   th.status {
@@ -49,15 +50,78 @@
     width: 11rem;
   }
 
+  /* Four icon buttons (Admins who can print): two rows of two on narrower screens, one row from 1280 px. */
+  th.actionsWidest {
+    width: 8rem;
+  }
+
+  table td.actionsWrap[class] {
+    white-space: normal;
+  }
+
+  table td.actionsWrap[class] > * {
+    margin-top: 0.25rem;
+    margin-bottom: 0.25rem;
+  }
+
   /* Without the delete action (Users) the column needs less room. */
   th.actionsNarrow {
     width: 7.5rem;
   }
 }
 
+th.actionsWidest,
 th.actionsWide,
 th.actionsNarrow {
   text-align: right;
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+@media (min-width: 1280px) {
+  th.actionsWidest {
+    width: 14.5rem;
+  }
+
+  table td.actionsWrap[class] {
+    white-space: nowrap;
+  }
+}
+
+/* Tablet and small laptops: the name needs room too, so the other columns give some up. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  th.vendor,
+  th.category {
+    width: 8rem;
+  }
+
+  th.price {
+    width: 7.5rem;
+  }
+
+  th.stock {
+    width: 7rem;
+  }
+
+  th.compact {
+    width: 6rem;
+  }
+}
+
+/* The "Auswählen" button of a pick table (the search dialog): 44 px high, rust outline. */
+.pick {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--color-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* A row that picks on Enter takes the focus ring of its own. */
+tr[tabindex]:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
 }

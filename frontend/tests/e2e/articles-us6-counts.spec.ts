@@ -1,9 +1,11 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
 import { formatAccountLabel } from "../../src/sections/admin/proceedsAccounts/accountNumber";
+import { seedTaxRate } from "./seedTaxRate";
 
 // US6 of feature 004: the "Aktive Artikel" columns of vendors and categories (parents show the sum),
 // and the refusals of vendor delete, category delete and adding a subcategory beneath a leaf while
@@ -90,15 +92,13 @@ interface Seed {
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
-  const rate = await create(request, headers, "/api/tax-rates", {
-    percentage: (100 + Math.floor(Math.random() * 9800)) / 100,
-  });
+  const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
   let accountNumber = 0;
   let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountNumber = await freeAccountNumber(request, headers);
     accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,

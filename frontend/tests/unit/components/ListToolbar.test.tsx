@@ -1,15 +1,28 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { ListToolbar } from "../../../src/components/ListToolbar";
+
+// Camera (the real CameraScanButton, as tests/unit/camera does): only the detector is replaced.
+const scene = vi.hoisted(() => ({ visible: null as string | null }));
+
+vi.mock("../../../src/components/camera/loadDetector", () => ({
+  loadDetector: async () => ({
+    detect: async () => (scene.visible ? [{ rawValue: scene.visible, format: "ean_13" }] : []),
+  }),
+  DetectorLoadError: class DetectorLoadError extends Error {
+    code = "detector-load-failed";
+  },
+}));
 
 function Harness(props: {
   disabled?: boolean;
   disabledReason?: string;
   onAdd?: () => void;
   extra?: boolean;
+  onCode?: (digits: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
@@ -25,6 +38,7 @@ function Harness(props: {
       onAdd={props.onAdd ?? (() => {})}
       addDisabled={props.disabled}
       addDisabledReason={props.disabledReason}
+      onCode={props.onCode}
       extraButtons={
         props.extra ? (
           <>
@@ -87,5 +101,51 @@ describe("ListToolbar", () => {
   it("has no axe violations", async () => {
     const { container } = render(<Harness extra />);
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  describe("camera search", () => {
+    beforeEach(() => {
+      scene.visible = null;
+      Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: vi.fn(async () => {
+            const track = { kind: "video", stop: vi.fn(), getCapabilities: () => ({}) };
+            return { getTracks: () => [track], getVideoTracks: () => [track] };
+          }),
+          enumerateDevices: vi.fn(async () => [{ kind: "videoinput" }]),
+        },
+      });
+      HTMLMediaElement.prototype.play = vi.fn(async () => {});
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    });
+
+    it("shows the camera button right of the search field only when onCode is given", async () => {
+      render(<Harness onCode={vi.fn()} />);
+      expect(await screen.findByRole("button", { name: "Mit Kamera scannen" })).toBeTruthy();
+    });
+
+    it("shows no camera button without onCode", async () => {
+      render(<Harness />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(screen.queryByRole("button", { name: "Mit Kamera scannen" })).toBeNull();
+    });
+
+    it("a camera code is delivered to onCode and focus returns to the search field", async () => {
+      const onCode = vi.fn();
+      render(<Harness onCode={onCode} />);
+      await userEvent.click(await screen.findByRole("button", { name: "Mit Kamera scannen" }));
+
+      scene.visible = "4006381333931";
+
+      await waitFor(() => expect(onCode).toHaveBeenCalledWith("4006381333931"));
+      expect(document.activeElement).toBe(
+        screen.getByRole("searchbox", { name: "Steuersatz suchen" }),
+      );
+    });
   });
 });

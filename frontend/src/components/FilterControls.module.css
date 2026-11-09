@@ -23,3 +23,27 @@
   color: var(--color-text);
   font: inherit;
 }
+
+/* A filter control with its sort button on the same line; the field takes the remaining width. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The filter row of a table header is tighter than the stacked (phone) layout: 36 px high controls. */
+.compactInput {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.compactSelect > button {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+}

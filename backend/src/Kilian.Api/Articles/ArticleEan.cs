@@ -12,6 +12,18 @@ public sealed class ArticleEan
 
     public Article? Article { get; set; }
 
+    /// <summary>
+    /// The article's main EAN (column <c>IsMain</c>). At most one per article, enforced by the filtered unique index <c>UX_ArticleEans_OneMain</c>;
+    /// exactly one when the article has EANs, set by <see cref="MainEan.Resolve"/> on every save.
+    /// </summary>
+    public bool IsMain { get; set; }
+
+    /// <summary>
+    /// Insertion order (column <c>AddedOrder</c>), taken from the sequence <c>ArticleEanOrder</c> by the database. Never changed after insert;
+    /// the lowest value is the earliest added EAN.
+    /// </summary>
+    public long AddedOrder { get; set; }
+
     /// <summary>Computed and persisted by the database: 13 digits starting with <c>2100000</c>. Never written by the application.</summary>
     public bool IsCustom { get; private set; }
 

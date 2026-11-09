@@ -1,0 +1,33 @@
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-row-alt);
+}
+
+/* The active column: accent colour plus the arrow shape; colour is never the only cue. */
+.button[data-state="asc"],
+.button[data-state="desc"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-bg);
+  color: var(--color-brand);
+}
+
+/* The filter row of a table header: 32 px square, the one place the 44 px target of the guidelines is relaxed. */
+.compact {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+}

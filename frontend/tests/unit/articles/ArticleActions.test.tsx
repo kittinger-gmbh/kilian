@@ -211,6 +211,47 @@ describe("Article list: row actions (US4)", () => {
     expect(screen.queryByRole("button", { name: "Stumpenkerze rot reaktivieren" })).toBeNull();
   });
 
+  it("offers a print action per row with labels.print, also without articles.edit", async () => {
+    const printer: CurrentUser = {
+      ...viewer,
+      permissions: [...viewer.permissions, "labels.print"] as CurrentUser["permissions"],
+    };
+    renderList(printer);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+
+    expect(screen.queryByRole("link", { name: /bearbeiten/ })).toBeNull();
+    await userEvent.click(actionButton("Etiketten drucken für „Stumpenkerze rot“"));
+    expect(await screen.findByRole("dialog", { name: "Etiketten drucken" })).toBeTruthy();
+  });
+
+  it("sizes the Aktionen column for the print action as well", async () => {
+    const adminPrinter: CurrentUser = {
+      ...admin,
+      permissions: [...admin.permissions, "labels.print"] as CurrentUser["permissions"],
+    };
+    renderList(adminPrinter);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    expect(
+      screen.getByRole("columnheader", { name: t("common.column.actions") }).className,
+    ).toMatch(/actionsWidest/);
+    cleanup();
+
+    renderList({
+      ...editor,
+      permissions: [...editor.permissions, "labels.print"] as CurrentUser["permissions"],
+    });
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    expect(
+      screen.getByRole("columnheader", { name: t("common.column.actions") }).className,
+    ).toMatch(/actionsWide(?!st)/);
+  });
+
+  it("hides the print action without labels.print", async () => {
+    renderList(editor);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    expect(screen.queryByRole("button", { name: /Etiketten drucken/ })).toBeNull();
+  });
+
   it("offers reactivate for deactivated rows only while the switch shows them", async () => {
     renderList();
     await screen.findByRole("row", { name: /Stumpenkerze rot/ });
@@ -405,6 +446,56 @@ describe("Article list: row actions (US4)", () => {
     expect(
       await screen.findByText(
         "„Stumpenkerze rot“ hat 1 abgeschlossene Lagerbewegung und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("on 409 hasInventoryEntries closes the dialog, names the count and keeps the row", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasInventoryEntries", count: 3 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ wurde in 3 Inventurzählungen erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("row", { name: /Stumpenkerze rot/ })).toBeTruthy();
+  });
+
+  it("on 409 hasInventoryEntries with one count uses the singular text", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderList(admin);
+    await screen.findByRole("row", { name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasInventoryEntries", count: 1 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ wurde in einer Inventurzählung erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
       ),
     ).toBeTruthy();
   });
@@ -626,6 +717,32 @@ describe("Article details: header actions (US4)", () => {
     expect(
       await screen.findByText(
         "„Stumpenkerze rot“ hat 2 abgeschlossene Lagerbewegungen und kann nicht gelöscht werden. Sie können den Artikel stattdessen deaktivieren.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: /Stumpenkerze rot/ })).toBeTruthy();
+  });
+
+  it("on 409 hasInventoryEntries stays on the details page with the refusal message", async () => {
+    const defaultImpl = fetchMock.getMockImplementation()!;
+    renderAt(path, admin);
+    await screen.findByRole("heading", { level: 1, name: /Stumpenkerze rot/ });
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      method(init) === "DELETE"
+        ? Promise.resolve(
+            json(409, { status: 409, traceId: "t", code: "hasInventoryEntries", count: 2 }),
+          )
+        : defaultImpl(url, init),
+    );
+
+    await userEvent.click(actionButton("Stumpenkerze rot löschen"));
+    await userEvent.click(
+      within(await dialog("Artikel löschen?")).getByRole("button", { name: "Endgültig löschen" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "„Stumpenkerze rot“ wurde in 2 Inventurzählungen erfasst und kann nicht gelöscht werden. Bitte deaktivieren.",
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();

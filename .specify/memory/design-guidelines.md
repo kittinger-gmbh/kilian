@@ -6,9 +6,11 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.8.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-01
+**Version**: 1.13.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-09
 
-**Changelog**: 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
+**Changelog**: 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
+row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
 **Reference implementation**: the "Lieferanten" page, `frontend/src/sections/admin/vendors/`.
 **Source of truth for colours**: `frontend/src/styles/tokens.css` (the only place hex/rgb values for
@@ -112,7 +114,8 @@ information with an icon and text, never an error, and it never sets `aria-inval
 - Radii: 0.5rem for icon buttons, list toolbar and filter inputs, pagination buttons, status bar and
   dialogs; 0.25rem for dialog and form-page fields and their buttons, the EAN field and its buttons, and
   text buttons in dialogs; 6px for phone cards; 999px for badges and the switch.
-- Touch targets: interactive controls on list pages are at least 44 x 44 px (2.75rem).
+- Touch targets: interactive controls on list pages are at least 44 x 44 px (2.75rem). The one exception is the sort button in the
+  filter row of a table (32 x 32 px, section 3o).
 - Text wraps rather than overflows (`overflow-wrap: anywhere` in table cells); page and `html`
   never scroll horizontally (360 px minimum width).
 
@@ -199,6 +202,11 @@ Section order, top to bottom:
    right, wrapping below the title on phones. The actions reuse the list's dialogs and messages; a
    delete returns to the list, which shows the status message once (router state). 412 -> conflict
    message and re-read; 404 -> back to the list with the "gone" message.
+   Print action (feature 006, `labels.print` only): a `RowActionButton` with the printer icon, tone info, label
+   "Etiketten drucken für „{name}“", placed before the edit action. It opens the quantity dialog (section 5) with
+   the prefill 1. Without a main EAN it is disabled (`disabledReason`), and the muted hint (0.875 rem,
+   `--color-text-muted`) "Für Etiketten wird eine EAN benötigt." shows as text under the action row, linked by
+   `aria-describedby` from the button.
 3. Data block: semantic `<dl>` as a grid, each term above its value (term muted 0.875rem semibold),
    two columns from 768 px, one column below, max width 48 rem, no border of its own. A record with many
    facts (the article) splits the block into labelled groups instead: a responsive grid of `section`s, one
@@ -314,14 +322,26 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
   second `<tr class="filterRow">` in the `<thead>` with one `<td>` per column (empty where a column has no
   filter), so each control has its column's width (cell padding 0.5 rem 0.75 rem, the control fills the
   cell). No visible labels: each control is named "Filter {Spalte}" (`aria-label`; `FilterSelect` and
-  `FilterInput` in `components/FilterControls.tsx`). Article list: Name (text), Lieferant, Kategorie,
-  VK von and VK bis stacked in the VK column (9 rem, each as wide as the cell), Bestand. Every master-data filter and every
+  `FilterInput` in `components/FilterControls.tsx`). The controls of a filter row are 36 px high (2.25 rem,
+  padding 0.25 rem 0.5 rem), tighter than the 44 px stacked controls of phones, to leave room for the sort
+  button beside each of them (section 3o). Article list: Name (text), Lieferant (10.5 rem), Kategorie (11.5 rem),
+  VK (9.5 rem; one field that shows the range, see "Range filter" below), Bestand (9.5 rem). Every master-data filter and every
   short fixed list uses the searchable dropdown (section 3i), so all selects look alike; vendors and
   categories, deactivated ones included, are read once (`useReferenceLists`) and read "{name}
   (deaktiviert)"; categories are sorted with the `de` collation. If they cannot be read, the dropdowns
   offer only "Alle ...". The table, with the filter row, is shown also when nothing matches (the
   no-match text stands below the header), so the filters never disappear. Filters that belong to no column
   (the movement list's Status) stay in the toolbar above the table.
+- **Range filter** (`RangeFilter`, `components/RangeFilter.tsx`, feature 008). A from/to filter in a filter row is one field that looks like
+  the text filters (36 px, muted border) and shows the range: "{von} – {bis}", "ab {von}", "bis {bis}", or the column name in muted
+  text while no range is set ("VK"). A click opens a small popover under the field (fixed, 224 px, 1 px muted border, 0.5 rem radius,
+  shadow like the dropdown popup, kept inside the viewport) with two labelled inputs "VK von" and "VK bis" (`Filter VK von`, `Filter VK
+  bis` as accessible names); the first input takes the focus. The popover has `role="dialog"` named "Filter VK"; the field has
+  `aria-haspopup="dialog"`, `aria-expanded`, and the name "Filter VK, {range}". Escape and Enter close it and return the focus to the
+  field; a second click on the field, a click outside and leaving it with Tab close it. Typing changes the field at once and is
+  applied to the list after the usual debounce (section 3d, "Address state"). A range typed the wrong way round (von above bis)
+  is swapped and filters as von to bis; when the popover closes the two inputs are put in order. On phones the two inputs are shown stacked with
+  visible labels, no popover.
 - **Reset.** "Filter zurücksetzen" (outline rust, 44 px high) clears the text fields, the selects, the
   prices, the search term and the switch, and goes back to page 1. It has one place whatever the list
   shows (results, no matches, one page or many): in the toolbar (`extraButtons`, between switch and add
@@ -343,12 +363,12 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
   network text, or the unexpected-error text with the trace id); no articles "Es gibt noch keine Artikel."
   with the link "Neuen Artikel anlegen" (only with `articles.edit`).
 - **Table** (`ArticleTable`, mode `list`). Columns with `table-layout: fixed`: Name (flexible; link to the
-  details page, bold rust, inline badge "Deaktiviert"), Lieferant (10 rem; when the article has a manufacturer number it is the muted second line
+  details page, bold rust, inline badge "Deaktiviert"), Lieferant (10.5 rem; when the article has a manufacturer number it is the muted second line
   "Hersteller-Nr. {number}" in smaller text, otherwise nothing; there is no column of its own and no article number
-  column: at 1280 px the content is 62 rem wide, and a further column left the name a few rem), Kategorie (11 rem from 768 px),
-  VK brutto (9 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2, the VK filters stacked),
-  Bestand (8.5 rem), Aktionen (11 rem with the delete action, three 2.75 rem buttons; 7.5 rem for Users without it; the
-  header never wraps, `white-space: nowrap`). The name takes the rest (Admins 12.5 rem, Users 16 rem at 1280 px) and wraps
+  column: at 1280 px the content is 62 rem wide, and a further column left the name a few rem), Kategorie (11.5 rem from 768 px),
+  VK brutto (9.5 rem, right-aligned, `tabular-nums`, `formatEuro`, section 2, the VK filters stacked),
+  Bestand (9.5 rem; each filter column is 2.25 rem wider since feature 008 for its sort button), Aktionen (11 rem with the delete action, three 2.75 rem buttons; 7.5 rem for Users without it; the
+  header never wraps, `white-space: nowrap`). The name takes the rest (about 10 rem for Users with the print action at 1280 px) and wraps
   (`overflow-wrap: anywhere`, no truncation). In the search result the number columns are 7 rem, Status 7 rem. A deactivated vendor or category is followed by the muted text
   "(deaktiviert)". Below 768 px the rows are cards with `data-label` for Lieferant, Kategorie and VK brutto.
 - **Row actions** (`ArticleActionButtons`, section 3 pattern): the cell is a plain table cell and links and
@@ -441,10 +461,19 @@ dialogs.
   `aria-invalid` and `aria-describedby` on the input. Any change of the list or of the typed text clears it.
 - Focus: after a remove, focus returns to the input (also after removing the placeholder). After "Hinzufügen"
   or Enter focus stays where it was (the button or the input).
-- Grouping: a `ul`, custom EAN first, then the others in ascending order. Each EAN is printed grouped as
+- Grouping: a `ul`, the main EAN first, then the others in the order they were added; a newly added EAN goes to the
+  end. Each EAN is printed grouped as
   shown on the product (`formatForDisplay`): EAN-13 "4 006381 333931", EAN-8 "9638 5074", digits with
   `tabular-nums`. The custom EAN carries the badge "Eigene EAN" (text, 1 px border, muted text on
   `--color-row-alt`, 0.8125 rem, 0.25 rem radius).
+- Main EAN (feature 006, the EAN printed on labels): the first EAN added to an empty list is main. With one EAN it
+  carries the badge "Haupt-EAN" (same style as "Eigene EAN"; both badges may be shown) and no radio button. With two
+  or more, a radio group `fieldset` with the legend "Haupt-EAN (für Etiketten)" (visually hidden, the list is the
+  visual group); each row has a native radio before the digits, accessible name "{ean} als Haupt-EAN". The checked row
+  also shows the badge, so the state is never only the radio. Arrow keys move within the group. Removing the main EAN
+  makes the first remaining EAN (the earliest added) main, and a muted `role="status"` text under the list reads
+  "Neue Haupt-EAN: {ean}." until the list changes again. The generated placeholder is never selectable: it is listed
+  last without a radio and reads "wird Haupt-EAN" while it is the only EAN.
 - Remove: a `RowActionButton` with tone danger (trash icon, 44 × 44 px) labelled "EAN {ean} entfernen" with
   the digits, for every EAN.
 - "Eigene EAN erzeugen" (outline, under the list) is disabled while a custom EAN is listed or pending, with the
@@ -488,6 +517,22 @@ address (section 3e) and a line table with inputs (section 3f style). From top t
   several text hits open the lookup preview (section 5); in a delivery a miss offers a new article (EAN-miss dialog or
   two create buttons, section 5), in transfers and corrections it reads "Kein Artikel gefunden.". After a miss the
   field keeps the focus.
+- **Print buttons** (feature 006, `MovementLines`, deliveries in status draft only, `labels.print`): two
+  `RowActionButton`s per line, tone info, between "Summe" and the remove action. "Etiketten drucken…" (icon `printer`,
+  name "Etiketten drucken für „{name}“") opens the quantity dialog prefilled with the line total rounded up, at least 1.
+  "Etiketten für Liefermenge drucken" (icon `printerStack`, name "{count} Etiketten für Liefermenge drucken für „{name}“",
+  count = total rounded up) prints a whole total of 1 to 50 at once without a dialog; a decimal total or one above 50
+  opens the quantity dialog instead. The total is the sum of the counts as currently typed, including unsaved input;
+  an invalid count counts as 0. An empty or 0 total disables only the second button. While a direct print runs, both
+  buttons of the line are disabled and the second reads "Etiketten werden gedruckt …". Its outcome goes to the status
+  bar, errors prefixed "„{name}“: ", and counts and autosave are untouched. Without a main EAN both buttons are
+  disabled, and the muted hint (0.875 rem) "Keine EAN – keine Etiketten möglich." shows under the article name
+  (table) or in the card, linked by `aria-describedby` from both buttons. Transfers and corrections have no print
+  buttons. On a phone the two buttons sit in the card's action row with the remove action.
+- **Finalized delivery** (`MovementDetailsPage`, also after revert): the header actions hold "Alle Etiketten drucken"
+  (outline rust, printer icon and text). It is disabled when no line has a main EAN, with the hint "Keine Artikel mit
+  EAN.". There are no per-line print actions. It opens the bulk dialog (section 5). Transfers, corrections and discarded
+  drafts have no print action.
 - **Lines table** (`MovementLines`): one row per line. Columns: Artikel (name link, no number; a deleted article
   reads "Artikel gelöscht – bitte entfernen."), one count column per location (a delivery) or the source and
   destination counts (a transfer), Summe (quantity format, section 2), and the remove action (`RowActionButton`).
@@ -535,10 +580,159 @@ address (section 3e) and a line table with inputs (section 3f style). From top t
 - Used on the article details page for "Lagerbewegungen" (table: Datum, Art, Grund, Lagerort, Änderung with sign,
   link; 50 per request, "Weitere laden" as a text button below the table) and "Verlauf".
 
+## 3l. Inventory capture (reference: `InventoryCapturePage`, feature 007)
+
+Used by an open run at `/inventur/:id` (`frontend/src/sections/inventory/`). From top to bottom:
+
+- **Header**: `InventoryRunHeader` as on the evaluation page (`BackLink`, the run name as `h1` with the status badge of
+  section 3h, the tabs "Erfassung" and "Auswertung" as links with `aria-current="page"` on the current one, the admin
+  action row).
+- **Scan row**: `ScanField`, one text input labelled "EAN scannen oder eingeben" with the hint "Enter übernimmt."
+  (`aria-describedby`), focused on load. Enter takes the value and clears the field at once; the field is never
+  disabled, not even while scans are being saved. The camera button sits right of the input (section 3n).
+- **Focus**: `useStickyFocus` returns the focus to the field after a save, a delete, the close of a dialog and after a
+  click on empty space or text. It leaves alone a button, link or form control that the person moved to (Tab or click)
+  and anything while a dialog is open.
+- **Automatikmodus**: a checkbox "Automatikmodus" right of the field (bold label, 2.75 rem touch height), hint "Jeder
+  Scan zählt 1 Stück. Umschalten mit Alt+A.". The state is kept per device (`useAutoMode`); Alt+A toggles it.
+- **Queue**: scans are posted one at a time in input order (`useScanQueue`). While requests are pending a muted
+  polite line reads "{n} Scan wird gespeichert …" or "{n} Scans werden gespeichert …"; it is empty otherwise and keeps
+  its height, so the layout does not jump.
+- **Feedback** (section 4): every scan answers with one status bar message and one tone. Automatikmodus: success
+  "„{Artikel}“ +1" (for a deactivated article "„{Artikel}“ +1 (deaktiviert)"); errors "Kein Artikel mit der EAN {ean}
+  gefunden." or "{input} ist keine gültige EAN."; a stale entry (412) is a warning. The tone (`feedbackTones.ts`) is
+  a short high sine for a success and two low square pulses for an error; without Web Audio it is silent and the
+  status bar text is the feedback. Sound is never the only cue.
+- **Manual mode** (Automatikmodus off): Enter looks the input up. A found article opens the count dialog (section 5);
+  anything else plays the error tone and opens the no-match dialog.
+- **Entries table** (`EntryTable`, heading "Erfasste Artikel"): the count line "{n} Einträge" (the focus target after a
+  page change), newest first, 25 per page with the pagination of section 3d. Columns: **Artikel** (name link to the
+  article, the "Deaktiviert" badge where it applies, and the text badge "Neu" for 2 s after a scan: rust outline and
+  semibold text, so it is not colour alone), **EAN** (the first EAN, see "EAN cell" below), **Lieferant**, **EK netto** (right, euro), **Bewertung** (right, euro,
+  with the pill "angepasst" at the left of the cell when the entry keeps its own valuation, see "Amount cell" below), **Anzahl** (right, quantity) and,
+  on an open run only, **Aktionen**: pencil "Eintrag {Artikel} bearbeiten" (`RowActionButton`, blue; the count dialog
+  with the values) and bin "Eintrag {Artikel} löschen" (red; a `ConfirmDialog` "Eintrag „{Artikel}“ ({Anzahl})
+  löschen?").
+- **Amount cell** (`amountCell` in `ListTable.module.css`): a numeric cell that carries a label next to its amount shows the
+  label as a pill (the `badge` style of section 3: text, 1 px muted border, 999 px radius, 0.875 rem) at the LEFT edge of the
+  cell and the amount right-aligned (`tabular-nums`, no wrapping), so all amounts of the column end on the same right edge,
+  with and without a pill. The pill is real text. Below 768 px (cards) the pill and amount follow the card label.
+- **EAN cell** (`EanCell`, both inventory tables, 9.5 rem on desktop): the first EAN of the article (`tabular-nums`, no
+  wrapping); when the article has more, a muted "+{n}" follows and the cell's `title` lists all of them; without EAN "–".
+- **Closed or booked run**: no scan row, no checkbox and no action column. A bold note "Die Inventur ist geschlossen."
+  or "Die Inventur ist ausgebucht." sits under the header; the entries table stays.
+- **Errors**: a failed load of the entries shows the list error block with "Erneut versuchen" (section 3d); a run that
+  no longer exists or is not open shows "Diese Inventur ist nicht geöffnet." with the link "Zur Inventur-Übersicht".
+
+## 3m. Evaluation table (reference: `InventoryEvaluationPage`, feature 007)
+
+The evaluation page `/inventur/:id/auswertung` (`InventoryEvaluationPage`, `EvaluationFilters`, `evaluationQuery.ts`).
+From top to bottom:
+
+- **Summary**: a labelled group (`role="group"`, "Zusammenfassung") of four figures, each a label above its value:
+  "Artikel", "Gezählter Wert", "Bestandswert" and "Wert der Differenzen". A value reads "angezeigt / gesamt" (one value
+  when both are equal). Money uses the euro format; the difference value carries a true minus (U+2212) or a plus sign.
+- **View switch** (`SegmentedControl`, `components/SegmentedControl.tsx`): a `radiogroup` with the caption "Anzeige" above
+  three segments: **Alle anzeigen**, **Nur Differenzen anzeigen**, **Nur Fehlende anzeigen**. Roving tabindex: Tab enters
+  on the checked segment and leaves the group; the arrow keys move and select with wrap-around; Home and End go to the
+  ends. The checked segment has a heavier weight, a filled background and an underline, never colour alone. The choice
+  is written to the address (`view`).
+- **Filters** (the toolbar of section 3d): on tablet and desktop a filter row in the table header with one cell per
+  column: Artikel (text), Lieferant (select), Wert (select "Alle", "Bewertung", "EK netto") and one range field each for
+  Bestand, Gezählt and Differenz (the range filter of section 3d: the range is shown in the field, a click opens a von/bis popover),
+  each with its sort button (section 3o; widths on desktop: Wert 9.5 rem, the three quantity columns 9 rem, EAN 9.5 rem, Artikel and
+  Lieferant share the rest). On phones the same controls sit in the disclosure button
+  "Filter" (`aria-expanded` and `aria-controls`; the button names the number of active filters). Text and range fields
+  are written to the address after a short debounce; unusable text counts as not set. "Filter zurücksetzen" appears
+  while a filter, a page after the first or a view other than "Alle anzeigen" is set.
+- **Count line** (`role="status"`, the focus target after a page change): "{n} von {total} Artikeln", followed by
+  "Seite x von y" when there are several pages.
+- **Table**, 50 per page with the pagination of section 3d. Columns: **Artikel** (name link, manufacturer number muted
+  below it, the "Deaktiviert" badge), **EAN** (section 3l, "EAN cell"), **Lieferant** (Artikel and Lieferant share the free width;
+  the other columns are fixed on desktop; there is no Kalkulation column, the vendor's factor is shown in the count dialog), **Wert** (right, euro, the unit value, with the
+  basis pill "Bewertung" or "EK netto" at the left of the cell), **Bestand**, **Gezählt** and **Differenz** (right; negative stock with a
+  true minus; the difference signed: "+2", "−5", "0"). Each cell carries its column name as `data-label` for the card
+  layout below 768 px; on phones the filter row becomes the disclosure.
+- **Valuation groups**: an article counted at two or more valuations (an "angepasst" entry next to the default, or
+  different adjusted values) is one group of rows in the same `tbody`. The article row keeps Artikel, EAN, Lieferant,
+  Kalkulation, Bestand and Differenz; its Wert cell stays empty and its Gezählt cell is the sum of the counts of all
+  valuations in semibold (no sum row). One sub-row per valuation follows (muted
+  text, plain background, the first cell indented 1.5 rem with a 3 px border-colour line on the left): the Wert cell
+  with the pill "angepasst" or the basis pill and the amount, and Gezählt. The last sub-row carries the bottom line
+  of the group. The first cell of each sub-row carries visually hidden text ("{Artikel}, Bewertung {n} von {m}"). An
+  article with a single adjusted valuation stays one row with the pill "angepasst" and that value. On phones the group
+  is one card; the sub-rows are compact indented lines.
+- **Booked runs**: the three quantity columns are named **Bestand alt**, **Bestand neu** and **Korrektur**; the same
+  names are the card labels.
+- **Admin actions**: in the run header. An open run offers "Inventur schließen" (rust, section 5). A closed run offers
+  "Wieder öffnen" (green). "Differenzen ausbuchen" is an outline rust button like the other two; it opens the booking dialog of section 5.
+  A booked run shows the link "Zur Korrektur vom {Datum}" instead.
+
+## 3n. Camera scanner (reference: `frontend/src/components/camera/`, feature 007)
+
+Used by every EAN field: the EAN field of the inventory capture page, the lookup field of the movement editors
+(`ArticleLookupField`, section 3h), the EAN list field of the article form (section 3f; a code is added like "Hinzufügen"),
+the EAN field of the extended search and the search field of the article list (a code fills the field, the search is
+not started). Research R17 applies: the camera images stay in the browser and never reach the API.
+
+- **Button** (`CameraScanButton`): an icon button "Mit Kamera scannen" with the camera icon (section 6), right of the
+  field, outline rust (border and icon `--color-brand`, hover tint `--color-brand-bg`), 44 x 44 px, with `aria-label`
+  and `title`. It renders nothing unless the page is a secure context, `getUserMedia` exists and the device lists a
+  video input; the check runs once on mount.
+- **Full-screen view** (`CameraScanDialog`): a full-screen layer with `role="dialog"` and `aria-modal="true"`. It is not
+  a native `<dialog>`, because the live image fills the whole page (the one exception to section 5); it has the same
+  focus wrap and Escape handling. Title "Kamera-Scanner" (`h2`), a bar with the buttons **Licht** (toggle with
+  `aria-pressed`, sun icon; only where the camera has a torch) and **Kamera schließen** (close icon). The live image
+  (`playsInline`, `muted`, hidden from assistive technology) fills the stage; a centred frame with a 3 px white
+  border marks the area, and the page is dimmed around it with the text colour at 0.45 alpha. The footer carries the
+  hint "Barcode in den Rahmen halten." and a polite live region "Erkannt: {digits}". The frame shows the owner's outcome for
+  1,5 s after each recognition: `--color-success` when the article was found or counted, `--color-danger` when the code
+  is unknown or refused, a faint white tint while a queued scan waits for its answer (`onCode` may return a boolean or a
+  promise of one; nothing counts as found). Only the newest code's outcome is shown.
+- **Messages**: "Kein Kamerazugriff. Bitte den Zugriff in den Browsereinstellungen erlauben." (refused permission) and
+  "Die Kamera konnte nicht gestartet werden." (no device or in use by another app) as `role="alert"` in red; while the
+  recogniser loads "Der Kamera-Scanner wird geladen …".
+- **Recognition**: EAN-13, EAN-8 and UPC-A. The browser's `BarcodeDetector` is used where it supports them; otherwise a
+  ponyfill that loads only when the camera opens (`loadDetector.ts`). Frames go through `requestAnimationFrame`, with at
+  most one detection per 100 ms.
+- **Modes** (`CameraScanMode`): `once` closes at the first code (movement lookup). `session` closes at the first code
+  and the owner reopens it after its follow-up dialog saved (capture page with Automatikmodus off; the session lasts
+  until the camera is closed by hand or a dialog is cancelled). `continuous` stays open from code to code (capture page
+  with Automatikmodus on). In `continuous` mode the same code is accepted again only after it has left the view or
+  1,5 s have passed.
+- **Status bar above the camera**: the `StatusBar` is raised above the dialog (z-index 40 over 30, section 4), so the
+  message and tone of each scan stay visible while the camera is open.
+- **Closing**: the camera stream stops on close, on unmount and when the page is hidden (`visibilitychange`). The
+  owner moves the focus back: the capture page returns it to the scan field (section 3l), the lookup field returns
+  it to its input.
+- **Motion**: the frame's colour transition is removed under `prefers-reduced-motion`.
+
+## 3o. Sort button (`SortButton`, `frontend/src/components/SortButton.tsx`, feature 008)
+
+- **Where.** Every column that has a filter control in the article list and in the inventory evaluation has a sort button on the
+  same line as its control, directly after it, never above or below. In a table's filter row the control and the button share a
+  flex row (`FilterControls`, optional `sort` prop; the control takes the remaining width). A range filter is one field
+  (section 3d, "Range filter") and has one button; the evaluation's ranges (Bestand, Gezählt, Differenz) are range filters too. In the stacked phone layout the label stays above and the button sits beside the control. The movement
+  list, the admin lists, the run list, the run entries and the advanced search have no sort button.
+- **Look.** Icon-only outline button like the other icon buttons (1 px muted border, muted icon); the sorted column is rust (border,
+  icon, `--color-brand-bg` fill). Shapes: up-down arrows (not sorted), arrow up (ascending), arrow down (descending); the state is
+  never shown by colour alone.
+- **Size.** 32 x 32 px (2 rem, 20 px icon, 0.375 rem radius) in the filter row of a table, 44 x 44 px (24 px icon) in the stacked
+  layout. The 32 px is a deviation from the 44 px rule of section 2: the table has about 62 rem at 1280 px and every filter column
+  also holds its control; 32 px is above the 24 px minimum of WCAG 2.2 (2.5.8). Do not use it outside a table's filter row.
+- **Behaviour.** One activation sorts ascending, the next descending, the next removes the sort (the list's default order); another
+  column's button starts ascending and replaces the sort (one column at a time). The sort applies to the whole result, goes to page 1
+  and is kept by changes of filters, the view and "Filter zurücksetzen". It lives in the address (`sort`, `dir`).
+- **Names.** `aria-label` and `title` name the next action: "Nach {Spalte} aufsteigend sortieren" (off), "Nach {Spalte} absteigend
+  sortieren" (ascending), "Sortierung nach {Spalte} aufheben" (descending). {Spalte} is the column header ("Bestand alt",
+  "Bestand neu", "Korrektur" in a booked evaluation). The `<th>` of the sorted column has `aria-sort="ascending"` or `"descending"`.
+  After the list has reloaded a visually hidden `role="status"` says "Sortiert nach {Spalte}, aufsteigend." / "…, absteigend." /
+  "Sortierung aufgehoben." (`useSortAnnouncement`).
+
 ## 4. Feedback: status bar
 
 Component `StatusBar` (fixed bottom, full width with 1rem side padding, safe-area aware, z-index
-20, max 48rem, 1px tone border with 0.375rem left accent, tone tint background, soft shadow,
+40, max 48rem, 1px tone border with 0.375rem left accent, tone tint background, soft shadow,
 slide-in animation 0.2s that respects reduced motion).
 
 - Two live regions are always in the DOM (empty when idle): success in `role="status"` (polite),
@@ -551,6 +745,8 @@ slide-in animation 0.2s that respects reduced motion).
 - Clicks pass through the empty strip around the message.
 - The bottom offset is the custom property `--status-bar-offset` (default 0). A page with a sticky action bar
   sets it to clear the bar (the movement editor, section 3h).
+- The status bar stays above the full-screen camera dialog (z-index 40 over the dialog's 30), so scan messages
+  remain visible while the camera is open (section 3n).
 
 ## 5. Dialogs
 
@@ -620,6 +816,65 @@ Dialog variants of the movement editor (feature 005):
   the same input), "Neuen Artikel mit dieser EAN anlegen" and "Abbrechen". The new article is added to the delivery
   after it is saved.
 
+Label print dialogs (feature 006):
+
+- **Quantity dialog** (`LabelPrintDialog`, native `<dialog>`, title "Etiketten drucken"): the article name in bold,
+  "Haupt-EAN: {ean}" (tabular digits) and "Preis auf dem Etikett: € 9,90". The field "Anzahl Etiketten"
+  (`inputmode="numeric"`) is focused and selected on open; its prefill is 1 on the details page, the line total rounded
+  up (at least 1) in a delivery, and with a total with decimals the muted hint "Die Liefermenge {total} wurde auf
+  {count} aufgerundet.", or with a total above 50 the limit message "Pro Druck sind höchstens 50 Etiketten möglich.
+  Bitte drucken Sie in mehreren Teilen.". Errors at the field: "Bitte geben Sie eine ganze Zahl von 1 bis 50 ein.".
+  Buttons "Drucken" (filled rust, Enter submits, "Wird gedruckt …" and disabled while printing) and "Abbrechen"
+  (outline). `sent` closes the dialog and reports in the status bar; `failed`, `unknown`, a missing main EAN and network
+  errors keep it open with a `role="alert"` text at the buttons. Esc cancels.
+- **Bulk dialog** (`BulkLabelPrintDialog`, wide variant, title "Alle Etiketten drucken"): a table with the columns
+  "Artikel", "Liefermenge" and "Etiketten", in line order (card rows below 768 px with `data-label`). Each line has a
+  `inputmode="numeric"` field labelled "Etiketten für „{name}“", prefilled with the line total rounded up, with the
+  muted marker "gerundet" linked by `aria-describedby` when rounded. Lines without a main EAN show "Keine EAN – wird
+  übersprungen" instead of a field. Below the table, a live `role="status"`: "Insgesamt {labels} Etiketten für
+  {articles} Artikel.". Each field takes a whole number from 0 to 50; the error "Bitte geben Sie eine ganze Zahl von
+  0 bis 50 ein." sits at the field, and the first invalid field is focused. All 0 gives "Bitte geben Sie mindestens
+  ein Etikett an." at the total. "Drucken" and "Abbrechen" as in the quantity dialog; lines with 0 are left out of the
+  request, which keeps line order. Success: "{labels} Etiketten für {articles} Artikel gedruckt."; a failure keeps all
+  counts.
+
+Dialog variants of the inventory pages (feature 007, `frontend/src/sections/inventory/`):
+
+- **Count dialog** (`CountDialog`, styled with `FormDialog.module.css`): title "{Artikel}", with the "Deaktiviert" badge
+  (muted pill) when inactive. Read-only facts as a `dl` (Lieferant, Herstellerartikelnummer, Kategorie,
+  EK netto, VK brutto, Kalkulation "2,50"). Fields **Anzahl** (focused; on edit prefilled and selected) and
+  **Bewertung** (euro input, prefilled with the default; hint "Aus der gespeicherten Bewertung", "Aus EK netto" or,
+  for an adjusted entry, "Für diesen Eintrag angepasst"). The checkbox **Bewertung merken** sits under the fields and
+  is disabled without `articles.edit`; its hint says that it saves the valuation on the article and applies it to
+  open runs. Enter in any field saves; Escape and "Abbrechen" close without saving. Field errors follow the form
+  dialog ("Bitte eine Anzahl größer als 0 eingeben."). A decimal count asks first (`useDecimalConfirm`, see the
+  movement editor variants). A conflict (412) replaces the valuation with the current default, shows the
+  `role="alert"` text and waits for a new confirmation; a failed save keeps the dialog open with a `role="alert"`
+  message. Success closes the dialog and reports to the status bar ("„{Artikel}“: {Anzahl} erfasst.", with the
+  remembered-valuation sentence when it applies).
+- **No-match dialog** (`NoMatchDialog`, native `<dialog>`, the width of the form dialog): one message paragraph
+  ("Kein Artikel mit der EAN {ean} gefunden." or "Kein Artikel zu „{input}“ gefunden.") and two buttons:
+  **Erweiterte Suche** (filled rust, focused on open) and **Abbrechen** (outline). No form, no field. Escape cancels;
+  the focus returns to the scan field.
+- **Advanced search** (`ArticleSearchDialog`, wide native dialog "Artikel suchen", shared with the advanced search of
+  feature 004 and kept in `sections/articles/`): criteria and result table, the name field takes the focus on open,
+  each row has the button "Auswählen" (Enter on a row picks it). Picking an article opens the count dialog. The
+  criteria start with the input of the scan field (EAN or text).
+- **Close** (`ConfirmDialog`, rust tone): "{Inventur} schließen?" with the effect sentence and the confirm button
+  "Schließen", as the deactivate pattern above.
+- **Reopen revaluation warning** (not implemented yet; described from `contracts/ui-routes.md`): part of the
+  "Wieder öffnen" confirmation (`ConfirmDialog`, confirm button green). When the revaluation preview is not empty, an
+  amber block (`--color-warning-bg` background, `--color-warning` text) follows: "Beim Wiederöffnen werden die
+  Bewertungen folgender Artikel aktualisiert:" and one line per article, "{Artikel}: {alt} → {neu} ({n} Einträge)".
+  The arrow is text.
+- **Booking confirmation with negative-stock list** (not implemented yet; described from `contracts/ui-routes.md`):
+  "{Inventur}" differences are booked with the confirm button "Differenzen ausbuchen" in the danger tone (red; the
+  booking cannot be undone, as for delete) and "Abbrechen". The body gives the number of articles and the change of
+  the stock value ("{±€}") and states that the run cannot be opened afterwards. When the run would make stock at a
+  location negative, an amber block lists one line per article, "{Artikel}: niedrigster Bestand {Menge}". When the
+  figures changed in the meantime, the content is replaced by the new numbers with "Die Zahlen haben sich geändert.
+  Bitte erneut bestätigen."
+
 ### 5a. History entry layout
 
 One `<ol>`, newest first, one `<li>` per action (shared `HistoryList`). Inside the `<li>`, block lines:
@@ -642,6 +897,13 @@ for "Deleted" and "Finalized" and the common names for the others.
   (delete), truck, percent, book, tag (admin tiles), plus (add), check circle, alert triangle, alert circle, close.
   Feature 005 adds seven: package (delivery tile), arrows left-right (transfer tile), sliders (correction tile),
   list (movements tile), map pin (locations tile), bookmark (reasons tile) and search (lookup field).
+  Label printing (feature 006) adds two: `printer` (print actions of articles and delivery lines, the bulk action; a printer body with a
+  sheet) and `printerStack` (the whole-total print of a delivery line; three stacked labels with a down arrow). The
+  shapes differ clearly.
+  Inventur (feature 007) adds two: camera (the scanner button, `CameraIcon`) and sun (the camera light "Licht", `SunIcon`). Close and reopen reuse the pause circle and the
+  counter-clockwise arrow.
+  List sorting (feature 008) adds three: `SortOffIcon` (up and down arrows), `SortAscIcon` (arrow up) and `SortDescIcon` (arrow down),
+  used by the sort button (section 3o) at 20 px (filter row) and 24 px.
 - Icons are decorative; the accessible name always sits on the button.
 
 ## 7. German texts
@@ -704,6 +966,12 @@ writes its own; a component that is needed by one page only stays in that page's
 generic component is added to `components/` when a second page needs it, and the section above that
 describes it is updated in the same change.
 
+Feature 007 (1.9.0) adds `SegmentedControl` to `frontend/src/components/` (a generic single-choice control, section 3m)
+and the camera scanner under `frontend/src/components/camera/` (section 3n). The inventory parts stay under
+`frontend/src/sections/inventory/`: the scan field, the entries table, the count and no-match dialogs and the
+evaluation table serve the inventory pages only. The camera scanner is shared by the inventory EAN field and the
+lookup field of the movement editors (`sections/stock/ArticleLookupField.tsx`, section 3h).
+
 Feature 004 (1.5.0) adds article-specific parts under `frontend/src/sections/articles/`: `Pagination`,
 `ArticleFilters` (with `useReferenceLists`), `EanListField`, `formatEuro`, `ean.ts`. They stay in that folder
 because they serve the article list, the advanced search and the form of this section only; `Pagination` is
@@ -737,5 +1005,12 @@ shared by the list and the search. A part moves to `components/` when a page out
   `MovementListPage.tsx`, `MovementDetailsPage.tsx`, `movementHistory.ts`, `formatQuantity.ts`), start tiles in
   `frontend/src/sections/start/StartPage.tsx` and `frontend/src/components/IndexTile.tsx`; contract
   `specs/005-stockkeeping/contracts/ui-routes.md`; tests `frontend/tests/unit/stock/` and `frontend/tests/e2e/stock-us*.spec.ts`
+- Inventory (feature 007): `frontend/src/sections/inventory/` (`InventoryCapturePage.tsx` / `.module.css`, `ScanField.tsx`,
+  `EntryTable.tsx`, `CountDialog.tsx` / `.module.css`, `NoMatchDialog.tsx`, `InventoryEvaluationPage.tsx` / `.module.css`,
+  `EvaluationFilters.tsx` / `.module.css`, `InventoryRunHeader.tsx`, `feedbackTones.ts`, `useScanQueue.ts`,
+  `useStickyFocus.ts`, `useAutoMode.ts`); `frontend/src/components/SegmentedControl.tsx` / `.module.css`; camera scanner
+  (3n): `frontend/src/components/camera/` (`CameraScanButton.tsx`, `CameraScanDialog.tsx` / `.module.css`,
+  `useCameraStream.ts`, `loadDetector.ts`); contract `specs/007-inventur/contracts/ui-routes.md`; tests
+  `frontend/tests/unit/inventory/`, `frontend/tests/unit/camera/`, `frontend/tests/e2e/inventory-us*.spec.ts`
 - Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`; articles:
   `frontend/tests/unit/articles/`, `frontend/tests/e2e/articles-us*.spec.ts`

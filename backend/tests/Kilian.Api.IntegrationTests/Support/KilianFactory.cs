@@ -7,6 +7,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Kilian.Api.IntegrationTests.Support;
 
@@ -97,8 +98,8 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
 
     public TestJwt Jwt { get; } = new();
 
-    /// <summary>The <see cref="TimeProvider"/> the app uses: fixed at <see cref="FixedNow"/>; call <see cref="FixedTimeProvider.Advance"/> to move it.</summary>
-    public FixedTimeProvider Time { get; } = new(FixedNow);
+    /// <summary>The <see cref="TimeProvider"/> the app uses: fixed at <see cref="FixedNow"/>; call <see cref="FakeTimeProvider.Advance"/> to move it.</summary>
+    public FakeTimeProvider Time { get; } = new(FixedNow);
 
     /// <summary>Connection string of this factory's database, for tests that inspect or seed it directly.</summary>
     public string ConnectionString => _settings["ConnectionStrings:Kilian"]!;
@@ -194,14 +195,4 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
     {
         public Task<bool> IsReachableAsync(string metadataUrl, CancellationToken cancellationToken) => Task.FromResult(true);
     }
-}
-
-/// <summary>A <see cref="TimeProvider"/> that stands still until <see cref="Advance"/> is called.</summary>
-public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-{
-    private DateTimeOffset _now = now;
-
-    public override DateTimeOffset GetUtcNow() => _now;
-
-    public void Advance(TimeSpan by) => _now += by;
 }

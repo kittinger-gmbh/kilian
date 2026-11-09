@@ -1,6 +1,9 @@
 // Entra app registration as code (T076, research R8) using the Microsoft Graph Bicep extension.
 // Deployed by the maintainer (Entra "Application Administrator"); CI holds no directory rights.
 //   az deployment group create -g rg-kilian-dev -f infra/identity.bicep -p environmentName=dev appHost=<container-app-fqdn>
+// Label printing (006 research R7): app role LabelConnector, a second app registration for the connector in the
+// shop with a certificate credential (no secret) and its role assignment. Pass labelConnectorCertificate (Base64 DER
+// public part, the content of kilian-label-connector.cer from install.ps1) once the connector is installed.
 // Fallback when the extension is unavailable: infra/identity-fallback.sh (same result, idempotent).
 //
 // Self pre-authorisation needs the app's own appId, which only exists after the first deployment.
@@ -19,10 +22,14 @@ param appHost string
 @description('The app registration\'s own client id (output of a previous deployment). Empty on the first run.')
 param selfClientId string = ''
 
+@description('Base64 DER public part of the connector certificate (kilian-label-connector.cer). Empty until the connector is installed; the connector registration then has no credential yet.')
+param labelConnectorCertificate string = ''
+
 // Fixed ids: they must stay stable across deployments and must match identity-fallback.sh.
 var scopeId = '15656cfc-3848-4e99-9090-63d6f427edde'
 var adminRoleId = '5a886294-69d1-4eb3-baec-7de0e5ee6e27'
 var userRoleId = 'a2fbc867-87cd-4111-9109-c38e244c30b6'
+var labelConnectorRoleId = '3c1f5b0e-7a52-4d3b-9b6e-2f8a41d0c7e9'
 
 resource app 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'kilian-${environmentName}'
@@ -67,6 +74,14 @@ resource app 'Microsoft.Graph/applications@v1.0' = {
       allowedMemberTypes: ['User']
       isEnabled: true
     }
+    {
+      id: labelConnectorRoleId
+      value: 'LabelConnector'
+      displayName: 'Etikettendrucker-Connector'
+      description: 'Lets the label connector in the shop fetch print jobs and report results.'
+      allowedMemberTypes: ['Application']
+      isEnabled: true
+    }
   ]
   spa: {
     redirectUris: [
@@ -77,5 +92,35 @@ resource app 'Microsoft.Graph/applications@v1.0' = {
   }
 }
 
+// Enterprise application of kilian: the resource the connector's role is assigned on.
+resource appServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = {
+  appId: app.appId
+}
+
+resource connectorApp 'Microsoft.Graph/applications@v1.0' = {
+  uniqueName: 'kilian-label-connector-${environmentName}'
+  displayName: 'kilian-label-connector-${environmentName}'
+  signInAudience: 'AzureADMyOrg'
+  keyCredentials: empty(labelConnectorCertificate) ? [] : [
+    {
+      type: 'AsymmetricX509Cert'
+      usage: 'Verify'
+      key: labelConnectorCertificate
+      displayName: 'label connector certificate'
+    }
+  ]
+}
+
+resource connectorServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = {
+  appId: connectorApp.appId
+}
+
+resource connectorRoleAssignment 'Microsoft.Graph/appRoleAssignedTo@v1.0' = {
+  appRoleId: labelConnectorRoleId
+  principalId: connectorServicePrincipal.id
+  resourceId: appServicePrincipal.id
+}
+
 output clientId string = app.appId
 output objectId string = app.id
+output labelConnectorClientId string = connectorApp.appId

@@ -76,4 +76,4 @@ How to run kilian locally and check that this feature works. Project layout: see
 - `curl https://<host>/health/ready` returns `200`
 - `curl https://<host>/app-config.json` shows the environment's tenant and client id, `authMode: "msal"`, and the deployed git SHA
 - In Application Insights → Transaction search, a request from step 2 shows the same trace id as the browser's `traceparent` header
-- In Cost Management, the budget for each resource group exists with alerts at 50/80/100 %
+- In Cost Management, the budget for each resource group exists with alerts at 80/100 %

@@ -14,9 +14,14 @@ public static class ArticleHistory
     /// <summary><c>name</c>, <c>manufacturerNumber</c>, <c>vendor</c>, <c>category</c>, <c>buyingPrice</c>, <c>sellingPrice</c>, <c>isActive</c> and one <c>ean</c> per initial EAN; Old = null.</summary>
     public static IReadOnlyList<HistoryChange> Created(Article article)
     {
-        // An absent manufacturer number is not listed (nothing was entered).
-        var changes = HistoryChange.Created(Snapshot(article)).Where(change => change.Field != "manufacturerNumber" || change.New is not null).ToList();
+        // An absent manufacturer number or valuation is not listed (nothing was entered).
+        var changes = HistoryChange.Created(Snapshot(article)).Where(change => change.Field is not ("manufacturerNumber" or "valuation") || change.New is not null).ToList();
         changes.AddRange(article.Eans.Select(ean => new HistoryChange("ean", null, EanValue(ean))));
+        if (MainEanOf(article) is { } main)
+        {
+            changes.Add(new HistoryChange("mainEan", null, JsonValue.Create(main)));
+        }
+
         return changes;
     }
 
@@ -36,8 +41,19 @@ public static class ArticleHistory
         changes.AddRange(after.Eans
             .Where(ean => !previousEans.Contains(ean.Ean))
             .Select(ean => new HistoryChange("ean", null, EanValue(ean))));
+
+        // After the ean changes: the main EAN as a plain string, null when the article had or has no EAN.
+        var mainBefore = MainEanOf(before);
+        var mainAfter = MainEanOf(after);
+        if (mainBefore != mainAfter)
+        {
+            changes.Add(new HistoryChange("mainEan", mainBefore is null ? null : JsonValue.Create(mainBefore), mainAfter is null ? null : JsonValue.Create(mainAfter)));
+        }
+
         return changes;
     }
+
+    private static string? MainEanOf(Article article) => article.Eans.FirstOrDefault(ean => ean.IsMain)?.Ean;
 
     /// <summary>The single <c>isActive</c> change true to false; empty when the flag did not change.</summary>
     public static IReadOnlyList<HistoryChange> Deactivated(Article before, Article after) => IsActiveChange(before, after);
@@ -48,7 +64,7 @@ public static class ArticleHistory
     /// <summary>Every tracked attribute of the deleted article as old value with New = null, its EANs included.</summary>
     public static IReadOnlyList<HistoryChange> Deleted(Article article)
     {
-        var changes = HistoryChange.Deleted(Snapshot(article)).Where(change => change.Field != "manufacturerNumber" || change.Old is not null).ToList();
+        var changes = HistoryChange.Deleted(Snapshot(article)).Where(change => change.Field is not ("manufacturerNumber" or "valuation") || change.Old is not null).ToList();
         changes.AddRange(article.Eans.Select(ean => new HistoryChange("ean", EanValue(ean), null)));
         return changes;
     }
@@ -69,6 +85,7 @@ public static class ArticleHistory
         }),
         ("buyingPrice", JsonValue.Create(article.BuyingPrice)),
         ("sellingPrice", JsonValue.Create(article.SellingPrice)),
+        ("valuation", article.Valuation is { } valuation ? JsonValue.Create(valuation) : null),
         ("isActive", JsonValue.Create(article.IsActive)),
     ];
 

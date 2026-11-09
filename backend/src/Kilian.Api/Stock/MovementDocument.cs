@@ -99,9 +99,10 @@ public sealed class MovementDocument
 
     /// <summary>
     /// Reads and validates a document of the given (already supported) type. At most one code per field; when there are too many lines
-    /// only <c>lines: tooMany</c> is reported.
+    /// only <c>lines: tooMany</c> is reported. <paramref name="maxLines"/> is <see cref="MaxLines"/>, or more for the revert draft of an
+    /// inventory booking (the line count of the original, research R8).
     /// </summary>
-    public static ParsedDocument Parse(JsonElement root, MovementType type)
+    public static ParsedDocument Parse(JsonElement root, MovementType type, int maxLines = MaxLines)
     {
         var errors = new Dictionary<string, string[]>();
         var header = ParseHeader(root, type, errors);
@@ -111,7 +112,7 @@ public sealed class MovementDocument
         {
             errors["lines"] = ["required"];
         }
-        else if (linesElement.GetArrayLength() > MaxLines)
+        else if (linesElement.GetArrayLength() > maxLines)
         {
             errors["lines"] = ["tooMany"];
         }

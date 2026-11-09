@@ -13,6 +13,24 @@ FK is `ON DELETE NO ACTION` unless stated.
 unused shadow column; `StockMovements.Number` is dropped; `MovementRef` is `{id, type, status, createdAt}`; an article with
 stock cannot be deactivated. Section "Article (004) changes" below.
 
+**Amended 2026-11-07** (feature 007, section "Amended by 007" below): `StockMovements.EffectiveAt` and `StockEntries.EffectiveAt`
+(effective time, back-filled from `FinalizedAt`); `MovementReasons.FixedKind` `5` "Inventur"; `StockMovements.InventoryRunId`;
+negative stock possible after inventory bookings; movement lists ordered by the effective time.
+
+## Amended by 007 (2026-11-07)
+
+| Object | Change |
+|---|---|
+| `MovementReason.FixedKind` | New value `5` `inventory` ("Inventur"): active, seeded by the migration with one `Created` history entry by "System", `CorrectionDirection` `0`. Like the other fixed reasons it cannot be renamed, deactivated, deleted or have its direction changed (`fixedReason`) and is not selectable for corrections (`notAllowed`); only inventory bookings set it. |
+| `StockMovement.EffectiveAt` | New `datetimeoffset NULL`. Set on finalize: `FinalizedAt` for every movement, except an inventory booking, which takes the run's Stichzeitpunkt (`inventoryDate` 23:59:59.9999999 in the shop time zone); `NULL` for drafts. |
+| `StockMovement.InventoryRunId` | New `uniqueidentifier NULL`, unique where not `NULL`: the run a booking came from. Its revert (`RevertsMovementId`) carries no run. |
+| `StockEntry.EffectiveAt` | New `datetimeoffset NOT NULL` with a default: the movement's `EffectiveAt` at finalize, never changed. Stock at a moment = `SUM(Delta)` of the rows with `EffectiveAt` before it. Existing rows are back-filled with their movement's `FinalizedAt`. |
+| Ordering | The finalized section of "Lagerbewegungen" and `GET /api/articles/{id}/stock-movements` order by `EffectiveAt DESC, Id DESC` (index `(Status, EffectiveAt DESC, Id DESC)` replaces the `FinalizedAt` order); drafts stay by `CreatedAt DESC, Id DESC`. |
+| Negative stock (replaces "no location is ever negative", FR-016) | Transfers and manual corrections (including reverts) are still refused when a count would go below 0. An inventory booking may leave a location below 0; its preview lists these articles (`negativeStock`). Total stock below 0 is the article list filter `stock=negative` ("Negativer Bestand"). |
+| Revert of an inventory booking | Its save body accepts up to the line count of the original (can exceed 500 lines) and up to 4 MB; other drafts keep 500 lines. |
+| `MovementRef` / `StockMovement` (API) | `effectiveAt` (`null` for drafts); `StockMovement` also `inventoryRun` (`null` unless it is a booking). |
+| `Articles` / `InventoryEntries` | `InventoryEntries.ArticleId` references `Articles` with `NO ACTION`: an article with count entries cannot be deleted (`hasInventoryEntries`, see 006). |
+
 ## StockLocation (`StockLocations`)
 
 | Field | Type | Rules |

@@ -9,8 +9,9 @@ import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/005-stockkeeping/contracts/ui-routes.md, "Articles (changed)"; tasks T062):
 //   - column "Bestand" (quantity format, right-aligned) before "Aktionen".
-//   - quick filter "Bestand" (select: "Alle", "Mit Bestand", "Ohne Bestand") writes `stock=inStock|noStock`;
-//     it is reset by "Filter zurücksetzen" and starts again on page 1.
+//   - quick filter "Bestand" (select: "Alle", "Mit Bestand", "Ohne Bestand", "Negativer Bestand") writes
+//     `stock=inStock|noStock|negative`; it is reset by "Filter zurücksetzen" and starts again on page 1.
+//   - "Negativer Bestand" lists the articles whose total stock is below 0 (007, research R16, tasks T062).
 
 const ROUTE = "/artikelverwaltung/artikel";
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
@@ -64,6 +65,9 @@ const rows = [
   stocked(3, "Stumpenkerze drei", 12.125),
 ];
 
+/** The only article with a negative total stock (listed by "Negativer Bestand"). */
+const negativeRow = stocked(4, "Kerzenhalter minus", -1);
+
 function stocked(n: number, name: string, stockTotal: number) {
   return {
     id: `0195f6a0-0000-7000-8000-${String(n).padStart(12, "0")}`,
@@ -84,7 +88,8 @@ const base = "http://localhost";
 /** `GET /api/articles` as the server answers: the stock criterion filters, paging is clamped to the last page. */
 function serveArticles(params: URLSearchParams) {
   const stock = params.get("stock");
-  const matches = rows.filter((row) =>
+  const pool = stock === "negative" ? [negativeRow] : rows;
+  const matches = pool.filter((row) =>
     stock === "inStock" ? row.stockTotal > 0 : stock === "noStock" ? row.stockTotal === 0 : true,
   );
   return json(200, {
@@ -139,11 +144,16 @@ describe("Article list: stock (US4)", () => {
     ).toEqual(["2,5", "0", "12,125"]);
   });
 
-  it("the quick filter offers Alle, Mit Bestand and Ohne Bestand and writes the criterion to the address", async () => {
+  it("the quick filter offers Alle, Mit Bestand, Ohne Bestand and Negativer Bestand and writes the criterion to the address", async () => {
     const router = renderAt(ROUTE, viewer);
     await ready();
 
-    expect(await optionTextsOf(stockSelect())).toEqual(["Alle", "Mit Bestand", "Ohne Bestand"]);
+    expect(await optionTextsOf(stockSelect())).toEqual([
+      "Alle",
+      "Mit Bestand",
+      "Ohne Bestand",
+      "Negativer Bestand",
+    ]);
 
     await chooseOption(stockSelect(), "Mit Bestand");
     await waitFor(() => expect(bodyRows()).toHaveLength(2));
@@ -155,6 +165,31 @@ describe("Article list: stock (US4)", () => {
 
     await chooseOption(stockSelect(), "Alle");
     await waitFor(() => expect(bodyRows()).toHaveLength(3));
+    expect(router.state.location.search).not.toContain("stock=");
+  });
+
+  it("Negativer Bestand writes stock=negative to the address and lists only the negative articles", async () => {
+    const router = renderAt(ROUTE, viewer);
+    await ready();
+
+    await chooseOption(stockSelect(), "Negativer Bestand");
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    expect(router.state.location.search).toContain("stock=negative");
+    expect(text(bodyRows()[0]!)).toContain("Kerzenhalter minus");
+    expect(text(bodyRows()[0]!)).toContain("−1");
+  });
+
+  it("Filter zurücksetzen clears Negativer Bestand", async () => {
+    const router = renderAt(ROUTE, viewer);
+    await ready();
+    await chooseOption(stockSelect(), "Negativer Bestand");
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+
+    await userEvent.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(3));
+    expect(stockSelect().textContent).toBe("Alle");
     expect(router.state.location.search).not.toContain("stock=");
   });
 

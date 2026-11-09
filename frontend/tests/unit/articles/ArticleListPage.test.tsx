@@ -223,6 +223,8 @@ const searchBox = () => screen.getByRole("searchbox", { name: "Artikel suchen" }
 const nameField = () => screen.getByRole("textbox", { name: "Filter Name" });
 const vendorSelect = () => screen.getByRole("combobox", { name: /^Filter Lieferant/ });
 const categorySelect = () => screen.getByRole("combobox", { name: /^Filter Kategorie/ });
+/** The price filter of the filter row: one field that opens a popover with von and bis. */
+const priceField = () => screen.getByRole("button", { name: /^Filter VK/ });
 const priceFrom = () => screen.getByRole("textbox", { name: "Filter VK von" });
 const priceTo = () => screen.getByRole("textbox", { name: "Filter VK bis" });
 const switchBox = () => screen.getByRole("switch", { name: "Deaktivierte anzeigen" });
@@ -261,6 +263,67 @@ describe("Article list page (US3)", () => {
     vi.unstubAllGlobals();
   });
 
+  describe("price filter (feature 008)", () => {
+    it("is one field that shows the column name while empty and opens a popover with von and bis", async () => {
+      renderAt(ROUTE, editor);
+      await ready();
+
+      expect(priceField().textContent).toBe("VK");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await userEvent.click(priceField());
+      expect(screen.getByRole("dialog", { name: "Filter VK" })).toBeTruthy();
+      expect(priceFrom()).toBeTruthy();
+      expect(priceTo()).toBeTruthy();
+    });
+
+    it("shows the range in the field, writes it to the address and asks the server", async () => {
+      const router = renderAt(ROUTE, editor);
+      await ready();
+
+      await userEvent.click(priceField());
+      await userEvent.type(priceFrom(), "5");
+      await userEvent.type(priceTo(), "20,5");
+      expect(priceField().textContent).toBe("5 – 20,5");
+
+      await waitFor(() => expect(lastParams().get("sellingPriceFrom")).toBe("5"));
+      expect(lastParams().get("sellingPriceTo")).toBe("20.5");
+      expect(router.state.location.search).toContain("sellingPriceFrom=5");
+    });
+
+    it("shows a range from the address in the closed field", async () => {
+      renderAt(`${ROUTE}?sellingPriceFrom=5&sellingPriceTo=20`, editor);
+      await ready();
+
+      expect(priceField().textContent).toBe("5 – 20");
+    });
+
+    it("filters a range typed the wrong way round and puts it in order when the popover closes", async () => {
+      const router = renderAt(ROUTE, editor);
+      await ready();
+
+      await userEvent.click(priceField());
+      await userEvent.type(priceFrom(), "30");
+      await userEvent.type(priceTo(), "10");
+
+      await waitFor(() => expect(lastParams().get("sellingPriceFrom")).toBe("10"));
+      expect(lastParams().get("sellingPriceTo")).toBe("30");
+      expect(router.state.location.search).toContain("sellingPriceFrom=10");
+      expect(router.state.location.search).toContain("sellingPriceTo=30");
+
+      await userEvent.keyboard("{Escape}");
+      expect(priceField().textContent).toBe("10 – 30");
+    });
+
+    it("counts a set price range as one filter and is reset with the other filters", async () => {
+      renderAt(`${ROUTE}?sellingPriceFrom=5`, editor);
+      await ready();
+      expect(priceField().textContent).toBe("ab 5");
+
+      await userEvent.click(resetButton()!);
+      await waitFor(() => expect(priceField().textContent).toBe("VK"));
+    });
+  });
+
   describe("toolbar", () => {
     it("shows the heading and the toolbar controls, then the column filters, in the contract order", async () => {
       renderAt(ROUTE, editor);
@@ -274,8 +337,7 @@ describe("Article list page (US3)", () => {
         nameField(),
         vendorSelect(),
         categorySelect(),
-        priceFrom(),
-        priceTo(),
+        priceField(),
       ]);
       expect(addLinks()).toHaveLength(1);
     });
@@ -314,8 +376,9 @@ describe("Article list page (US3)", () => {
       expect(
         within(filterCells[2]!).getByRole("combobox", { name: /^Filter Kategorie/ }),
       ).toBeTruthy();
-      expect(within(filterCells[3]!).getByRole("textbox", { name: "Filter VK von" })).toBeTruthy();
-      expect(within(filterCells[3]!).getByRole("textbox", { name: "Filter VK bis" })).toBeTruthy();
+      // One field for the price range; the two inputs appear in its popover.
+      expect(within(filterCells[3]!).getByRole("button", { name: /^Filter VK/ })).toBeTruthy();
+      expect(within(filterCells[3]!).queryByRole("textbox")).toBeNull();
       expect(
         within(filterCells[4]!).getByRole("combobox", { name: /^Filter Bestand/ }),
       ).toBeTruthy();

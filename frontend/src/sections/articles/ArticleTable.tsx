@@ -4,6 +4,8 @@ import { t } from "../../i18n/de";
 import tableStyles from "../../components/ListTable.module.css";
 import { formatQuantity } from "../stock/formatQuantity";
 import { formatEuro } from "./formatEuro";
+import { ariaSortOf as ariaSort, type SortState } from "../../components/sortState";
+import type { ArticleSortKey } from "./articleQuery";
 import type { Article } from "./types";
 import styles from "./ArticleTable.module.css";
 
@@ -15,12 +17,25 @@ interface ArticleTableProps {
   renderActions?: (article: Article) => ReactNode;
   /** List mode: the "Aktionen" column is 11 rem with the delete action and 7.5 rem without. */
   withDelete?: boolean;
+  /** The rows also carry the print action (`labels.print`): one more icon button in the actions column. */
+  withPrint?: boolean;
   /** The next page is on its way. */
   busy?: boolean;
   /** List mode: the filter row (a `<tr>` with one cell per column) under the column headers. */
   filterRow?: ReactNode;
+  /** List mode: the sorted column; its header carries `aria-sort` (feature 008). */
+  sort?: SortState<ArticleSortKey>;
   /** Search with a location: its name for the column "Bestand {Lagerort}" (the figure is `stockAtLocation`). */
   stockLocation?: string;
+  /**
+   * Search mode in a dialog: a button per row (`label`) picks the article; Enter on a focused row picks it too.
+   */
+  pick?: ArticleTablePick;
+}
+
+export interface ArticleTablePick {
+  label: string;
+  onPick: (article: Article) => void;
 }
 
 /** A vendor or category name; a deactivated one is followed by the muted text "(deaktiviert)". */
@@ -47,11 +62,19 @@ export function ArticleTable({
   mode,
   renderActions,
   withDelete = false,
+  withPrint = false,
   busy = false,
   filterRow,
+  sort,
   stockLocation,
+  pick,
 }: ArticleTableProps) {
   const list = mode === "list";
+  // Edit and deactivate, plus delete (Admins) and print: the column is sized for the buttons it holds.
+  const buttonCount = 2 + (withDelete ? 1 : 0) + (withPrint ? 1 : 0);
+  const actionsClass = [styles.actionsNarrow, styles.actionsWide, styles.actionsWidest][
+    buttonCount - 2
+  ];
   return (
     <table
       className={`${tableStyles.table} ${stockLocation !== undefined ? styles.withLocation : ""}`}
@@ -62,11 +85,13 @@ export function ArticleTable({
       </caption>
       <thead>
         <tr>
-          <th scope="col">{t("articles.column.name")}</th>
-          <th scope="col" className={styles.vendor}>
+          <th scope="col" aria-sort={ariaSort(sort, "name")}>
+            {t("articles.column.name")}
+          </th>
+          <th scope="col" className={styles.vendor} aria-sort={ariaSort(sort, "vendor")}>
             {t("articles.column.vendor")}
           </th>
-          <th scope="col" className={styles.category}>
+          <th scope="col" className={styles.category} aria-sort={ariaSort(sort, "category")}>
             {t("articles.column.category")}
           </th>
           {!list && (
@@ -77,12 +102,14 @@ export function ArticleTable({
           <th
             scope="col"
             className={`${tableStyles.numeric} ${list ? styles.price : styles.compact}`}
+            aria-sort={ariaSort(sort, "sellingPrice")}
           >
             {t("articles.column.sellingPrice")}
           </th>
           <th
             scope="col"
             className={`${tableStyles.numeric} ${list ? styles.stock : styles.compact}`}
+            aria-sort={ariaSort(sort, "stock")}
           >
             {t("articles.column.stock")}
           </th>
@@ -92,7 +119,7 @@ export function ArticleTable({
             </th>
           )}
           {list ? (
-            <th scope="col" className={withDelete ? styles.actionsWide : styles.actionsNarrow}>
+            <th scope="col" className={actionsClass}>
               {t("common.column.actions")}
             </th>
           ) : (
@@ -100,12 +127,30 @@ export function ArticleTable({
               {t("articles.column.status")}
             </th>
           )}
+          {!list && pick && (
+            <th scope="col" className={styles.compact}>
+              {t("common.column.actions")}
+            </th>
+          )}
         </tr>
         {list && filterRow}
       </thead>
       <tbody>
         {articles.map((article) => (
-          <tr key={article.id}>
+          <tr
+            key={article.id}
+            tabIndex={pick ? 0 : undefined}
+            onKeyDown={
+              pick
+                ? (event) => {
+                    // Only the row itself: Enter on its button is the button's click.
+                    if (event.key === "Enter" && event.target === event.currentTarget) {
+                      pick.onPick(article);
+                    }
+                  }
+                : undefined
+            }
+          >
             <td className={tableStyles.name}>
               <span className={tableStyles.nameText}>
                 <Link
@@ -152,10 +197,21 @@ export function ArticleTable({
               </td>
             )}
             {list ? (
-              <td className={tableStyles.actions}>{renderActions?.(article) /* US4 */}</td>
+              <td
+                className={`${tableStyles.actions} ${buttonCount === 4 ? styles.actionsWrap : ""}`}
+              >
+                {renderActions?.(article) /* US4 */}
+              </td>
             ) : (
               <td className={tableStyles.labelled} data-label={t("articles.column.status")}>
                 {article.isActive ? t("common.status.active") : t("common.status.inactive")}
+              </td>
+            )}
+            {!list && pick && (
+              <td className={tableStyles.labelled} data-label={t("common.column.actions")}>
+                <button type="button" className={styles.pick} onClick={() => pick.onPick(article)}>
+                  {pick.label}
+                </button>
               </td>
             )}
           </tr>

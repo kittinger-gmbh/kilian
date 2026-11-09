@@ -85,10 +85,18 @@ public static class TestAuthExtensions
         var key = new TestAuthSigningKey();
         services.AddSingleton(key);
         services.AddSingleton<TestTokenIssuer>();
+        services.AddSingleton<FakeLabelConnector>();
+        services.AddHostedService(provider => provider.GetRequiredService<FakeLabelConnector>());
         services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
         {
             var parameters = options.TokenValidationParameters;
             parameters.IssuerSigningKeys = (parameters.IssuerSigningKeys ?? []).Append(key.Key).ToArray();
+
+            // Registered after AddJwtBearer's own post-configure, so the OIDC ConfigurationManager already exists here. Drop it:
+            // the test key is the only signer, and the handler must not fetch Entra metadata (it can stall requests for seconds).
+            options.ConfigurationManager = null;
+            options.Authority = null;
+            options.MetadataAddress = null!;
         });
         return true;
     }
@@ -115,6 +123,31 @@ public static class TestAuthExtensions
                 expiresIn = 3600,
             });
         }).AllowAnonymous();
+
+        // The E2E fake label connector (research R12): what it recorded, and what the printer answers next.
+        endpoints.MapGet("/api/test/label-jobs", (FakeLabelConnector connector) =>
+        {
+            var jobs = connector.Jobs.Select(job => new
+            {
+                jobId = job.JobId,
+                labels = job.Labels.Select(label => new { ean = label.Ean, price = label.Price }),
+            });
+            return Results.Ok(new { jobs });
+        }).AllowAnonymous();
+
+        endpoints.MapPost("/api/test/label-printer", (FakeLabelPrinterRequest? request, FakeLabelConnector connector) =>
+        {
+            if (!FakeLabelConnector.TryParseState(request?.State, out var state))
+            {
+                return Results.BadRequest(new { error = "Field 'state' must be ok, offline, paused or noResult." });
+            }
+
+            connector.PrinterState = state;
+            return Results.Ok(new { state = request!.State });
+        }).AllowAnonymous();
         return endpoints;
     }
 }
+
+/// <summary>The body of <c>POST /api/test/label-printer</c>.</summary>
+public sealed record FakeLabelPrinterRequest(string? State);

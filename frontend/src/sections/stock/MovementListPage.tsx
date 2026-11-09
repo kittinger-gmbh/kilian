@@ -13,7 +13,7 @@ import { t } from "../../i18n/de";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { Pagination } from "../articles/Pagination";
 import { formatQuantity } from "./formatQuantity";
-import { movementName } from "./movementName";
+import { movementRefName } from "./movementName";
 import {
   filterCountOf,
   fromValueOf,
@@ -299,7 +299,7 @@ function MovementRow({ item, open }: { item: StockMovementListItem; open: boolea
   const from = item.vendor?.name ?? namesOf(item.sources);
   const to = namesOf(item.destinations);
   const actionLabel = t(open ? "stock.list.action.edit.label" : "stock.list.action.view.label", {
-    title: movementName(item.type, item.createdAt),
+    title: movementRefName(item),
   });
   return (
     <tr>

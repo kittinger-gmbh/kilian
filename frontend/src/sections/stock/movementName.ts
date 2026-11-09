@@ -10,3 +10,22 @@ export function movementName(type: MovementType, createdAt: string): string {
     time: formatTime(createdAt),
   });
 }
+
+/** The fields of a movement that name it; list items and references both carry them. */
+export interface MovementNameSource {
+  type: MovementType;
+  createdAt: string;
+  effectiveAt?: string | null;
+  inventoryRun?: unknown;
+}
+
+/**
+ * The name of a movement from a reference: an inventory booking (`inventoryRun` set) is named "Korrektur vom {effectiveAt}"
+ * by its effective time, every other movement as `movementName` by its creation time.
+ */
+export function movementRefName(ref: MovementNameSource): string {
+  if (ref.inventoryRun && ref.effectiveAt) {
+    return movementName("correction", ref.effectiveAt);
+  }
+  return movementName(ref.type, ref.createdAt);
+}

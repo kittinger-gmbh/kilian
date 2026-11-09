@@ -251,3 +251,65 @@ export const SearchIcon = (p: IconProps) => (
     <line x1="21" y1="21" x2="16.65" y2="16.65" />
   </Icon>
 );
+
+/** Printer with a sheet coming out: "Etiketten drucken" (one label or one article). */
+export const PrinterIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <polyline points="6 9 6 2 18 2 18 9" />
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <rect x="6" y="14" width="12" height="8" />
+  </Icon>
+);
+
+/** Three stacked labels with a down arrow: "Alle Etiketten drucken" (a whole delivery). */
+export const PrinterStackIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2" y="3" width="12" height="4" rx="1" />
+    <rect x="2" y="9" width="12" height="4" rx="1" />
+    <rect x="2" y="15" width="12" height="4" rx="1" />
+    <line x1="20" y1="3" x2="20" y2="20" />
+    <polyline points="16 16 20 20 24 16" />
+  </Icon>
+);
+
+/** Camera: "Mit Kamera scannen". */
+export const CameraIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+    <circle cx="12" cy="13" r="3" />
+  </Icon>
+);
+
+/** Sun: the camera light ("Licht"). */
+export const SunIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+  </Icon>
+);
+
+/** Up and down arrows: a sortable column that is not sorted. */
+export const SortOffIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 4v16" />
+    <path d="m4 8 4-4 4 4" />
+    <path d="M16 20V4" />
+    <path d="m12 16 4 4 4-4" />
+  </Icon>
+);
+
+/** Arrow up: sorted ascending. */
+export const SortAscIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 20V4" />
+    <path d="m6 10 6-6 6 6" />
+  </Icon>
+);
+
+/** Arrow down: sorted descending. */
+export const SortDescIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 4v16" />
+    <path d="m6 14 6 6 6-6" />
+  </Icon>
+);

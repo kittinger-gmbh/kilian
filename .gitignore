@@ -24,6 +24,9 @@ coverage/
 *.pem
 *.pfx
 
+# Local calibration output (dotnet test --filter LabelCalibration)
+artifacts/
+
 # Legacy import: backups, reports and firewall snapshots are business data
 *.bak
 kilian-import-*.txt
