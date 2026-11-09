@@ -33,17 +33,20 @@ public static class TargetPreconditions
         "HistoryEntries",
     ];
 
-    /// <summary>The kinds that must be empty (FR-019a). The optional filter restricts a table to the custom reasons.</summary>
-    private static readonly (string Kind, string Table, string? Filter)[] Kinds =
+    /// <summary>
+    /// The kinds that must be empty (FR-019a), each with a constant query (no table name is put into SQL text at run
+    /// time). Movement reasons count only the custom ones; the four fixed reasons are seeded by the migrations.
+    /// </summary>
+    private static readonly (string Kind, string Query)[] Kinds =
     [
-        ("Steuersätze", "TaxRates", null),
-        ("Erlöskonten", "ProceedsAccounts", null),
-        ("Lieferanten", "Vendors", null),
-        ("Kategorien", "Categories", null),
-        ("Artikel", "Articles", null),
-        ("Lagerorte", "StockLocations", null),
-        ("Bewegungen", "StockMovements", null),
-        ("Bewegungsgründe", "MovementReasons", "[FixedKind] IS NULL"),
+        ("Steuersätze", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [TaxRates]) THEN 1 ELSE 0 END"),
+        ("Erlöskonten", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [ProceedsAccounts]) THEN 1 ELSE 0 END"),
+        ("Lieferanten", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Vendors]) THEN 1 ELSE 0 END"),
+        ("Kategorien", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Categories]) THEN 1 ELSE 0 END"),
+        ("Artikel", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Articles]) THEN 1 ELSE 0 END"),
+        ("Lagerorte", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [StockLocations]) THEN 1 ELSE 0 END"),
+        ("Bewegungen", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [StockMovements]) THEN 1 ELSE 0 END"),
+        ("Bewegungsgründe", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [MovementReasons] WHERE [FixedKind] IS NULL) THEN 1 ELSE 0 END"),
     ];
 
     /// <summary>Runs the checks against the target.</summary>
@@ -141,12 +144,9 @@ public static class TargetPreconditions
         await connection.OpenAsync(cancellationToken);
 
         var nonEmpty = new List<string>();
-        foreach (var (kind, table, filter) in Kinds)
+        foreach (var (kind, query) in Kinds)
         {
-            var where = filter is null ? string.Empty : $" WHERE {filter}";
-            await using var command = new SqlCommand(
-                $"SELECT CASE WHEN EXISTS (SELECT 1 FROM [{table}]{where}) THEN 1 ELSE 0 END",
-                connection);
+            await using var command = new SqlCommand(query, connection);
             if (Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) == 1)
             {
                 nonEmpty.Add(kind);

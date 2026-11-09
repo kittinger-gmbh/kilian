@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 
 namespace Kilian.Import.Legacy;
@@ -13,6 +14,15 @@ public sealed class LegacyRestore : IAsyncDisposable
     public const string DataFolder = "/var/opt/mssql/data";
 
     private const string NamePrefix = "kilian_legacy_";
+
+    // Identifiers are quoted on the server (QUOTENAME); paths and names are parameters, never part of the SQL text.
+    private const string RestoreSql = """
+        DECLARE @sql nvarchar(max) = N'RESTORE DATABASE ' + QUOTENAME(@db) + N' FROM DISK = @path WITH '
+            + (SELECT STRING_AGG(N'MOVE N' + QUOTENAME([l], N'''') + N' TO N' + QUOTENAME([p], N''''), N', ')
+               FROM OPENJSON(@moves) WITH ([l] nvarchar(128) '$.l', [p] nvarchar(128) '$.p'))
+            + N', RECOVERY';
+        EXEC sp_executesql @sql, N'@path nvarchar(4000)', @path = @path;
+        """;
 
     private readonly string _masterConnectionString;
     private bool _disposed;
@@ -46,13 +56,18 @@ public sealed class LegacyRestore : IAsyncDisposable
         var databaseName = NamePrefix + Guid.NewGuid().ToString("N");
 
         var files = await ListFilesAsync(master, backupPath, cancellationToken);
-        var moves = files
-            .Select((file, index) => $"MOVE N'{Escape(file.LogicalName)}' TO N'{DataFolder}/{databaseName}_{index + 1}.{Extension(file.Type)}'");
-        var sql = $"RESTORE DATABASE [{databaseName}] FROM DISK = N'{Escape(backupPath)}' WITH {string.Join(", ", moves)}, RECOVERY";
+        var moves = JsonSerializer.Serialize(files.Select((file, index) => new
+        {
+            l = file.LogicalName,
+            p = $"{DataFolder}/{databaseName}_{index + 1}.{Extension(file.Type)}",
+        }));
 
         await using var connection = new SqlConnection(master);
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand(sql, connection) { CommandTimeout = 600 };
+        await using var command = new SqlCommand(RestoreSql, connection) { CommandTimeout = 600 };
+        command.Parameters.AddWithValue("@db", databaseName);
+        command.Parameters.AddWithValue("@path", backupPath);
+        command.Parameters.AddWithValue("@moves", moves);
         await command.ExecuteNonQueryAsync(cancellationToken);
 
         var connectionString = new SqlConnectionStringBuilder(stagingConnectionString) { InitialCatalog = databaseName }.ConnectionString;
@@ -72,8 +87,9 @@ public sealed class LegacyRestore : IAsyncDisposable
         await using var connection = new SqlConnection(_masterConnectionString);
         await connection.OpenAsync();
         await using var command = new SqlCommand(
-            $"IF DB_ID(N'{DatabaseName}') IS NOT NULL BEGIN ALTER DATABASE [{DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{DatabaseName}]; END",
+            "IF DB_ID(@db) IS NOT NULL BEGIN DECLARE @sql nvarchar(max) = N'ALTER DATABASE ' + QUOTENAME(@db) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE ' + QUOTENAME(@db) + N';'; EXEC sp_executesql @sql; END",
             connection);
+        command.Parameters.AddWithValue("@db", DatabaseName);
         await command.ExecuteNonQueryAsync();
     }
 
@@ -84,10 +100,11 @@ public sealed class LegacyRestore : IAsyncDisposable
     {
         await using var connection = new SqlConnection(masterConnectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var command = new SqlCommand($"RESTORE FILELISTONLY FROM DISK = N'{Escape(backupPath)}'", connection)
+        await using var command = new SqlCommand("RESTORE FILELISTONLY FROM DISK = @path", connection)
         {
             CommandTimeout = 600,
         };
+        command.Parameters.AddWithValue("@path", backupPath);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var logicalNameOrdinal = reader.GetOrdinal("LogicalName");
         var typeOrdinal = reader.GetOrdinal("Type");
@@ -107,6 +124,4 @@ public sealed class LegacyRestore : IAsyncDisposable
         "L" => "ldf",
         _ => throw new InvalidOperationException("Die Sicherung enthält einen nicht unterstützten Dateityp."),
     };
-
-    private static string Escape(string value) => value.Replace("'", "''", StringComparison.Ordinal);
 }
