@@ -195,7 +195,10 @@ report lists each finding from the Context section.
   moved to a sub-category in the old system.
 - **Category with an unknown proceeds account** ("Grundnahrungsmittel", account 4002): not
   imported because it has no articles (see "Empty records"). A category with articles and an
-  unknown proceeds account would be **blocking**.
+  unknown proceeds account, or a proceeds account without a known tax rate, is **blocking**.
+- **Category with articles and no name** (after removing control characters): **blocking**. The
+  report lists the category with its old id and proceeds account; a sub-category with articles
+  makes its parent count as used too.
 - **Article without vendor, category or name** (21 without vendor, 27 without category, 26 without
   a name, counted after trimming): **blocking**. The report lists each article (old id, EAN, name
   or vendor as far as present, and what is missing); the real import refuses to run until they are
@@ -290,7 +293,8 @@ Old movement rows (each moves an amount of one article from one place to another
   full report, but changes nothing in kilian.
 - **FR-002a**: The report MUST separate **blocking findings** ("Blockierend": articles without
   vendor, category, name or selling price, articles in a category with sub-categories, categories
-  with articles and an unknown proceeds account, invalid EANs, EANs carried by several articles)
+  with articles and an unknown proceeds account or tax rate, categories with articles and no name,
+  invalid EANs, EANs carried by several articles)
   from **warnings** ("Warnung": shared manufacturer numbers, empty records not imported and every
   other adjustment or skip). Each
   entry MUST list the affected old records (old id, name and the offending value) so they can be

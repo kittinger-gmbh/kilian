@@ -26,7 +26,7 @@ podman run --rm -it -v <folder with the backup>:/import -e KILIAN_IMPORT_TARGET 
 |---|---|
 | `trial` | Full run, then rollback. Changes nothing in the target (SC-005). |
 | `import` | Full run, commit on success. |
-| `restore-firewall --snapshot <file>` | Restores Azure SQL firewall rules from a snapshot file written by an earlier run (manual recovery, FR-020b). |
+| `restore-firewall --snapshot <file> --azure-sql-server <resource id>` | Restores Azure SQL firewall rules from a snapshot file written by an earlier run (manual recovery, FR-020b). |
 
 ## Options (`trial`, `import`)
 
@@ -37,6 +37,13 @@ podman run --rm -it -v <folder with the backup>:/import -e KILIAN_IMPORT_TARGET 
 | `--azure-sql-server <resource id>` | no | ARM id of the target Azure SQL server (`/subscriptions/…/resourceGroups/…/providers/Microsoft.Sql/servers/…`). Enables device code sign-in and the firewall guard (R3). Omit for local targets. |
 | `--client-ip <ip>` | no | IP for the temporary firewall rule; default: detected from SQL error 40615. |
 | `--vendor-factor "<name>=<factor>"` | no, repeatable | Pre-given answer for a vendor merge with differing factors; name compared ignoring case; factor must be one of the merged vendors' factors. |
+
+## Options (`restore-firewall`)
+
+| Option | Required | Meaning |
+|---|---|---|
+| `--snapshot <path>` | yes | The snapshot file of the run, `<report>.firewall.json`. |
+| `--azure-sql-server <resource id>` | yes | The same ARM id as the run. Without it the command is refused (exit code 2). It signs in with a device code, like a run. |
 
 ## Environment
 
@@ -62,6 +69,18 @@ process lists) and never printed (FR-007).
   ```
 
   Without a terminal (stdin redirected) the run ends with exit code 5.
+- Azure firewall guard (`--azure-sql-server`):
+  - If the account already reaches the target, no rule is added and no snapshot is written. The
+    console says "Firewall: Zugriff besteht bereits, keine Regel nötig" and the run starts.
+  - Otherwise the snapshot is written first, then the rule `kilian-import-<yyyyMMddHHmmss>` for the
+    client IP ("Firewall-Regel … angelegt").
+  - The console then waits for the rule to take effect ("Warte, bis die Firewall-Regel wirksam ist
+    (bis zu 5 Minuten)…"), probing the target every 15 seconds at most 20 times. If it is still
+    unreachable, the run is refused (exit code 2) and the rules are restored.
+  - If the target is unreachable for another reason (not SQL error 40615) and no `--client-ip` is
+    given, the run ends with exit code 3 and no rule is added.
+  - The rules are restored after every run that added one, also after blocking findings,
+    failures and Ctrl+C ("Firewall-Regeln wiederhergestellt").
 - Progress: one line per phase with counts; Ctrl+C cancels, rolls back, stops the embedded SQL
   Server and restores the firewall.
 
@@ -72,7 +91,7 @@ process lists) and never printed (FR-007).
 | 0 | Trial finished (rolled back) or import committed; verification passed. |
 | 1 | Blocking findings; nothing written. |
 | 2 | Precondition refused: target not empty, pending migrations, missing permission, backup lacks a table/column, invalid arguments. |
-| 3 | Failure during restore, write or verification; rolled back. |
+| 3 | Failure during restore, write or verification, or an unreachable target without a firewall block; rolled back. A failed rule creation is restored from the snapshot first. |
 | 4 | Firewall restore failed — the console and report say so first and name the snapshot file and the `restore-firewall` command. Takes precedence over every other code. |
 | 5 | Cancelled, or a required answer could not be asked. |
 
@@ -109,6 +128,17 @@ Lieferungen / Umlagerungen / Korrekturen (Verkauf) / Korrekturen (Altsystem) / �
 Anzahl je Art: OK | Abweichungen …
 Bestand je Artikel und Lagerort: OK | Abweichungen …
 ```
+
+The `Ergebnis` line holds one of these outcomes:
+
+| Outcome | Exit code |
+|---|---|
+| "Probelauf beendet (zurückgerollt)" | 0 |
+| "Übernahme abgeschlossen" | 0 |
+| "Blockiert: nichts geschrieben." | 1 |
+| "Abgelehnt: <reason>" | 2 |
+| "Fehlgeschlagen (zurückgerollt): <reason>" | 3 |
+| "Abgebrochen" (also when the vendor question is not answered) | 5 |
 
 Every finding line starts with its code (data-model "Checks"), then old id(s), name and value, so
 the list can be searched and worked through in the old system. The report never contains

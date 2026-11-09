@@ -39,6 +39,8 @@ jobs:
           dotnet ef migrations has-pending-model-changes --project backend/src/Kilian.Api --no-build --configuration Release
       - name: Test
         run: dotnet test backend --no-build -c Release
+      - name: Build import image (not pushed)
+        run: docker build -f backend/src/Kilian.Import/Dockerfile -t kilian-import:ci .
       - name: Vulnerable packages
         run: |
           dotnet list backend package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt

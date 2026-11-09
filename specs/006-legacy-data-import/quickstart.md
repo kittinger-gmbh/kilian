@@ -33,7 +33,12 @@ Expected: `podman run --rm kilian-import --help` prints the commands of
 1. Start the local SQL Server from CLAUDE.md (`kilian-sql` on `kilian-net`), create a database
    `kilian_import` and let the app migrate it once (run the app image against it). Export its
    connection string:
-   `export KILIAN_IMPORT_TARGET="Server=kilian-sql,1433;Database=kilian_import;User Id=sa;Password=$KILIAN_SQL_PASSWORD;TrustServerCertificate=True"`
+   `export KILIAN_IMPORT_TARGET="Server=kilian-sql,1433;Database=kilian_import;User Id=sa;Password=$KILIAN_SQL_PASSWORD;TrustServerCertificate=True"`.
+   Without the app image, the same migration runs in the SDK container (creates the database if it is missing):
+
+   ```bash
+   podman run --rm --network kilian-net -e ConnectionStrings__Kilian="Server=kilian-sql,1433;Database=kilian_import;User Id=sa;Password=$KILIAN_SQL_PASSWORD;TrustServerCertificate=True" -v "$PWD":/work -v kilian-nuget:/root/.nuget/packages -w /work mcr.microsoft.com/dotnet/sdk:10.0 sh -c "dotnet tool restore && dotnet ef database update --project backend/src/Kilian.Api"
+   ```
 2. Run the trial:
 
    ```bash
@@ -73,12 +78,16 @@ export KILIAN_IMPORT_TARGET="Server=tcp:<server>.database.windows.net;Database=<
 podman run --rm -it -v ~/kilian-import:/import -e KILIAN_IMPORT_TARGET kilian-import trial --backup /import/KILIAN.bak --azure-sql-server /subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Sql/servers/<server>
 ```
 
-Expected: one device-code sign-in; the console shows "Firewall-Regel kilian-import-… angelegt" and
-at the end "Firewall-Regeln wiederhergestellt"; exit code 0; the app shows no imported data
-afterwards; `<report>.firewall.json` exists and the server's firewall rules equal it. Measure the
-time against SC-004. Then run the same command with `import` at the switch-over.
+Expected: one device-code sign-in; the console shows "Firewall-Regel kilian-import-… angelegt",
+then "Warte, bis die Firewall-Regel wirksam ist (bis zu 5 Minuten)…" and at the end
+"Firewall-Regeln wiederhergestellt"; exit code 0 ("Probelauf beendet (zurückgerollt)"); the app shows
+no imported data afterwards; `<report>.firewall.json` exists and the server's firewall rules equal it.
+If the account already reaches the server, no rule is added: the console says "Firewall: Zugriff
+besteht bereits, keine Regel nötig" and no snapshot is written. Measure the time against SC-004.
+Then run the same command with `import` at the switch-over.
 
-If the run ends with exit code 4, restore the rules first:
+If the run ends with exit code 4, restore the rules first. The command needs the same
+`--azure-sql-server` resource ID as the run and signs in again:
 
 ```bash
 podman run --rm -it -v ~/kilian-import:/import kilian-import restore-firewall --snapshot /import/<report>.firewall.json --azure-sql-server <resource id>

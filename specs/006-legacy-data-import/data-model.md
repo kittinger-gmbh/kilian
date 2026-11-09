@@ -51,7 +51,7 @@ using the kind's existing `…History.Created` snapshot.
 
 | kilian entity | From | Rules |
 |---|---|---|
-| `TaxRate` | `taxRates` used by an imported proceeds account | `Percentage` = `taxRate` |
+| `TaxRate` | `taxRates` used by an imported proceeds account | `Percentage` = `taxRate`. Tax rates with the same percentage become one kilian tax rate, because kilian keeps percentages unique; every proceeds account of those old rates points to that one tax rate. |
 | `ProceedsAccount` | `accounts` used by an imported category | `AccountNumber` = `accountId`; `Name` = "Erlöskonto <number>"; `TaxRateId` mapped |
 | `Vendor` | `VendorGroup` with at least one imported article | `Name` from the member with the lowest old id; `CalculationFactor` = common or chosen factor |
 | `Category` | category with an imported article, plus its top-level parent | `Name`, `ParentId`, `ProceedsAccountId` mapped from `account` |
@@ -81,12 +81,14 @@ Run on the complete model before any write (R6). **B** = blocking (run stops bef
 | `articleNoName` | B | `label` empty after trimming | old id, EAN, vendor |
 | `articleNoSellingPrice` | B | `price_sell` null or ≤ 0 | old id, name, EAN |
 | `articleInParentCategory` | B | category has sub-categories | old id, name, EAN, category |
-| `categoryUnknownAccount` | B | category with articles whose `account` is not in `accounts` | old id, name, account |
+| `categoryUnknownAccount` | B | category with articles (or a sub-category with articles) whose `account` is not in `accounts`, or whose account has no `taxRate` or one not in `taxRates` | old id, name, account |
+| `categoryNoName` | B | category with articles (or a sub-category with articles) whose `label` is empty after cleaning | old id, account |
 | `eanInvalid` | B | `Ean.Normalise` fails | old id, name, EAN, reason (format/length/check digit) |
 | `eanShared` | B | one normalised EAN on articles of different merge groups | EAN, every article (old id, name) |
+| `movementUnknownArticle` | B | carried-over `stock` rows whose `articleID` is not an existing old article | `stock` row old ids, the article id |
 | `locationNameDuplicate` | B | two imported locations with the same name ignoring case | old ids, name |
 | `valueOutOfRange` | B | price > 99,999.99, factor outside 1.00–9.99, quantity outside kilian's precision, name longer than kilian allows | old id, field, value |
-| `vendorFactorDiffers` | Q | vendors merged by name with different factors | old ids, names, factors, answer |
+| `vendorFactorDiffers` | Q / B | vendors merged by name with different factors (Q: asked, or answered in advance); a pre-given `--vendor-factor` answer that matches none of the factors is refused (B, exit 2) | old ids, names, factors, answer |
 | `vendorMerged` | W | vendors merged by name | old ids, names, resulting name and factor |
 | `manufacturerNumberShared` | W | same vendor group and manufacturer number on several articles | vendor, number, articles (old id, name, EAN, created) |
 | `articlesMerged` | W | an `ArticleGroup` with more than one member | old ids → survivor |
@@ -101,7 +103,8 @@ Run on the complete model before any write (R6). **B** = blocking (run stops bef
 ```text
 Start → Preconditions ─fail→ Refused (exit 2)
       → Restore & read ─fail→ Failed (exit 3)
-      → Checks ─blocking→ Blocked (exit 1, nothing written)
+      → Checks ─refused --vendor-factor→ Refused (exit 2, nothing written)
+      → Checks ─blocking→ Blocked (exit 1, nothing written, no question asked)
       → Questions ─no answer→ Aborted (exit 5)
       → Write (one transaction) → Verify ─difference→ Rolled back (exit 3)
       → Trial: roll back (exit 0) | Real: commit (exit 0)

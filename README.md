@@ -40,6 +40,15 @@ podman run --rm --network kilian-net -e KILIAN_TEST_SQL="Server=kilian-sql,1433;
 
 When you are done, remove the container with `podman rm -f kilian-sql`.
 
+## Datenübernahme
+
+The legacy KILIAN data (stock, articles, vendors, movements) is imported with the separate `kilian-import` tool in `backend/src/Kilian.Import`. A `trial` run reads the backup, reports every problem it finds and rolls back, so it never changes the target. Everything runs in Podman. How to run it, read the report, fix the old data and do the switch-over is in the usage guide [backend/src/Kilian.Import/README.md](backend/src/Kilian.Import/README.md); the validation steps are in [specs/006-legacy-data-import/quickstart.md](specs/006-legacy-data-import/quickstart.md).
+
+```bash
+podman build -f backend/src/Kilian.Import/Dockerfile -t kilian-import .
+podman run --rm -it --network kilian-net -v ~/kilian-import:/import -e KILIAN_IMPORT_TARGET kilian-import trial --backup /import/KILIAN.bak
+```
+
 ## Run locally
 
 Prerequisites: .NET SDK (see `global.json`), Node.js LTS (see `.nvmrc`), Docker or Podman, and access to the Entra ID tenant to sign in. The one-time identity setup is in [quickstart.md](specs/001-app-foundation/quickstart.md#one-time-setup).

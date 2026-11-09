@@ -23,3 +23,8 @@ coverage/
 .env.*
 *.pem
 *.pfx
+
+# Legacy import: backups, reports and firewall snapshots are business data
+*.bak
+kilian-import-*.txt
+*.firewall.json
