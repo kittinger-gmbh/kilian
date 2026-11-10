@@ -671,6 +671,23 @@ namespace Kilian.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kilian.Api.Stock.ArticleLocationStock", b =>
+                {
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.ToTable((string)null);
+
+                    b.ToSqlQuery("SELECT [ArticleId], [LocationId], [Quantity] FROM [dbo].[ArticleLocationStock] WITH (NOEXPAND)");
+                });
+
             modelBuilder.Entity("Kilian.Api.Stock.StockEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -703,7 +720,7 @@ namespace Kilian.Api.Data.Migrations
 
                     b.HasIndex("ArticleId", "LocationId");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ArticleId", "LocationId"), new[] { "Delta" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ArticleId", "LocationId"), new[] { "Delta", "MovementId", "EffectiveAt" });
 
                     b.HasIndex("LocationId", "ArticleId", "EffectiveAt");
 
@@ -810,6 +827,8 @@ namespace Kilian.Api.Data.Migrations
                     b.HasIndex("Status", "EffectiveAt", "Id")
                         .IsDescending(false, true, true);
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Status", "EffectiveAt", "Id"), new[] { "Type", "ReasonId", "VendorId", "SourceLocationId", "DestinationLocationId" });
+
                     b.ToTable("StockMovements", null, t =>
                         {
                             t.HasCheckConstraint("CK_StockMovements_CorrectionNoVendorNoLocations", "[Type] <> 3 OR ([VendorId] IS NULL AND [SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
@@ -817,6 +836,8 @@ namespace Kilian.Api.Data.Migrations
                             t.HasCheckConstraint("CK_StockMovements_DeliveryNoLocations", "[Type] <> 1 OR ([SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
 
                             t.HasCheckConstraint("CK_StockMovements_FinalizedHasDate", "[Status] <> 2 OR [FinalizedAt] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_StockMovements_FinalizedHasEffectiveAt", "[Status] <> 2 OR [EffectiveAt] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_StockMovements_TransferNoVendor", "[Type] <> 2 OR [VendorId] IS NULL");
                         });
@@ -859,10 +880,14 @@ namespace Kilian.Api.Data.Migrations
 
                     b.HasIndex("ArticleId");
 
-                    b.HasIndex("LocationId");
+                    b.HasIndex("LocationId", "MovementId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("LocationId", "MovementId"), new[] { "Quantity" });
 
                     b.HasIndex("MovementId", "ArticleId", "LocationId")
                         .IsUnique();
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("MovementId", "ArticleId", "LocationId"), new[] { "Quantity" });
 
                     b.ToTable("StockMovementLines", (string)null);
                 });

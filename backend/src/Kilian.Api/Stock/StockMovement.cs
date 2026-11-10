@@ -120,6 +120,19 @@ public sealed class StockMovementLineCount
     public decimal Quantity { get; set; }
 }
 
+/// <summary>
+/// The stock of one article at one location: the sum of its ledger rows (indexed view <c>ArticleLocationStock</c>, kept by SQL Server
+/// on every ledger write). A pair whose rows cancel out is present with 0.
+/// </summary>
+public sealed class ArticleLocationStock
+{
+    public Guid ArticleId { get; set; }
+
+    public Guid LocationId { get; set; }
+
+    public decimal Quantity { get; set; }
+}
+
 /// <summary>One row of the stock ledger, written when a movement is finalized. Table <c>StockEntries</c>.</summary>
 public sealed class StockEntry
 {

@@ -45,6 +45,9 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
 
     public DbSet<StockEntry> StockEntries => Set<StockEntry>();
 
+    /// <summary>The ledger summed per article and location (indexed view <c>ArticleLocationStock</c>, read-only).</summary>
+    public DbSet<ArticleLocationStock> ArticleLocationStocks => Set<ArticleLocationStock>();
+
     public DbSet<InventoryRun> InventoryRuns => Set<InventoryRun>();
 
     public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
@@ -199,6 +202,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 table.HasCheckConstraint("CK_StockMovements_TransferNoVendor", "[Type] <> 2 OR [VendorId] IS NULL");
                 table.HasCheckConstraint("CK_StockMovements_CorrectionNoVendorNoLocations", "[Type] <> 3 OR ([VendorId] IS NULL AND [SourceLocationId] IS NULL AND [DestinationLocationId] IS NULL)");
                 table.HasCheckConstraint("CK_StockMovements_FinalizedHasDate", "[Status] <> 2 OR [FinalizedAt] IS NOT NULL");
+                table.HasCheckConstraint("CK_StockMovements_FinalizedHasEffectiveAt", "[Status] <> 2 OR [EffectiveAt] IS NOT NULL");
             });
             movement.HasKey(m => m.Id);
             movement.Property(m => m.Id).ValueGeneratedNever();
@@ -211,7 +215,9 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             movement.Property(m => m.FinalizedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
             movement.Property(m => m.RowVersion).IsRowVersion();
             movement.HasIndex(m => m.RevertsMovementId).IsUnique().HasFilter("[RevertsMovementId] IS NOT NULL");
-            movement.HasIndex(m => new { m.Status, m.EffectiveAt, m.Id }).IsDescending(false, true, true);
+            // The list's order, covering the header filters: count, filter and page ids never touch the clustered table (Azure SQL Basic, 5 DTU).
+            movement.HasIndex(m => new { m.Status, m.EffectiveAt, m.Id }).IsDescending(false, true, true)
+                .IncludeProperties(m => new { m.Type, m.ReasonId, m.VendorId, m.SourceLocationId, m.DestinationLocationId });
             movement.HasIndex(m => m.InventoryRunId).IsUnique().HasFilter("[InventoryRunId] IS NOT NULL");
             movement.HasIndex(m => new { m.Status, m.LastChangedAt }).IsDescending(false, true);
             movement.HasIndex(m => m.VendorId);
@@ -244,8 +250,10 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             line.Property(l => l.Quantity).HasPrecision(8, 3);
             line.Property(l => l.BaseStock).HasPrecision(9, 3);
             // NULL counts as a value (a transfer line has no location); HasFilter(null) removes EF's default "IS NOT NULL" filter.
-            line.HasIndex(l => new { l.MovementId, l.ArticleId, l.LocationId }).IsUnique().HasFilter(null);
+            line.HasIndex(l => new { l.MovementId, l.ArticleId, l.LocationId }).IsUnique().HasFilter(null).IncludeProperties(l => l.Quantity);
             line.HasIndex(l => l.ArticleId);
+            // The Von/Nach filters of the movement list: the correction lines at one location (only correction lines have a location).
+            line.HasIndex(l => new { l.LocationId, l.MovementId }).IncludeProperties(l => l.Quantity);
             line.HasOne<StockMovement>().WithMany(m => m.Lines).HasForeignKey(l => l.MovementId).OnDelete(DeleteBehavior.Cascade);
             line.HasOne<Article>().WithMany().HasForeignKey(l => l.ArticleId).OnDelete(DeleteBehavior.SetNull);
             line.HasOne<StockLocation>().WithMany().HasForeignKey(l => l.LocationId).OnDelete(DeleteBehavior.NoAction);
@@ -268,11 +276,22 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             entry.Property(e => e.Delta).HasPrecision(8, 3);
             entry.Property(e => e.EffectiveAt).HasDefaultValueSql("SYSUTCDATETIME()");
             entry.HasIndex(e => e.MovementId);
-            entry.HasIndex(e => new { e.ArticleId, e.LocationId }).IncludeProperties(e => e.Delta);
+            // Also covers the article's movement list (movement, effective time) without a lookup per ledger row.
+            entry.HasIndex(e => new { e.ArticleId, e.LocationId }).IncludeProperties(e => new { e.Delta, e.MovementId, e.EffectiveAt });
             entry.HasIndex(e => new { e.LocationId, e.ArticleId, e.EffectiveAt }).IncludeProperties(e => e.Delta);
             entry.HasOne<StockMovement>().WithMany().HasForeignKey(e => e.MovementId).OnDelete(DeleteBehavior.NoAction);
             entry.HasOne<Article>().WithMany().HasForeignKey(e => e.ArticleId).OnDelete(DeleteBehavior.NoAction);
             entry.HasOne<StockLocation>().WithMany().HasForeignKey(e => e.LocationId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // The indexed view is created by the migration (AddReadIndexes); NOEXPAND makes every edition read its stored rows instead of
+        // summing the ledger again.
+        modelBuilder.Entity<ArticleLocationStock>(stock =>
+        {
+            stock.HasNoKey();
+            stock.ToTable((string?)null);
+            stock.ToSqlQuery("SELECT [ArticleId], [LocationId], [Quantity] FROM [dbo].[ArticleLocationStock] WITH (NOEXPAND)");
+            stock.Property(s => s.Quantity).HasPrecision(18, 3);
         });
 
         modelBuilder.Entity<LabelPrintJob>(job =>
