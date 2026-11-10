@@ -29,8 +29,8 @@ public sealed class TempFolder : IDisposable
 public static class ImportHarness
 {
     /// <summary>Runs a trial against a backup that must never be restored (the target refuses the run first).</summary>
-    public static Task<RunOutcome> RunRefusedAsync(string target, TempFolder folder) =>
-        RunAsync(target, "/var/opt/mssql/data/not-used.bak", folder, ImportMode.Trial, stagingMustNotBeUsed: true);
+    public static Task<RunOutcome> RunRefusedAsync(string target, TempFolder folder, bool clearTestData = false) =>
+        RunAsync(target, "/var/opt/mssql/data/not-used.bak", folder, ImportMode.Trial, stagingMustNotBeUsed: true, clearTestData: clearTestData);
 
     /// <summary>Runs the pipeline and reads the report back.</summary>
     /// <param name="target">The target connection string.</param>
@@ -42,6 +42,7 @@ public static class ImportHarness
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <param name="answers">Pre-given vendor factor answers.</param>
     /// <param name="asker">The operator question; null means there is no terminal.</param>
+    /// <param name="clearTestData">Runs with <c>--clear-test-data</c>.</param>
     /// <param name="afterRestore">The test hook that receives the name of the restored copy (see <see cref="ImportRunSetup.AfterRestore"/>).</param>
     public static async Task<RunOutcome> RunAsync(
         string target,
@@ -53,12 +54,13 @@ public static class ImportHarness
         CancellationToken cancellationToken = default,
         IReadOnlyList<VendorFactorAnswer>? answers = null,
         IVendorFactorAsker? asker = null,
-        Action<string>? afterRestore = null)
+        Action<string>? afterRestore = null,
+        bool clearTestData = false)
     {
         var console = new StringWriter();
         var reportPath = Path.Combine(folder.Path, "bericht.txt");
         var setup = new ImportRunSetup(
-            new ImportRunOptions(mode, backup, reportPath, answers ?? []),
+            new ImportRunOptions(mode, backup, reportPath, answers ?? [], clearTestData),
             _ => stagingMustNotBeUsed
                 ? throw new InvalidOperationException("The staging server must not be needed for a refused run.")
                 : Task.FromResult(TestSql.ServerConnectionString),

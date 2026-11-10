@@ -18,6 +18,9 @@ public enum CommandKind
 
     /// <summary>Restores the Azure SQL firewall rules from a snapshot file.</summary>
     RestoreFirewall,
+
+    /// <summary>Restores the Entra administrator of the Azure SQL server from a snapshot file.</summary>
+    RestoreAdmin,
 }
 
 /// <summary>A pre-given answer for a vendor merge with differing factors (<c>--vendor-factor "Name=Faktor"</c>).</summary>
@@ -32,7 +35,8 @@ public sealed record VendorFactorAnswer(string Name, decimal Factor);
 /// <param name="AzureSqlServer">ARM id of the target Azure SQL server, if any.</param>
 /// <param name="ClientIp">IP for the temporary firewall rule, if given.</param>
 /// <param name="VendorFactors">Pre-given vendor factor answers, in the order given.</param>
-/// <param name="Snapshot">Firewall snapshot file (<c>restore-firewall</c>).</param>
+/// <param name="Snapshot">Snapshot file (<c>restore-firewall</c>, <c>restore-admin</c>).</param>
+/// <param name="ClearTestData"><c>--clear-test-data</c> (<c>trial</c>, <c>import</c>): delete all existing data in the target instead of requiring it to be empty.</param>
 public sealed record CommandLineOptions(
     CommandKind Command,
     string? Backup = null,
@@ -40,7 +44,8 @@ public sealed record CommandLineOptions(
     string? AzureSqlServer = null,
     string? ClientIp = null,
     IReadOnlyList<VendorFactorAnswer>? VendorFactors = null,
-    string? Snapshot = null)
+    string? Snapshot = null,
+    bool ClearTestData = false)
 {
     /// <summary>The vendor factor answers; never null.</summary>
     public IReadOnlyList<VendorFactorAnswer> VendorFactors { get; init; } = VendorFactors ?? [];
@@ -66,9 +71,10 @@ public static partial class CommandLine
     private static readonly IReadOnlyDictionary<CommandKind, string[]> AllowedOptions = new Dictionary<CommandKind, string[]>
     {
         [CommandKind.Help] = [],
-        [CommandKind.Trial] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor"],
-        [CommandKind.Import] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor"],
+        [CommandKind.Trial] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor", "--clear-test-data"],
+        [CommandKind.Import] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor", "--clear-test-data"],
         [CommandKind.RestoreFirewall] = ["--snapshot", "--azure-sql-server"],
+        [CommandKind.RestoreAdmin] = ["--snapshot", "--azure-sql-server"],
     };
 
     /// <summary>
@@ -86,7 +92,7 @@ public static partial class CommandLine
 
         if (args.Count == 0)
         {
-            return Refuse("Befehl fehlt. Erlaubt sind: trial, import, restore-firewall.");
+            return Refuse("Befehl fehlt. Erlaubt sind: trial, import, restore-firewall, restore-admin.");
         }
 
         if (args[0] is "--help" or "-h")
@@ -99,15 +105,17 @@ public static partial class CommandLine
             "trial" => CommandKind.Trial,
             "import" => CommandKind.Import,
             "restore-firewall" => CommandKind.RestoreFirewall,
+            "restore-admin" => CommandKind.RestoreAdmin,
             _ => (CommandKind?)null,
         };
         if (command is null)
         {
-            return Refuse($"Unbekannter Befehl \"{args[0]}\". Erlaubt sind: trial, import, restore-firewall.");
+            return Refuse($"Unbekannter Befehl \"{args[0]}\". Erlaubt sind: trial, import, restore-firewall, restore-admin.");
         }
 
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var vendorFactors = new List<VendorFactorAnswer>();
+        var clearTestData = false;
         var allowed = AllowedOptions[command.Value];
 
         for (var index = 1; index < args.Count; index++)
@@ -125,6 +133,17 @@ public static partial class CommandLine
                 return Refuse(IsKnownOption(name)
                     ? $"Option {name} gilt nicht für den Befehl {args[0]}."
                     : $"Unbekannte Option \"{name}\".");
+            }
+
+            if (name == "--clear-test-data")
+            {
+                if (equals >= 0)
+                {
+                    return Refuse("Option --clear-test-data braucht keinen Wert.");
+                }
+
+                clearTestData = true;
+                continue;
             }
 
             string value;
@@ -187,8 +206,8 @@ public static partial class CommandLine
         return command.Value switch
         {
             CommandKind.Help => new CommandLineResult(new CommandLineOptions(CommandKind.Help), null),
-            CommandKind.RestoreFirewall => ParseRestoreFirewall(values),
-            _ => ParseRun(command.Value, values, vendorFactors, now),
+            CommandKind.RestoreFirewall or CommandKind.RestoreAdmin => ParseRestore(command.Value, values),
+            _ => ParseRun(command.Value, values, vendorFactors, clearTestData, now),
         };
     }
 
@@ -196,6 +215,7 @@ public static partial class CommandLine
         CommandKind command,
         Dictionary<string, string> values,
         List<VendorFactorAnswer> vendorFactors,
+        bool clearTestData,
         DateTimeOffset now)
     {
         if (!values.TryGetValue("--backup", out var backup))
@@ -214,24 +234,25 @@ public static partial class CommandLine
                 Report: report,
                 AzureSqlServer: values.GetValueOrDefault("--azure-sql-server"),
                 ClientIp: values.GetValueOrDefault("--client-ip"),
-                VendorFactors: vendorFactors),
+                VendorFactors: vendorFactors,
+                ClearTestData: clearTestData),
             null);
     }
 
-    private static CommandLineResult ParseRestoreFirewall(Dictionary<string, string> values)
+    private static CommandLineResult ParseRestore(CommandKind command, Dictionary<string, string> values)
     {
         if (!values.TryGetValue("--snapshot", out var snapshot))
         {
-            return Refuse("--snapshot ist für restore-firewall erforderlich.");
+            return Refuse($"--snapshot ist für {CommandName(command)} erforderlich.");
         }
 
         if (!values.TryGetValue("--azure-sql-server", out var azureSqlServer))
         {
-            return Refuse("--azure-sql-server ist für restore-firewall erforderlich.");
+            return Refuse($"--azure-sql-server ist für {CommandName(command)} erforderlich.");
         }
 
         return new CommandLineResult(
-            new CommandLineOptions(CommandKind.RestoreFirewall, AzureSqlServer: azureSqlServer, Snapshot: snapshot),
+            new CommandLineOptions(command, AzureSqlServer: azureSqlServer, Snapshot: snapshot),
             null);
     }
 
@@ -266,6 +287,7 @@ public static partial class CommandLine
         CommandKind.Trial => "trial",
         CommandKind.Import => "import",
         CommandKind.RestoreFirewall => "restore-firewall",
+        CommandKind.RestoreAdmin => "restore-admin",
         _ => "help",
     };
 

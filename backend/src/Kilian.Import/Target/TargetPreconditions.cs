@@ -7,7 +7,8 @@ namespace Kilian.Import.Target;
 /// <summary>
 /// The checks of the target before anything is restored or written (research R5). In this order: no pending migrations;
 /// the login has the rights the import needs (FR-020a); the target is empty of the kinds listed in FR-019a. The first
-/// failing group ends the check. Each refusal is a German message; an empty list means the target may be used.
+/// failing group ends the check. With <c>--clear-test-data</c> the emptiness check is skipped (the data is deleted inside the
+/// import transaction) and the login additionally needs SELECT and DELETE on every table that is cleared. Each refusal is a German message; an empty list means the target may be used.
 /// Nothing is changed.
 /// </summary>
 public static class TargetPreconditions
@@ -53,11 +54,13 @@ public static class TargetPreconditions
     /// <param name="connectionString">The connection string of the target database.</param>
     /// <param name="cancellationToken">Cancels the checks.</param>
     /// <param name="configure">Configures every connection to the target (the Azure token callback); null for a local target.</param>
+    /// <param name="clearTestData"><c>--clear-test-data</c>: the target may contain data, but the login needs DELETE rights.</param>
     /// <returns>The refusals in German; empty when the target may be used.</returns>
     public static async Task<IReadOnlyList<string>> CheckAsync(
         string connectionString,
         CancellationToken cancellationToken = default,
-        Action<SqlConnection>? configure = null)
+        Action<SqlConnection>? configure = null,
+        bool clearTestData = false)
     {
         var pending = await PendingMigrationsAsync(connectionString, configure, cancellationToken);
         if (pending.Count > 0)
@@ -68,10 +71,15 @@ public static class TargetPreconditions
             ];
         }
 
-        var missingRights = await MissingRightsAsync(connectionString, configure, cancellationToken);
+        var missingRights = await MissingRightsAsync(connectionString, configure, clearTestData, cancellationToken);
         if (missingRights.Count > 0)
         {
             return [$"Dem Anmeldenamen fehlen Rechte: {string.Join(", ", missingRights)}."];
+        }
+
+        if (clearTestData)
+        {
+            return [];
         }
 
         var nonEmpty = await NonEmptyKindsAsync(connectionString, configure, cancellationToken);
@@ -98,7 +106,11 @@ public static class TargetPreconditions
         return pending.ToList();
     }
 
-    private static async Task<List<string>> MissingRightsAsync(string connectionString, Action<SqlConnection>? configure, CancellationToken cancellationToken)
+    private static async Task<List<string>> MissingRightsAsync(
+        string connectionString,
+        Action<SqlConnection>? configure,
+        bool clearTestData,
+        CancellationToken cancellationToken)
     {
         await using var connection = TargetConnection.Create(connectionString, configure);
         await connection.OpenAsync(cancellationToken);
@@ -111,6 +123,20 @@ public static class TargetPreconditions
                 if (!await HasPermissionAsync(connection, table, permission, cancellationToken))
                 {
                     missing.Add($"{permission} auf {table}");
+                }
+            }
+        }
+
+        if (clearTestData)
+        {
+            foreach (var table in TestDataCleaner.Tables)
+            {
+                foreach (var permission in new[] { "SELECT", "DELETE" })
+                {
+                    if (!await HasPermissionAsync(connection, table, permission, cancellationToken))
+                    {
+                        missing.Add($"{permission} auf {table}");
+                    }
                 }
             }
         }

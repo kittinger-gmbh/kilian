@@ -106,7 +106,48 @@ Start → Preconditions ─fail→ Refused (exit 2)
       → Checks ─refused --vendor-factor→ Refused (exit 2, nothing written)
       → Checks ─blocking→ Blocked (exit 1, nothing written, no question asked)
       → Questions ─no answer→ Aborted (exit 5)
-      → Write (one transaction) → Verify ─difference→ Rolled back (exit 3)
+      → Write (one transaction; with --clear-test-data the clearing of R17 comes first) → Verify ─difference→ Rolled back (exit 3)
       → Trial: roll back (exit 0) | Real: commit (exit 0)
-Always: stop the embedded SQL Server (the restored copy goes with the container); restore the firewall snapshot if one was taken (exit 4 if that fails).
+Always: stop the embedded SQL Server (the restored copy goes with the container); restore the Entra administrator snapshot (R16), then the firewall snapshot, if taken (exit 4 if either fails).
 ```
+
+## Snapshot files (production runs)
+
+Written next to the report, only with `--azure-sql-server`, and read only by the restore commands.
+They never hold a token, a secret or a connection string.
+
+- `<report>.firewall.json`: the firewall rules as they were before the run (name, start and end IP).
+- `<report>.admin.json` (R16): the server and the previous Entra administrator.
+
+```json
+{
+  "server": "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Sql/servers/<server>",
+  "savedAt": "2026-11-10T09:00:00Z",
+  "previousAdministrator": "none"
+}
+```
+
+When an administrator was set, `previousAdministrator` is an object instead:
+`{ "login": "<Anmeldename>", "objectId": "<Objekt-ID>", "principalType": "User" }`.
+
+## Test data clearing (R17)
+
+Only with `--clear-test-data`; the steps run in this order inside the write transaction, before the
+first write:
+
+| Step | Tables | Note |
+|---|---|---|
+| 1 | `StockMovementLineCounts`, `StockMovementLines`, `StockMovementLocations` | movement details first |
+| 2 | `StockEntries`, `HistoryEntries` | ledger and history |
+| 3 | `StockMovements` | |
+| 4 | `ArticleEans`, `Articles` | |
+| 5 | `Categories` | children before parents |
+| 6 | `Vendors` | |
+| 7 | `StockLocations` | |
+| 8 | `MovementReasons` where `FixedKind IS NULL` | the four fixed reasons stay |
+| 9 | `ProceedsAccounts`, `TaxRates` | |
+
+Any other app data table of the kilian model is added at the place its foreign keys require; a
+unit test checks that the list covers every table except `__EFMigrationsHistory`. Before the first
+write every cleared table must hold only the kept rows, otherwise the run ends with exit code 3 and a
+rollback.
