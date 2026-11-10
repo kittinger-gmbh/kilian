@@ -32,6 +32,11 @@ public static class ReportWriter
         var answers = report.Findings.Where(finding => finding.Severity == FindingSeverity.Answer).ToList();
         var warnings = report.Findings.Where(finding => finding.Severity == FindingSeverity.Warning).ToList();
 
+        if (report.ClearedTestData is not null)
+        {
+            AddSection(lines, "Vorhandene Testdaten im Ziel (--clear-test-data)", FormatCleared(report.ClearedTestData));
+        }
+
         AddSection(lines, $"Blockierend ({blocking.Count})", blocking.Select(FormatFinding));
         AddSection(lines, "Fragen und Antworten", answers.Select(FormatFinding));
         AddSection(lines, $"Warnung ({warnings.Count})", warnings.Select(FormatFinding));
@@ -85,6 +90,23 @@ public static class ReportWriter
 
         var subject = parts.Count == 0 ? string.Empty : string.Join(' ', parts) + ": ";
         return $"[{finding.Code}] {subject}{finding.Message}";
+    }
+
+    private static IEnumerable<string> FormatCleared(ClearedTestData cleared)
+    {
+        if (cleared.Kinds.Count == 0)
+        {
+            yield return "Das Ziel enthielt keine Daten.";
+            yield break;
+        }
+
+        yield return cleared.Committed
+            ? "Gelöscht vor der Übernahme:"
+            : "Nicht gelöscht (zurückgerollt); gelöscht worden wären:";
+        foreach (var kind in cleared.Kinds)
+        {
+            yield return $"  {kind.Kind}: {ReportFormat.Count(kind.Count)}";
+        }
     }
 
     private static IEnumerable<string> FormatCounts(IReadOnlyList<KindCount> counts)

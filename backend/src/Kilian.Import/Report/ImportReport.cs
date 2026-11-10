@@ -18,6 +18,16 @@ public sealed record MovementCounts(int Deliveries, int Transfers, int SalesCorr
 /// <param name="StockDeviations">Differences in the stock per article and location.</param>
 public sealed record Verification(IReadOnlyList<string> CountDeviations, IReadOnlyList<string> StockDeviations);
 
+/// <summary>Rows of one kind that <c>--clear-test-data</c> deletes from the target.</summary>
+/// <param name="Kind">The kind's German name, for example Artikel.</param>
+/// <param name="Count">How many rows the target had.</param>
+public sealed record ClearedKind(string Kind, int Count);
+
+/// <summary>What <c>--clear-test-data</c> found in the target before the import.</summary>
+/// <param name="Kinds">The kinds that had rows, with their counts; empty when the target had no data.</param>
+/// <param name="Committed">True when the deletion was committed (import); false when it was rolled back (trial or failure).</param>
+public sealed record ClearedTestData(IReadOnlyList<ClearedKind> Kinds, bool Committed);
+
 /// <summary>
 /// Everything the report shows for one run (contracts/cli.md, "Report"). It holds no connection string, token or password: the target
 /// is reduced to server and database by <see cref="ReportTarget.From"/>.
@@ -32,6 +42,7 @@ public sealed record Verification(IReadOnlyList<string> CountDeviations, IReadOn
 /// <param name="Counts">Counts per kind; empty when the run did not reach the write.</param>
 /// <param name="Movements">Movement classification counts; null when not computed.</param>
 /// <param name="Verification">The verification result; null when it did not run.</param>
+/// <param name="ClearedTestData">The data <c>--clear-test-data</c> removed or would have removed; null without the flag or before it ran.</param>
 public sealed record ImportReport(
     ImportMode Mode,
     DateTimeOffset Started,
@@ -42,4 +53,5 @@ public sealed record ImportReport(
     IReadOnlyList<Finding> Findings,
     IReadOnlyList<KindCount> Counts,
     MovementCounts? Movements,
-    Verification? Verification);
+    Verification? Verification,
+    ClearedTestData? ClearedTestData = null);

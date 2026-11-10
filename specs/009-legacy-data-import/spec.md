@@ -75,6 +75,11 @@ Data-quality findings that the import must handle (counts from this backup):
   refuses otherwise. For the run, the import saves the database server's network access rules,
   adds a rule for the machine it runs on, imports, and then restores the saved rules exactly.
 
+### Session 2026-11-10
+
+- Q: Which rights does the import need on the Azure SQL server besides the firewall rights? → A: The operator must be able to write the server's Microsoft Entra administrator. For the run the import makes the operator the Entra administrator, unless the operator already is one, and restores the previous administrator afterwards, the same way as the firewall rules.
+- Q: How are old test imports removed from a test database? → A: With the option `--clear-test-data` the import first deletes all app data of the target, inside the same write transaction and before the first write, and then imports as on an empty target. A trial rolls the deletion back. Without the option the target must be empty, as before; the option is never implied.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Import master data (Priority: P1)
@@ -179,6 +184,10 @@ report lists each finding from the Context section.
 4. **Given** a finished real import, **When** the maintainer opens the report, **Then** it ends
    with a check that compares, per location, the old stock with kilian's stock and per kind the
    old count with the imported count.
+5. **Given** a test database that holds data from an earlier import and the option
+   `--clear-test-data`, **When** the trial runs, **Then** the console warning lists the rows per
+   kind, the target is unchanged afterwards, and the report says that test data was cleared and
+   rolled back.
 
 ---
 
@@ -251,10 +260,26 @@ report lists each finding from the Context section.
 - **Locations "Reservierungen"** (holds goods put aside for customers): imported as a stock
   location.
 - **Target not empty**: the import refuses to run (trial mode too) and names the kinds that
-  already hold records; the maintainer removes them (or uses a fresh database) and runs again.
+  already hold records; the maintainer removes them (or uses a fresh database) and runs again, or
+  passes `--clear-test-data` (FR-019a).
 - **Backup from a different old-database version** (a table or column the import needs is
   missing): the import stops before changing anything and names what is missing.
-- **Same backup imported twice**: the second run is refused because kilian is no longer empty.
+- **Same backup imported twice**: the second run is refused because kilian is no longer empty,
+  unless `--clear-test-data` is given: then the first import is deleted and the backup is imported
+  again.
+- **`--clear-test-data` on a target with data**: before the first write every app data row of the
+  target is deleted, except the migration history and the four fixed movement reasons (FR-019a). A
+  trial rolls the deletion back; an import keeps it. The console warns with the number of rows per
+  kind before anything is deleted, and the report records that test data was cleared. Without the
+  option nothing is deleted.
+- **Operator already Entra administrator**: nothing is changed and no administrator snapshot is
+  written (FR-020c).
+- **Entra administrator is another person** (the usual case in production): the administrator is
+  saved in `<report>.admin.json`, replaced by the operator for the run and restored afterwards, also
+  after a failure or Ctrl+C. If the snapshot says "none", the operator is removed as administrator
+  again.
+- **Restoring the Entra administrator fails**: exit code 4, as for the firewall rules, with the
+  snapshot file and the `restore-admin` command named.
 
 Old movement rows (each moves an amount of one article from one place to another):
 
@@ -375,17 +400,37 @@ Old movement rows (each moves an amount of one article from one place to another
 
 - **FR-019a**: The import MUST refuse to run (trial included) while kilian contains any tax rate,
   proceeds account, vendor, category, article, stock location, stock movement or Admin-created
-  movement reason, and name the kinds that hold records.
+  movement reason, and name the kinds that hold records. The exception is the option
+  `--clear-test-data`: when it is given, the import first deletes all app data of the target, inside
+  the same write transaction and before the first write, and then imports as on an empty target. The
+  deletion covers every app data table in an order that respects the foreign keys, and keeps only the
+  migration history (`__EFMigrationsHistory`) and the four fixed movement reasons. The pending
+  migration check and the permission check still apply; the account must also be allowed to delete in
+  every table that is cleared. Before deleting anything the import MUST print a loud warning with the
+  number of rows per kind, and the report MUST record that test data was cleared. A trial rolls the
+  deletion back together with everything else, so SC-005 still holds. Without the option nothing is
+  deleted and the rule above applies unchanged.
 - **FR-020**: Before changing anything, the import MUST check that the backup contains the tables
   and columns it needs, and stop with a message naming what is missing otherwise.
 - **FR-020a**: The import MUST run with an account the operator provides and MUST check before
   changing anything that this account may read and write everything the import touches (and, for
-  a cloud database, change its network access rules); otherwise it refuses and names the missing
+  a cloud database, change its network access rules and its Entra administrator); otherwise it
+  refuses and names the missing
   permission.
 - **FR-020b**: When the target database only accepts connections from allowed networks, the
   import MUST save the current access rules, add a rule for the machine it runs on, and after the
   run restore exactly the saved rules — after success, failure, refusal or cancellation alike. If
   restoring fails, it MUST say so prominently and name how to restore them from the saved copy.
+- **FR-020c**: When the target is an Azure SQL server (`--azure-sql-server`), the import MUST, after
+  the sign-in and inside the firewall guard, read the server's current Microsoft Entra administrator.
+  Unless the operator already is the administrator, it MUST save the current one in a snapshot file
+  next to the report (`<report>.admin.json`: the previous administrator, or "none"), make the operator
+  the administrator, wait until the target accepts a connection with the operator's token, run, and
+  restore the previous administrator in a `finally`, after success, failure, refusal or cancellation
+  alike. Restoring "none" removes the administrator. If restoring fails, the import MUST say so
+  prominently, name the snapshot file and the `restore-admin` command, and exit with code 4. Setting
+  the administrator needs the rights named in FR-020a; if they are missing, the import refuses and
+  restores the firewall rule it added.
 - **FR-021**: After a real import, the import MUST compare per kind the old and imported counts
   and per location and article the old and new stock, and report every difference. Any stock
   difference MUST make the run fail (and so be undone, FR-003).

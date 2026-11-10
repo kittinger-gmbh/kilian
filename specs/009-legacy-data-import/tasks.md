@@ -31,7 +31,7 @@ description: "Task list for the legacy data import (Datenübernahme aus dem alte
 - History actor for every imported record and movement: `ActorId = "legacy-import"`, `ActorName = "Datenübernahme"` (constants in one place, T015).
 - Report and console texts are German and use the finding codes of [data-model.md](./data-model.md#checks) verbatim. Never print or write a connection string, token, password or old Windows user name (FR-007, FR-018).
 - Tests are written first and MUST fail for the right reason before the implementation task starts.
-- Shared files touched by several tasks (`backend/Kilian.slnx`, `backend/Directory.Packages.props`, `backend/src/Kilian.Import/ImportRun.cs`, `backend/src/Kilian.Import/Program.cs`, `backend/src/Kilian.Import/Checks/Checks.cs`, `backend/src/Kilian.Import/Report/ReportWriter.cs`, `backend/tests/Kilian.Import.Tests/Support/LegacyDatabaseBuilder.cs`): only one task at a time may edit them.
+- Shared files touched by several tasks (`backend/Kilian.slnx`, `backend/Directory.Packages.props`, `backend/src/Kilian.Import/ImportRun.cs`, `backend/src/Kilian.Import/Program.cs`, `backend/src/Kilian.Import/Checks/Checks.cs`, `backend/src/Kilian.Import/Report/ReportWriter.cs`, `backend/src/Kilian.Import/Cli/CommandLine.cs`, `backend/src/Kilian.Import/Azure/FirewallGuard.cs`, `backend/src/Kilian.Import/Target/TargetPreconditions.cs`, `backend/tests/Kilian.Import.Tests/Support/LegacyDatabaseBuilder.cs`): only one task at a time may edit them.
 
 ---
 
@@ -171,6 +171,27 @@ description: "Task list for the legacy data import (Datenübernahme aus dem alte
 
 ---
 
+## Phase 8: Entra administrator guard (FR-020c) and test data clearing (FR-019a, `--clear-test-data`)
+
+**Purpose**: The operator becomes the Entra administrator for the run and the previous one is restored (`restore-admin`, FR-020c, R16); `--clear-test-data` empties a test target inside the write transaction (FR-019a, R17). Added after the design of these features; the code tasks are pending, the documentation tasks are done.
+
+**Model**: As instructed by the maintainer for this phase, every code task is Sonnet and the documentation tasks are Haiku. CLAUDE.md defaults to Haiku for most tasks; if the maintainer wants that split here, the model of T061–T068 changes to Haiku.
+
+- [X] T059 Update the design documents for FR-020c and `--clear-test-data`: [spec.md](./spec.md) (FR-019a, FR-020a, FR-020c, edge cases, session 2026-11-10, acceptance scenario 5 of User Story 3), [plan.md](./plan.md), [research.md](./research.md) (R3, R5, R16, R17), [data-model.md](./data-model.md) (run state, snapshot files, clearing order), [contracts/cli.md](./contracts/cli.md) and [quickstart.md](./quickstart.md). — Model: Haiku
+- [X] T060 Update `backend/src/Kilian.Import/README.md`: target-empty rule with the exception, Entra administrator rights and section, `--clear-test-data` section, exit code 2 and 4 wording, `restore-admin` for exit code 4. — Model: Haiku
+- [X] T061 [P] Write failing unit tests `backend/tests/Kilian.Import.Tests/Azure/EntraAdminGuardTests.cs` against an in-memory `IArmEntraAdminStore` fake (research R16): the snapshot `<report>.admin.json` is written before any change and holds `"none"` or the previous administrator (login, object id, principal type); operator already administrator → no change and no snapshot; operator not administrator → set, wait until reachable with the token, run, restore in a `finally` after success, failure, blocking findings and cancellation; previous `none` → restore removes the administrator; a failing restore → exit code 4 which wins, console and report name the snapshot file and `restore-admin`; a refused set → exit code 2 "fehlende Berechtigung Microsoft.Sql/servers/administrators/write" and the firewall rule added before is restored; the administrator is restored before the firewall rules (nested guard). — Model: Sonnet
+- [X] T062 [P] Extend `backend/tests/Kilian.Import.Tests/Cli/CommandLineTests.cs` (T009) for `restore-admin --snapshot <file> --azure-sql-server <resource id>` (both required, refused without them) and for `--clear-test-data` (accepted by `trial` and `import`; refused with exit code 2 by `restore-firewall` and `restore-admin`). — Model: Sonnet
+- [X] T063 [P] Write failing integration tests `backend/tests/Kilian.Import.Tests/Integration/ClearTestDataTests.cs` (research R17): a target holding rows in every app table, including an Admin movement reason and a fixed reason → without the flag exit code 2 naming the kinds (behaviour unchanged); with the flag and `trial` → exit code 0, every table's row count unchanged after the rollback, report section "Testdaten gelöscht" with counts per kind; with the flag and `import` → exit code 0, only imported data present, the four fixed reasons present, the Admin reason and all old history entries gone, `__EFMigrationsHistory` unchanged; pending migrations still refused with the flag (exit code 2); an account without `DELETE` on one cleared table → exit code 2 naming the permission; a failure injected after the deletion → exit code 3 and everything restored; a unit test that the deletion list covers every table of the model except `__EFMigrationsHistory`. — Model: Sonnet
+- [X] T064 [P] Extend `backend/tests/Kilian.Import.Tests/Report/ReportWriterTests.cs` (T018): the section "Testdaten gelöscht" appears only with the flag, between the run data and "Blockierend", with counts per kind and the trial rollback note; the Entra administrator line appears only with `--azure-sql-server`; the outcome text for exit code 4 names the snapshot file. — Model: Sonnet
+- [X] T065 Implement `backend/src/Kilian.Import/Azure/ArmEntraAdminStore.cs` (`ServerAzureADAdministrator` get, set and delete with `Azure.ResourceManager.Sql`; the operator's object id from the sign-in token) and `backend/src/Kilian.Import/Azure/AdministratorGuard.cs` (snapshot `<report>.admin.json` as in research R16, set, reachability wait with the firewall guard's probing, restore, German console texts of [contracts/cli.md](./contracts/cli.md#interaction)) until T061 passes; nest it inside `backend/src/Kilian.Import/Azure/FirewallGuard.cs` so the administrator is restored before the firewall rules. — Model: Sonnet
+- [X] T066 Implement the `restore-admin` command in `backend/src/Kilian.Import/Cli/CommandLine.cs` and `backend/src/Kilian.Import/Program.cs` (same rules as `restore-firewall`: device code sign-in, exit code 2 when refused, exit code 4 when the restore fails) and the `--clear-test-data` flag (accepted by `trial` and `import` only) until T062 passes. — Model: Sonnet
+- [X] T067 Implement `backend/src/Kilian.Import/Target/TestDataCleaner.cs` (row counts per kind for the warning; the ordered, foreign-key-safe deletion of research R17 as one constant list; keeps `__EFMigrationsHistory` and the fixed reasons; the post-check before the first write) and wire it into `backend/src/Kilian.Import/ImportRun.cs` inside the write transaction before the first write. In `backend/src/Kilian.Import/Target/TargetPreconditions.cs` skip the emptiness check when the flag is given and require `DELETE` on every cleared table. Console warning text per [contracts/cli.md](./contracts/cli.md#interaction). Until T063 passes. — Model: Sonnet
+- [X] T068 Extend `backend/src/Kilian.Import/Report/ReportWriter.cs` and `backend/src/Kilian.Import/ImportRun.cs` with the "Testdaten gelöscht" section, the Entra administrator run-data line and the outcome text for a failed restore (exit code 4), until T064 passes. — Model: Sonnet
+- [ ] T069 Manual check (no Azure in CI, as T055): with an Entra account that may write the server's administrators, run the Azure **trial** with `--azure-sql-server` against a non-production test server: one sign-in, "Entra-Administrator gesetzt auf …", then "Entra-Administrator wiederhergestellt"; the server's administrator equals the snapshot afterwards; target unchanged. Then once with `--clear-test-data` on that test server only. Record the outcome and the run time in the PR description. — Model: Haiku
+- [ ] T070 Re-run the gates of T058 for the Phase 8 changes (format, build, `dotnet test backend` with `KILIAN_TEST_SQL`, vulnerable-package scan, import image build, frontend and e2e suites per CLAUDE.md); `git status` shows no build output, snapshot, report or `.bak`; record any escalation (Haiku to Sonnet) in the PR description. — Model: Haiku
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies
@@ -182,6 +203,9 @@ description: "Task list for the legacy data import (Datenübernahme aus dem alte
 - **US3 (T048–T050)**: after US2 (the report must cover every finding and the stock check).
 - **Production access (T051–T055)**: after Foundational; independent of US1–US3 except the wiring in T054 (`Program.cs`), so it can run in parallel with US1/US2 by a second worker; T055 after everything else.
 - **Polish (T056–T058)**: last.
+- **Phase 8 (T059–T070)**: after Phase 6 (T054 nests the administrator guard inside the firewall
+  guard) and Phase 5 (`ImportRun`). T059–T060 are done. T061–T064 in parallel; T065 after T061; T066
+  after T062; T067 after T063; T068 after T064 and T067; T069 after T065–T068; T070 last.
 
 ### Parallel opportunities
 

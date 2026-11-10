@@ -18,10 +18,23 @@ public static class Program
         Verwendung: kilian-import <Befehl> [Optionen]
 
         Befehle:
-          trial                                 Vollständiger Lauf, danach Rollback. Ändert nichts im Ziel.
-          import                                Vollständiger Lauf, Commit bei Erfolg.
+          trial --backup <Datei> [--report <Datei>] [--vendor-factor "Name=Faktor"]... [--clear-test-data]
+                [--azure-sql-server <Ressourcen-ID> [--client-ip <IP>]]
+                                                Vollständiger Lauf, danach Rollback. Ändert nichts im Ziel.
+          import (dieselben Optionen)           Vollständiger Lauf, Commit bei Erfolg.
           restore-firewall --snapshot <Datei> --azure-sql-server <Ressourcen-ID>
                                                 Stellt die Firewall-Regeln aus einer Snapshot-Datei wieder her.
+          restore-admin --snapshot <Datei> --azure-sql-server <Ressourcen-ID>
+                                                Stellt den Entra-Administrator des Servers aus einer Snapshot-Datei wieder her.
+
+        Optionen:
+          --clear-test-data                     Löscht vor dem Schreiben ALLE vorhandenen Daten im Ziel (Artikel, Lieferanten,
+                                                Bewegungen, Inventuren usw.; nicht die Migrationshistorie und die festen
+                                                Bewegungsgründe) in derselben Transaktion. Ersetzt die Prüfung "Ziel ist leer".
+                                                Im Probelauf wird das Löschen zurückgerollt. Das Konto braucht DELETE-Rechte.
+          --azure-sql-server                    Meldet sich an Azure an, öffnet die Firewall für die eigene IP und macht das
+                                                angemeldete Konto für die Dauer des Laufs zum Entra-Administrator des Servers.
+                                                Beides wird danach zurückgesetzt.
         """;
 
     /// <summary>
@@ -62,6 +75,11 @@ public static class Program
                 return await AzureImport.RestoreFirewallAsync(options, Console.Out, cancellation.Token);
             }
 
+            if (options.Command == CommandKind.RestoreAdmin)
+            {
+                return await AzureImport.RestoreAdminAsync(options, Console.Out, cancellation.Token);
+            }
+
             var target = Environment.GetEnvironmentVariable(TargetVariable);
             if (string.IsNullOrWhiteSpace(target))
             {
@@ -73,7 +91,7 @@ public static class Program
             async Task<int> Execute(Action<SqlConnection>? configure, CancellationToken ct)
             {
                 var setup = new ImportRunSetup(
-                    new ImportRunOptions(mode, options.Backup!, options.Report!, options.VendorFactors),
+                    new ImportRunOptions(mode, options.Backup!, options.Report!, options.VendorFactors, options.ClearTestData),
                     async token =>
                     {
                         embedded = await EmbeddedSqlServer.StartAsync(token);

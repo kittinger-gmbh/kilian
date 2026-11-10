@@ -27,16 +27,27 @@ podman run --rm -it -v <folder with the backup>:/import -e KILIAN_IMPORT_TARGET 
 | `trial` | Full run, then rollback. Changes nothing in the target (SC-005). |
 | `import` | Full run, commit on success. |
 | `restore-firewall --snapshot <file> --azure-sql-server <resource id>` | Restores Azure SQL firewall rules from a snapshot file written by an earlier run (manual recovery, FR-020b). |
+| `restore-admin --snapshot <file> --azure-sql-server <resource id>` | Restores the Microsoft Entra administrator of the Azure SQL server from a snapshot file written by an earlier run (manual recovery, FR-020c). |
 
 ## Options (`trial`, `import`)
 
 | Option | Required | Meaning |
 |---|---|---|
 | `--backup <path>` | yes | Path of the `.bak` inside the container, e.g. `/import/KILIAN.bak`. |
-| `--report <file>` | no | Report path; default `kilian-import-<yyyyMMdd-HHmmss>.txt` in the backup's folder (so it lands in the mounted folder). The firewall snapshot is written next to it as `<report>.firewall.json`. |
-| `--azure-sql-server <resource id>` | no | ARM id of the target Azure SQL server (`/subscriptions/…/resourceGroups/…/providers/Microsoft.Sql/servers/…`). Enables device code sign-in and the firewall guard (R3). Omit for local targets. |
+| `--report <file>` | no | Report path; default `kilian-import-<yyyyMMdd-HHmmss>.txt` in the backup's folder (so it lands in the mounted folder). The firewall snapshot and the Entra administrator snapshot are written next to it as `<report>.firewall.json` and `<report>.admin.json`. |
+| `--azure-sql-server <resource id>` | no | ARM id of the target Azure SQL server (`/subscriptions/…/resourceGroups/…/providers/Microsoft.Sql/servers/…`). Enables device code sign-in, the firewall guard (R3) and the Entra administrator guard (R16). Omit for local targets. |
 | `--client-ip <ip>` | no | IP for the temporary firewall rule; default: detected from SQL error 40615. |
 | `--vendor-factor "<name>=<factor>"` | no, repeatable | Pre-given answer for a vendor merge with differing factors; name compared ignoring case; factor must be one of the merged vendors' factors. |
+| `--clear-test-data` | no | Deletes all app data of the target before the import writes, then imports as on an empty target (FR-019a, R17). Accepted by `trial` and `import` only. Without it the target must be empty. Destroys data: use it on test databases only. |
+
+Example, repeated trial against a test database that holds data from an earlier run:
+
+```bash
+podman run --rm -it --network kilian-net -v ~/kilian-import:/import -e KILIAN_IMPORT_TARGET kilian-import trial --backup /import/KILIAN.bak --clear-test-data
+```
+
+The option is refused (exit code 2) by `restore-firewall` and `restore-admin`. A trial rolls the
+deletion back; an `import` keeps it.
 
 ## Options (`restore-firewall`)
 
@@ -44,6 +55,17 @@ podman run --rm -it -v <folder with the backup>:/import -e KILIAN_IMPORT_TARGET 
 |---|---|---|
 | `--snapshot <path>` | yes | The snapshot file of the run, `<report>.firewall.json`. |
 | `--azure-sql-server <resource id>` | yes | The same ARM id as the run. Without it the command is refused (exit code 2). It signs in with a device code, like a run. |
+
+## Options (`restore-admin`)
+
+| Option | Required | Meaning |
+|---|---|---|
+| `--snapshot <path>` | yes | The snapshot file of the run, `<report>.admin.json`. |
+| `--azure-sql-server <resource id>` | yes | The same ARM id as the run. Without it the command is refused (exit code 2). It signs in with a device code, like a run. |
+
+Sets the saved administrator again, or removes the administrator when the snapshot says `"none"`
+(FR-020c). Any other option, including `--clear-test-data`, is refused (exit code 2). Exit codes: 0,
+2 and 4, as in the table below.
 
 ## Environment
 
@@ -81,6 +103,26 @@ process lists) and never printed (FR-007).
     given, the run ends with exit code 3 and no rule is added.
   - The rules are restored after every run that added one, also after blocking findings,
     failures and Ctrl+C ("Firewall-Regeln wiederhergestellt").
+- Entra administrator guard (`--azure-sql-server`, FR-020c, R16), after the firewall rule:
+  - If the operator already is the administrator, nothing changes and no snapshot is written:
+    "Entra-Administrator bereits gesetzt, keine Änderung nötig".
+  - Otherwise the snapshot `<report>.admin.json` is written first, then the operator is set:
+    "Entra-Administrator gesetzt auf …". The console waits until the target accepts the operator's
+    connection ("Warte, bis das Ziel mit dem neuen Administrator erreichbar ist (bis zu 5 Minuten)…").
+    If it stays unreachable, the run is refused (exit code 2) and both guards restore.
+  - After the run, whatever happened, the previous administrator is restored: "Entra-Administrator
+    wiederhergestellt". If the snapshot says `"none"`, the administrator is removed: "Entra-Administrator
+    entfernt".
+  - Without the right to write the administrator: exit code 2 with "fehlende Berechtigung
+    Microsoft.Sql/servers/administrators/write"; the firewall rule added before is restored.
+- Test data clearing (`--clear-test-data`, FR-019a, R17): before the first write the console prints
+  one warning block, for example:
+
+  ```text
+  WARNUNG: --clear-test-data löscht alle App-Daten der Zieldatenbank, bevor geschrieben wird.
+  Zeilen je Art (vor dem Löschen): Artikel 9086, Lieferanten 118, Kategorien 62, …
+  Mit "import" nicht rückgängig zu machen; mit "trial" wird das Löschen zurückgerollt.
+  ```
 - Progress: one line per phase with counts; Ctrl+C cancels, rolls back, stops the embedded SQL
   Server and restores the firewall.
 
@@ -90,9 +132,9 @@ process lists) and never printed (FR-007).
 |---|---|
 | 0 | Trial finished (rolled back) or import committed; verification passed. |
 | 1 | Blocking findings; nothing written. |
-| 2 | Precondition refused: target not empty, pending migrations, missing permission, backup lacks a table/column, invalid arguments. |
-| 3 | Failure during restore, write or verification, or an unreachable target without a firewall block; rolled back. A failed rule creation is restored from the snapshot first. |
-| 4 | Firewall restore failed — the console and report say so first and name the snapshot file and the `restore-firewall` command. Takes precedence over every other code. |
+| 2 | Precondition refused: target not empty (not when `--clear-test-data` is given), pending migrations, missing permission (also `administrators/write`), backup lacks a table/column, invalid arguments, `--clear-test-data` given to a restore command. |
+| 3 | Failure during restore, clearing, write or verification, or an unreachable target without a firewall block; rolled back. A failed rule creation is restored from the snapshot first. |
+| 4 | Restore of the firewall rules or of the Entra administrator failed — the console and report say so first and name the snapshot file and the `restore-firewall` or `restore-admin` command. Takes precedence over every other code. |
 | 5 | Cancelled, or a required answer could not be asked. |
 
 ## Report
@@ -104,6 +146,11 @@ KILIAN Datenübernahme – Probelauf | Übernahme
 Start / Ende / Ergebnis
 Sicherung: KILIAN.bak (Name only)
 Ziel: <server> / <database>
+Entra-Administrator: vorher <Anmeldename> | keiner; wiederhergestellt   (nur mit --azure-sql-server)
+Testdaten: gelöscht, siehe unten   (nur mit --clear-test-data; bei trial zurückgerollt)
+
+== Testdaten gelöscht (nur mit --clear-test-data) ==
+<Art>  <Zeilen vor dem Löschen>
 
 == Blockierend (n) ==
 [articleNoVendor] Artikel 1234 "Dekoherz gelb" (EAN 4009079495324): kein Lieferant
@@ -139,6 +186,7 @@ The `Ergebnis` line holds one of these outcomes:
 | "Abgelehnt: <reason>" | 2 |
 | "Fehlgeschlagen (zurückgerollt): <reason>" | 3 |
 | "Abgebrochen" (also when the vendor question is not answered) | 5 |
+| "Wiederherstellung fehlgeschlagen: <snapshot file>" (firewall or Entra administrator) | 4 |
 
 Every finding line starts with its code (data-model "Checks"), then old id(s), name and value, so
 the list can be searched and worked through in the old system. The report never contains

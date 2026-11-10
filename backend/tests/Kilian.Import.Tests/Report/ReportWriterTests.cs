@@ -97,6 +97,45 @@ public sealed class ReportWriterTests
         Assert.Contains("Sicherung: KILIAN.bak", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void WithoutClearTestDataThereIsNoSection()
+    {
+        Assert.DoesNotContain("Testdaten", ReportWriter.Render(FullReport()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ClearedTestDataListsTheKindsWithCountsBeforeTheFindings()
+    {
+        var report = FullReport() with
+        {
+            ClearedTestData = new ClearedTestData([new ClearedKind("Artikel", 1234), new ClearedKind("Lieferanten", 3)], Committed: true),
+        };
+
+        var output = ReportWriter.Render(report);
+
+        Assert.Contains("== Vorhandene Testdaten im Ziel (--clear-test-data) ==\nGelöscht vor der Übernahme:\n  Artikel: 1.234\n  Lieferanten: 3\n", output, StringComparison.Ordinal);
+        Assert.True(
+            output.IndexOf("Vorhandene Testdaten", StringComparison.Ordinal) < output.IndexOf("== Blockierend", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ClearedTestDataThatWasRolledBackSaysSo()
+    {
+        var report = FullReport() with { ClearedTestData = new ClearedTestData([new ClearedKind("Artikel", 5)], Committed: false) };
+
+        var output = ReportWriter.Render(report);
+
+        Assert.Contains("Nicht gelöscht (zurückgerollt); gelöscht worden wären:\n  Artikel: 5\n", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ClearTestDataOnAnEmptyTargetSaysThereWasNothing()
+    {
+        var report = FullReport() with { ClearedTestData = new ClearedTestData([], Committed: true) };
+
+        Assert.Contains("Das Ziel enthielt keine Daten.", ReportWriter.Render(report), StringComparison.Ordinal);
+    }
+
     private static int FindIndex(IReadOnlyList<string> lines, string text) =>
         lines.Select((line, index) => (line, index)).First(item => item.line == text).index;
 

@@ -45,6 +45,18 @@ Expected: `podman run --rm kilian-import --help` prints the commands of
    podman run --rm -it --network kilian-net -v ~/kilian-import:/import -e KILIAN_IMPORT_TARGET kilian-import trial --backup /import/KILIAN.bak
    ```
 
+To repeat a trial against a database that already holds data from an earlier run, add
+`--clear-test-data`. The target does not have to be empty then, but the option deletes every app data
+row of the target. Use it on a test database only:
+
+```bash
+podman run --rm -it --network kilian-net -v ~/kilian-import:/import -e KILIAN_IMPORT_TARGET kilian-import trial --backup /import/KILIAN.bak --clear-test-data
+```
+
+The console prints a warning with the rows per kind; the report says that test data was cleared. A
+trial rolls the deletion back too, so the data is still there afterwards. An `import` with the option
+deletes it for good.
+
 Expected with the 9 November 2026 sample backup: exit code 1 and a report whose "Blockierend"
 section lists 295 `articleInParentCategory`, 21 `articleNoVendor`, 27 `articleNoCategory`,
 26 `articleNoName`, 29 `articleNoSellingPrice`, 61 `eanInvalid` and 4 `eanShared` findings (an
@@ -68,7 +80,9 @@ Then run the same command with `import` instead of `trial` against the local dat
 
 Prerequisites (operator's responsibility, FR-020a): an Entra account that is a database user with
 read/write on the kilian tables and read on `__EFMigrationsHistory`, and that may read and write the
-SQL server's firewall rules (for example "SQL Server Contributor" on the server).
+SQL server's firewall rules and its Microsoft Entra administrator (for example "SQL Server Contributor"
+on the server). For the run the tool makes the account the administrator, unless it already is one, and
+restores the previous administrator afterwards.
 
 ```bash
 export KILIAN_IMPORT_TARGET="Server=tcp:<server>.database.windows.net;Database=<db>;Encrypt=True"
@@ -83,12 +97,18 @@ then "Warte, bis die Firewall-Regel wirksam ist (bis zu 5 Minuten)…" and at th
 "Firewall-Regeln wiederhergestellt"; exit code 0 ("Probelauf beendet (zurückgerollt)"); the app shows
 no imported data afterwards; `<report>.firewall.json` exists and the server's firewall rules equal it.
 If the account already reaches the server, no rule is added: the console says "Firewall: Zugriff
-besteht bereits, keine Regel nötig" and no snapshot is written. Measure the time against SC-004.
+besteht bereits, keine Regel nötig" and no snapshot is written. The Entra administrator follows the same
+pattern: the console shows "Entra-Administrator gesetzt auf …" and, after the run, "Entra-Administrator
+wiederhergestellt"; `<report>.admin.json` holds the previous administrator (or "none"). If the account
+already is the administrator, the console says "Entra-Administrator bereits gesetzt, keine Änderung nötig"
+and no snapshot is written. Measure the time against SC-004.
 Then run the same command with `import` at the switch-over.
 
-If the run ends with exit code 4, restore the rules first. The command needs the same
+If the run ends with exit code 4, restore the Entra administrator and the firewall rules first, with the
+snapshot files named on the console and in the report (skip a line whose file does not exist). The command needs the same
 `--azure-sql-server` resource ID as the run and signs in again:
 
 ```bash
+podman run --rm -it -v ~/kilian-import:/import kilian-import restore-admin --snapshot /import/<report>.admin.json --azure-sql-server <resource id>
 podman run --rm -it -v ~/kilian-import:/import kilian-import restore-firewall --snapshot /import/<report>.firewall.json --azure-sql-server <resource id>
 ```

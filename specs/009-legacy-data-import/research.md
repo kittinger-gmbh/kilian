@@ -64,7 +64,8 @@ into a throwaway `azure-sql-edge` container. The backup was taken on SQL Server 
   ("Client with IP address '…' is not allowed"), so no third-party IP service is called.
 - **Permission check** (before any change): ARM — list firewall rules (read) and the caller's
   ability to write them is proven by creating the rule; a refusal is reported as
-  "missing permission Microsoft.Sql/servers/firewallRules/write". SQL —
+  "missing permission Microsoft.Sql/servers/firewallRules/write"; the Entra administrator is covered
+  by R16. SQL —
   `HAS_PERMS_BY_NAME` for `SELECT`, `INSERT`, `UPDATE` on every table written and `SELECT` on
   `__EFMigrationsHistory`; `VIEW DEFINITION` is not needed.
 - **Rationale**: Matches the maintainer's decision; no new Azure resource, no permanent widening of
@@ -93,7 +94,8 @@ into a throwaway `azure-sql-edge` container. The backup was taken on SQL Server 
   (`GetPendingMigrationsAsync` is empty; the operator starts the app once against the database
   first); (2) the target is **empty** (FR-019a): no rows in `TaxRates`, `ProceedsAccounts`, `Vendors`,
   `Categories`, `Articles`, `StockLocations`, `StockMovements`, and no `MovementReasons` with
-  `FixedKind IS NULL`; (3) permissions (R3); (4) the restored backup has every table and column of
+  `FixedKind IS NULL` (not checked with `--clear-test-data`, R17); (3) permissions (R3; R16 and R17 add
+  the administrator and `DELETE` rights); (4) the restored backup has every table and column of
   [the legacy schema](./data-model.md#legacy-schema-read) (FR-020).
 - **Rationale**: Each refusal names what is wrong and changes nothing (exit code 2).
 
@@ -237,3 +239,65 @@ into a throwaway `azure-sql-edge` container. The backup was taken on SQL Server 
   (quickstart step "Azure trial").
 - **Rationale**: Principle I; the sample backup is business data and never enters the repository
   (spec Assumptions).
+
+## R16 Entra administrator guard (FR-020c)
+
+- **Decision**: Only with `--azure-sql-server`, after the device code sign-in and inside the firewall
+  guard (R3), the tool:
+  1. reads the server's current Microsoft Entra administrator with `Azure.ResourceManager.Sql`
+     (`ServerAzureADAdministrator`) and the operator's object id from the sign-in token;
+  2. if the operator already is the administrator, changes nothing and writes no snapshot (console:
+     "Entra-Administrator bereits gesetzt, keine Änderung nötig");
+  3. otherwise writes the snapshot `<report>.admin.json` before any change. Its field
+     `previousAdministrator` is either `"none"` or the previous administrator's login name, object id
+     and principal type (`User`, `Group` or `Application`). It holds no token, secret or connection
+     string;
+  4. sets the operator as administrator and waits until the target accepts a connection with the
+     operator's token, probing like the firewall guard (every 15 seconds, at most 20 times). If it
+     stays unreachable, the run is refused (exit code 2) and both guards restore;
+  5. runs the import (R4) and in a `finally`, also on failure, refusal or cancellation, restores the
+     previous administrator from the snapshot: it is set again, or removed when the snapshot says
+     `"none"`.
+  The administrator guard is nested inside the firewall guard, so the administrator is restored
+  first and the firewall rules after it. `restore-admin --snapshot <file> --azure-sql-server <resource
+  id>` repeats the restore by hand, as `restore-firewall` does.
+- **Rights**: write on `Microsoft.Sql/servers/administrators` (for example "SQL Server Contributor"),
+  in addition to the firewall rights (FR-020a). The write right cannot be proven without making the
+  change, so a refused set is reported as exit code 2 "fehlende Berechtigung
+  Microsoft.Sql/servers/administrators/write"; the firewall rule added before is restored.
+- **Restore failure**: exit code 4 (as for the firewall, R3), printed with the snapshot path and the
+  `restore-admin` command. Exit code 4 takes precedence over every other code.
+- **Rationale**: Azure SQL has one Entra administrator per server, and the tool connects with the
+  operator's own identity (R3). The change is the same kind of temporary, snapshotted change as the
+  firewall rule, so the decision of R3 holds, and the server returns to its previous state within
+  the run.
+- **Alternatives considered**: The maintainer as permanent Entra administrator (permanent widening).
+  Setting the administrator by hand before the run (its restore is then a manual step too). A SQL
+  login as administrator (the production server only accepts Entra sign-in).
+
+## R17 Clearing test data (`--clear-test-data`, FR-019a)
+
+- **Decision**: With `--clear-test-data` (accepted by `trial` and `import` only) the target need not
+  be empty. Inside the write transaction (R4), before the first write, `TestDataClearing`:
+  1. counts the rows of every table it clears, prints the warning with the counts per kind (console
+     and report), and records that test data was cleared;
+  2. deletes the rows in foreign-key order, dependents first: movement lines, line counts and
+     locations, stock entries, history entries, stock movements, article EANs, articles, categories
+     (children before parents), vendors, proceeds accounts, tax rates, stock locations, and movement
+     reasons with `FixedKind IS NULL`. The list is one constant in the code; a unit test checks that
+     it covers every table of the kilian model except `__EFMigrationsHistory`, so a new table cannot be
+     forgotten;
+  3. keeps `__EFMigrationsHistory` and the four movement reasons with a `FixedKind`;
+  4. checks before the first write that every cleared table holds only the kept rows; a mismatch
+     ends the run with exit code 3 and a rollback.
+  The pending-migration check and the permission check (R5) still apply. `DELETE` is required on
+  every cleared table, which includes all written tables. A trial rolls the deletion back with
+  everything else (R4, SC-005). There is no interactive confirmation: the option is explicit and the
+  warning is printed before the deletion.
+- **Rationale**: Test databases are imported again and again during trials. Putting the deletion into
+  the same transaction keeps the trial guarantee without a second code path, and the option keeps the
+  default (target must be empty) unchanged.
+- **Alternatives considered**: `TRUNCATE` (fails on tables that a foreign key references). Dropping
+  and recreating the database (needs database-creation rights that a database user does not have on
+  Azure SQL, and loses the migrated schema and its permissions). A separate `reset` command (a second
+  destructive entry point; the option on `trial` and `import` was requested).

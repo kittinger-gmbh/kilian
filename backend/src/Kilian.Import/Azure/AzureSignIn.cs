@@ -45,6 +45,18 @@ public static class AzureSignIn
         };
     }
 
+    /// <summary>
+    /// Gives the signed-in user (login, object id, tenant) from the claims of the SQL token, or null when the token carries no usable
+    /// identity (for example a service principal without a user principal name).
+    /// </summary>
+    /// <param name="credential">The signed-in credential.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    public static async Task<EntraAdmin?> GetSignedInUserAsync(TokenCredential credential, CancellationToken cancellationToken)
+    {
+        var token = await credential.GetTokenAsync(new TokenRequestContext([SqlScope]), cancellationToken);
+        return EntraIdentity.FromToken(token.Token);
+    }
+
     /// <summary>Creates the Azure Resource Manager client for the firewall rules.</summary>
     /// <param name="credential">The signed-in credential.</param>
     public static ArmClient CreateArmClient(TokenCredential credential) => new(credential);

@@ -142,6 +142,83 @@ public sealed class CommandLineTests
     }
 
     [Fact]
+    public void RestoreAdminRequiresSnapshotAndServer()
+    {
+        var missingSnapshot = CommandLine.Parse(
+            ["restore-admin", "--azure-sql-server", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Sql/servers/kilian"],
+            Now);
+        var missingServer = CommandLine.Parse(["restore-admin", "--snapshot", "/import/KILIAN.admin.json"], Now);
+
+        Assert.Null(missingSnapshot.Options);
+        Assert.Contains("--snapshot", missingSnapshot.Error);
+        Assert.Contains("restore-admin", missingSnapshot.Error);
+        Assert.Null(missingServer.Options);
+        Assert.Contains("--azure-sql-server", missingServer.Error);
+    }
+
+    [Fact]
+    public void RestoreAdminWithBothOptionsParses()
+    {
+        var result = CommandLine.Parse(
+            [
+                "restore-admin",
+                "--snapshot", "/import/KILIAN.admin.json",
+                "--azure-sql-server", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Sql/servers/kilian",
+            ],
+            Now);
+
+        Assert.Null(result.Error);
+        Assert.Equal(CommandKind.RestoreAdmin, result.Options!.Command);
+        Assert.Equal("/import/KILIAN.admin.json", result.Options.Snapshot);
+        Assert.StartsWith("/subscriptions/", result.Options.AzureSqlServer, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("trial")]
+    [InlineData("import")]
+    public void ClearTestDataIsAFlagWithoutValue(string command)
+    {
+        var withFlag = CommandLine.Parse([command, "--backup", "/import/KILIAN.bak", "--clear-test-data"], Now);
+        var flagFirst = CommandLine.Parse([command, "--clear-test-data", "--backup", "/import/KILIAN.bak"], Now);
+        var withoutFlag = CommandLine.Parse([command, "--backup", "/import/KILIAN.bak"], Now);
+
+        Assert.Null(withFlag.Error);
+        Assert.True(withFlag.Options!.ClearTestData);
+        Assert.Equal("/import/KILIAN.bak", withFlag.Options.Backup);
+        Assert.True(flagFirst.Options!.ClearTestData);
+        Assert.False(withoutFlag.Options!.ClearTestData);
+    }
+
+    [Fact]
+    public void ClearTestDataWithAValueIsRefused()
+    {
+        var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--clear-test-data=ja"], Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.Contains("--clear-test-data", result.Error);
+    }
+
+    [Theory]
+    [InlineData("restore-firewall")]
+    [InlineData("restore-admin")]
+    public void ClearTestDataIsRefusedForTheRestoreCommands(string command)
+    {
+        var result = CommandLine.Parse(
+            [
+                command,
+                "--snapshot", "/import/x.json",
+                "--azure-sql-server", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Sql/servers/kilian",
+                "--clear-test-data",
+            ],
+            Now);
+
+        Assert.Null(result.Options);
+        Assert.Equal(ExitCodes.Precondition, result.ExitCode);
+        Assert.Contains("gilt nicht für den Befehl", result.Error);
+    }
+
+    [Fact]
     public void OptionOfAnotherCommandIsRefused()
     {
         var result = CommandLine.Parse(["trial", "--backup", "/import/KILIAN.bak", "--snapshot", "/import/x.json"], Now);

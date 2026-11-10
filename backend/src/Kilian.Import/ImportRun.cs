@@ -17,6 +17,9 @@ public static class ImportPhases
     /// <summary>Target checks: migrations, rights, empty target.</summary>
     public const string Preconditions = "preconditions";
 
+    /// <summary>Deletion of the existing data (<c>--clear-test-data</c>), inside the transaction.</summary>
+    public const string Clear = "clear";
+
     /// <summary>Restore of the backup on the staging server.</summary>
     public const string Restore = "restore";
 
@@ -41,11 +44,13 @@ public static class ImportPhases
 /// <param name="BackupPath">The path of the <c>.bak</c> as the staging server sees it.</param>
 /// <param name="ReportPath">The report file to write.</param>
 /// <param name="VendorFactors">Pre-given answers for vendor merges with differing factors.</param>
+/// <param name="ClearTestData"><c>--clear-test-data</c>: delete all existing data in the write transaction instead of requiring an empty target.</param>
 public sealed record ImportRunOptions(
     ImportMode Mode,
     string BackupPath,
     string ReportPath,
-    IReadOnlyList<VendorFactorAnswer> VendorFactors);
+    IReadOnlyList<VendorFactorAnswer> VendorFactors,
+    bool ClearTestData = false);
 
 /// <summary>
 /// Everything a run needs. The staging provider is called only after the target checks passed, so the embedded SQL Server is
@@ -151,7 +156,8 @@ public static class ImportRun
                     findings.All,
                     state.Counts,
                     state.Movements,
-                    state.Verification),
+                    state.Verification,
+                    state.Cleared),
                 options.ReportPath,
                 CancellationToken.None);
         }
@@ -177,7 +183,7 @@ public static class ImportRun
         var options = setup.Options;
 
         Progress(setup, 1, "Prüfe das Ziel");
-        var refusals = await TargetPreconditions.CheckAsync(setup.TargetConnectionString, cancellationToken, setup.ConfigureTargetConnection);
+        var refusals = await TargetPreconditions.CheckAsync(setup.TargetConnectionString, cancellationToken, setup.ConfigureTargetConnection, options.ClearTestData);
         if (refusals.Count > 0)
         {
             foreach (var refusal in refusals)
@@ -257,6 +263,15 @@ public static class ImportRun
         await using var context = new KilianDbContext(dbOptions);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
+        if (options.ClearTestData)
+        {
+            var existing = await TestDataCleaner.CountAsync(context, cancellationToken);
+            state.Cleared = new ClearedTestData(existing, Committed: false);
+            setup.Console.WriteLine(ClearWarning(existing, options.Mode));
+            await TestDataCleaner.ClearAsync(context, cancellationToken);
+            await AfterPhaseAsync(setup, ImportPhases.Clear, context);
+        }
+
         var importedAt = DateTimeOffset.UtcNow;
         await MasterDataWriter.WriteAsync(plan, context, importedAt, cancellationToken);
         await MovementWriter.WriteAsync(plan, movements.Movements, context, importedAt, cancellationToken);
@@ -279,6 +294,11 @@ public static class ImportRun
         {
             Progress(setup, 8, "Schließe die Übernahme ab");
             await transaction.CommitAsync(cancellationToken);
+            if (state.Cleared is not null)
+            {
+                state.Cleared = state.Cleared with { Committed = true };
+            }
+
             return (ExitCodes.Ok, "Übernahme abgeschlossen");
         }
 
@@ -294,6 +314,18 @@ public static class ImportRun
         SalesCorrections: rows.Count(row => row.Kind == MovementRowKind.Correction && row.Reason == MovementReasonKey.Sale),
         LegacyCorrections: rows.Count(row => row.Kind == MovementRowKind.Correction && row.Reason == MovementReasonKey.LegacyCorrection),
         Skipped: rows.Count(row => row.Kind == MovementRowKind.Skipped));
+
+    /// <summary>The loud warning of <c>--clear-test-data</c>, with the number of rows per kind.</summary>
+    private static string ClearWarning(IReadOnlyList<ClearedKind> existing, ImportMode mode)
+    {
+        var what = existing.Count == 0
+            ? "Das Ziel enthält keine Daten."
+            : string.Join(", ", existing.Select(kind => $"{kind.Kind} {ReportFormat.Count(kind.Count)}"));
+        var consequence = mode == ImportMode.Import
+            ? "Sie werden mit der Übernahme endgültig gelöscht."
+            : "Im Probelauf wird das zurückgerollt.";
+        return $"ACHTUNG: --clear-test-data löscht alle vorhandenen Daten im Ziel: {what}. {consequence}";
+    }
 
     private static void Progress(ImportRunSetup setup, int step, string text) =>
         setup.Console.WriteLine($"[{step}/8] {text} …");
@@ -340,5 +372,7 @@ public static class ImportRun
         public MovementCounts? Movements { get; set; }
 
         public Verification? Verification { get; set; }
+
+        public ClearedTestData? Cleared { get; set; }
     }
 }
