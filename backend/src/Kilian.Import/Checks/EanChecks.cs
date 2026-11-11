@@ -50,7 +50,8 @@ public static class EanChecks
                     [article.OldId],
                     TextCleaner.Clean(article.Name).Text,
                     raw,
-                    Reason(result.Error)));
+                    Reason(result.Error),
+                    ArticleLevel: true));
                 continue;
             }
 
@@ -77,7 +78,8 @@ public static class EanChecks
                     list.Select(article => article.OldId).ToList(),
                     null,
                     ean,
-                    $"Die EAN steht auf Artikeln, die nicht zusammengeführt werden: {articleList}."));
+                    $"Die EAN steht auf Artikeln, die nicht zusammengeführt werden: {articleList}.",
+                    ArticleLevel: true));
             }
         }
     }

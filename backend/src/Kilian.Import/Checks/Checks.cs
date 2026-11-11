@@ -225,23 +225,23 @@ public static class Checks
 
         if (article.BuyingPrice is > PriceMaximum)
         {
-            findings.Add(OutOfRange(article.OldId, name, "Einkaufspreis", Money(article.BuyingPrice.Value), $"liegt über {Money(PriceMaximum)}."));
+            findings.Add(ArticleOutOfRange(article.OldId, name, "Einkaufspreis", Money(article.BuyingPrice.Value), $"liegt über {Money(PriceMaximum)}."));
         }
 
         if (article.SellingPrice is > PriceMaximum)
         {
-            findings.Add(OutOfRange(article.OldId, name, "Verkaufspreis", Money(article.SellingPrice.Value), $"liegt über {Money(PriceMaximum)}."));
+            findings.Add(ArticleOutOfRange(article.OldId, name, "Verkaufspreis", Money(article.SellingPrice.Value), $"liegt über {Money(PriceMaximum)}."));
         }
 
         if (name is { Length: > Article.NameMaxLength })
         {
-            findings.Add(OutOfRange(article.OldId, name, "Bezeichnung", null, $"hat mehr als {Article.NameMaxLength} Zeichen."));
+            findings.Add(ArticleOutOfRange(article.OldId, name, "Bezeichnung", null, $"hat mehr als {Article.NameMaxLength} Zeichen."));
         }
 
         var manufacturerNumber = article.ManufacturerNumber?.Trim();
         if (manufacturerNumber is { Length: > Article.ManufacturerNumberMaxLength })
         {
-            findings.Add(OutOfRange(
+            findings.Add(ArticleOutOfRange(
                 article.OldId,
                 name,
                 "Herstellernummer",
@@ -251,7 +251,10 @@ public static class Checks
     }
 
     private static void Add(Findings findings, string code, LegacyArticle article, string? name, string? ean, string message) =>
-        findings.Add(new Finding(FindingSeverity.Blocking, code, [article.OldId], name, ean, message));
+        findings.Add(new Finding(FindingSeverity.Blocking, code, [article.OldId], name, ean, message, ArticleLevel: true));
+
+    private static Finding ArticleOutOfRange(int oldId, string? name, string field, string? value, string reason) =>
+        OutOfRange(oldId, name, field, value, reason) with { ArticleLevel = true };
 
     private static Finding OutOfRange(int oldId, string? name, string field, string? value, string reason) =>
         new(FindingSeverity.Blocking, "valueOutOfRange", [oldId], name, value, $"Feld \"{field}\" {reason}");

@@ -18,7 +18,7 @@ public static class Program
         Verwendung: kilian-import <Befehl> [Optionen]
 
         Befehle:
-          trial --backup <Datei> [--report <Datei>] [--vendor-factor "Name=Faktor"]... [--clear-test-data]
+          trial --backup <Datei> [--report <Datei>] [--vendor-factor "Name=Faktor"]... [--clear-test-data] [--skip-blocked-articles]
                 [--azure-sql-server <Ressourcen-ID> [--client-ip <IP>]]
                                                 Vollständiger Lauf, danach Rollback. Ändert nichts im Ziel.
           import (dieselben Optionen)           Vollständiger Lauf, Commit bei Erfolg.
@@ -32,6 +32,9 @@ public static class Program
                                                 Bewegungen, Inventuren usw.; nicht die Migrationshistorie und die festen
                                                 Bewegungsgründe) in derselben Transaktion. Ersetzt die Prüfung "Ziel ist leer".
                                                 Im Probelauf wird das Löschen zurückgerollt. Das Konto braucht DELETE-Rechte.
+          --skip-blocked-articles               Lässt Artikel mit blockierenden Befunden weg (samt ihren Lagerbewegungen) und übernimmt
+                                                den Rest. Die weggelassenen Artikel stehen im Bericht unter "Übersprungen".
+                                                Blockierende Befunde zu Lieferanten, Kategorien oder Bewegungen halten den Lauf weiter an.
           --azure-sql-server                    Meldet sich an Azure an, öffnet die Firewall für die eigene IP und macht das
                                                 angemeldete Konto für die Dauer des Laufs zum Entra-Administrator des Servers.
                                                 Beides wird danach zurückgesetzt.
@@ -91,7 +94,7 @@ public static class Program
             async Task<int> Execute(Action<SqlConnection>? configure, CancellationToken ct)
             {
                 var setup = new ImportRunSetup(
-                    new ImportRunOptions(mode, options.Backup!, options.Report!, options.VendorFactors, options.ClearTestData),
+                    new ImportRunOptions(mode, options.Backup!, options.Report!, options.VendorFactors, options.ClearTestData, options.SkipBlockedArticles),
                     async token =>
                     {
                         embedded = await EmbeddedSqlServer.StartAsync(token);

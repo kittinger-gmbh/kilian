@@ -29,6 +29,7 @@ public static class ReportWriter
         };
 
         var blocking = report.Findings.Where(finding => finding.Severity == FindingSeverity.Blocking).ToList();
+        var skipped = report.Findings.Where(finding => finding.Severity == FindingSeverity.Skipped).ToList();
         var answers = report.Findings.Where(finding => finding.Severity == FindingSeverity.Answer).ToList();
         var warnings = report.Findings.Where(finding => finding.Severity == FindingSeverity.Warning).ToList();
 
@@ -38,6 +39,12 @@ public static class ReportWriter
         }
 
         AddSection(lines, $"Blockierend ({blocking.Count})", blocking.Select(FormatFinding));
+        if (skipped.Count > 0)
+        {
+            var articles = skipped.SelectMany(finding => finding.OldIds).Distinct().Count();
+            AddSection(lines, $"Übersprungen (--skip-blocked-articles): {articles} Artikel, nicht übernommen", skipped.Select(FormatFinding));
+        }
+
         AddSection(lines, "Fragen und Antworten", answers.Select(FormatFinding));
         AddSection(lines, $"Warnung ({warnings.Count})", warnings.Select(FormatFinding));
         AddSection(lines, "Zahlen", FormatCounts(report.Counts));

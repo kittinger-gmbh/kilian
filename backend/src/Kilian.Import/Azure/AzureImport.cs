@@ -48,6 +48,10 @@ public static class AzureImport
         var credential = AzureSignIn.CreateCredential(console);
         void Configure(SqlConnection connection) => AzureSignIn.ConfigureSql(connection, credential);
 
+        // Sign in before the first connection: inside OpenAsync the device code would have to be entered within the connect timeout.
+        // The credential caches the token, so the connections below get it at once.
+        await AzureSignIn.GetSignedInUserAsync(credential, cancellationToken);
+
         var report = options.Report!;
 
         // The signed-in user becomes the Entra administrator for the run (inside the firewall rule, so the administrator is restored
@@ -63,7 +67,7 @@ public static class AzureImport
 
         if (probe.Number != FirewallBlockedError && options.ClientIp is null)
         {
-            await console.WriteLineAsync("Das Ziel ist nicht erreichbar (Fehler " + probe.Number + "). Prüfe Server, Datenbank und Anmeldung.");
+            await console.WriteLineAsync("Das Ziel ist nicht erreichbar (Fehler " + probe.Number + ": " + probe.Message + "). Prüfe Server, Datenbank und Anmeldung.");
             return ExitCodes.Failure;
         }
 
@@ -84,14 +88,23 @@ public static class AzureImport
             async ct =>
             {
                 await console.WriteLineAsync("Warte, bis die Firewall-Regel wirksam ist (bis zu 5 Minuten)…");
+                SqlException? last = null;
                 var reachable = await WaitUntilAsync(
-                    async token => await ProbeAsync(target, Configure, token) is null,
+                    async token =>
+                    {
+                        // Any answer other than the firewall refusal (40615) or a connection that does not come up (number 0) means the
+                        // rule works: a login failure is expected here, because the signed-in user becomes administrator only afterwards.
+                        last = await ProbeAsync(target, Configure, token);
+                        return last is null || (last.Number != FirewallBlockedError && last.Number != 0);
+                    },
                     WaitAttempts,
                     WaitInterval,
-                    ct);
+                    ct,
+                    (attempt, max) => console.WriteLine($"      Versuch {attempt} von {max} …"));
                 if (!reachable)
                 {
-                    await console.WriteLineAsync("Das Ziel ist auch nach dem Anlegen der Firewall-Regel nicht erreichbar.");
+                    await console.WriteLineAsync(
+                        "Das Ziel ist auch nach dem Anlegen der Firewall-Regel nicht erreichbar (Fehler " + last?.Number + ": " + last?.Message + ").");
                     return ExitCodes.Precondition;
                 }
 
@@ -133,7 +146,8 @@ public static class AzureImport
                     async token => await ProbeAdminAsync(target, configure, token),
                     AdminWaitAttempts,
                     WaitInterval,
-                    ct);
+                    ct,
+                    (attempt, max) => console.WriteLine($"      Versuch {attempt} von {max} …"));
                 if (!effective)
                 {
                     await console.WriteLineAsync("Das Ziel ist auch nach dem Setzen des Entra-Administrators nicht mit voller Berechtigung erreichbar.");
@@ -173,14 +187,17 @@ public static class AzureImport
     /// <param name="attempts">The maximum number of calls.</param>
     /// <param name="interval">The pause between two calls.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <param name="onAttempt">Called before each call with the attempt number and the maximum, to show progress; null for none.</param>
     public static async Task<bool> WaitUntilAsync(
         Func<CancellationToken, Task<bool>> probe,
         int attempts,
         TimeSpan interval,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<int, int>? onAttempt = null)
     {
         for (var attempt = 1; attempt <= attempts; attempt++)
         {
+            onAttempt?.Invoke(attempt, attempts);
             if (await probe(cancellationToken))
             {
                 return true;

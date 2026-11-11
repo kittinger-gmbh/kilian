@@ -39,6 +39,7 @@ podman run --rm -it -v <folder with the backup>:/import -e KILIAN_IMPORT_TARGET 
 | `--client-ip <ip>` | no | IP for the temporary firewall rule; default: detected from SQL error 40615. |
 | `--vendor-factor "<name>=<factor>"` | no, repeatable | Pre-given answer for a vendor merge with differing factors; name compared ignoring case; factor must be one of the merged vendors' factors. |
 | `--clear-test-data` | no | Deletes all app data of the target before the import writes, then imports as on an empty target (FR-019a, R17). Accepted by `trial` and `import` only. Without it the target must be empty. Destroys data: use it on test databases only. |
+| `--skip-blocked-articles` | no | Leaves out every old article with an article-level blocking finding (article rules, invalid EAN, EAN shared by articles that are not merged, article values out of range), together with its movement rows and stocktake prices, and imports the rest, so an import is possible while the data is still being fixed. Blocking findings about vendors, categories, places or movements still stop the run. The skipped articles are listed in the report under "Übersprungen" and the outcome names their number. Accepted by `trial` and `import` only. |
 
 Example, repeated trial against a test database that holds data from an earlier run:
 

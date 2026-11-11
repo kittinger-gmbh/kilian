@@ -189,6 +189,37 @@ public sealed class CommandLineTests
         Assert.False(withoutFlag.Options!.ClearTestData);
     }
 
+    [Theory]
+    [InlineData("trial")]
+    [InlineData("import")]
+    public void SkipBlockedArticlesIsAFlagWithoutValue(string command)
+    {
+        var withFlag = CommandLine.Parse([command, "--backup", "/import/KILIAN.bak", "--skip-blocked-articles"], Now);
+        var withoutFlag = CommandLine.Parse([command, "--backup", "/import/KILIAN.bak"], Now);
+        var withValue = CommandLine.Parse([command, "--backup", "/import/KILIAN.bak", "--skip-blocked-articles=ja"], Now);
+
+        Assert.True(withFlag.Options!.SkipBlockedArticles);
+        Assert.False(withoutFlag.Options!.SkipBlockedArticles);
+        Assert.Null(withValue.Options);
+        Assert.Contains("--skip-blocked-articles", withValue.Error);
+    }
+
+    [Fact]
+    public void SkipBlockedArticlesIsRefusedForTheRestoreCommands()
+    {
+        var result = CommandLine.Parse(
+            [
+                "restore-admin",
+                "--snapshot", "/import/x.json",
+                "--azure-sql-server", "/subscriptions/s/resourceGroups/r/providers/Microsoft.Sql/servers/kilian",
+                "--skip-blocked-articles",
+            ],
+            Now);
+
+        Assert.Null(result.Options);
+        Assert.Contains("gilt nicht für den Befehl", result.Error);
+    }
+
     [Fact]
     public void ClearTestDataWithAValueIsRefused()
     {

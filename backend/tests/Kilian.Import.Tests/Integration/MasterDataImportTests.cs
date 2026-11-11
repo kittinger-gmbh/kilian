@@ -62,6 +62,8 @@ public sealed class MasterDataImportTests
 
         Assert.Equal(ExitCodes.Ok, run.Result.ExitCode);
         Assert.Contains("Übernahme abgeschlossen", run.Report, StringComparison.Ordinal);
+        Assert.Matches(@"\[4/8\] Prüfe die alten Daten … \(nach \d+:\d\d\)", run.Console);
+        Assert.Contains("schreibe 12 Artikel", run.Console, StringComparison.Ordinal);
         Assert.Contains("[buyingPriceDerived]", run.Report, StringComparison.Ordinal);
         Assert.DoesNotContain("Chris", run.Report, StringComparison.Ordinal);
 
@@ -130,6 +132,56 @@ public sealed class MasterDataImportTests
         Assert.Equal(
             vendors.Select(vendor => vendor.Id).Order(),
             history.Where(entry => entry.EntityType == HistoryEntityType.Vendor).Select(entry => entry.EntityId).Order());
+    }
+
+    [Fact]
+    public async Task SkipBlockedArticlesImportsTheRestAndListsTheSkippedOnes()
+    {
+        await using var target = await TargetDatabase.CreateAsync();
+        await using var source = await LegacyDatabaseBuilder.CreateAsync();
+        source.Clean()
+            .Article(107, "Ohne Preis", 1, 2, 5m, 0m)
+            .Article(108, "EAN falsch", 1, 2, 5m, 9m, "4012345678900");
+        var backup = await source.BackupAsync();
+        using var folder = new TempFolder();
+
+        var blocked = await RunAsync(target.ConnectionString, backup, folder, ImportMode.Import);
+        var run = await RunAsync(target.ConnectionString, backup, folder, ImportMode.Import, skipBlockedArticles: true);
+
+        Assert.Equal(ExitCodes.Blocked, blocked.Result.ExitCode);
+        Assert.Equal(ExitCodes.Ok, run.Result.ExitCode);
+        Assert.Contains("2 Artikel mit blockierenden Befunden übersprungen", run.Report, StringComparison.Ordinal);
+        Assert.Contains("== Blockierend (0) ==", run.Report, StringComparison.Ordinal);
+        Assert.Contains("== Übersprungen (--skip-blocked-articles): 2 Artikel, nicht übernommen ==", run.Report, StringComparison.Ordinal);
+        Assert.Contains("[articleNoSellingPrice] Nr. 107", run.Report, StringComparison.Ordinal);
+        Assert.Contains("[eanInvalid] Nr. 108", run.Report, StringComparison.Ordinal);
+
+        await using var context = target.CreateContext();
+        var names = await context.Articles.Select(article => article.Name).ToListAsync();
+        Assert.Equal(ExpectedArticles.Length, names.Count);
+        Assert.DoesNotContain("Ohne Preis", names);
+        Assert.DoesNotContain("EAN falsch", names);
+    }
+
+    [Fact]
+    public async Task SkipBlockedArticlesStillStopsOnBlockingFindingsThatAreNotArticleFindings()
+    {
+        await using var target = await TargetDatabase.CreateAsync();
+        await using var source = await LegacyDatabaseBuilder.CreateAsync();
+        source.Clean()
+            .Vendor(9, "Faktor", 0.5m)
+            .Article(103, "Faktorartikel", 9, 2, 5m, 9m)
+            .Article(107, "Ohne Preis", 1, 2, 5m, 0m);
+        var backup = await source.BackupAsync();
+        using var folder = new TempFolder();
+        var before = await RowCountsAsync(target.ConnectionString);
+
+        var run = await RunAsync(target.ConnectionString, backup, folder, ImportMode.Import, skipBlockedArticles: true);
+
+        Assert.Equal(ExitCodes.Blocked, run.Result.ExitCode);
+        Assert.Contains("[valueOutOfRange]", run.Report, StringComparison.Ordinal);
+        Assert.Contains("[articleNoSellingPrice] Nr. 107", run.Report, StringComparison.Ordinal);
+        Assert.Equal(before, await RowCountsAsync(target.ConnectionString));
     }
 
     [Fact]

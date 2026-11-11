@@ -136,6 +136,31 @@ public sealed class ReportWriterTests
         Assert.Contains("Das Ziel enthielt keine Daten.", ReportWriter.Render(report), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SkippedArticlesGetTheirOwnSectionWithTheArticleCount()
+    {
+        var report = FullReport() with
+        {
+            Findings =
+            [
+                new Finding(FindingSeverity.Skipped, "eanInvalid", [322], "Teelicht", "2099999000276", "Prüfziffer", ArticleLevel: true),
+                new Finding(FindingSeverity.Skipped, "articleNoSellingPrice", [322], "Teelicht", null, "Preis fehlt", ArticleLevel: true),
+            ],
+        };
+
+        var output = ReportWriter.Render(report);
+
+        Assert.Contains("== Übersprungen (--skip-blocked-articles): 1 Artikel, nicht übernommen ==", output, StringComparison.Ordinal);
+        Assert.Contains("[eanInvalid] Nr. 322 \"Teelicht\" (2099999000276): Prüfziffer", output, StringComparison.Ordinal);
+        Assert.Contains("== Blockierend (0) ==", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutSkippedFindingsThereIsNoSkippedSection()
+    {
+        Assert.DoesNotContain("Übersprungen", ReportWriter.Render(FullReport()), StringComparison.Ordinal);
+    }
+
     private static int FindIndex(IReadOnlyList<string> lines, string text) =>
         lines.Select((line, index) => (line, index)).First(item => item.line == text).index;
 

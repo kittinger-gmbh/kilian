@@ -37,6 +37,7 @@ public sealed record VendorFactorAnswer(string Name, decimal Factor);
 /// <param name="VendorFactors">Pre-given vendor factor answers, in the order given.</param>
 /// <param name="Snapshot">Snapshot file (<c>restore-firewall</c>, <c>restore-admin</c>).</param>
 /// <param name="ClearTestData"><c>--clear-test-data</c> (<c>trial</c>, <c>import</c>): delete all existing data in the target instead of requiring it to be empty.</param>
+/// <param name="SkipBlockedArticles"><c>--skip-blocked-articles</c> (<c>trial</c>, <c>import</c>): leave out articles with blocking findings instead of stopping the run.</param>
 public sealed record CommandLineOptions(
     CommandKind Command,
     string? Backup = null,
@@ -45,7 +46,8 @@ public sealed record CommandLineOptions(
     string? ClientIp = null,
     IReadOnlyList<VendorFactorAnswer>? VendorFactors = null,
     string? Snapshot = null,
-    bool ClearTestData = false)
+    bool ClearTestData = false,
+    bool SkipBlockedArticles = false)
 {
     /// <summary>The vendor factor answers; never null.</summary>
     public IReadOnlyList<VendorFactorAnswer> VendorFactors { get; init; } = VendorFactors ?? [];
@@ -71,8 +73,8 @@ public static partial class CommandLine
     private static readonly IReadOnlyDictionary<CommandKind, string[]> AllowedOptions = new Dictionary<CommandKind, string[]>
     {
         [CommandKind.Help] = [],
-        [CommandKind.Trial] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor", "--clear-test-data"],
-        [CommandKind.Import] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor", "--clear-test-data"],
+        [CommandKind.Trial] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor", "--clear-test-data", "--skip-blocked-articles"],
+        [CommandKind.Import] = ["--backup", "--report", "--azure-sql-server", "--client-ip", "--vendor-factor", "--clear-test-data", "--skip-blocked-articles"],
         [CommandKind.RestoreFirewall] = ["--snapshot", "--azure-sql-server"],
         [CommandKind.RestoreAdmin] = ["--snapshot", "--azure-sql-server"],
     };
@@ -116,6 +118,7 @@ public static partial class CommandLine
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var vendorFactors = new List<VendorFactorAnswer>();
         var clearTestData = false;
+        var skipBlockedArticles = false;
         var allowed = AllowedOptions[command.Value];
 
         for (var index = 1; index < args.Count; index++)
@@ -143,6 +146,17 @@ public static partial class CommandLine
                 }
 
                 clearTestData = true;
+                continue;
+            }
+
+            if (name == "--skip-blocked-articles")
+            {
+                if (equals >= 0)
+                {
+                    return Refuse("Option --skip-blocked-articles braucht keinen Wert.");
+                }
+
+                skipBlockedArticles = true;
                 continue;
             }
 
@@ -198,16 +212,16 @@ public static partial class CommandLine
         }
 
         if (values.TryGetValue("--azure-sql-server", out var azureSqlServer)
-            && !azureSqlServer.StartsWith("/subscriptions/", StringComparison.OrdinalIgnoreCase))
+            && !ServerIdPattern().IsMatch(azureSqlServer))
         {
-            return Refuse("--azure-sql-server erwartet die Resource-ID des Servers (/subscriptions/…/providers/Microsoft.Sql/servers/…).");
+            return Refuse("--azure-sql-server erwartet die Resource-ID des Servers, ohne /databases/… (/subscriptions/…/providers/Microsoft.Sql/servers/<server>).");
         }
 
         return command.Value switch
         {
             CommandKind.Help => new CommandLineResult(new CommandLineOptions(CommandKind.Help), null),
             CommandKind.RestoreFirewall or CommandKind.RestoreAdmin => ParseRestore(command.Value, values),
-            _ => ParseRun(command.Value, values, vendorFactors, clearTestData, now),
+            _ => ParseRun(command.Value, values, vendorFactors, clearTestData, skipBlockedArticles, now),
         };
     }
 
@@ -216,6 +230,7 @@ public static partial class CommandLine
         Dictionary<string, string> values,
         List<VendorFactorAnswer> vendorFactors,
         bool clearTestData,
+        bool skipBlockedArticles,
         DateTimeOffset now)
     {
         if (!values.TryGetValue("--backup", out var backup))
@@ -235,7 +250,8 @@ public static partial class CommandLine
                 AzureSqlServer: values.GetValueOrDefault("--azure-sql-server"),
                 ClientIp: values.GetValueOrDefault("--client-ip"),
                 VendorFactors: vendorFactors,
-                ClearTestData: clearTestData),
+                ClearTestData: clearTestData,
+                SkipBlockedArticles: skipBlockedArticles),
             null);
     }
 
@@ -298,4 +314,7 @@ public static partial class CommandLine
 
     [GeneratedRegex(@"(?i)\b(server|data source|password|pwd|user id|initial catalog|database)\s*=")]
     private static partial Regex ConnectionKeyword();
+
+    [GeneratedRegex(@"(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\.Sql/servers/[^/]+/?$")]
+    private static partial Regex ServerIdPattern();
 }
