@@ -164,8 +164,8 @@ through `EffectiveAt` as any other movement.
 and hyphens removed) is a valid EAN with the existing `Ean` validator (`frontend` port). Valid → lookup; one active
 article → add; deactivated → error; none → error with "Erweiterte Suche". Not a valid EAN → open `ArticleSearchDialog`
 with a new `initial.q` (the input) that runs the search immediately, and a new `pickActiveOnly` prop that disables the pick
-button for deactivated rows. The list query's free text `q` (today: name, or EAN digits) also matches the manufacturer
-number (`OR a.ManufacturerNumber LIKE %q%`), so one field finds both; this also benefits the article list toolbar.
+button for deactivated rows. Only a valid EAN is a direct hit; the dialog's text search stays as it is (no manufacturer-number
+matching), and nothing is added without the User choosing a row, even for a single result.
 
 **Rationale**: No new endpoint; scan path is one PK seek (005 R10), satisfying SC-001.
 

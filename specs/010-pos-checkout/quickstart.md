@@ -8,8 +8,7 @@ No Azure change is needed: the migration `AddPointOfSale` runs at startup.
 
 Prerequisite data (as Admin): tax rates 20 % and 10 %; proceeds accounts 4020 "Erlöse 20 %" (20 %) and 4010 "Erlöse 10 %"
 (10 %); categories "Kerzen" (4020) and "Bücher" (4010); location "Laden" (active) and "Lager" (active); articles
-"Stumpenkerze rot" (Kerzen, VK 9,90 €, EAN 4006381333931, stock 1 in "Laden"), "Duftkerze" (Kerzen, VK 20,00 €, manufacturer
-number "DK-1", no EAN), "Kochbuch" (Bücher, VK 10,00 €, EAN 9783161484100), and one deactivated article "Altware" with EAN
+"Stumpenkerze rot" (Kerzen, VK 9,90 €, EAN 4006381333931, stock 1 in "Laden"), "Duftkerze" (Kerzen, VK 20,00 €, no EAN), "Kochbuch" (Bücher, VK 10,00 €, EAN 9783161484100), and one deactivated article "Altware" with EAN
 4012345678901.
 
 ## Automated checks
@@ -36,8 +35,8 @@ As User unless stated. The clock is the shop's (Europe/Vienna). Each maps to the
    Kassa sind nur 100,00 €."
 5. **Sale (US1)**: scan `4006381333931` twice → one line, count 2; scan `9783161484100`; set Kochbuch count to 1,5 → 15,00 €;
    tap "−" on Stumpenkerze twice → 1, then −1 marked "Rücknahme" (0 skipped); tap "+" twice → 1, then 2; line discount 1,00 € on
-   Stumpenkerze → 18,80 €. Scan `4012345678901` → "Altware ist deaktiviert …", nothing added. Type "dk-1" + Enter → search
-   dialog with Duftkerze; choose it. Total 53,80 €. "Bezahlen" → quick selects "Passend", "100 €"; tap "100 €" → "Rückgeld
+   Stumpenkerze → 18,80 €. Scan `4012345678901` → "Altware ist deaktiviert …", nothing added. Type "Duft" + Enter → search
+   dialog prefilled with "Duft" listing Duftkerze, nothing added yet; choose it. Total 53,80 €. "Bezahlen" → quick selects "Passend", "100 €"; tap "100 €" → "Rückgeld
    46,20 €"; enter 50 → "kleiner als die Summe", button disabled; tap "Passend"; "Verkauf abschließen" → "Verkauf 2 über
    53,80 € abgeschlossen.", basket empty. Stock of Stumpenkerze rot at "Laden" is −1. "Lagerbewegungen" lists a "Verkauf"
    movement linking to "Verkauf 2 (Kassa 1)"; it offers no "Stornieren".

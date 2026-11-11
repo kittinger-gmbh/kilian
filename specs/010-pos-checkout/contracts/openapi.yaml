@@ -21,8 +21,7 @@ info:
     (`taxRateId: notAllowed` when sent) and answers `accountNumber: outOfRange` for other numbers; `deleteProceedsAccount`
     409 `inUse` counts registers and sale lines; `createCategory` / `updateCategory` answer `accountId: accountKind` for an
     asset account; `setStockLocationActive` (deactivate) answers 409 `usedByRegisters`; `listStockMovements` accepts
-    `type=sale`; `revertStockMovement` answers 409 `notRevertable` for sale movements; `listArticles` `q` also matches the
-    manufacturer number; `deleteArticle`, `deleteTaxRate` 409 when sale lines refer to them.
+    `type=sale`; `revertStockMovement` answers 409 `notRevertable` for sale movements; `deleteArticle`, `deleteTaxRate` 409 when sale lines refer to them.
 
     Permissions (research R1): register master data `registers.view` / `registers.manage`; every `/api/pos/...` operation
     `pos.sell` (reads also need `registers.view`). No token → 401, missing permission → 403.

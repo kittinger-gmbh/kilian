@@ -119,7 +119,7 @@ backend/src/Kilian.Api/
 ├── ProceedsAccounts/                  # range 2000–2999 / 4000–4999, kind, tax rate only for proceeds, ?kind=, inUse by registers
 ├── Categories/                        # accept only proceeds accounts (invalid kind → accountKind)
 ├── StockLocations/                    # deactivate → 409 usedByRegisters
-├── Articles/                          # q also matches manufacturer number; delete guard covers sale lines
+├── Articles/                          # delete guard covers sale lines
 ├── Stock/
 │   ├── StockMovement.cs               # MovementType.Sale = 4
 │   ├── MovementQuery.cs, MovementResponse.cs   # type=sale; registerTransaction link
