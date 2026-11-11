@@ -112,7 +112,7 @@ public sealed class DraftLifecycleTests : IClassFixture<KilianFactory>
             "WHERE i.object_id = OBJECT_ID('StockMovements') AND c.name = 'Number'");
         var listIndex = await _api.Scalar<int>(
             "SELECT COUNT(*) FROM sys.indexes i WHERE i.object_id = OBJECT_ID('StockMovements') AND i.name = 'IX_StockMovements_Status_EffectiveAt_Id' " +
-            "AND (SELECT COUNT(*) FROM sys.index_columns ic WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id) = 3");
+            "AND (SELECT COUNT(*) FROM sys.index_columns ic WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0) = 3");
 
         Assert.Equal(0, numberIndexes);
         Assert.Equal(1, listIndex);

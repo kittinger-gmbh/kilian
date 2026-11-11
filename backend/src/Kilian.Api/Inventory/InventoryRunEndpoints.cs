@@ -280,21 +280,30 @@ public static class InventoryRunEndpoints
         bool passed,
         CancellationToken cancellationToken)
     {
-        // Stock at min(now, Stichzeitpunkt) (research R2): before the cutoff every ledger row counts (nothing is effective in the future).
-        var stockQuery = db.StockEntries.AsNoTracking().Where(e => e.LocationId == run.LocationId);
+        // Stock at min(now, Stichzeitpunkt) (research R2): before the cutoff every ledger row counts (nothing is effective in the future), so
+        // the maintained per-location sums of the indexed view are enough; from the cutoff on the ledger rows before it are summed.
+        List<StockSum> stock;
         if (passed)
         {
             var cutoff = run.CutoffAt;
-            stockQuery = stockQuery.Where(e => e.EffectiveAt < cutoff);
+            stock = (await db.StockEntries.AsNoTracking()
+                    .Where(e => e.LocationId == run.LocationId && e.EffectiveAt < cutoff)
+                    .GroupBy(e => e.ArticleId)
+                    .Select(g => new { ArticleId = g.Key, Stock = g.Sum(e => e.Delta) })
+                    .ToListAsync(cancellationToken))
+                .Where(s => s.Stock != 0)
+                .Select(s => new StockSum(s.ArticleId, s.Stock))
+                .ToList();
         }
-
-        var stock = (await stockQuery
-                .GroupBy(e => e.ArticleId)
-                .Select(g => new { ArticleId = g.Key, Stock = g.Sum(e => e.Delta) })
-                .ToListAsync(cancellationToken))
-            .Where(s => s.Stock != 0)
-            .Select(s => new StockSum(s.ArticleId, s.Stock))
-            .ToList();
+        else
+        {
+            stock = (await db.ArticleLocationStocks.AsNoTracking()
+                    .Where(s => s.LocationId == run.LocationId && s.Quantity != 0)
+                    .Select(s => new { s.ArticleId, s.Quantity })
+                    .ToListAsync(cancellationToken))
+                .Select(s => new StockSum(s.ArticleId, s.Quantity))
+                .ToList();
+        }
 
         var counted = (await db.InventoryEntries.AsNoTracking()
                 .Where(e => e.RunId == run.Id)
@@ -304,16 +313,32 @@ public static class InventoryRunEndpoints
             .Select(c => new CountedSum(c.ArticleId, c.Valuation, c.IsAdjusted, c.Counted, c.Value))
             .ToList();
 
-        var articleIds = stock.Select(s => s.ArticleId).Concat(counted.Select(c => c.ArticleId)).Distinct().ToList();
-        var articles = await db.Articles.AsNoTracking()
-            .Where(a => articleIds.Contains(a.Id))
-            .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice, new List<string>()))
-            .ToListAsync(cancellationToken);
+        var wanted = stock.Select(s => s.ArticleId).Concat(counted.Select(c => c.ArticleId)).ToHashSet();
+
+        // The article data is read with semi-joins against the run's own entries and the location's ledger instead of an id list (a list
+        // becomes OPENJSON with a bad cardinality estimate); the superset is narrowed to the wanted articles in memory. Only the columns
+        // shown are read.
+        var runId = run.Id;
+        var locationId = run.LocationId;
+        var candidates = passed
+            ? db.Articles.Where(a =>
+                db.InventoryEntries.Any(e => e.RunId == runId && e.ArticleId == a.Id)
+                // A pair has a view row exactly when it has ledger rows; the view is far smaller than the location's ledger.
+                || db.ArticleLocationStocks.Any(s => s.LocationId == locationId && s.ArticleId == a.Id))
+            : db.Articles.Where(a =>
+                db.InventoryEntries.Any(e => e.RunId == runId && e.ArticleId == a.Id)
+                || db.ArticleLocationStocks.Any(s => s.LocationId == locationId && s.ArticleId == a.Id && s.Quantity != 0));
+        var articles = (await candidates.AsNoTracking()
+                .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice, new List<string>()))
+                .ToListAsync(cancellationToken))
+            .Where(a => wanted.Contains(a.Id))
+            .ToList();
 
         var eansByArticle = (await db.ArticleEans.AsNoTracking()
-            .Where(e => articleIds.Contains(e.ArticleId))
+            .Where(e => candidates.Any(a => a.Id == e.ArticleId))
             .Select(e => new { e.ArticleId, e.Ean, e.IsMain, e.AddedOrder })
             .ToListAsync(cancellationToken))
+            .Where(e => wanted.Contains(e.ArticleId))
             .GroupBy(e => e.ArticleId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.OrderByDescending(e => e.IsMain).ThenBy(e => e.AddedOrder).Select(e => e.Ean).ToList());
         articles = articles.Select(a => a with { Eans = eansByArticle.GetValueOrDefault(a.Id) ?? [] }).ToList();

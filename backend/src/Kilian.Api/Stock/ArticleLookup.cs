@@ -183,17 +183,9 @@ public static class ArticleLookup
             .ToListAsync(cancellationToken);
         var ids = rows.Select(a => a.Id).ToList();
 
-        var totals = await db.StockEntries.AsNoTracking()
-            .Where(e => ids.Contains(e.ArticleId))
-            .GroupBy(e => e.ArticleId)
-            .Select(g => new { g.Key, Sum = g.Sum(e => e.Delta) })
-            .ToDictionaryAsync(x => x.Key, x => x.Sum, cancellationToken);
+        var totals = await ArticleStock.TotalsAsync(db, ids, cancellationToken);
         var atLocation = locationId is { } location
-            ? await db.StockEntries.AsNoTracking()
-                .Where(e => ids.Contains(e.ArticleId) && e.LocationId == location)
-                .GroupBy(e => e.ArticleId)
-                .Select(g => new { g.Key, Sum = g.Sum(e => e.Delta) })
-                .ToDictionaryAsync(x => x.Key, x => x.Sum, cancellationToken)
+            ? await ArticleStock.AtLocationAsync(db, ids, location, cancellationToken)
             : null;
 
         return rows.Select(a => new LookupArticle(

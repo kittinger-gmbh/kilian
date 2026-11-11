@@ -183,14 +183,21 @@ public static class ArticleEndpoints
         var totalCount = await db.Articles.CountAsync(cancellationToken);
         var page = Math.Min(query.Criteria.Page, ArticlePage.PageCountOf(matchCount));
 
-        // Vendor and category (with the parent for the display name) come in the same query; no second request per row.
-        var articles = await matches
-            .Include(a => a.Vendor)
-            .Include(a => a.Category!).ThenInclude(c => c.Parent)
+        // The page is cut from the ids alone, so the order (a stock sum, a vendor or category name) is computed without reading every
+        // matching article row; then the page's articles come with vendor and category (with the parent for the display name) in one
+        // query, put back in that order.
+        var pageIds = await matches
             .OrderedBy(db, query.Criteria)
             .Skip((page - 1) * ArticlePage.Size)
             .Take(ArticlePage.Size)
+            .Select(a => a.Id)
             .ToListAsync(cancellationToken);
+        var byId = await db.Articles.AsNoTracking()
+            .Include(a => a.Vendor)
+            .Include(a => a.Category!).ThenInclude(c => c.Parent)
+            .Where(a => pageIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, cancellationToken);
+        var articles = pageIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
 
         // The stock of the page's articles: one grouped query for the totals, one more for the chosen location.
         var ids = articles.Select(a => a.Id).ToList();
@@ -231,7 +238,7 @@ public static class ArticleEndpoints
                 chosen = Ordered(a => a.SellingPrice);
                 break;
             case ArticleSortKey.Stock:
-                chosen = Ordered(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => (decimal?)e.Delta) ?? 0m);
+                chosen = Ordered(a => db.ArticleLocationStocks.Where(s => s.ArticleId == a.Id).Sum(s => (decimal?)s.Quantity) ?? 0m);
                 break;
             default:
                 // Name is the default order itself: only the direction applies, ties fall back to the id in the same direction.
@@ -314,18 +321,19 @@ public static class ArticleEndpoints
             articles = articles.Where(a => a.Eans.Any(e => EF.Functions.Like(e.Ean, like)));
         }
 
-        // Stock is the ledger sum (research R5): the total for the stock criterion, the sum at the location for stockLocationId.
+        // Stock is the ledger sum (research R5), read from the indexed view ArticleLocationStock: the total for the stock criterion, the sum
+        // at the location for stockLocationId.
         articles = criteria.Stock switch
         {
-            ArticleStockFilter.InStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) > 0),
-            ArticleStockFilter.NoStock => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) == 0),
-            ArticleStockFilter.Negative => articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id).Sum(e => e.Delta) < 0),
+            ArticleStockFilter.InStock => articles.Where(a => db.ArticleLocationStocks.Where(s => s.ArticleId == a.Id).Sum(s => s.Quantity) > 0),
+            ArticleStockFilter.NoStock => articles.Where(a => db.ArticleLocationStocks.Where(s => s.ArticleId == a.Id).Sum(s => s.Quantity) == 0),
+            ArticleStockFilter.Negative => articles.Where(a => db.ArticleLocationStocks.Where(s => s.ArticleId == a.Id).Sum(s => s.Quantity) < 0),
             _ => articles,
         };
 
         if (criteria.StockLocationId is { } location)
         {
-            articles = articles.Where(a => db.StockEntries.Where(e => e.ArticleId == a.Id && e.LocationId == location).Sum(e => e.Delta) > 0);
+            articles = articles.Where(a => db.ArticleLocationStocks.Any(s => s.ArticleId == a.Id && s.LocationId == location && s.Quantity > 0));
         }
 
         return criteria.Status switch

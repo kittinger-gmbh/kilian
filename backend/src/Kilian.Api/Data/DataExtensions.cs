@@ -7,6 +7,9 @@ public static class DataExtensions
 {
     public const string ConnectionStringName = "Kilian";
 
+    /// <summary>The command timeout while applying migrations at startup (only the migration commands, not requests).</summary>
+    public static readonly TimeSpan MigrationCommandTimeout = TimeSpan.FromMinutes(10);
+
     public static IServiceCollection AddKilianData(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
@@ -31,6 +34,8 @@ public static class DataExtensions
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
+        // Data repairs and index builds over the whole ledger outlast the default 30 s on Azure SQL Basic (5 DTU).
+        db.Database.SetCommandTimeout(MigrationCommandTimeout);
         await db.Database.MigrateAsync(cancellationToken);
     }
 

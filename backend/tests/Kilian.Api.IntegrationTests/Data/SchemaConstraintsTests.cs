@@ -383,15 +383,20 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
         Guid? source = null,
         Guid? destination = null,
         Guid? reverts = null,
-        DateTimeOffset? finalizedAt = null)
+        DateTimeOffset? finalizedAt = null,
+        bool setEffectiveAt = true)
     {
+        // The effective time is the finalization time, as the app writes it; setEffectiveAt: false writes rows as before the column existed
+        // (feature 005) or leaves it NULL like the import before its fix.
         var id = Guid.NewGuid();
+        var effective = setEffectiveAt ? ", EffectiveAt" : "";
+        var effectiveValue = setEffectiveAt ? ", @finalizedAt" : "";
         Run(
-            """
+            $"""
             INSERT INTO StockMovements (Id, Type, Status, ReasonId, VendorId, SourceLocationId, DestinationLocationId, RevertsMovementId,
-                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName)
+                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName{effective})
             VALUES (@id, @type, @status, @reason, @vendor, @source, @destination, @reverts,
-                SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', @finalizedAt, @finalizedBy)
+                SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', @finalizedAt, @finalizedBy{effectiveValue})
             """,
             ("@id", id), ("@type", type), ("@status", status),
             ("@reason", (object?)reason ?? DBNull.Value),
@@ -519,6 +524,13 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     {
         Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 1, status: 2, finalizedAt: null)).Number);
         InsertMovement(type: 1, status: 2, finalizedAt: DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public void StockMovementStatus_Finalized_RequiresEffectiveAt()
+    {
+        Assert.Equal(CheckViolation, Fails(() => InsertMovement(type: 1, status: 2, finalizedAt: DateTimeOffset.UtcNow, setEffectiveAt: false)).Number);
+        InsertMovement(type: 1, status: 1, setEffectiveAt: false);
     }
 
     [Fact]
@@ -1033,9 +1045,9 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
             var (vendor, category) = InsertArticleParents();
             var location = InsertLocation("Backfill " + Guid.NewGuid().ToString("N")[..8]);
             var article = InsertArticle(vendor, category);
-            var finalized = InsertMovement(type: 1, status: 2, reason: MovementReason.PurchaseId, vendor: vendor, finalizedAt: finalizedAt);
+            var finalized = InsertMovement(type: 1, status: 2, reason: MovementReason.PurchaseId, vendor: vendor, finalizedAt: finalizedAt, setEffectiveAt: false);
             InsertEntry(finalized, article, location, "2");
-            var draft = InsertMovement(type: 1, status: 1, vendor: vendor);
+            var draft = InsertMovement(type: 1, status: 1, vendor: vendor, setEffectiveAt: false);
 
             await db.Database.MigrateAsync();
 
@@ -1044,6 +1056,39 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
                 "SELECT COUNT(*) FROM StockEntries e JOIN StockMovements m ON m.Id = e.MovementId WHERE m.Id = @id AND e.EffectiveAt = m.FinalizedAt",
                 ("@id", finalized)));
             Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM StockMovements WHERE Id = @id AND EffectiveAt IS NULL", ("@id", draft)));
+        }
+        finally
+        {
+            await db.Database.MigrateAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Migration_RepairsImportedMovementsWithoutEffectiveAt_AndFillsTheStockView()
+    {
+        // Roll back to the migration before AddReadIndexes, write rows as kilian-import did before its fix (no movement EffectiveAt,
+        // ledger stamped by the column default), apply the migrations again.
+        var finalizedAt = new DateTimeOffset(2019, 5, 6, 8, 30, 0, TimeSpan.Zero);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(m => m.EndsWith("_AddReadIndexes", StringComparison.Ordinal)) - 1];
+        await db.Database.MigrateAsync(before);
+        try
+        {
+            var (vendor, category) = InsertArticleParents();
+            var location = InsertLocation("Repair " + Guid.NewGuid().ToString("N")[..8]);
+            var article = InsertArticle(vendor, category);
+            var imported = InsertMovement(type: 1, status: 2, reason: MovementReason.PurchaseId, vendor: vendor, finalizedAt: finalizedAt, setEffectiveAt: false);
+            InsertEntry(imported, article, location, "2");
+            InsertEntry(imported, article, location, "3");
+
+            await db.Database.MigrateAsync();
+
+            Assert.Equal(1, Scalar<int>("SELECT COUNT(*) FROM StockMovements WHERE Id = @id AND EffectiveAt = FinalizedAt", ("@id", imported)));
+            Assert.Equal(2, Scalar<int>("SELECT COUNT(*) FROM StockEntries WHERE MovementId = @id AND EffectiveAt = @at", ("@id", imported), ("@at", finalizedAt)));
+            Assert.Equal(5m, Scalar<decimal>(
+                "SELECT Quantity FROM ArticleLocationStock WITH (NOEXPAND) WHERE ArticleId = @a AND LocationId = @l", ("@a", article), ("@l", location)));
         }
         finally
         {

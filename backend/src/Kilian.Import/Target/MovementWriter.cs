@@ -144,6 +144,7 @@ public static class MovementWriter
             LastChangedById = ImportActor.Id,
             LastChangedByName = ImportActor.Name,
             FinalizedAt = planned.OccurredAt,
+            EffectiveAt = planned.OccurredAt,
             FinalizedByName = ImportActor.Name,
         };
 
@@ -192,6 +193,12 @@ public static class MovementWriter
             MovementType.Transfer => MovementLedger.ForTransfer(movement),
             _ => MovementLedger.ForCorrection(movement),
         };
+
+        // The ledger rows take effect at the old time, like the movement; left unset, the column default would stamp the import time.
+        foreach (var entry in ledger)
+        {
+            entry.EffectiveAt = planned.OccurredAt;
+        }
 
         context.StockMovements.Add(movement);
         context.StockEntries.AddRange(ledger);

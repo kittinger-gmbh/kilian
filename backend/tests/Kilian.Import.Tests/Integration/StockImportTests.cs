@@ -223,12 +223,19 @@ public sealed class StockImportTests
         {
             Assert.Equal(MovementStatus.Finalized, movement.Status);
             Assert.Equal(movement.CreatedAt, movement.FinalizedAt);
+            Assert.Equal(movement.CreatedAt, movement.EffectiveAt);
             Assert.Equal(ImportActor.Id, movement.CreatedById);
             Assert.Equal(ImportActor.Name, movement.CreatedByName);
             Assert.Equal(ImportActor.Name, movement.LastChangedByName);
             Assert.Equal(ImportActor.Name, movement.FinalizedByName);
         });
         Assert.Contains(movements, movement => movement.CreatedAt == Utc(10, 9, 0));
+
+        // The ledger takes effect at the old time too, so the stock at a past moment (inventory cutoff) is right.
+        var effective = movements.ToDictionary(movement => movement.Id, movement => movement.EffectiveAt);
+        var ledger = await context.StockEntries.ToListAsync();
+        Assert.NotEmpty(ledger);
+        Assert.All(ledger, entry => Assert.Equal(effective[entry.MovementId], entry.EffectiveAt));
 
         var history = await context.HistoryEntries.Where(entry => entry.EntityType == HistoryEntityType.StockMovement).ToListAsync();
         Assert.Equal(movements.Count * 2, history.Count);

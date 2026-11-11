@@ -456,13 +456,9 @@ public static class StockLocationEndpoints
         });
     }
 
-    /// <summary>Articles whose stock at the location is not zero (the sum of the ledger per article).</summary>
+    /// <summary>Articles whose stock at the location is not zero (the ledger sum per article, from the indexed view).</summary>
     private static Task<int> CountArticlesWithStockAsync(KilianDbContext db, Guid locationId, CancellationToken cancellationToken) =>
-        db.StockEntries.AsNoTracking()
-            .Where(e => e.LocationId == locationId)
-            .GroupBy(e => e.ArticleId)
-            .Where(group => group.Sum(e => e.Delta) != 0)
-            .CountAsync(cancellationToken);
+        db.ArticleLocationStocks.CountAsync(s => s.LocationId == locationId && s.Quantity != 0, cancellationToken);
 
     private static async Task<StockLocationDetails> DetailsAsync(
         StockLocation location,
