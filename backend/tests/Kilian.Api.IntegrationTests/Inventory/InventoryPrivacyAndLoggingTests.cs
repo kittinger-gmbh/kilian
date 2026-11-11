@@ -17,7 +17,7 @@ namespace Kilian.Api.IntegrationTests.Inventory;
 /// line per refusal with its <c>Code</c>, one line per scan or entry with its outcome only, and no names, EANs, quantities or valuations of
 /// individual articles.
 /// </summary>
-public sealed class InventoryPrivacyAndLoggingTests : IClassFixture<KilianFactory>
+public sealed partial class InventoryPrivacyAndLoggingTests : IClassFixture<KilianFactory>
 {
     private const string LogCategory = "Kilian.Api.Inventory";
     private const string AdminOid = UserOid; // the default token of Admin and User (StockApi)
@@ -68,7 +68,17 @@ public sealed class InventoryPrivacyAndLoggingTests : IClassFixture<KilianFactor
         }
     }
 
-    private static string AllText(LogEntry entry) => entry.Text + " " + string.Join(' ', entry.Values.Select(v => v.Key + "=" + v.Value));
+    /// <summary>
+    /// The text and values of a log line for the leak checks. Request durations are left out: they are random numbers
+    /// ("112.3415ms") that can contain the digits of a test quantity or valuation by chance.
+    /// </summary>
+    private static string AllText(LogEntry entry) =>
+        Durations().Replace(entry.Text, "<duration>")
+        + " "
+        + string.Join(' ', entry.Values.Where(v => v.Key != "ElapsedMilliseconds").Select(v => v.Key + "=" + Durations().Replace(v.Value, "<duration>")));
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d+(\.\d+)?ms\b")]
+    private static partial System.Text.RegularExpressions.Regex Durations();
 
     /// <summary>The structured values of a log line without the message template.</summary>
     private static Dictionary<string, string> Values(LogEntry entry) =>
