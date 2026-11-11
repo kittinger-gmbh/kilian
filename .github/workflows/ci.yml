@@ -27,6 +27,7 @@ jobs:
           docker run -d --name kilian-sql -p 1433:1433 \
             -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQL_PASSWORD" \
             mcr.microsoft.com/mssql/server:2022-latest
+          echo "SQL_PASSWORD=$SQL_PASSWORD" >> "$GITHUB_ENV"
           echo "KILIAN_TEST_SQL=Server=localhost,1433;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
       - run: dotnet restore backend
       - name: Format
@@ -37,10 +38,20 @@ jobs:
         run: |
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project backend/src/Kilian.Api --no-build --configuration Release
-      - name: Test
-        run: dotnet test backend --no-build -c Release
-      - name: Build import image (not pushed)
-        run: docker build -f backend/src/Kilian.Import/Dockerfile -t kilian-import:ci .
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 60); do
+            docker exec kilian-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SQL_PASSWORD" -Q "SELECT 1" -b -o /dev/null && break
+            [ "$i" = 60 ] && { echo "SQL Server did not become ready"; docker logs kilian-sql; exit 1; }
+            sleep 2
+          done
+      - name: Test (integration tests run in backend-integration)
+        run: |
+          status=0
+          for project in Kilian.Api.UnitTests Kilian.Import.Tests Kilian.LabelConnector.Tests; do
+            dotnet test "backend/tests/$project" --no-build -c Release || status=1
+          done
+          exit $status
       - name: Vulnerable packages
         run: |
           dotnet list backend package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
@@ -49,10 +60,62 @@ jobs:
             exit 1
           fi
 
+  backend-integration:
+    # Integration tests are split into shards that run in parallel; each shard has its own SQL Server.
+    # `rest` excludes every namespace of the other shards, so new namespaces land there.
+    name: backend-integration (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: stock-vendors
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Stock.|FullyQualifiedName~Kilian.Api.IntegrationTests.Vendors.|FullyQualifiedName~Kilian.Api.IntegrationTests.Telemetry.|FullyQualifiedName~Kilian.Api.IntegrationTests.Contract."
+          - shard: articles
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Articles.|FullyQualifiedName~Kilian.Api.IntegrationTests.Auth.|FullyQualifiedName~Kilian.Api.IntegrationTests.MovementReasons."
+          - shard: inventory-labels
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Inventory.|FullyQualifiedName~Kilian.Api.IntegrationTests.Labels.|FullyQualifiedName~Kilian.Api.IntegrationTests.Hosting."
+          - shard: rest
+            filter: "FullyQualifiedName!~Kilian.Api.IntegrationTests.Stock.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Vendors.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Telemetry.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Contract.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Articles.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Auth.&FullyQualifiedName!~Kilian.Api.IntegrationTests.MovementReasons.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Inventory.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Labels.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Hosting."
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Start SQL Server (throwaway password, never logged)
+        # A step instead of `services:` so the password can be generated per run and masked.
+        run: |
+          SQL_PASSWORD="Aa1-$(openssl rand -hex 16)"
+          echo "::add-mask::$SQL_PASSWORD"
+          docker run -d --name kilian-sql -p 1433:1433 \
+            -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQL_PASSWORD" \
+            mcr.microsoft.com/mssql/server:2022-latest
+          echo "SQL_PASSWORD=$SQL_PASSWORD" >> "$GITHUB_ENV"
+          echo "KILIAN_TEST_SQL=Server=localhost,1433;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+      - name: Build
+        run: dotnet build backend/tests/Kilian.Api.IntegrationTests -c Release
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 60); do
+            docker exec kilian-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SQL_PASSWORD" -Q "SELECT 1" -b -o /dev/null && break
+            [ "$i" = 60 ] && { echo "SQL Server did not become ready"; docker logs kilian-sql; exit 1; }
+            sleep 2
+          done
+      - name: Test (${{ matrix.shard }})
+        # Normal verbosity logs per-test durations for rebalancing the shards.
+        run: dotnet test backend/tests/Kilian.Api.IntegrationTests --no-build -c Release --filter "${{ matrix.filter }}" --logger "console;verbosity=normal"
+
+  import-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build import image (not pushed)
+        run: docker build -f backend/src/Kilian.Import/Dockerfile -t kilian-import:ci .
+
   label-connector:
     # The Windows connector for the shop print server (contracts/connector.md). Its tests run in the backend job; this job
     # publishes the self-contained win-x64 build and packages it with the install scripts for a manual install.
-    needs: backend
+    # It does not depend on the tests, so it runs in parallel.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -166,13 +229,23 @@ jobs:
           --template-file infra/main.bicep
           --parameters infra/env/dev.bicepparam
 
+  # The E2E suite is split into 3 shards that run in parallel (a 2-vCPU runner ran it with 1 worker, ~8 min).
+  # Each shard runs its own image and SQL Server, because each needs its own app instance. The printer-state
+  # projects in frontend/playwright.config.ts mutate a per-app-instance global, which stays safe because
+  # every shard has its own app instance.
   image-e2e:
+    name: image-e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build image
         run: docker build --build-arg RELEASE_VERSION="${{ github.sha }}" -t kilian:ci .
       - name: Trivy image scan
+        if: matrix.shard == 1
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: kilian:ci
@@ -225,7 +298,14 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Playwright E2E
         working-directory: frontend
-        run: npm run e2e
+        # Under --shard, Playwright runs dependency projects unfiltered in every shard, so the printer-state projects
+        # (which depend on phone and desktop) would rerun the whole suite. Shard the independent projects only, then
+        # run the printer-state projects once in shard 1, one worker, after everything else in that app instance.
+        run: |
+          npm run e2e -- --project=phone --project=desktop --project=camera --shard=${{ matrix.shard }}/3
+          if [ "${{ matrix.shard }}" = 1 ]; then
+            npm run e2e -- --project='*-printer-state-*' --no-deps --workers=1
+          fi
       - name: Container logs
         if: failure()
         run: |
@@ -235,6 +315,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.shard }}
           path: frontend/test-results
           if-no-files-found: ignore
