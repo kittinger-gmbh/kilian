@@ -225,6 +225,64 @@ public sealed class MovementListTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task LocationFilters_OnFinalizedMovements_CoverAllTypesAndMixedSignCorrections()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var (a, _) = await _api.CreateLocation(admin);
+        var (b, _) = await _api.CreateLocation(admin);
+        var (c, _) = await _api.CreateLocation(admin);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
+        var (article2, _, _) = await _api.CreateArticle(admin, seed);
+        await _api.InsertFinalizedDelivery(seed.VendorId, article, a, 10m);
+        await _api.InsertFinalizedDelivery(seed.VendorId, article2, a, 10m);
+        var (delivery, _) = await FinalizedDelivery(admin, seed.VendorId, a, article, "1");
+        var transfer = await _api.CreateDraft(admin, Transfer(a, b, TransferLine(Guid.NewGuid(), article, "3")));
+        Assert.Equal(HttpStatusCode.OK, (await _api.Finalize(admin, transfer.Id, transfer.ETag)).StatusCode);
+        var reason = await Reason(admin);
+        // Loses article2 at a and gains article at a (mixed signs at one location), gains at c.
+        var mixed = await _api.CreateDraft(admin, Correction(
+            reason,
+            CorrectionLine(Guid.NewGuid(), article2, a, "-1"),
+            CorrectionLine(Guid.NewGuid(), article, a, "2"),
+            CorrectionLine(Guid.NewGuid(), article, c, "4")));
+        Assert.Equal(HttpStatusCode.OK, (await _api.Finalize(admin, mixed.Id, mixed.ETag)).StatusCode);
+
+        async Task<Guid[]> Finalized(string query) => Ids((await List(admin, $"status=finalized&{query}")).GetProperty("finalized").GetProperty("items"));
+
+        Assert.Equal(new[] { delivery, mixed.Id }.Order(), (await Finalized($"toLocationId={a}")).Order());
+        Assert.Equal(new[] { transfer.Id, mixed.Id }.Order(), (await Finalized($"fromLocationId={a}")).Order());
+        Assert.Equal([transfer.Id], await Finalized($"toLocationId={b}"));
+        Assert.Equal([mixed.Id], await Finalized($"toLocationId={c}"));
+        Assert.Empty(await Finalized($"fromLocationId={c}"));
+        Assert.Empty(await Finalized($"fromLocationId={b}"));
+        Assert.Equal([mixed.Id], await Finalized($"fromLocationId={a}&toLocationId={c}"));
+        Assert.Equal([mixed.Id], await Finalized($"fromLocationId={a}&toLocationId={a}&type=correction"));
+    }
+
+    [Fact]
+    public async Task Pagination_PagesAreDisjointAndInDescendingOrder()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var (location, _) = await _api.CreateLocation(admin);
+        var (article, _, _) = await _api.CreateArticle(admin, seed);
+        for (var i = 0; i < 53; i++)
+        {
+            _api.Factory.Time.Advance(TimeSpan.FromSeconds(1));
+            await FinalizedDelivery(admin, seed.VendorId, location, article, "1");
+        }
+
+        var first = (await List(admin, $"toLocationId={location}&page=1")).GetProperty("finalized").GetProperty("items");
+        var second = (await List(admin, $"toLocationId={location}&page=2")).GetProperty("finalized").GetProperty("items");
+
+        var dates = first.EnumerateArray().Concat(second.EnumerateArray()).Select(i => i.GetProperty("date").GetDateTimeOffset()).ToArray();
+        Assert.Equal(53, dates.Length);
+        Assert.Equal(53, Ids(first).Concat(Ids(second)).Distinct().Count());
+        Assert.Equal(dates.OrderByDescending(d => d), dates);
+    }
+
+    [Fact]
     public async Task Status_SelectsTheSection()
     {
         using var admin = _api.Admin();
