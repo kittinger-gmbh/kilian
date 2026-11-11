@@ -43,6 +43,7 @@ public static class ImportHarness
     /// <param name="answers">Pre-given vendor factor answers.</param>
     /// <param name="asker">The operator question; null means there is no terminal.</param>
     /// <param name="clearTestData">Runs with <c>--clear-test-data</c>.</param>
+    /// <param name="skipBlockedArticles">Runs with <c>--skip-blocked-articles</c>.</param>
     /// <param name="afterRestore">The test hook that receives the name of the restored copy (see <see cref="ImportRunSetup.AfterRestore"/>).</param>
     public static async Task<RunOutcome> RunAsync(
         string target,
@@ -55,12 +56,13 @@ public static class ImportHarness
         IReadOnlyList<VendorFactorAnswer>? answers = null,
         IVendorFactorAsker? asker = null,
         Action<string>? afterRestore = null,
-        bool clearTestData = false)
+        bool clearTestData = false,
+        bool skipBlockedArticles = false)
     {
         var console = new StringWriter();
         var reportPath = Path.Combine(folder.Path, "bericht.txt");
         var setup = new ImportRunSetup(
-            new ImportRunOptions(mode, backup, reportPath, answers ?? [], clearTestData),
+            new ImportRunOptions(mode, backup, reportPath, answers ?? [], clearTestData, skipBlockedArticles),
             _ => stagingMustNotBeUsed
                 ? throw new InvalidOperationException("The staging server must not be needed for a refused run.")
                 : Task.FromResult(TestSql.ServerConnectionString),

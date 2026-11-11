@@ -9,13 +9,17 @@ internal sealed class Chunk(KilianDbContext context, CancellationToken cancellat
 
     /// <summary>Notes that entities were added to the context and flushes when the chunk is full.</summary>
     /// <param name="entities">The number of tracked entities added.</param>
-    public async Task AddedAsync(int entities)
+    /// <returns>True when the chunk was full and has been saved (a point to report progress).</returns>
+    public async Task<bool> AddedAsync(int entities)
     {
         _pending += entities;
-        if (_pending >= MasterDataWriter.ChunkSize)
+        if (_pending < MasterDataWriter.ChunkSize)
         {
-            await FlushAsync();
+            return false;
         }
+
+        await FlushAsync();
+        return true;
     }
 
     /// <summary>Saves what is pending and clears the change tracker.</summary>

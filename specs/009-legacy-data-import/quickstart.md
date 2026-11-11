@@ -112,3 +112,10 @@ snapshot files named on the console and in the report (skip a line whose file do
 podman run --rm -it -v ~/kilian-import:/import kilian-import restore-admin --snapshot /import/<report>.admin.json --azure-sql-server <resource id>
 podman run --rm -it -v ~/kilian-import:/import kilian-import restore-firewall --snapshot /import/<report>.firewall.json --azure-sql-server <resource id>
 ```
+
+## Importing while the data is still being fixed
+
+`--skip-blocked-articles` leaves out the articles that have a blocking finding of their own (invalid EAN, missing selling price and so
+on) and imports the rest. The skipped articles and their movements are not imported; they are listed in the report under
+"Übersprungen". Fix them in the old system, take a new backup and run the import again on a cleared target (`--clear-test-data`).
+Blocking findings about vendors, categories, places or movements still stop the run.

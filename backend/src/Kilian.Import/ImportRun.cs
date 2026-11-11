@@ -45,12 +45,14 @@ public static class ImportPhases
 /// <param name="ReportPath">The report file to write.</param>
 /// <param name="VendorFactors">Pre-given answers for vendor merges with differing factors.</param>
 /// <param name="ClearTestData"><c>--clear-test-data</c>: delete all existing data in the write transaction instead of requiring an empty target.</param>
+/// <param name="SkipBlockedArticles"><c>--skip-blocked-articles</c>: leave out articles with blocking findings and import the rest.</param>
 public sealed record ImportRunOptions(
     ImportMode Mode,
     string BackupPath,
     string ReportPath,
     IReadOnlyList<VendorFactorAnswer> VendorFactors,
-    bool ClearTestData = false);
+    bool ClearTestData = false,
+    bool SkipBlockedArticles = false);
 
 /// <summary>
 /// Everything a run needs. The staging provider is called only after the target checks passed, so the embedded SQL Server is
@@ -116,6 +118,10 @@ public static class ImportRun
         try
         {
             (exitCode, outcome) = await RunPhasesAsync(setup, findings, state, cancellationToken);
+            if (exitCode == ExitCodes.Ok && state.SkippedArticles > 0)
+            {
+                outcome += $" ({state.SkippedArticles} Artikel mit blockierenden Befunden übersprungen)";
+            }
         }
         catch (LegacyPreconditionException exception)
         {
@@ -168,7 +174,11 @@ public static class ImportRun
 
         var blocking = findings.All.Count(finding => finding.Severity == FindingSeverity.Blocking);
         var warnings = findings.All.Count(finding => finding.Severity == FindingSeverity.Warning);
-        setup.Console.WriteLine($"Befunde: {blocking} blockierend, {warnings} Warnungen");
+        var skipped = state.SkippedArticles;
+        setup.Console.WriteLine(
+            skipped > 0
+                ? $"Befunde: {blocking} blockierend, {warnings} Warnungen, {skipped} Artikel übersprungen"
+                : $"Befunde: {blocking} blockierend, {warnings} Warnungen");
         setup.Console.WriteLine("Bericht: " + options.ReportPath);
         setup.Console.WriteLine("Ergebnis: " + outcome);
         return new ImportRunResult(exitCode, options.ReportPath);
@@ -182,7 +192,7 @@ public static class ImportRun
     {
         var options = setup.Options;
 
-        Progress(setup, 1, "Prüfe das Ziel");
+        Progress(setup, state, 1, "Prüfe das Ziel");
         var refusals = await TargetPreconditions.CheckAsync(setup.TargetConnectionString, cancellationToken, setup.ConfigureTargetConnection, options.ClearTestData);
         if (refusals.Count > 0)
         {
@@ -197,19 +207,27 @@ public static class ImportRun
 
         await AfterPhaseAsync(setup, ImportPhases.Preconditions, null);
 
-        Progress(setup, 2, "Stelle die Sicherung wieder her");
+        Progress(setup, state, 2, "Stelle die Sicherung wieder her");
         var staging = await setup.StagingConnectionProvider(cancellationToken);
         await using var restore = await LegacyRestore.RestoreAsync(staging, options.BackupPath, cancellationToken);
         setup.AfterRestore?.Invoke(restore.DatabaseName);
         await AfterPhaseAsync(setup, ImportPhases.Restore, null);
 
-        Progress(setup, 3, "Lese die alte Datenbank");
+        Progress(setup, state, 3, "Lese die alte Datenbank");
         var legacy = await LegacyReader.ReadAsync(restore.ConnectionString, cancellationToken);
+        if (options.SkipBlockedArticles)
+        {
+            // The remaining data is checked like a complete export, so everything else (vendors, categories, movements) still blocks.
+            var skipping = ArticleSkipping.Apply(legacy, findings);
+            legacy = skipping.Data;
+            state.SkippedArticles = skipping.SkippedArticleIds.Count;
+        }
+
         await AfterPhaseAsync(setup, ImportPhases.Read, null);
 
         // Checks run to the end (research R6, R7): article rules on every old article before the merges, then the merges and EANs. No
         // question is asked yet; a refused pre-given answer ends the run with exit code 2 before the blocking decision.
-        Progress(setup, 4, "Prüfe die alten Daten");
+        Progress(setup, state, 4, "Prüfe die alten Daten");
         ArticleChecks.RunArticleChecks(legacy, findings);
         ArticleChecks.RunTextChecks(legacy, findings);
         var vendors = VendorMerge.Merge(legacy.Vendors, legacy.Articles, findings);
@@ -243,7 +261,7 @@ public static class ImportRun
         }
 
         // Questions are asked only now that no blocking finding exists (research R6, data-model "Run state").
-        Progress(setup, 5, "Kläre offene Fragen");
+        Progress(setup, state, 5, "Kläre offene Fragen");
         var resolved = VendorMerge.Resolve(vendors, options.VendorFactors, setup.VendorFactorAsker, findings);
         if (resolved.Cancelled)
         {
@@ -255,7 +273,7 @@ public static class ImportRun
         state.Counts = plan.Counts;
         var movements = MovementGrouping.Group(rows, plan, findings);
 
-        Progress(setup, 6, "Schreibe in das Ziel");
+        Progress(setup, state, 6, "Schreibe in das Ziel");
         await using var targetConnection = TargetConnection.Create(setup.TargetConnectionString, setup.ConfigureTargetConnection);
         var dbOptions = new DbContextOptionsBuilder<KilianDbContext>()
             .UseSqlServer(targetConnection, sql => sql.CommandTimeout(600))
@@ -273,11 +291,11 @@ public static class ImportRun
         }
 
         var importedAt = DateTimeOffset.UtcNow;
-        await MasterDataWriter.WriteAsync(plan, context, importedAt, cancellationToken);
-        await MovementWriter.WriteAsync(plan, movements.Movements, context, importedAt, cancellationToken);
+        await MasterDataWriter.WriteAsync(plan, context, importedAt, cancellationToken, text => Detail(setup, state, text));
+        await MovementWriter.WriteAsync(plan, movements.Movements, context, importedAt, cancellationToken, text => Detail(setup, state, text));
         await AfterPhaseAsync(setup, ImportPhases.Write, context);
 
-        Progress(setup, 7, "Prüfe das Ergebnis");
+        Progress(setup, state, 7, "Prüfe das Ergebnis");
         var countDeviations = await TargetVerification.CountDeviationsAsync(plan, context, cancellationToken);
         var stockDeviations = await TargetVerification.StockDeviationsAsync(plan, rows, context, cancellationToken);
         state.Verification = new Verification(countDeviations, stockDeviations);
@@ -285,14 +303,14 @@ public static class ImportRun
 
         if (countDeviations.Count > 0 || stockDeviations.Count > 0)
         {
-            Progress(setup, 8, "Rolle die Übernahme zurück");
+            Progress(setup, state, 8, "Rolle die Übernahme zurück");
             await transaction.RollbackAsync(cancellationToken);
             return (ExitCodes.Failure, "Fehlgeschlagen (zurückgerollt): die Prüfung hat Abweichungen ergeben.");
         }
 
         if (options.Mode == ImportMode.Import)
         {
-            Progress(setup, 8, "Schließe die Übernahme ab");
+            Progress(setup, state, 8, "Schließe die Übernahme ab");
             await transaction.CommitAsync(cancellationToken);
             if (state.Cleared is not null)
             {
@@ -302,7 +320,7 @@ public static class ImportRun
             return (ExitCodes.Ok, "Übernahme abgeschlossen");
         }
 
-        Progress(setup, 8, "Rolle den Probelauf zurück");
+        Progress(setup, state, 8, "Rolle den Probelauf zurück");
         await transaction.RollbackAsync(cancellationToken);
         return (ExitCodes.Ok, "Probelauf beendet (zurückgerollt)");
     }
@@ -327,8 +345,17 @@ public static class ImportRun
         return $"ACHTUNG: --clear-test-data löscht alle vorhandenen Daten im Ziel: {what}. {consequence}";
     }
 
-    private static void Progress(ImportRunSetup setup, int step, string text) =>
-        setup.Console.WriteLine($"[{step}/8] {text} …");
+    private static void Progress(ImportRunSetup setup, RunState state, int step, string text) =>
+        setup.Console.WriteLine($"[{step}/8] {text} … (nach {Elapsed(state.Clock.Elapsed)})");
+
+    /// <summary>The time since the start as <c>m:ss</c>, or <c>h:mm:ss</c> after an hour.</summary>
+    internal static string Elapsed(TimeSpan time) =>
+        time.TotalHours >= 1
+            ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}"
+            : $"{(int)time.TotalMinutes}:{time.Seconds:00}";
+
+    private static void Detail(ImportRunSetup setup, RunState state, string text) =>
+        setup.Console.WriteLine($"      {text} ({Elapsed(state.Clock.Elapsed)})");
 
     private static Task AfterPhaseAsync(ImportRunSetup setup, string phase, KilianDbContext? context) =>
         setup.AfterPhase is null ? Task.CompletedTask : setup.AfterPhase(phase, context);
@@ -374,5 +401,10 @@ public static class ImportRun
         public Verification? Verification { get; set; }
 
         public ClearedTestData? Cleared { get; set; }
+
+        public int SkippedArticles { get; set; }
+
+        /// <summary>Runs from the start of the run; shown in the progress lines.</summary>
+        public System.Diagnostics.Stopwatch Clock { get; } = System.Diagnostics.Stopwatch.StartNew();
     }
 }

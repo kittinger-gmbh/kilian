@@ -4,6 +4,7 @@ using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
 using Kilian.Import.Mapping;
+using Kilian.Import.Report;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Import.Target;
@@ -24,12 +25,14 @@ public static class MovementWriter
     /// <param name="context">The context whose transaction is open; the caller commits or rolls back.</param>
     /// <param name="importedAt">The time of the import action, used for the history of the locations and the reason.</param>
     /// <param name="cancellationToken">Cancels the writes.</param>
+    /// <param name="progress">Receives a line each time a chunk of movements has been saved; null for none.</param>
     public static async Task WriteAsync(
         MasterDataPlan plan,
         IReadOnlyList<PlannedMovement> movements,
         KilianDbContext context,
         DateTimeOffset importedAt,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string>? progress = null)
     {
         var chunk = new Chunk(context, cancellationToken);
         var autoDetect = context.ChangeTracker.AutoDetectChangesEnabled;
@@ -67,6 +70,8 @@ public static class MovementWriter
             await chunk.FlushAsync();
             var names = await BuildNamesAsync(plan, legacyReasonId, context, cancellationToken);
 
+            progress?.Invoke($"Lagerorte geschrieben; schreibe {ReportFormat.Count(movements.Count)} Lagerbewegungen");
+            var movementsDone = 0;
             foreach (var planned in movements)
             {
                 var reasonId = planned.Reason switch
@@ -76,7 +81,11 @@ public static class MovementWriter
                     MovementReasonKey.Sale => MovementReason.SaleId,
                     _ => legacyReasonId!.Value,
                 };
-                await chunk.AddedAsync(Add(context, planned, reasonId, names));
+                movementsDone++;
+                if (await chunk.AddedAsync(Add(context, planned, reasonId, names)))
+                {
+                    progress?.Invoke(MasterDataWriter.ProgressLine("Lagerbewegungen", movementsDone, movements.Count));
+                }
             }
 
             await chunk.FlushAsync();

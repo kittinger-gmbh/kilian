@@ -17,6 +17,16 @@ public sealed class AzureImportTests
     }
 
     [Fact]
+    public async Task WaitReportsEveryAttempt()
+    {
+        var reported = new List<(int Attempt, int Max)>();
+
+        await AzureImport.WaitUntilAsync(_ => Task.FromResult(false), 3, TimeSpan.Zero, CancellationToken.None, (attempt, max) => reported.Add((attempt, max)));
+
+        Assert.Equal(new[] { (1, 3), (2, 3), (3, 3) }, reported);
+    }
+
+    [Fact]
     public async Task WaitGivesUpAfterTheAttempts()
     {
         var calls = 0;

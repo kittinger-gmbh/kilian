@@ -11,6 +11,12 @@ public enum FindingSeverity
 
     /// <summary>An operator question that was answered (or asked during the run).</summary>
     Answer,
+
+    /// <summary>
+    /// A blocking finding about one article that was left out of the run by <c>--skip-blocked-articles</c>; the article is not
+    /// imported and the run continues.
+    /// </summary>
+    Skipped,
 }
 
 /// <summary>
@@ -22,10 +28,12 @@ public enum FindingSeverity
 /// <param name="Name">The name in the old system, if the finding has one.</param>
 /// <param name="Value">A value to show, already formatted, for example an EAN or a factor.</param>
 /// <param name="Message">The German explanation.</param>
+/// <param name="ArticleLevel">True when <paramref name="OldIds"/> are old article ids and the finding concerns only those articles.</param>
 public sealed record Finding(
     FindingSeverity Severity,
     string Code,
     IReadOnlyList<int> OldIds,
     string? Name,
     string? Value,
-    string Message);
+    string Message,
+    bool ArticleLevel = false);
