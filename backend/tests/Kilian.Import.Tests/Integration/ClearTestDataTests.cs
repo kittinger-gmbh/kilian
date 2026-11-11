@@ -266,7 +266,7 @@ public sealed class ClearTestDataTests
         await using var target = await TargetDatabase.CreateAsync();
         await using var context = target.CreateContext();
 
-        var tables = context.Model.GetEntityTypes().Select(type => type.GetTableName()!).ToHashSet();
+        var tables = context.Model.GetEntityTypes().Select(type => type.GetTableName()).OfType<string>().ToHashSet(); // query-mapped views (ArticleLocationStock) have no table
 
         Assert.Equal(tables.OrderBy(name => name), TestDataCleaner.Tables.OrderBy(name => name));
     }

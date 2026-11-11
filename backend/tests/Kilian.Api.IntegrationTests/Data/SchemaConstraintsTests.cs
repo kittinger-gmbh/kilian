@@ -383,15 +383,16 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
         Guid? source = null,
         Guid? destination = null,
         Guid? reverts = null,
-        DateTimeOffset? finalizedAt = null)
+        DateTimeOffset? finalizedAt = null,
+        bool withEffectiveAt = true)
     {
         var id = Guid.NewGuid();
         Run(
-            """
+            $"""
             INSERT INTO StockMovements (Id, Type, Status, ReasonId, VendorId, SourceLocationId, DestinationLocationId, RevertsMovementId,
-                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName)
+                CreatedAt, CreatedById, CreatedByName, LastChangedAt, LastChangedById, LastChangedByName, FinalizedAt, FinalizedByName{(withEffectiveAt ? ", EffectiveAt" : "")})
             VALUES (@id, @type, @status, @reason, @vendor, @source, @destination, @reverts,
-                SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', @finalizedAt, @finalizedBy)
+                SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', SYSDATETIMEOFFSET(), 'user-1', 'Erika Test', @finalizedAt, @finalizedBy{(withEffectiveAt ? ", @finalizedAt" : "")})
             """,
             ("@id", id), ("@type", type), ("@status", status),
             ("@reason", (object?)reason ?? DBNull.Value),
@@ -1033,9 +1034,9 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
             var (vendor, category) = InsertArticleParents();
             var location = InsertLocation("Backfill " + Guid.NewGuid().ToString("N")[..8]);
             var article = InsertArticle(vendor, category);
-            var finalized = InsertMovement(type: 1, status: 2, reason: MovementReason.PurchaseId, vendor: vendor, finalizedAt: finalizedAt);
+            var finalized = InsertMovement(type: 1, status: 2, reason: MovementReason.PurchaseId, vendor: vendor, finalizedAt: finalizedAt, withEffectiveAt: false);
             InsertEntry(finalized, article, location, "2");
-            var draft = InsertMovement(type: 1, status: 1, vendor: vendor);
+            var draft = InsertMovement(type: 1, status: 1, vendor: vendor, withEffectiveAt: false);
 
             await db.Database.MigrateAsync();
 
