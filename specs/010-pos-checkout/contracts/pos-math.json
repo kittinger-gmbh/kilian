@@ -1,5 +1,5 @@
 {
-  "description": "Shared test vectors for PosMath (backend) and posMath.ts (frontend), research R7. Amounts in euros as strings to avoid float issues. The implementing PR copies this file to a location both test suites read (backend/tests/Fixtures/pos-math.json) and keeps this one as the source.",
+  "description": "Shared test vectors for PosMath (backend) and posMath.ts (frontend), research R7. Amounts in euros as strings to avoid float issues. The implementing PR copies this file to backend/tests/Fixtures/pos-math.json; the backend unit tests and the frontend tests (by relative path from frontend/) both read that copy, and this file stays the source.",
   "lineAmount": [
     { "count": "1", "unitPrice": "9.90", "expected": "9.90" },
     { "count": "3", "unitPrice": "9.90", "expected": "29.70" },

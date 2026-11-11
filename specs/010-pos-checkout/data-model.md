@@ -175,4 +175,4 @@ PK (`TransactionId`, `TaxRateId`); `TaxRate decimal(5,2)`, `Gross`, `Net`, `Tax`
 `registerInactive`, `dayClosed`, `dayNotClosed {date}`, `articleInactive {articleId, name}`, `articleDeleted`,
 `insufficientCash {available}`, `alreadyCancelled {cancellationId, number}`, `isCancellation`, `notASale`,
 `locationInactive {name}` (cancellation), `countMismatch {expected, counted, difference}`, `lastNumberChanged {figures}`,
-`notReopenable`, `idConflict` (id used on another register).
+`notReopenable`, `noOpenDay` (closing without an open day), `idConflict` (id used on another register).
