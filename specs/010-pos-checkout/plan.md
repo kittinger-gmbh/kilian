@@ -53,7 +53,7 @@ Decisions and rejected alternatives are in [research.md](./research.md).
   - Idempotent finalize (FR-029).
   - Constitution "Concurrency": `If-Match` on register master data changes; register transactions are creations (no ETag)
     guarded by the state lock, closing by `expectedLastNumber` (R5).
-  - Austrian recording rules (FR-031–FR-034); fiscalization later (R15).
+  - Austrian recording rules (FR-031–FR-034); fiscalization later, checked against fiskaltrust (R15).
   - WCAG 2.1 AA, German UI, English API and data names, 360 px, touch sizes of FR-045.
   - Azure SQL Basic (5 DTU, 2 GB): writes per sale are ~1 transaction + n lines + ≤ 5 tax totals + movement + n ledger rows.
 - **Scale/Scope**: 1–3 registers, ~150 transactions per register and day, ~3 lines per sale, a few simultaneous users. 8 new

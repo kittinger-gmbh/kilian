@@ -217,13 +217,63 @@ database's point-in-time backup as today.
 
 **Rationale**: FR-034 (seven years, § 132 BAO); refusals reuse existing patterns.
 
-## R15 – Fiscalization readiness (not built)
+## R15 – Fiscalization readiness (not built), checked against fiskaltrust.Middleware (Austria)
 
-**Decision**: Nothing built now. The record already holds what an RKSV receipt needs (register id, number, timestamp, totals
-per Austrian rate group derivable from the stored rate, turnover counter, cancellation link). The later integration will
-sign at finalize time inside the same transaction; this plan keeps finalize as one server-side function (`SaleRecorder`) so a
-signing step can be inserted. Mapping rates to RKSV groups (20 → Normal, 10 → Ermäßigt 1, 13 → Ermäßigt 2, 0 → Null,
-19 → Besonders) is deferred to that feature.
+**Decision**: Nothing is built now. The design is checked against the fiskaltrust.Middleware for Austria (RKSV) so the later
+integration needs no change to what this feature records. Sources: fiskaltrust docs for Austria, "Cash Register Integration",
+"Data Structures", the `ftChargeItemCase` and `ftPayItemCase` reference tables, and the general "Failure Scenarios" and
+"Receipt Case Definitions" pages (docs.fiskaltrust.eu, read 2026-11-11).
+
+**Mapping of what we record to a fiskaltrust `ReceiptRequest`**
+
+| fiskaltrust | From this feature |
+|---|---|
+| `ftCashBoxID` / queue | per register, configured later (a register → queue reference; see "Queue per register") |
+| `cbTerminalID` | `Registers.Id` |
+| `cbReceiptReference` (unique per queue) | `RegisterTransactions.Id` (client-generated UUID for every kind, R6); never the per-register `Number`, which repeats across registers |
+| `x-operation-id` (idempotency key of the PosSystem API) | `RegisterTransactions.Id` as well, so a retry after a timeout returns the original result instead of signing twice |
+| `cbReceiptMoment` | `RecordedAt` (UTC) |
+| `ftReceiptCase` | sale → POS receipt `0001`; a sale containing return lines → refund flag on the lines; cancellation → void flag with `cbPreviousReceiptReference` = the original's `Id`; deposit / withdrawal → their own receipt (see below) |
+| `cbChargeItems` | one per sale line: `Quantity` = `Count` (one decimal allowed), `Amount` = gross `LineTotal` (negative for returns, with the return flag), `Description` = `ArticleName`, `ProductNumber` = article number or `Ean`, VAT category from the stored `TaxRate`. Discounts may be sent either folded into `Amount` or as separate charge items with the discount flag and the same VAT; both give the same per-rate sums because `LineDiscount` and `DistributedDiscount` are stored per line |
+| `cbPayItems` | cash (`PP=01`): `Given` (or `Total` when not entered); change as a second cash item with the `IsChange` flag and negative amount; the sum equals the sum of the charge items. A negative total is one negative cash item |
+| Deposit / withdrawal | own receipt, no turnover: charge item type of service `A` (cash transfer, not taxable), positive to the till, negative from it; or pay item `PP=0C`. Matches FR-033 (deposits and withdrawals are not turnover) |
+| VAT category | 20 → normal, 10 → discounted-1, 13 → discounted-2, 0 → zero, other → special. The mapping per `TaxRates` row (and whether 0 % means "zero" or "not taxable") is configured by the integration feature |
+
+**Constraints for the integration feature (recorded now so v1 does not block them)**
+
+1. **Sign outside the database transaction.** The earlier idea of signing inside `SaleRecorder`'s transaction is dropped:
+   the execution strategy retries the whole transaction on deadlocks, which would sign twice, and an HTTP call while holding
+   the register-state lock would stall every other device. Instead: finalize commits as designed (R6) with a fiscal status
+   "pending"; a per-queue worker then signs pending transactions in `RecordedAt` order with `x-operation-id` = `Id` and
+   stores the response (`ftReceiptIdentification`, `ftSignatures`, `ftState`). The receipt is printed after signing.
+2. **Keep selling when fiskaltrust is down.** Austria allows it: the receipt is marked "Sicherheitseinrichtung ausgefallen",
+   pending transactions are sent later with the late-signing flag in ascending `cbReceiptMoment` order, and a zero receipt
+   ends the failure. The pending-status worker covers this without a separate path.
+3. **Numbers and turnover.** The RKSV receipt number (`ftReceiptIdentification`) and the RKSV turnover counter are kept by
+   the queue. The per-register `Number` and `TurnoverTotal` stay internal (gap-free sequence, overview) and are not shown as
+   the fiscal number on receipts.
+4. **Queue per register.** All input stations on one queue share one receipt chain and one cash register id in
+   FinanzOnline. One queue per register is recommended: it keeps late signing in order (two registers on one queue could
+   commit out of `RecordedAt` order) and keeps cancellations on the original's queue (`cbPreviousReceiptReference` only
+   resolves within the same queue). Several registers on one queue remain possible; then the worker orders by `RecordedAt`
+   across them. Moving a register to another queue later makes its older sales uncancellable by reference.
+5. **Start, monthly, yearly and stop receipts.** The queue signs nothing before its start receipt; monthly (`2012`) and
+   yearly (`2013`) receipts are due at period end (`ftState` flags `0x10`, `0x20`); the yearly one must be checked with the
+   BMF app. The day closing (R5) is the natural place to send a due monthly or yearly receipt. The stop receipt (`4002`)
+   is irreversible, so it must stay a separate, explicit admin action: deactivating a register here can be undone and must
+   not send it.
+6. **Sales recorded before go-live** have no signed original; their cancellation is sent as an unreferenced void.
+7. **Immutability.** Everything sent is already immutable (no update or delete of transactions, copied article name and
+   rate), which the signed chain requires.
+
+**What this changes in v1**: only `RegisterTransactions.Id` is client-generated for every kind (deposits and withdrawals
+already send an `id`, `CashMovementInput`), so it can serve as `cbReceiptReference` and `x-operation-id`. No fiscal
+columns are added now; the integration adds the register → queue reference, the fiscal status and the response fields
+with its own migration.
+
+**Alternatives**: Signing inside the finalize transaction – rejected (double signing on retry, lock held during a network
+call). Using the per-register number as `cbReceiptReference` – rejected (not unique when registers share a queue).
+Reserving fiscal columns now – rejected (unused columns, the integration will know the exact shape).
 
 ## R15a – Performance
 

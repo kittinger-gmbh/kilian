@@ -325,7 +325,7 @@ A sale was finalized by mistake (wrong articles, customer changed their mind at 
 
 ## Assumptions
 
-- **Receipts and fiscalization out of scope**: No receipt is printed or shown, no RKSV signature, security device, start/month/year/closing receipts, DEP export or FinanzOnline registration exist in this version. The recorded data (FR-031–FR-034) is designed so these can be added. This version must not be used as the only register in a business subject to the Registrierkassenpflicht until they exist.
+- **Receipts and fiscalization out of scope**: No receipt is printed or shown, no RKSV signature, security device, start/month/year/closing receipts, DEP export or FinanzOnline registration exist in this version. The recorded data (FR-031–FR-034) is designed so these can be added (checked against the fiskaltrust.Middleware for Austria, research R15). The RKSV receipt number and turnover counter will then be kept by the security mechanism; the per-register number and turnover total of this version stay internal. This version must not be used as the only register in a business subject to the Registrierkassenpflicht until they exist.
 - **Payment**: Cash only; no card, voucher or split payment. No cash rounding (Austria has none).
 - **Prices**: Article selling prices ("VK brutto") are gross prices including the tax rate of the article's category's proceeds account (feature 003); the customer is not identified (no customer data is recorded).
 - **Counts**: Fractional counts with one decimal place are allowed for every article (no per-article unit setting); unlike feature 005, no extra confirmation is asked for decimals.

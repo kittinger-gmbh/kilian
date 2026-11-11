@@ -103,7 +103,7 @@ notes 50000, 20000, 10000, 5000, 2000, 1000, 500; coins 200, 100, 50, 20, 10, 5,
 
 | Column | Type | Rules |
 |---|---|---|
-| `Id` | PK | client-generated for sales and cancellations (idempotency, R6) |
+| `Id` | `uniqueidentifier` PK | client-generated for every kind (idempotency, R6); later the fiskaltrust `cbReceiptReference` and `x-operation-id` (R15) |
 | `RegisterId` | FK | unique (`RegisterId`, `Number`) |
 | `Number` | `int` | `LastNumber + 1` under the state lock; gap-free (FR-031) |
 | `Kind` | `tinyint` | `Sale = 1`, `Cancellation = 2`, `Deposit = 3`, `Withdrawal = 4` |
