@@ -1,0 +1,229 @@
+# Research: Point of Sale and Checkout (Kassa)
+
+**Feature**: [spec.md](./spec.md) | **Plan**: [plan.md](./plan.md) | **Date**: 2026-11-11
+
+Every decision below resolves an open point of the Technical Context. Format: decision, rationale, alternatives.
+
+## R1 – Permissions
+
+**Decision**: Four new permissions.
+
+| Permission | Admin | User | Used by |
+|---|---|---|---|
+| `sections.pos.view` | ✓ | ✓ | "Kassa" section, selection page |
+| `pos.sell` | ✓ | ✓ | sales, cancellations, deposits, withdrawals, day closing and reopening, overviews |
+| `registers.view` | ✓ | ✓ | reading registers (selection page, overview) |
+| `registers.manage` | ✓ | – | creating, editing, (de)activating, deleting registers, register history |
+
+Accounts keep `proceedsAccounts.view` / `.manage` (R2). Reopening today's closing is `pos.sell` (clarification: both roles).
+
+**Rationale**: Matches the per-kind view/manage pattern of 002–005 (`Permissions.cs`, deny by default). One `pos.sell` for
+all register actions, because the spec gives both roles the same rights for all of them.
+
+**Alternatives**: A permission per action (sell, cancel, close, reopen) – rejected (YAGNI; both roles get all of them).
+
+## R2 – Asset accounts in the existing account table
+
+**Decision**: Extend `ProceedsAccounts` in place. `AccountNumber` accepts 2000–2999 and 4000–4999; `TaxRateId` becomes
+nullable; a `CHECK` enforces `(AccountNumber BETWEEN 2000 AND 2999 AND TaxRateId IS NULL) OR (AccountNumber BETWEEN 4000 AND
+4999 AND TaxRateId IS NOT NULL)`. The API returns a computed `kind` (`asset` | `proceeds`) and accepts `?kind=` on the list.
+Code names (`ProceedsAccount`, `/api/proceeds-accounts`, permissions) stay; the UI says "Konten" and the route moves to
+`/admin/konten` (`/admin/erloeskonten[/:id]` redirects). The account reference used by categories (`CategoryRef.account`)
+and registers carries `kind` so the frontend can filter.
+
+**Rationale**: The user asked to identify the type by range rather than add accounts a second time. A rename of the entity,
+table, endpoints and permissions touches ~60 files including the legacy import tool (`Kilian.Import`) for no user value;
+the misleading English name is documented on the class. The `CHECK` makes the tax-rate rule impossible to break.
+
+**Alternatives**: (a) Rename to `Account` / `/api/accounts` – rejected now, cost without benefit; can be done in a pure
+refactoring PR later. (b) A second `AssetAccounts` table – rejected by the user. (c) Stored `Kind` column – rejected,
+the type is derived from the number (FR-001).
+
+## R3 – Register cash state separate from register master data
+
+**Decision**: `Registers` holds master data (name, location, account, status, rowversion for the Admin ETag).
+`RegisterStates` (1:1, created with the register) holds `Balance`, `LastNumber`, `TurnoverTotal`, `OpenDayId`. Every
+cash transaction locks the `RegisterStates` row (`UPDLOCK, ROWLOCK`), reads and updates it, and commits.
+
+**Rationale**: Sales happen every minute; if they changed the `Registers` row, an Admin's ETag would go stale constantly
+and rename would fail with 412 for no reason. The single locked row serialises transactions per register, which gives
+gap-free numbers (FR-031), a balance that never goes below 0 (FR-048) and a consistent turnover total (FR-033) without
+SQL sequences (which leave gaps on rollback).
+
+**Alternatives**: SQL `SEQUENCE` per register – rejected (gaps on rollback; one sequence object per register).
+`MAX(Number)+1` with a unique index – rejected (retry loops under contention, balance still needs a lock).
+
+## R4 – One transaction table for all kinds
+
+**Decision**: `RegisterTransactions` with `Kind` (`Sale = 1`, `Cancellation = 2`, `Deposit = 3`, `Withdrawal = 4`),
+`Number` (unique per register), `DayId`, `RecordedAt`, person, `Amount` (signed effect on the balance), `BalanceAfter`,
+`TurnoverAfter` (sales and cancellations), and nullable sale fields (`DiscountKind`, `DiscountValue`, `DiscountAmount`,
+`PaymentMethod`, `Given`, `Change`, `CancelsTransactionId` with a filtered unique index, `StockMovementId`, `Reason`).
+Lines in `RegisterSaleLines`, totals per tax rate in `RegisterSaleTaxTotals`.
+
+**Rationale**: One numbering sequence across kinds (FR-031) and one list in the overview; the gap-free rule is natural.
+Cancellations use the same line table with negated values (FR-030b). Unique filtered index on `CancelsTransactionId`
+guarantees "at most once" (FR-030d) even under races, as 005 does for reverts.
+
+**Alternatives**: Separate tables per kind with a shared number table – rejected (joins for every list, numbering spread
+over tables).
+
+## R5 – Business days and closings
+
+**Decision**: `RegisterDays` (`RegisterId`, `Date` unique per register, `OpenedAt`, `OpeningBalance`, `Status` Open/Closed).
+A day row is created by the first transaction of a calendar date (`ShopClock`, Europe/Vienna, server time). `RegisterDayClosings`
+(one row per close; `Counted`, `Expected`, `LastNumber` at closing, 15 denomination count columns nullable, figures snapshot,
+`ClosedAt`, person, `ReopenedAt`, `ReopenedBy`). `RegisterStates.OpenDayId` points at the day that is currently open, or
+`NULL`.
+
+Rules evaluated under the state lock for every transaction (FR-028, FR-043):
+
+1. `OpenDayId` set and its date < today → `dayNotClosed {date}`.
+2. Today's day exists and is closed → `dayClosed`.
+3. Otherwise use today's day, creating it (with `OpeningBalance = Balance`) if missing.
+
+Closing: the request carries `counted`, optional `denominations`, and `expectedLastNumber` (the last transaction number the
+closing screen saw). Under the state lock: `lastNumberChanged` (409, with current figures) if different; `countMismatch`
+(409) if `counted ≠ Balance`; denomination total must equal `counted` (400). Reopen: only the day whose date is today and
+that is closed and is the register's latest day (`notReopenable` otherwise); sets the closing's reopen stamp and the day back
+to Open.
+
+**Rationale**: The date is decided by the server clock, which settles the 23:59:58 edge case. Storing the figures on the
+closing keeps "Tagesabschlüsse" cheap and immutable. `expectedLastNumber` detects a sale on a second device between opening
+the screen and confirming (edge case), and is simpler than an ETag on a non-resource.
+
+**Alternatives**: Deriving open/closed from closings only – rejected (every transaction would need an aggregate query).
+ETag on a day resource – rejected (the day changes with every sale, which is exactly what we want to detect; a number is
+clearer and shown to the user).
+
+## R6 – Sale finalize: one locked transaction, idempotent by client id
+
+**Decision**: `POST /api/registers/{id}/sales` with a client-generated `id` (UUIDv7, created when the payment screen opens)
+and the basket (lines with `articleId`, `count`, `unitPrice` as shown, `lineDiscount`, optional `ean`; transaction discount;
+`given`). In one transaction, inside the execution strategy (deadlock retry):
+
+1. If a transaction with this id exists for the register → return `200` with it (repeat, FR-029); different register → 409.
+2. Lock `Registers` row (read; inactive → `registerInactive`), lock `RegisterStates`; apply day rules (R5).
+3. Lock the articles in id order (`LockIdsAsync<Article>`, as 005); deactivated → `articleInactive {name}`; deleted → `articleDeleted`.
+4. Lock the location (as 005's finalizer: articles, then locations).
+5. Load each article's category → account → tax rate; recompute everything server-side (R7); a `unitPrice` that differs from
+   the stored `VK brutto` is accepted as sent (price shown when added, edge case) but must be > 0 and ≤ 99.999,99.
+6. Check `given ≥ total` (if set, total > 0) and `Balance + total ≥ 0` (`insufficientCash {available}`).
+7. Insert the transaction, lines, tax totals, the `StockMovement` (R8) and ledger rows; update state; commit → `201`.
+
+Lock order (extends `RowLocks`): register → register state → articles → locations. Location deactivation (FR-009a)
+locks the location and checks `Registers`; register edits lock the register, then the new location.
+
+**Rationale**: Same proven pattern as `MovementFinalizer`; idempotency via a client id is how 005 lines work and avoids an
+idempotency-key table. The client price is accepted because the spec freezes the price at the moment the line was added;
+the server rejects nothing that the user could not fix.
+
+**Alternatives**: Server-side basket drafts – rejected by clarification (baskets are not stored). Using the current price
+always – rejected, contradicts the edge case. An `Idempotency-Key` header table – rejected (more moving parts).
+
+## R7 – Money arithmetic and rounding
+
+**Decision**: All amounts `decimal(9,2)`, counts `decimal(5,1)`. One shared pure module per side (backend
+`PosMath`, frontend `posMath.ts`) with the same test vectors (JSON fixture shared by both test suites):
+
+- line amount = round(count × unitPrice, 2, away from zero) (FR-017a);
+- line total = line amount − sign(count) × lineDiscount;
+- percentage discount = round(subtotal × p / 100, 2, away from zero);
+- distribution (FR-021): share_i = round(discount × total_i / subtotal, 2); remainder to the line with the largest total
+  (ties: first in basket order);
+- tax per rate (FR-032): tax = round(gross × r / (100 + r), 2, away from zero); net = gross − tax;
+- quick selects (FR-025): "Passend", then the note values 5, 10, 20, 50, 100 € that are greater than the total (read as
+  note values, which matches the spec's example 47,30 € → 50 €, 100 €).
+
+Vectors: [contracts/pos-math.json](./contracts/pos-math.json).
+
+The server recomputes and stores; the client computes only for display. A mismatch is impossible to submit wrong because the
+server ignores client totals.
+
+**Rationale**: Identical results on screen and in the record; the shared fixture is the test-first hook.
+
+**Alternatives**: Server computes on every basket change – rejected (chatty, latency on touch; constitution V).
+
+## R8 – Stock movements for sales and cancellations
+
+**Decision**: New `MovementType.Sale = 4`. A sale or cancellation creates one finalized `StockMovement` with `Type = Sale`,
+`SourceLocationId` = location, `ReasonId` = fixed "Verkauf" (sale) or "Storno" (cancellation), `EffectiveAt` = `RecordedAt`,
+one line per sale line with `Quantity` = count (sale) or −count (cancellation). Ledger delta = −`Quantity` at the location.
+The movement list gains `type=sale`; movement details show a link to the register transaction (`registerTransaction`:
+register id, name, number); `revertStockMovement` answers `409 notRevertable` for `Sale`. Inventory (007) sees these rows
+through `EffectiveAt` as any other movement.
+
+**Rationale**: Clarification: one listed movement per sale. Reusing the movement and ledger keeps one source of stock truth
+(005 FR-012: "no other way to change stock").
+
+**Alternatives**: Ledger rows without a movement – rejected (breaks the movement list and article movement history).
+
+## R9 – Article lookup at the register
+
+**Decision**: Reuse `GET /api/articles/lookup` (005) in `ean` mode for scans: the frontend first checks if the input (spaces
+and hyphens removed) is a valid EAN with the existing `Ean` validator (`frontend` port). Valid → lookup; one active
+article → add; deactivated → error; none → error with "Erweiterte Suche". Not a valid EAN → open `ArticleSearchDialog`
+with a new `initial.q` (the input) that runs the search immediately, and a new `pickActiveOnly` prop that disables the pick
+button for deactivated rows. The list query's free text `q` (today: name, or EAN digits) also matches the manufacturer
+number (`OR a.ManufacturerNumber LIKE %q%`), so one field finds both; this also benefits the article list toolbar.
+
+**Rationale**: No new endpoint; scan path is one PK seek (005 R10), satisfying SC-001.
+
+**Alternatives**: A POS-specific lookup endpoint – rejected (duplicate).
+
+## R10 – Basket state, leave guard and remembered register
+
+**Decision**: The basket lives in React state of the register page (`useReducer`), never persisted. Payment is a step of the
+same page (no route change), so "Zurück" from payment keeps the basket. Leaving with lines: React Router `useBlocker` with
+the design-guideline confirm dialog, plus `beforeunload` for reload/close. The last register id is stored in `localStorage`
+(`kilian.pos.lastRegister`, try/catch).
+
+**Rationale**: Clarifications (baskets forgotten; remembered per device).
+
+## R11 – Touch layout and number pad
+
+**Decision**: New guideline section 3p "Kassa" (design guidelines 1.14.0): primary targets 56 × 56 px, others ≥ 44 px, 8 px
+gaps; total and change in 2.5 rem semibold tabular figures; two-column layout ≥ 1024 px (basket left, actions and total
+right), stacked below with a sticky action bar. A `NumberPad` component (0–9, ",", "−" where allowed, backspace, "OK") opens
+in a dialog for count, line discount, transaction discount, deposit/withdrawal amount and denomination counts; hardware
+keyboards type into the same fields. Scan field: always present, refocused after each action, `inputmode="none"` on touch
+devices so the soft keyboard does not cover the basket (a keyboard button toggles it).
+
+**Rationale**: FR-045/046 and the guideline rule that new patterns are written into the guidelines in the implementing PR.
+
+**Alternatives**: Native `inputmode="decimal"` only – rejected (soft keyboards cover half the screen on tablets; no "−").
+
+## R12 – Routes and section
+
+**Decision**: New top-level section "Kassa" (`/kassa`) in the shell next to Start, with the routes in
+[ui-routes.md](./contracts/ui-routes.md). Admin: `/admin/kassen[/:id]`, `/admin/konten[/:id]`.
+
+## R13 – History
+
+**Decision**: `HistoryEntityType.Register = 9` for master data (created, changed, deactivated, reactivated, deleted) as
+002–005. Transactions and closings are immutable records and carry their own stamps; reopening is a stamp on the closing.
+No history entries for transactions.
+
+## R14 – Retention and deletion guards
+
+**Decision**: FK `NO ACTION` from lines to articles, from transactions to registers, from tax totals to tax rates, from lines
+to accounts. Deleting an article, tax rate, account, location or register referenced by a transaction is refused with `409
+inUse` (existing codes extended: `hasRegisterTransactions {count}`). Nothing in the app deletes transactions; Bicep keeps the
+database's point-in-time backup as today.
+
+**Rationale**: FR-034 (seven years, § 132 BAO); refusals reuse existing patterns.
+
+## R15 – Fiscalization readiness (not built)
+
+**Decision**: Nothing built now. The record already holds what an RKSV receipt needs (register id, number, timestamp, totals
+per Austrian rate group derivable from the stored rate, turnover counter, cancellation link). The later integration will
+sign at finalize time inside the same transaction; this plan keeps finalize as one server-side function (`SaleRecorder`) so a
+signing step can be inserted. Mapping rates to RKSV groups (20 → Normal, 10 → Ermäßigt 1, 13 → Ermäßigt 2, 0 → Null,
+19 → Besonders) is deferred to that feature.
+
+## R15a – Performance
+
+**Decision**: Indexes: `RegisterTransactions (RegisterId, Number)` unique; `(DayId, Number DESC)` include `Kind, Amount,
+RecordedAt` for the day list; `RegisterDayClosings (RegisterId, ClosedAt DESC)`. Day figures computed by one grouped query over
+the day's transactions and tax totals (a few hundred rows). Seeded run: 5.000 articles, 2 registers, 365 days × 150
+transactions ≈ 55.000 transactions, 165.000 lines; finalize p95 < 500 ms, overview < 1 s on the Basic tier.

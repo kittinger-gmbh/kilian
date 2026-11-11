@@ -1,0 +1,712 @@
+openapi: 3.1.0
+info:
+  title: kilian API – point of sale
+  version: 0.10.0
+  description: |
+    Endpoints added by feature 010. Extends the contracts of 001–009; the contract test merges `paths` and `components` of
+    all features in folder order, and a later feature wins for a schema defined twice.
+
+    Redefined here: `Permission` (+ `sections.pos.view`, `pos.sell`, `registers.view`, `registers.manage`) and
+    `MovementType` (+ `sale`). Amended in their own contract files in the implementing PR (shapes given here as
+    `AccountKind`, `AccountRef`, `RegisterTransactionLink`): `ProceedsAccount` / `ProceedsAccountDetails` (+ `kind`;
+    `taxRate` nullable), `ProceedsAccountInput` (`taxRateId` optional), `StockMovement` (+ `registerTransaction:
+    RegisterTransactionLink | null`), `MovementRefusal` (+ `notRevertable`), `MasterDataRefusal` (+ `usedByRegisters`,
+    `hasRegisterTransactions`, `dayOpen`, `accountLocked`), `HistoryEntityType` (+ `register`).
+    Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
+    `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
+    `LocationRef`, `ItemId`.
+
+    Changed operations of earlier features (added to their contract files in the implementing PR):
+    `listProceedsAccounts` gains `?kind=asset|proceeds`; `createProceedsAccount` accepts 2000–2999 without `taxRateId`
+    (`taxRateId: notAllowed` when sent) and answers `accountNumber: outOfRange` for other numbers; `deleteProceedsAccount`
+    409 `inUse` counts registers and sale lines; `createCategory` / `updateCategory` answer `accountId: accountKind` for an
+    asset account; `setStockLocationActive` (deactivate) answers 409 `usedByRegisters`; `listStockMovements` accepts
+    `type=sale`; `revertStockMovement` answers 409 `notRevertable` for sale movements; `listArticles` `q` also matches the
+    manufacturer number; `deleteArticle`, `deleteTaxRate` 409 when sale lines refer to them.
+
+    Permissions (research R1): register master data `registers.view` / `registers.manage`; every `/api/pos/...` operation
+    `pos.sell` (reads also need `registers.view`). No token → 401, missing permission → 403.
+
+    Concurrency (constitution): register master data reads return `ETag`; `PUT`, `DELETE`, `…/active` require `If-Match`
+    (428/412). Register transactions are creations, serialised per register by the state lock; sales and cancellations
+    carry a client id and are idempotent; a closing carries `expectedLastNumber`.
+
+    Bodies: `application/json` (else 415); at most 16 KB for master data and cash movements, 64 KB for sales (else 413).
+    Money is a JSON number with at most two decimals, counts at most one decimal. Validation errors are codes
+    ([data-model.md](../data-model.md#validation-codes)).
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ------------------------------------------------------------------ register master data
+  /api/registers:
+    get:
+      operationId: listRegisters
+      summary: All registers, any status, by name, with cash state and day status
+      description: Permission `registers.view`.
+      responses:
+        "200":
+          description: The registers
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Register" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createRegister
+      summary: Add an active register with balance 0,00
+      description: Permission `registers.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterDetails" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/PosValidationProblem" }
+  /api/registers/{id}:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getRegister
+      description: Permission `registers.view`. `created`/`lastChanged` `by` only with `registers.manage`.
+      responses:
+        "200":
+          description: The register
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateRegister
+      summary: Change name, location, account
+      description: |
+        Permission `registers.manage`. Account change after the first transaction → 409 `accountLocked`. A changed location
+        applies to later sales. Location and account must be active when changed.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterDetails" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosValidationProblem" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteRegister
+      description: Permission `registers.manage`. Any transaction → 409 `hasRegisterTransactions`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Refused
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/registers/{id}/active:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    put:
+      operationId: setRegisterActive
+      description: Permission `registers.manage`. Deactivating with an open business day → 409 `dayOpen`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: Refused
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MasterDataRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/registers/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getRegisterHistory
+      description: Permission `registers.manage`.
+      responses:
+        "200":
+          description: The history, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ------------------------------------------------------------------ register transactions
+  /api/pos/registers/{id}/sales:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: recordSale
+      summary: Finalize a basket as a sale (idempotent by body id)
+      description: |
+        Permission `pos.sell`. Research R6: locks state, articles, location; recomputes all amounts (R7); records the
+        transaction, lines, tax totals, the sale stock movement and ledger rows; updates balance and turnover.
+        Same `id` again on this register → 200 with the stored sale; on another register → 409 `idConflict`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaleInput" }
+      responses:
+        "201":
+          description: Recorded
+          headers: { Location: { $ref: "#/components/headers/Location" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "200":
+          description: Already recorded (repeat)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+        "413": { description: Body larger than 64 KB }
+  /api/pos/registers/{id}/transactions/{transactionId}/cancel:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelSale
+      summary: Record the cancellation (Storno) of a sale (idempotent by body id)
+      description: |
+        Permission `pos.sell`. Refusals: `notASale`, `isCancellation`, `alreadyCancelled`, `registerInactive`, `dayClosed`,
+        `dayNotClosed`, `insufficientCash`, `locationInactive`. Deactivated articles do not block (FR-030d).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid, description: Client-generated id of the cancellation }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "200":
+          description: Already recorded (repeat)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+  /api/pos/registers/{id}/cash-movements:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: recordCashMovement
+      summary: Record a deposit (Einlage) or withdrawal (Entnahme)
+      description: Permission `pos.sell`. Refusals as sales (without article checks); withdrawal above balance → `insufficientCash`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CashMovementInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "200":
+          description: Already recorded (repeat)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+  /api/pos/registers/{id}/transactions/{transactionId}:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getRegisterTransaction
+      description: Permission `pos.sell`.
+      responses:
+        "200":
+          description: The transaction
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterTransactionDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ------------------------------------------------------------------ days
+  /api/pos/registers/{id}/overview:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getRegisterOverview
+      summary: Balance, day status, figures and transactions of the open (or latest) day
+      description: |
+        Permission `pos.sell`. `date` (optional, `yyyy-MM-dd`) selects another day of this register. Transactions are paged
+        (50, newest first, `page`).
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: The overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterOverview" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+  /api/pos/registers/{id}/closings:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: listDayClosings
+      description: Permission `pos.sell`. Closings newest first, 50 per page; reopened closings included and marked.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: The closings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DayClosingPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    post:
+      operationId: closeDay
+      summary: Close the register's open business day (today's or an earlier one)
+      description: |
+        Permission `pos.sell`. Refusals: no open day → `noOpenDay`; `lastNumberChanged` (a transaction was recorded since
+        `expectedLastNumber`; body carries the current overview); `countMismatch`. Denominations must add up to `counted`
+        (400 `denominations: sumMismatch`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DayClosingInput" }
+      responses:
+        "201":
+          description: Closed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DayClosing" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+  /api/pos/registers/{id}/closings/{closingId}/reopen:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: closingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reopenDay
+      summary: Reopen today's closing (Tag wieder öffnen)
+      description: Permission `pos.sell`. Only the latest, not yet reopened closing of a day whose date is today → else 409 `notReopenable`.
+      responses:
+        "200":
+          description: Reopened
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DayClosing" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+
+components:
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    PosValidationProblem:
+      description: Invalid input (field → codes)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    PosConflict:
+      description: Refused by a register rule
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/PosRefusal" }
+  schemas:
+    Permission:
+      type: string
+      description: 001–009 values plus the four of research R1.
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print
+        - sections.inventory.view
+        - inventory.view
+        - inventory.count
+        - inventory.manage
+        - sections.pos.view
+        - pos.sell
+        - registers.view
+        - registers.manage
+    Money:
+      type: number
+      multipleOf: 0.01
+      description: Euros, at most two decimals.
+    SaleCount:
+      type: number
+      multipleOf: 0.1
+      minimum: -999.9
+      maximum: 999.9
+      description: Not 0; negative = return line.
+    AccountKind:
+      type: string
+      enum: [asset, proceeds]
+      description: Derived from the number (2000–2999 asset, 4000–4999 proceeds).
+    AccountRef:
+      type: object
+      required: [id, accountNumber, name, kind, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        accountNumber: { type: integer }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        isActive: { type: boolean }
+    DayStatus:
+      type: string
+      enum: [none, open, closed, closingMissing]
+      description: |
+        `none` – no transaction today and no open earlier day ("Bereit"); `open` – today's day is open; `closed` – today's
+        day is closed; `closingMissing` – an earlier day is open (blocks all transactions).
+    Register:
+      type: object
+      required: [id, name, location, account, isActive, balance, dayStatus]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 100 }
+        location: { $ref: "#/components/schemas/LocationRef" }
+        account: { $ref: "#/components/schemas/AccountRef" }
+        isActive: { type: boolean }
+        balance: { $ref: "#/components/schemas/Money" }
+        dayStatus: { $ref: "#/components/schemas/DayStatus" }
+        openDayDate: { type: [string, "null"], format: date }
+        openedAt: { type: [string, "null"], format: date-time }
+    RegisterDetails:
+      allOf:
+        - { $ref: "#/components/schemas/Register" }
+        - type: object
+          required: [created, lastChanged, hasTransactions]
+          properties:
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+            hasTransactions: { type: boolean, description: Account no longer changeable, delete not possible }
+    RegisterInput:
+      type: object
+      required: [name, locationId, accountId]
+      properties:
+        name: { type: string }
+        locationId: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+    SaleLineInput:
+      type: object
+      required: [articleId, count, unitPrice]
+      properties:
+        articleId: { type: string, format: uuid }
+        count: { $ref: "#/components/schemas/SaleCount" }
+        unitPrice: { $ref: "#/components/schemas/Money" }
+        lineDiscount: { $ref: "#/components/schemas/Money" }
+        ean: { type: [string, "null"], pattern: "^[0-9]{13}$" }
+    DiscountInput:
+      type: object
+      required: [kind, value]
+      properties:
+        kind: { type: string, enum: [amount, percent] }
+        value: { type: number, multipleOf: 0.01, exclusiveMinimum: 0 }
+    SaleInput:
+      type: object
+      required: [id, lines, paymentMethod]
+      properties:
+        id: { type: string, format: uuid, description: Client-generated (UUIDv7) when the payment step opens }
+        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: "#/components/schemas/SaleLineInput" } }
+        discount: { oneOf: [{ $ref: "#/components/schemas/DiscountInput" }, { type: "null" }] }
+        paymentMethod: { type: string, enum: [cash] }
+        given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+    CashMovementInput:
+      type: object
+      required: [id, kind, amount, reason]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [deposit, withdrawal] }
+        amount: { type: number, multipleOf: 0.01, exclusiveMinimum: 0, maximum: 99999.99 }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    TransactionKind:
+      type: string
+      enum: [sale, cancellation, deposit, withdrawal]
+    RegisterTransaction:
+      type: object
+      required: [id, number, kind, recordedAt, recordedBy, amount, balanceAfter]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, minimum: 1 }
+        kind: { $ref: "#/components/schemas/TransactionKind" }
+        recordedAt: { type: string, format: date-time }
+        recordedBy: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        balanceAfter: { $ref: "#/components/schemas/Money" }
+        reason: { type: [string, "null"] }
+        lineCount: { type: [integer, "null"] }
+        cancelledBy: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
+        cancels: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
+    TransactionRef:
+      type: object
+      required: [id, number]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+    SaleLine:
+      type: object
+      required: [position, articleId, articleName, count, unitPrice, lineDiscount, distributedDiscount, lineTotal, taxRate, account]
+      properties:
+        position: { type: integer }
+        articleId: { type: string, format: uuid }
+        articleName: { type: string }
+        ean: { type: [string, "null"] }
+        count: { type: number }
+        unitPrice: { $ref: "#/components/schemas/Money" }
+        lineDiscount: { $ref: "#/components/schemas/Money" }
+        distributedDiscount: { $ref: "#/components/schemas/Money" }
+        lineTotal: { $ref: "#/components/schemas/Money" }
+        taxRate: { type: number }
+        account: { $ref: "#/components/schemas/AccountRef" }
+    TaxTotal:
+      type: object
+      required: [taxRate, gross, net, tax]
+      properties:
+        taxRate: { type: number }
+        gross: { $ref: "#/components/schemas/Money" }
+        net: { $ref: "#/components/schemas/Money" }
+        tax: { $ref: "#/components/schemas/Money" }
+    RegisterTransactionDetails:
+      allOf:
+        - { $ref: "#/components/schemas/RegisterTransaction" }
+        - type: object
+          required: [register, businessDay]
+          properties:
+            register: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+            businessDay: { type: string, format: date }
+            lines: { type: array, items: { $ref: "#/components/schemas/SaleLine" } }
+            subtotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+            discount:
+              oneOf:
+                - type: object
+                  required: [kind, value, amount]
+                  properties:
+                    kind: { type: string, enum: [amount, percent] }
+                    value: { type: number }
+                    amount: { $ref: "#/components/schemas/Money" }
+                - { type: "null" }
+            total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+            taxTotals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
+            paymentMethod: { type: [string, "null"], enum: [cash, null] }
+            given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+            change: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+            turnoverAfter: { type: [number, "null"] }
+            stockMovementId: { type: [string, "null"], format: uuid }
+    DayFigures:
+      type: object
+      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber]
+      properties:
+        openingBalance: { $ref: "#/components/schemas/Money" }
+        salesCount: { type: integer }
+        grossTurnover: { $ref: "#/components/schemas/Money" }
+        returnsTotal: { $ref: "#/components/schemas/Money" }
+        cancellationsCount: { type: integer }
+        cancellationsTotal: { $ref: "#/components/schemas/Money" }
+        discountsTotal: { $ref: "#/components/schemas/Money" }
+        taxTotals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
+        deposits: { $ref: "#/components/schemas/Money" }
+        withdrawals: { $ref: "#/components/schemas/Money" }
+        expectedBalance: { $ref: "#/components/schemas/Money" }
+        lastNumber: { type: integer, description: Send as `expectedLastNumber` when closing }
+    RegisterOverview:
+      type: object
+      required: [register, balance, dayStatus, transactions, page, totalCount]
+      properties:
+        register: { $ref: "#/components/schemas/Register" }
+        balance: { $ref: "#/components/schemas/Money" }
+        dayStatus: { $ref: "#/components/schemas/DayStatus" }
+        day:
+          oneOf:
+            - type: object
+              required: [date, status, figures]
+              properties:
+                date: { type: string, format: date }
+                status: { type: string, enum: [open, closed] }
+                figures: { $ref: "#/components/schemas/DayFigures" }
+                closingId: { type: [string, "null"], format: uuid }
+                canReopen: { type: boolean }
+            - { type: "null" }
+        transactions: { type: array, items: { $ref: "#/components/schemas/RegisterTransaction" } }
+        page: { type: integer }
+        totalCount: { type: integer }
+    Denominations:
+      type: object
+      description: Counts per denomination; all 15 keys present, integers ≥ 0.
+      required: [n500, n200, n100, n50, n20, n10, n5, c200, c100, c50, c20, c10, c5, c2, c1]
+      properties:
+        n500: { type: integer, minimum: 0 }
+        n200: { type: integer, minimum: 0 }
+        n100: { type: integer, minimum: 0 }
+        n50: { type: integer, minimum: 0 }
+        n20: { type: integer, minimum: 0 }
+        n10: { type: integer, minimum: 0 }
+        n5: { type: integer, minimum: 0 }
+        c200: { type: integer, minimum: 0 }
+        c100: { type: integer, minimum: 0 }
+        c50: { type: integer, minimum: 0 }
+        c20: { type: integer, minimum: 0 }
+        c10: { type: integer, minimum: 0 }
+        c5: { type: integer, minimum: 0 }
+        c2: { type: integer, minimum: 0 }
+        c1: { type: integer, minimum: 0 }
+    DayClosingInput:
+      type: object
+      required: [counted, expectedLastNumber]
+      properties:
+        counted: { $ref: "#/components/schemas/Money" }
+        denominations: { oneOf: [{ $ref: "#/components/schemas/Denominations" }, { type: "null" }] }
+        expectedLastNumber: { type: integer, minimum: 0 }
+    DayClosing:
+      type: object
+      required: [id, date, counted, expected, lastNumber, figures, closedAt, closedBy]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        counted: { $ref: "#/components/schemas/Money" }
+        expected: { $ref: "#/components/schemas/Money" }
+        lastNumber: { type: integer }
+        denominations: { oneOf: [{ $ref: "#/components/schemas/Denominations" }, { type: "null" }] }
+        figures: { $ref: "#/components/schemas/DayFigures" }
+        closedAt: { type: string, format: date-time }
+        closedBy: { type: string }
+        reopenedAt: { type: [string, "null"], format: date-time }
+        reopenedBy: { type: [string, "null"] }
+    DayClosingPage:
+      type: object
+      required: [items, page, totalCount]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DayClosing" } }
+        page: { type: integer }
+        totalCount: { type: integer }
+    PosRefusal:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum:
+            - registerInactive
+            - dayClosed
+            - dayNotClosed
+            - noOpenDay
+            - articleInactive
+            - articleDeleted
+            - insufficientCash
+            - alreadyCancelled
+            - isCancellation
+            - notASale
+            - locationInactive
+            - countMismatch
+            - lastNumberChanged
+            - notReopenable
+            - idConflict
+        date: { type: string, format: date, description: dayNotClosed }
+        article: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        available: { $ref: "#/components/schemas/Money" }
+        expected: { $ref: "#/components/schemas/Money" }
+        counted: { $ref: "#/components/schemas/Money" }
+        difference: { $ref: "#/components/schemas/Money" }
+        cancellation: { $ref: "#/components/schemas/TransactionRef" }
+        location: { type: string }
+        overview: { $ref: "#/components/schemas/RegisterOverview" }
+    MovementType:
+      type: string
+      enum: [delivery, transfer, correction, sale]
+    RegisterTransactionLink:
+      type: object
+      required: [registerId, registerName, transactionId, number, kind]
+      properties:
+        registerId: { type: string, format: uuid }
+        registerName: { type: string }
+        transactionId: { type: string, format: uuid }
+        number: { type: integer }
+        kind: { type: string, enum: [sale, cancellation] }
