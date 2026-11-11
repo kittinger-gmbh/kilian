@@ -42,6 +42,8 @@ public static class ArticleMovements
             return Preconditions.NotFound();
         }
 
+        // IX_StockEntries_ArticleId_LocationId covers the article's rows (movement and delta included), so the only other reads are one
+        // primary-key seek per movement for its status and effective time (Azure SQL Basic).
         var rows = db.StockEntries.AsNoTracking()
             .Where(e => e.ArticleId == id)
             .Join(

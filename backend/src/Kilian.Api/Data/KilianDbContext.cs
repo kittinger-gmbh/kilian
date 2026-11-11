@@ -276,7 +276,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             entry.Property(e => e.Delta).HasPrecision(8, 3);
             entry.Property(e => e.EffectiveAt).HasDefaultValueSql("SYSUTCDATETIME()");
             entry.HasIndex(e => e.MovementId);
-            // Also covers the article's movement list (movement, effective time) without a lookup per ledger row.
+            // Also covers the article's movement list (the movement of each row) without a lookup per ledger row.
             entry.HasIndex(e => new { e.ArticleId, e.LocationId }).IncludeProperties(e => new { e.Delta, e.MovementId, e.EffectiveAt });
             entry.HasIndex(e => new { e.LocationId, e.ArticleId, e.EffectiveAt }).IncludeProperties(e => e.Delta);
             entry.HasOne<StockMovement>().WithMany().HasForeignKey(e => e.MovementId).OnDelete(DeleteBehavior.NoAction);

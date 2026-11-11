@@ -12,7 +12,7 @@ public sealed record ArticleStockDetails(decimal Total, IReadOnlyList<ArticleSto
 
 /// <summary>
 /// Stock read from the ledger (research R5): the sum of <c>StockEntries.Delta</c> per article, per article and location. Drafts have no
-/// entries and count for nothing. Every read is one grouped query over the covering indexes.
+/// entries and count for nothing. Every read uses the indexed view <c>ArticleLocationStock</c>, which holds the sum per article and location.
 /// </summary>
 public static class ArticleStock
 {
@@ -24,10 +24,10 @@ public static class ArticleStock
             return Task.FromResult(new Dictionary<Guid, decimal>());
         }
 
-        return db.StockEntries.AsNoTracking()
-            .Where(e => articleIds.Contains(e.ArticleId))
-            .GroupBy(e => e.ArticleId)
-            .Select(g => new { Id = g.Key, Sum = g.Sum(e => e.Delta) })
+        return db.ArticleLocationStocks
+            .Where(s => articleIds.Contains(s.ArticleId))
+            .GroupBy(s => s.ArticleId)
+            .Select(g => new { Id = g.Key, Sum = g.Sum(s => s.Quantity) })
             .ToDictionaryAsync(x => x.Id, x => x.Sum, cancellationToken);
     }
 
@@ -43,20 +43,17 @@ public static class ArticleStock
             return Task.FromResult(new Dictionary<Guid, decimal>());
         }
 
-        return db.StockEntries.AsNoTracking()
-            .Where(e => articleIds.Contains(e.ArticleId) && e.LocationId == locationId)
-            .GroupBy(e => e.ArticleId)
-            .Select(g => new { Id = g.Key, Sum = g.Sum(e => e.Delta) })
-            .ToDictionaryAsync(x => x.Id, x => x.Sum, cancellationToken);
+        return db.ArticleLocationStocks
+            .Where(s => articleIds.Contains(s.ArticleId) && s.LocationId == locationId)
+            .ToDictionaryAsync(s => s.ArticleId, s => s.Quantity, cancellationToken);
     }
 
     /// <summary>The total and the non-zero locations of one article (two queries: the sums, then the names of the locations that have stock).</summary>
     public static async Task<ArticleStockDetails> DetailsAsync(KilianDbContext db, Guid articleId, CancellationToken cancellationToken)
     {
-        var sums = await db.StockEntries.AsNoTracking()
-            .Where(e => e.ArticleId == articleId)
-            .GroupBy(e => e.LocationId)
-            .Select(g => new { LocationId = g.Key, Sum = g.Sum(e => e.Delta) })
+        var sums = await db.ArticleLocationStocks
+            .Where(s => s.ArticleId == articleId)
+            .Select(s => new { s.LocationId, Sum = s.Quantity })
             .ToListAsync(cancellationToken);
 
         var withStock = sums.Where(s => s.Sum != 0).ToList();
