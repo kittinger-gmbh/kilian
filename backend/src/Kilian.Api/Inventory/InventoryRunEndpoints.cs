@@ -323,7 +323,8 @@ public static class InventoryRunEndpoints
         var candidates = passed
             ? db.Articles.Where(a =>
                 db.InventoryEntries.Any(e => e.RunId == runId && e.ArticleId == a.Id)
-                || db.StockEntries.Any(e => e.LocationId == locationId && e.ArticleId == a.Id))
+                // A pair has a view row exactly when it has ledger rows; the view is far smaller than the location's ledger.
+                || db.ArticleLocationStocks.Any(s => s.LocationId == locationId && s.ArticleId == a.Id))
             : db.Articles.Where(a =>
                 db.InventoryEntries.Any(e => e.RunId == runId && e.ArticleId == a.Id)
                 || db.ArticleLocationStocks.Any(s => s.LocationId == locationId && s.ArticleId == a.Id && s.Quantity != 0));
