@@ -39,6 +39,7 @@ This feature lets the shop sell articles. An Admin sets up one or more registers
 - Q: How do sale stock movements appear in "Lagerbewegungen"? → A: One movement per sale (and per cancellation), listed like other movements and filterable by type.
 - Q: What happens when an Admin deactivates a location that an active register uses? → A: It is refused, naming the registers; they must first get another location or be deactivated.
 - Q: What happens when text that is not a barcode is typed into the scan field? → A: The advanced search dialog opens with the text prefilled and searched; nothing is added automatically. Only a valid EAN is a direct hit.
+- Q: Are the denomination counts of a closing stored? → A: No. Counting by denomination is a helper on the closing screen only; just the counted total is sent and stored.
 - Q: Which price does a return line use when the price changed since the purchase? → A: The current selling price; the User lowers the refund with a line discount. Unit prices are never editable at the register.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -83,7 +84,7 @@ At the end of the day a User chooses "Tagesabschluss" on the register. They coun
 
 1. **Given** a register with an open business day and expected balance 312,40 €, **When** the User opens "Tagesabschluss", **Then** they see the day's figures (Story 3 overview) and can count either as "Gesamtbetrag" or "Nach Stückelung".
 2. **Given** counting "Nach Stückelung", **When** the User enters counts for 500, 200, 100, 50, 20, 10 and 5 € notes and 2 €, 1 €, 50, 20, 10, 5, 2 and 1 cent coins, **Then** the subtotal of each denomination and the total are shown and updated as they type.
-3. **Given** the counted total equals the expected balance, **When** the User confirms "Tag abschließen", **Then** the day is closed, the closing is recorded with counted amount, denomination counts (if used), expected balance, time and person, and a German confirmation is shown.
+3. **Given** the counted total equals the expected balance, **When** the User confirms "Tag abschließen", **Then** the day is closed, the closing is recorded with counted amount, expected balance, time and person, and a German confirmation is shown.
 4. **Given** the counted total differs from the expected balance, **When** the User looks at the closing screen, **Then** the difference is shown with sign ("Fehlbetrag −0,10 €" or "Überschuss +0,10 €"), "Tag abschließen" is disabled, and a German hint explains that the cash must be recounted and the difference found; no action to book the difference is offered.
 5. **Given** a closed day, **When** anyone tries to record a sale, deposit or withdrawal on that register for the same day, **Then** it is refused with a German message that the day is closed.
 6. **Given** a register whose business day of 10 November was not closed, **When** a User opens "Kassa" on 11 November, **Then** the register's tile shows "Tagesabschluss für 10.11.2026 fehlt" as text with a warning icon, and opening it leads to that day's closing; sales, deposits and withdrawals are refused until it is closed.
@@ -240,7 +241,7 @@ A sale was finalized by mistake (wrong articles, customer changed their mind at 
 - **FR-018**: A line MUST be removable with one action, without confirmation. Emptying the whole basket ("Verkauf verwerfen") MUST ask for confirmation.
 - **FR-019**: A line discount MUST be an amount in euros with at most two decimal places, greater than 0 and not greater than the absolute line amount (count × unit price). It reduces the absolute value of the line total (a return line refunds less).
 - **FR-020**: A transaction discount MUST be either an amount (greater than 0, at most the subtotal after line discounts) or a percentage (greater than 0 to 100, at most two decimal places). It MUST be allowed only when the basket has no return lines. A percentage discount MUST be rounded to whole cents.
-- **FR-021**: For tax and turnover, the transaction discount MUST be distributed over the lines in proportion to their totals after line discounts, rounded to cents, with any rounding remainder assigned to the line with the largest total, so that the distributed parts add up exactly to the discount.
+- **FR-021**: For tax and turnover, the transaction discount MUST be distributed over the lines in proportion to their totals after line discounts, using the largest-remainder method: each line first gets its proportional share rounded down to the cent, then the cents still missing are given one at a time to the lines with the largest cut-off fractions (ties: first in basket order). No share is negative or more than one cent from its exact proportional value, and the distributed parts add up exactly to the discount.
 - **FR-022**: The basket MUST show subtotal, line discounts total, transaction discount and total at all times. The total MUST be the sum of line totals minus the transaction discount, with no cash rounding.
 - **FR-023**: A basket MUST exist only on the open sales screen and MUST NOT be stored anywhere until it is finalized. Reloading, closing or leaving the screen discards it; while it has lines, leaving the screen or switching the register MUST ask for confirmation first ("Der Verkauf wird verworfen").
 
@@ -282,10 +283,10 @@ A sale was finalized by mistake (wrong articles, customer changed their mind at 
 **Business day and day closing**
 
 - **FR-038**: A business day of a register MUST begin with its first transaction on a calendar day (Europe/Vienna) and stay open until it is closed. A day without transactions needs no closing.
-- **FR-039**: "Tagesabschluss" MUST let the person enter the counted cash either as one total or as counts for each euro denomination (500, 200, 100, 50, 20, 10, 5 € notes; 2, 1 € and 50, 20, 10, 5, 2, 1 cent coins), whole numbers from 0, showing subtotals and the total as they type. Switching between the two modes MUST keep the calculated total.
+- **FR-039**: "Tagesabschluss" MUST let the person enter the counted cash either as one total or as counts for each euro denomination (500, 200, 100, 50, 20, 10, 5 € notes; 2, 1 € and 50, 20, 10, 5, 2, 1 cent coins), whole numbers from 0, showing subtotals and the total as they type. Switching between the two modes MUST keep the calculated total. The denomination counts are an input aid only and are not stored; only the counted total is recorded.
 - **FR-040**: Closing MUST be possible only when the counted total equals the expected balance to the cent; otherwise the difference MUST be shown as "Fehlbetrag" or "Überschuss" with sign and the action MUST be disabled. The data interface MUST refuse a closing whose counted total differs, or that is based on an outdated expected balance.
 - **FR-041**: There MUST be no way to book a cash difference: no difference transaction, no closing with a difference, and no closing that records an adjusted expected balance.
-- **FR-042**: A closing MUST record business day, counted total, denomination counts (when used), expected balance, the day's figures (FR-036), time of closing and person. Both roles MUST be able to close a day.
+- **FR-042**: A closing MUST record business day, counted total, expected balance, the day's figures (FR-036), time of closing and person. Both roles MUST be able to close a day.
 - **FR-043**: After closing, the register MUST refuse every transaction for that business day. After midnight following an unclosed business day, it MUST refuse every transaction until that day is closed; the closing is recorded for the earlier day with the actual time of closing.
 - **FR-044**: Both roles MUST be able to reopen ("Tag wieder öffnen") the register's closing of the current calendar day, after a German confirmation. Closings of earlier days MUST NOT be reopenable, neither through the screens nor the data interface. The previous closing MUST be kept and marked as reopened (time and person); transactions recorded afterwards belong to the same business day, which must be closed again with a new count.
 
@@ -307,7 +308,7 @@ A sale was finalized by mistake (wrong articles, customer changed their mind at 
 - **Sale line (Verkaufsposition)**: Article (with copied name), count (± number with at most one decimal place), unit price, line discount, distributed transaction discount, line total, tax rate, proceeds account, scanned EAN.
 - **Cancellation (Storno)**: A transaction linked to exactly one sale, with that sale's lines and totals negated and its own stock movement.
 - **Deposit / withdrawal (Einlage / Entnahme)**: A transaction with amount and reason.
-- **Day closing (Tagesabschluss)**: Business day, counted total, denomination counts (optional), expected balance, day figures, time, person, reopened flag (with time and person of reopening).
+- **Day closing (Tagesabschluss)**: Business day, counted total, expected balance, day figures, time, person, reopened flag (with time and person of reopening).
 
 ## Success Criteria *(mandatory)*
 

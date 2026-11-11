@@ -328,8 +328,8 @@ paths:
       summary: Close the register's open business day (today's or an earlier one)
       description: |
         Permission `pos.sell`. Refusals: no open day → `noOpenDay`; `lastNumberChanged` (a transaction was recorded since
-        `expectedLastNumber`; body carries the current overview); `countMismatch`. Denominations must add up to `counted`
-        (400 `denominations: sumMismatch`).
+        `expectedLastNumber`; body carries the current overview); `countMismatch`. Counting by denomination is a client-side
+        helper; only `counted` is sent and stored.
       requestBody:
         required: true
         content:
@@ -617,32 +617,11 @@ components:
         transactions: { type: array, items: { $ref: "#/components/schemas/RegisterTransaction" } }
         page: { type: integer }
         totalCount: { type: integer }
-    Denominations:
-      type: object
-      description: Counts per denomination; all 15 keys present, integers ≥ 0.
-      required: [n500, n200, n100, n50, n20, n10, n5, c200, c100, c50, c20, c10, c5, c2, c1]
-      properties:
-        n500: { type: integer, minimum: 0 }
-        n200: { type: integer, minimum: 0 }
-        n100: { type: integer, minimum: 0 }
-        n50: { type: integer, minimum: 0 }
-        n20: { type: integer, minimum: 0 }
-        n10: { type: integer, minimum: 0 }
-        n5: { type: integer, minimum: 0 }
-        c200: { type: integer, minimum: 0 }
-        c100: { type: integer, minimum: 0 }
-        c50: { type: integer, minimum: 0 }
-        c20: { type: integer, minimum: 0 }
-        c10: { type: integer, minimum: 0 }
-        c5: { type: integer, minimum: 0 }
-        c2: { type: integer, minimum: 0 }
-        c1: { type: integer, minimum: 0 }
     DayClosingInput:
       type: object
       required: [counted, expectedLastNumber]
       properties:
         counted: { $ref: "#/components/schemas/Money" }
-        denominations: { oneOf: [{ $ref: "#/components/schemas/Denominations" }, { type: "null" }] }
         expectedLastNumber: { type: integer, minimum: 0 }
     DayClosing:
       type: object
@@ -653,7 +632,6 @@ components:
         counted: { $ref: "#/components/schemas/Money" }
         expected: { $ref: "#/components/schemas/Money" }
         lastNumber: { type: integer }
-        denominations: { oneOf: [{ $ref: "#/components/schemas/Denominations" }, { type: "null" }] }
         figures: { $ref: "#/components/schemas/DayFigures" }
         closedAt: { type: string, format: date-time }
         closedBy: { type: string }

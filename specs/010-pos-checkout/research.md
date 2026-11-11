@@ -72,7 +72,7 @@ over tables).
 
 **Decision**: `RegisterDays` (`RegisterId`, `Date` unique per register, `OpenedAt`, `OpeningBalance`, `Status` Open/Closed).
 A day row is created by the first transaction of a calendar date (`ShopClock`, Europe/Vienna, server time). `RegisterDayClosings`
-(one row per close; `Counted`, `Expected`, `LastNumber` at closing, 15 denomination count columns nullable, figures snapshot,
+(one row per close; `Counted`, `Expected`, `LastNumber` at closing, figures snapshot,
 `ClosedAt`, person, `ReopenedAt`, `ReopenedBy`). `RegisterStates.OpenDayId` points at the day that is currently open, or
 `NULL`.
 
@@ -82,9 +82,10 @@ Rules evaluated under the state lock for every transaction (FR-028, FR-043):
 2. Today's day exists and is closed → `dayClosed`.
 3. Otherwise use today's day, creating it (with `OpeningBalance = Balance`) if missing.
 
-Closing: the request carries `counted`, optional `denominations`, and `expectedLastNumber` (the last transaction number the
+Closing: the request carries `counted` and `expectedLastNumber` (the last transaction number the
 closing screen saw). Under the state lock: `lastNumberChanged` (409, with current figures) if different; `countMismatch`
-(409) if `counted ≠ Balance`; denomination total must equal `counted` (400). Reopen: only the day whose date is today and
+(409) if `counted ≠ Balance`. Denomination counts never reach the server: the closing screen sums them into `counted`
+(frontend helper only). Reopen: only the day whose date is today and
 that is closed and is the register's latest day (`notReopenable` otherwise); sets the closing's reopen stamp and the day back
 to Open.
 
@@ -129,8 +130,11 @@ always – rejected, contradicts the edge case. An `Idempotency-Key` header tabl
 - line amount = round(count × unitPrice, 2, away from zero) (FR-017a);
 - line total = line amount − sign(count) × lineDiscount;
 - percentage discount = round(subtotal × p / 100, 2, away from zero);
-- distribution (FR-021): share_i = round(discount × total_i / subtotal, 2); remainder to the line with the largest total
-  (ties: first in basket order);
+- distribution (FR-021), largest-remainder method in whole cents: exact_i = discount × total_i / subtotal;
+  share_i = floor(exact_i); the missing cents (discount − Σ share_i, fewer than the number of lines) go one each to the
+  lines with the largest fraction exact_i − share_i (ties: first in basket order). Integer arithmetic only
+  (fraction = discount × total_i mod subtotal), so both sides agree exactly; shares are never negative and never more than
+  one cent off;
 - tax per rate (FR-032): tax = round(gross × r / (100 + r), 2, away from zero); net = gross − tax;
 - quick selects (FR-025): "Passend", then the note values 5, 10, 20, 50, 100 € that are greater than the total (read as
   note values, which matches the spec's example 47,30 € → 50 €, 100 €).

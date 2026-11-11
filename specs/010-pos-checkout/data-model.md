@@ -92,12 +92,12 @@ Closing of an earlier unclosed day is allowed at any later time and refers to th
 | `Counted` | `decimal(9,2)` | = `Expected` (FR-040) |
 | `Expected` | `decimal(9,2)` | `Balance` at closing |
 | `LastNumber` | `int` | the latest transaction number included |
-| `Notes500` … `Coins1` | 15 × `int` nullable | denomination counts (all set or all `NULL`); `CHECK` ≥ 0 and their value sum = `Counted` |
 | `Figures` | `nvarchar(max)` JSON | snapshot of the day figures (FR-036) at closing: opening balance, sales count, gross turnover, returns, cancellations (count, total), discounts, per tax rate (rate, gross, net, tax), deposits, withdrawals |
 | `ClosedAt`, `ClosedById`, `ClosedByName` | | |
 | `ReopenedAt`, `ReopenedById`, `ReopenedByName` | nullable | set by "Tag wieder öffnen" |
 
-Denominations (value in cents): notes 50000, 20000, 10000, 5000, 2000, 1000, 500; coins 200, 100, 50, 20, 10, 5, 2, 1.
+Denomination counts are not stored: counting by denomination is a frontend helper that sums into `Counted` (values in cents:
+notes 50000, 20000, 10000, 5000, 2000, 1000, 500; coins 200, 100, 50, 20, 10, 5, 2, 1).
 
 ## New: `RegisterTransactions`
 
@@ -169,7 +169,6 @@ PK (`TransactionId`, `TaxRateId`); `TaxRate decimal(5,2)`, `Gross`, `Net`, `Tax`
 | `amount` (cash movement) | `required`, `notPositive`, `tooLarge`, `tooManyDecimals` |
 | `reason` | `required`, `tooLong` |
 | `counted` | `required`, `negative`, `tooManyDecimals` |
-| `denominations` | `negative`, `sumMismatch` |
 
 ## Refusal codes (409 `PosRefusal`)
 
