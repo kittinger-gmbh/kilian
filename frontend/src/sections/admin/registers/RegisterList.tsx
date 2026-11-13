@@ -9,6 +9,7 @@ import type { RegisterDto } from "./types";
 /**
  * One semantic table; below 768 px the same markup is laid out as stacked cards via CSS.
  * `renderActions` gives the icon-only row actions of the Aktionen cell (section 3 of the design guidelines).
+ * Inactive registers show the "Deaktiviert" badge next to the name; there is no separate status column.
  */
 export function RegisterList({
   registers,
@@ -32,7 +33,6 @@ export function RegisterList({
           <th scope="col" className={styles.numeric}>
             {t("registers.col.balance")}
           </th>
-          <th scope="col">{t("registers.col.status")}</th>
           <th scope="col" className={styles.actionsHeader}>
             {t("registers.col.actions")}
           </th>
@@ -47,6 +47,9 @@ export function RegisterList({
                   {register.name}
                 </Link>
               </span>
+              {!register.isActive && (
+                <span className={styles.badge}>{t("registers.status.inactive")}</span>
+              )}
             </th>
             <td className={styles.labelled} data-label={t("registers.col.location")}>
               <span className={styles.nameText}>{register.location.name}</span>
@@ -58,9 +61,6 @@ export function RegisterList({
             </td>
             <td className={styles.numeric} data-label={t("registers.col.balance")}>
               {formatEuro(Number(register.balance))}
-            </td>
-            <td className={styles.labelled} data-label={t("registers.col.status")}>
-              {t(register.isActive ? "registers.status.active" : "registers.status.inactive")}
             </td>
             <td className={styles.actions}>{renderActions?.(register)}</td>
           </tr>

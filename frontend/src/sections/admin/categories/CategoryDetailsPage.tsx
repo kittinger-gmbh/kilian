@@ -31,7 +31,7 @@ import {
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
 
 type Dto = components["schemas"]["CategoryDetails"];
-type AccountDto = components["schemas"]["ProceedsAccountRef"];
+type AccountDto = components["schemas"]["AccountRef"];
 
 const LIST = "/admin/kategorien";
 
@@ -100,12 +100,9 @@ export default function CategoryDetailsPage() {
   const gone = () => leave({ tone: "error", text: t("categories.gone") });
 
   const loadAccounts = useCallback(async (): Promise<AccountOption[]> => {
-    const accounts =
-      await api.getJson<(AccountDto & { accountNumber: number | string })[]>(
-        "/api/proceeds-accounts",
-      );
+    const accounts = await api.getJson<AccountDto[]>("/api/proceeds-accounts");
     return accounts
-      .filter((a) => a.isActive)
+      .filter((a) => a.isActive && a.kind === "proceeds")
       .map((a) => ({ id: a.id, accountNumber: Number(a.accountNumber), name: a.name }))
       .sort((a, b) => a.accountNumber - b.accountNumber);
   }, [api]);

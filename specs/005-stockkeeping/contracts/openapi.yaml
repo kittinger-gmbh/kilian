@@ -147,7 +147,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
     put:
       operationId: setStockLocationActive
-      description: Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+      description: |
+        Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+        Deactivating while an active register (010) uses the location → 409 `usedByRegisters` (count and `names`); the location is
+        locked first, so a register cannot be linked meanwhile.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       requestBody:
         required: true
@@ -1049,6 +1052,8 @@ components:
             - taxRate
             - parent
             - proceedsAccount
+            - location
+            - account
             - vendor
             - category
             - buyingPrice

@@ -1,7 +1,8 @@
+import type { components } from "../../../api/schema";
 import { t } from "../../../i18n/de";
 
 /** The two account kinds (research R2): asset accounts 2000 to 2999, proceeds accounts 4000 to 4999. */
-export type AccountKind = "asset" | "proceeds";
+export type AccountKind = components["schemas"]["AccountKind"];
 
 const PATTERN = /^\d{4}$/;
 

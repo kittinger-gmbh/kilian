@@ -218,10 +218,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All proceeds accounts, active and deactivated, by account number */
+        /** All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list */
         get: operations["listProceedsAccounts"];
         put?: never;
-        /** Add a proceeds account (active) with an active tax rate */
+        /** Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without) */
         post: operations["createProceedsAccount"];
         delete?: never;
         options?: never;
@@ -241,7 +241,7 @@ export interface paths {
         /** Rename a proceeds account (number and tax rate are fixed) */
         put: operations["updateProceedsAccount"];
         post?: never;
-        /** Permanently delete a proceeds account that no category uses */
+        /** Permanently delete an account that no category, register or sale line uses */
         delete: operations["deleteProceedsAccount"];
         options?: never;
         head?: never;
@@ -521,6 +521,77 @@ export interface paths {
         };
         /** All history entries of a location, newest first */
         get: operations["getStockLocationHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All registers, any status, by name, with cash state and day status */
+        get: operations["listRegisters"];
+        put?: never;
+        /** Add an active register with balance 0,00 */
+        post: operations["createRegister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One register with when (and, for managers, by whom) it was created and last changed */
+        get: operations["getRegister"];
+        /** Change name, location, account; the account is fixed after the first transaction */
+        put: operations["updateRegister"];
+        post?: never;
+        /** Permanently delete a register without any transaction */
+        delete: operations["deleteRegister"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Deactivate (`false`) or reactivate (`true`) a register; deactivating is refused while a business day is open */
+        put: operations["setRegisterActive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All history entries of a register, newest first */
+        get: operations["getRegisterHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1018,6 +1089,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AccountKind: "asset" | "proceeds";
+        AccountRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            accountNumber: number | string;
+            name: string;
+            isActive: boolean;
+            kind: components["schemas"]["AccountKind"];
+        };
         ActiveInput: {
             isActive: null | boolean;
         };
@@ -1176,7 +1258,7 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             parentId: null | string;
-            proceedsAccount: components["schemas"]["ProceedsAccountRef"];
+            proceedsAccount: components["schemas"]["AccountRef"];
             isActive: boolean;
             isLeaf: boolean;
             /** Format: int32 */
@@ -1192,7 +1274,7 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             parentId: null | string;
-            proceedsAccount: components["schemas"]["ProceedsAccountRef"];
+            proceedsAccount: components["schemas"]["AccountRef"];
             isActive: boolean;
             isLeaf: boolean;
             /** Format: int32 */
@@ -1265,6 +1347,8 @@ export interface components {
             role: components["schemas"]["Role"] | null;
             permissions: components["schemas"]["Permission"][];
         };
+        /** @enum {string} */
+        DayStatus: "none" | "open" | "closed" | "closingMissing";
         EvaluationArticleRef: {
             /** Format: uuid */
             id: string;
@@ -1583,7 +1667,8 @@ export interface components {
         };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns";
+            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns" | "usedByRegisters" | "hasRegisterTransactions" | "dayOpen" | "accountLocked" | "locationInactive";
+            names?: string[];
             count?: number;
             blockedBy?: {
                 /** @enum {string} */
@@ -1684,7 +1769,8 @@ export interface components {
             /** Format: int32 */
             accountNumber: number | string;
             name: string;
-            taxRate: components["schemas"]["TaxRateRef"];
+            kind: components["schemas"]["AccountKind"];
+            taxRate: null | components["schemas"]["TaxRateRef"];
             isActive: boolean;
             /** Format: int32 */
             categoryCount: number | string;
@@ -1696,7 +1782,8 @@ export interface components {
             /** Format: int32 */
             accountNumber: number | string;
             name: string;
-            taxRate: components["schemas"]["TaxRateRef"];
+            kind: components["schemas"]["AccountKind"];
+            taxRate: null | components["schemas"]["TaxRateRef"];
             isActive: boolean;
             /** Format: int32 */
             categoryCount: number | string;
@@ -1709,15 +1796,7 @@ export interface components {
             accountNumber: number;
             name: null | string;
             /** Format: uuid */
-            taxRateId: null | string;
-        };
-        ProceedsAccountRef: {
-            /** Format: uuid */
-            id: string;
-            /** Format: int32 */
-            accountNumber: number | string;
-            name: string;
-            isActive: boolean;
+            taxRateId?: null | string;
         };
         ProceedsAccountUpdateInput: {
             name: null | string;
@@ -1729,6 +1808,46 @@ export interface components {
             id: string;
             name: string;
             fixedKind: components["schemas"]["FixedKind"];
+        };
+        Register: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            location: components["schemas"]["LocationRef"];
+            account: components["schemas"]["AccountRef"];
+            isActive: boolean;
+            balance: components["schemas"]["Money"];
+            dayStatus: components["schemas"]["DayStatus"];
+            /** Format: date */
+            openDayDate?: null | string;
+            /** Format: date-time */
+            openedAt?: null | string;
+            etag: string;
+        };
+        RegisterDetails: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            location: components["schemas"]["LocationRef"];
+            account: components["schemas"]["AccountRef"];
+            isActive: boolean;
+            balance: components["schemas"]["Money"];
+            dayStatus: components["schemas"]["DayStatus"];
+            /** Format: date */
+            openDayDate?: null | string;
+            /** Format: date-time */
+            openedAt?: null | string;
+            etag: string;
+            created: components["schemas"]["ChangeStamp"];
+            lastChanged: components["schemas"]["ChangeStamp"];
+            hasTransactions: boolean;
+        };
+        RegisterInput: {
+            name: null | string;
+            /** Format: uuid */
+            locationId: null | string;
+            /** Format: uuid */
+            accountId: null | string;
         };
         RevaluationArticle: {
             /** Format: uuid */
@@ -1904,7 +2023,7 @@ export interface components {
             etag: string;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
-            proceedsAccounts: components["schemas"]["ProceedsAccountRef"][];
+            proceedsAccounts: components["schemas"]["AccountRef"][];
         };
         TaxRateInput: {
             /** Format: double */
@@ -3047,7 +3166,10 @@ export interface operations {
     };
     listProceedsAccounts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both */
+                kind?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5150,6 +5272,454 @@ export interface operations {
         };
     };
     getStockLocationHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listRegisters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Register"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createRegister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    getRegister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateRegister: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteRegister: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["MasterDataRefusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setRegisterActive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["MasterDataRefusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getRegisterHistory: {
         parameters: {
             query?: never;
             header?: never;

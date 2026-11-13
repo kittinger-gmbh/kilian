@@ -19,7 +19,7 @@ info:
     Changed operations of earlier features (added to their contract files in the implementing PR):
     `listProceedsAccounts` gains `?kind=asset|proceeds`; `createProceedsAccount` accepts 2000–2999 without `taxRateId`
     (`taxRateId: notAllowed` when sent) and answers `accountNumber: outOfRange` for other numbers; `deleteProceedsAccount`
-    409 `inUse` counts registers and sale lines; `createCategory` / `updateCategory` answer `accountId: accountKind` for an
+    409 `inUse` counts registers and sale lines; `createCategory` / `updateCategory` answer `proceedsAccountId: accountKind` for an
     asset account; `setStockLocationActive` (deactivate) answers 409 `usedByRegisters`; `listStockMovements` accepts
     `type=sale`; `revertStockMovement` answers 409 `notRevertable` for sale movements; `deleteArticle`, `deleteTaxRate` 409 when sale lines refer to them.
 

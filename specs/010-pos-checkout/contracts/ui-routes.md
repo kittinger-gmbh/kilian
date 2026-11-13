@@ -107,7 +107,8 @@ erneut gezählt und abgeschlossen werden.").
 
 ## Admin: Kassen
 
-List (section 3): Name, Lagerort, Konto, Kassastand, status; toolbar search, "Deaktivierte anzeigen", add. Form dialog:
+List (section 3): columns Name, Lagerort, Konto, Kassastand; the status is an inline badge next to the name (no separate
+status column); toolbar search, "Deaktivierte anzeigen", add. Form dialog:
 "Name", "Lagerort" (active locations), "Konto" (active asset accounts; disabled with hint "Nach der ersten Buchung nicht mehr
 änderbar." once used). Details page with history. Refusals: "Die Kassa hat einen offenen Kassentag. Bitte zuerst den Tag
 abschließen." (`dayOpen`); "Die Kassa hat Buchungen und kann nur deaktiviert werden." (`hasRegisterTransactions`).

@@ -10,6 +10,7 @@ import {
   createApiClient,
 } from "../../../api/client";
 import { useAuth } from "../../../auth/authContext";
+import type { components } from "../../../api/schema";
 import type { HistoryEntry } from "../../../components/HistoryList";
 import type { AccountOption, EditableRegister, LocationOption } from "./RegisterFormDialog";
 import type { RegisterDetailsDto, RegisterDto, RegisterInput } from "./types";
@@ -37,13 +38,7 @@ interface StockLocationDto {
   isActive: boolean;
 }
 
-interface AccountDto {
-  id: string;
-  accountNumber: number | string;
-  name: string;
-  kind: "asset" | "proceeds";
-  isActive: boolean;
-}
+type AccountDto = components["schemas"]["ProceedsAccount"];
 
 function toRegister(register: RegisterDto): RegisterDto {
   return { ...register, balance: Number(register.balance) };

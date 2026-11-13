@@ -8,7 +8,8 @@ import { json, renderAt, text } from "../../detailsTestUtils";
 
 // Contract (specs/010-pos-checkout/contracts/ui-routes.md "Admin: Kassen", data-model "Registers"):
 //   - /admin/kassen lists every register (active and deactivated) by name: table with Name, Lagerort, Konto,
-//     Kassastand, Status; toolbar with a search field and the toggle "Deaktivierte anzeigen" (off by default:
+//     Kassastand (the status is an inline badge next to the name, section 3); toolbar with a search field and the
+//     toggle "Deaktivierte anzeigen" (off by default:
 //     deactivated registers are hidden until it is on); the add button "Kasse anlegen".
 //   - GET /api/registers (registers.view) returns RegisterDetails-like rows with balance and dayStatus.
 //   - The list is section 3 of the design guidelines: a table on desktop, the empty and no-result texts.
@@ -74,7 +75,7 @@ describe("Kassen list (admin)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the active registers with location, account, balance and status", async () => {
+  it("shows the active registers with location, account and balance, without a status badge", async () => {
     serve();
     renderAt("/admin/kassen");
 
@@ -86,7 +87,7 @@ describe("Kassen list (admin)", () => {
     expect(text(row)).toContain("Laden");
     expect(text(row)).toContain("Kasse 2700");
     expect(text(row)).toContain("125,50 €");
-    expect(text(row)).toContain(t("registers.status.active"));
+    expect(text(row)).not.toContain(t("registers.status.inactive"));
     expect(screen.queryByText("Kasse Alt")).toBeNull();
     expect(rows()).toHaveLength(2);
   });
@@ -99,7 +100,11 @@ describe("Kassen list (admin)", () => {
     await userEvent.click(screen.getByRole("switch", { name: t("common.showInactive") }));
 
     const inactive = await screen.findByText("Kasse Alt");
-    expect(text(inactive.closest("tr")!)).toContain(t("registers.status.inactive"));
+    const row = inactive.closest("tr")!;
+    expect(within(row).getByRole("rowheader").textContent).toContain(
+      t("registers.status.inactive"),
+    );
+    expect(row.querySelectorAll("td").length).toBe(4);
     expect(rows()).toHaveLength(3);
   });
 

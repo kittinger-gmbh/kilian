@@ -10,7 +10,7 @@ info:
     fields), `Permission` (+ article permissions). Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`,
     `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`,
     `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`, `CategoryRef`,
-    `ProceedsAccountRef`.
+    `AccountRef` (defined by 003, amended with `kind` by 010).
 
     Changed operations of earlier features: `deleteVendor` gains `409` (`MasterDataRefusal`, code
     `hasArticles`); this is added to 002's contract file in the implementing PR, since paths are not
