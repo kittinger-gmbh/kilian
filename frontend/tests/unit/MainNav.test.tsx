@@ -33,25 +33,52 @@ function renderNav(path: string) {
 }
 
 describe("MainNav", () => {
-  it("lists the three sections in order with their paths", () => {
+  it("lists the sections in order with their paths, Kassa after Start", () => {
     renderNav("/start");
 
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     const links = within(nav).getAllByRole("link");
 
-    expect(links.map((link) => link.textContent)).toEqual(["Start", "Artikelverwaltung", "Admin"]);
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Start",
+      "Kassa",
+      "Artikelverwaltung",
+      "Admin",
+    ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/start",
+      "/kassa",
       "/artikelverwaltung",
       "/admin",
     ]);
+  });
+
+  it("hides Kassa without sections.pos.view", () => {
+    render(
+      <SessionContext.Provider
+        value={{
+          user: { ...admin, role: "User", permissions: ["sections.start.view"] },
+          reload: async () => {},
+        }}
+      >
+        <MemoryRouter initialEntries={["/start"]}>
+          <MainNav />
+        </MemoryRouter>
+      </SessionContext.Provider>,
+    );
+    const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Start"]);
   });
 
   it("marks only the link of the current route with aria-current", () => {
     renderNav("/artikelverwaltung");
 
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
-    const [start, articles, admin] = within(nav).getAllByRole("link");
+    const [start, , articles, admin] = within(nav).getAllByRole("link");
 
     expect(articles?.getAttribute("aria-current")).toBe("page");
     expect(start?.getAttribute("aria-current")).toBeNull();
@@ -68,7 +95,7 @@ describe("MainNav", () => {
       ),
     );
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
-    expect(within(nav).getAllByRole("link")).toHaveLength(3);
+    expect(within(nav).getAllByRole("link")).toHaveLength(4);
     await userEvent.click(within(nav).getByRole("link", { name: "Admin" }));
     expect(onNavigate).toHaveBeenCalledOnce();
   });

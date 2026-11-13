@@ -12,6 +12,9 @@
     <ProjectReference Include="../../src/Kilian.Api/Kilian.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="..\Fixtures\pos-math.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,204 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { adminHeaders, createTaxRate, freeAccountNumber } from "./support/accounts";
+
+/**
+ * Helpers of the point of sale E2E specs (feature 010, T011). Set-up goes through the API as Admin; the UI checks run in
+ * the viewports below. Names carry a tag so that parallel and repeated runs never clash (one database for the whole run).
+ */
+
+/** The three viewports of the Kassa specs: phone, touch tablet landscape and desktop (quickstart). */
+export const posViewports = {
+  phone360: { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true },
+  touch1024: { viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: false },
+  desktop1280: { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false },
+} as const;
+
+/** Touch sizes of design-guidelines section 3p: primary 56 px, other targets 44 px, 8 px between neighbours. */
+export interface TouchRules {
+  primary: number;
+  other: number;
+  gap: number;
+}
+
+export const posTouchRules: TouchRules = { primary: 56, other: 44, gap: 8 };
+
+/** EAN-13 with the check digit for twelve digits (same helper as the article specs). */
+export function ean13(body: string): string {
+  const sum = [...body].reduce(
+    (total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3),
+    0,
+  );
+  return body + ((10 - (sum % 10)) % 10);
+}
+
+export interface PosSeed {
+  headers: Record<string, string>;
+  taxRateId: string;
+  proceedsAccountId: string;
+  assetAccountId: string;
+  locationId: string;
+  registerId: string;
+  registerName: string;
+  categoryId: string;
+  vendorId: string;
+  /** Active articles with their EAN, the first has a 20 % tax rate, the second 10 % (see `seedPosData`). */
+  articles: { id: string; name: string; ean: string; sellingPrice: number }[];
+}
+
+async function create<T>(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  path: string,
+  data: unknown,
+): Promise<T> {
+  const response = await request.post(path, { headers, data });
+  expect(response.status(), path).toBe(201);
+  return (await response.json()) as T;
+}
+
+/** A proceeds account number 4000–4999 that nothing uses yet; a clash draws again (see `support/accounts.ts`). */
+async function proceedsAccount(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  taxRateId: string,
+  name: string,
+): Promise<string> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
+    });
+    if (response.status() === 201) return ((await response.json()) as { id: string }).id;
+    expect(response.status(), "/api/proceeds-accounts").toBe(409);
+  }
+  throw new Error("no free proceeds account number");
+}
+
+/** An asset account 2000–2999 (no tax rate; the Kassa account of a register). */
+async function assetAccount(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  name: string,
+): Promise<string> {
+  const taken = new Set(
+    (
+      (await (await request.get("/api/proceeds-accounts", { headers })).json()) as {
+        accountNumber: number;
+      }[]
+    ).map((account) => account.accountNumber),
+  );
+  const free: number[] = [];
+  for (let number = 2000; number <= 2999; number++) if (!taken.has(number)) free.push(number);
+  for (let attempt = 0; attempt < 20 && free.length > 0; attempt++) {
+    const index = Math.floor(Math.random() * free.length);
+    const [accountNumber] = free.splice(index, 1);
+    const response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber, name },
+    });
+    if (response.status() === 201) return ((await response.json()) as { id: string }).id;
+    expect(response.status(), "/api/proceeds-accounts (asset)").toBe(409);
+  }
+  throw new Error("no free asset account number");
+}
+
+/**
+ * Seeds what a sales scenario needs: a 20 % and a 10 % tax rate, a proceeds account and a category, an asset account,
+ * an active stock location, a register on it, a vendor and two active articles with EANs.
+ */
+export async function seedPosData(request: APIRequestContext, tag: string): Promise<PosSeed> {
+  const headers = await adminHeaders(request);
+  const rate = await createTaxRate(request, headers);
+  const reduced = await createTaxRate(request, headers);
+  const proceedsAccountId = await proceedsAccount(request, headers, rate.id, `E2E Kassa ${tag}`);
+  const assetAccountId = await assetAccount(request, headers, `E2E Kasse ${tag}`);
+  const location = await create<{ id: string }>(request, headers, "/api/stock-locations", {
+    name: `E2E Kassenlager ${tag}`,
+  });
+  const registerName = `E2E Kasse ${tag}`;
+  const register = await create<{ id: string }>(request, headers, "/api/registers", {
+    name: registerName,
+    locationId: location.id,
+    accountId: assetAccountId,
+  });
+  const vendor = await create<{ id: string }>(request, headers, "/api/vendors", {
+    name: `E2E Lieferant ${tag}`,
+    calculationFactor: 2.5,
+  });
+  const category = await create<{ id: string }>(request, headers, "/api/categories", {
+    name: `E2E Kerzen ${tag}`,
+    proceedsAccountId,
+  });
+
+  const block = (parseInt(tag, 36) % 400000) * 10;
+  const articles: PosSeed["articles"] = [];
+  const specs = [
+    { name: `Kerze ${tag} rot`, sellingPrice: 4.99, rate: rate.id },
+    { name: `Duftkerze ${tag} blau`, sellingPrice: 9.9, rate: reduced.id },
+  ];
+  for (const [index, spec] of specs.entries()) {
+    const ean = ean13(`4006${String(block + index).padStart(8, "0")}`);
+    const article = await create<{ id: string }>(request, headers, "/api/articles", {
+      name: spec.name,
+      vendorId: vendor.id,
+      categoryId: category.id,
+      buyingPrice: 2.5,
+      sellingPrice: spec.sellingPrice,
+      eans: [ean],
+      generateCustomEan: false,
+    });
+    articles.push({ id: article.id, name: spec.name, ean, sellingPrice: spec.sellingPrice });
+  }
+
+  return {
+    headers,
+    taxRateId: rate.id,
+    proceedsAccountId,
+    assetAccountId,
+    locationId: location.id,
+    registerId: register.id,
+    registerName,
+    categoryId: category.id,
+    vendorId: vendor.id,
+    articles,
+  };
+}
+
+/** Every visible button, link and input of the page: a touch target of at least `other` px (`primary` for `data-touch="primary"`). */
+export async function expectTouchTargets(page: Page, rules: TouchRules = posTouchRules) {
+  const targets = await page
+    .locator("button:visible, a[href]:visible, input:visible, select:visible, textarea:visible")
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          text: (element.textContent ?? element.getAttribute("aria-label") ?? "")
+            .trim()
+            .slice(0, 40),
+          width: box.width,
+          height: box.height,
+          primary: element.getAttribute("data-touch") === "primary",
+        };
+      }),
+    );
+  for (const target of targets) {
+    const minimum = target.primary ? rules.primary : rules.other;
+    expect(target.width, `width of "${target.text}"`).toBeGreaterThanOrEqual(minimum - 0.5);
+    expect(target.height, `height of "${target.text}"`).toBeGreaterThanOrEqual(minimum - 0.5);
+  }
+}
+
+/** The page is not wider than the viewport: no horizontal scrolling on phones (16 px gutters are the layout's job). */
+export async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+}
+
+/** Runs axe on the page and fails on any violation. */
+export async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+}

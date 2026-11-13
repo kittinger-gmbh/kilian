@@ -313,3 +313,13 @@ export const SortDescIcon = (p: IconProps) => (
     <path d="m6 14 6 6 6-6" />
   </Icon>
 );
+
+/** Cash register: "Kassa". */
+export const CashRegisterIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="6" rx="1" />
+    <path d="M5 10v10h14V10" />
+    <line x1="9" y1="14" x2="15" y2="14" />
+    <line x1="9" y1="17" x2="15" y2="17" />
+  </Icon>
+);

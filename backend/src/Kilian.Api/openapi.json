@@ -9464,7 +9464,11 @@
           "sections.inventory.view",
           "inventory.view",
           "inventory.count",
-          "inventory.manage"
+          "inventory.manage",
+          "sections.pos.view",
+          "pos.sell",
+          "registers.view",
+          "registers.manage"
         ],
         "type": "string"
       },

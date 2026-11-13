@@ -45,6 +45,27 @@ export const sections: readonly Section[] = [
     ],
   },
   {
+    path: "/kassa",
+    label: "nav.pos",
+    requiredPermission: "sections.pos.view",
+    // Shown only inside a register (`/kassa/:id`); `:id` is filled in by `useSectionLinks`.
+    links: [
+      { path: "/kassa/:id", label: "nav.pos.sale", requiredPermission: "pos.sell" },
+      { path: "/kassa/:id/uebersicht", label: "nav.pos.overview", requiredPermission: "pos.sell" },
+      {
+        path: "/kassa/:id/tagesabschluesse",
+        label: "nav.pos.closings",
+        requiredPermission: "pos.sell",
+      },
+      {
+        path: "/kassa/:id/tagesabschluss",
+        label: "nav.pos.closing",
+        requiredPermission: "pos.sell",
+      },
+      { path: "/kassa", label: "nav.pos.switch", requiredPermission: "pos.sell" },
+    ],
+  },
+  {
     path: "/artikelverwaltung",
     label: "nav.articles",
     requiredPermission: "sections.articles.view",

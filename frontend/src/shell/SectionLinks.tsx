@@ -19,12 +19,22 @@ function currentLinkPath(links: readonly SectionLink[], pathname: string): strin
   return current;
 }
 
-/** The links of the section the current location belongs to, filtered by permission. */
+/**
+ * The links of the section the current location belongs to, filtered by permission. The register links of
+ * "Kassa" (`:id` in their path) are filled with the register of the current location and are shown only inside a
+ * register, so the selection page has none.
+ */
 export function useSectionLinks(): SectionLink[] {
   const { pathname } = useLocation();
   const { hasPermission } = useSession();
   const section = sections.find((item) => matchPath({ path: item.path, end: false }, pathname));
-  return (section?.links ?? []).filter((link) => hasPermission(link.requiredPermission));
+  const registerId = matchPath({ path: "/kassa/:id", end: false }, pathname)?.params.id;
+  if (section?.path === "/kassa" && registerId === undefined) {
+    return [];
+  }
+  return (section?.links ?? [])
+    .filter((link) => hasPermission(link.requiredPermission))
+    .map((link) => ({ ...link, path: link.path.replace(":id", registerId ?? "") }));
 }
 
 interface SectionLinksProps {
