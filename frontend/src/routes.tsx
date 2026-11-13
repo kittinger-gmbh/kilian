@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from "react-router";
+import { Navigate, useParams, type RouteObject } from "react-router";
 import { t } from "./i18n/de";
 import { NotFound } from "./pages/NotFound";
 import { AdminPage } from "./sections/admin/AdminPage";
@@ -6,6 +6,8 @@ import CategoriesPage from "./sections/admin/categories/CategoriesPage";
 import CategoryDetailsPage from "./sections/admin/categories/CategoryDetailsPage";
 import ProceedsAccountDetailsPage from "./sections/admin/proceedsAccounts/ProceedsAccountDetailsPage";
 import ProceedsAccountsPage from "./sections/admin/proceedsAccounts/ProceedsAccountsPage";
+import RegisterDetailsPage from "./sections/admin/registers/RegisterDetailsPage";
+import RegistersPage from "./sections/admin/registers/RegistersPage";
 import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
 import TaxRatesPage from "./sections/admin/taxRates/TaxRatesPage";
 import VendorDetailsPage from "./sections/admin/vendors/VendorDetailsPage";
@@ -28,6 +30,12 @@ import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
 
 /** `handle.title` feeds the document title "{Section} – KILIAN" (see AppShell). */
+/** Redirects a former "Erlöskonten" item address to the same item under /admin/konten. */
+function RedirectToAccount() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/admin/konten/${encodeURIComponent(id)}`} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     element: <RoleGate />,
@@ -146,7 +154,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("taxRates.details.title") },
       },
       {
-        path: "/admin/erloeskonten",
+        path: "/admin/konten",
         element: (
           <RequirePermission permission="proceedsAccounts.manage">
             <ProceedsAccountsPage />
@@ -155,7 +163,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("proceedsAccounts.title") },
       },
       {
-        path: "/admin/erloeskonten/:id",
+        path: "/admin/konten/:id",
         element: (
           <RequirePermission permission="proceedsAccounts.manage">
             <ProceedsAccountDetailsPage />
@@ -163,6 +171,28 @@ export const routes: RouteObject[] = [
         ),
         // The page replaces this with the item's name once it is loaded.
         handle: { title: t("proceedsAccounts.details.title") },
+      },
+      // The former "Erlöskonten" addresses: replaced by the same address under /admin/konten.
+      { path: "/admin/erloeskonten", element: <Navigate to="/admin/konten" replace /> },
+      { path: "/admin/erloeskonten/:id", element: <RedirectToAccount /> },
+      {
+        path: "/admin/kassen",
+        element: (
+          <RequirePermission permission="registers.manage">
+            <RegistersPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("registers.title") },
+      },
+      {
+        path: "/admin/kassen/:id",
+        element: (
+          <RequirePermission permission="registers.manage">
+            <RegisterDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with the register's name once it is loaded.
+        handle: { title: t("registers.details.title") },
       },
       {
         path: "/admin/kategorien",

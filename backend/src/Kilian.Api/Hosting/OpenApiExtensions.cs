@@ -53,6 +53,16 @@ public static class OpenApiExtensions
                     return "StockLocation";
                 }
 
+                if (type.Type == typeof(Registers.RegisterResponse))
+                {
+                    return "Register";
+                }
+
+                if (type.Type == typeof(ProceedsAccounts.ProceedsAccountRef))
+                {
+                    return "AccountRef";
+                }
+
                 if (type.Type == typeof(MovementReasons.MovementReasonResponse))
                 {
                     return "MovementReason";
@@ -238,12 +248,17 @@ public static class OpenApiExtensions
                 // Both account inputs are read by hand with nullable properties; the contract requires them and types the number as integer.
                 if (schemas.TryGetValue("ProceedsAccountInput", out var accountInput) && accountInput is OpenApiSchema accountInputSchema)
                 {
-                    accountInputSchema.Required = new HashSet<string> { "accountNumber", "name", "taxRateId" };
+                    accountInputSchema.Required = new HashSet<string> { "accountNumber", "name" };
                     if (accountInputSchema.Properties?.TryGetValue("accountNumber", out var accountNumber) == true && accountNumber is OpenApiSchema numberSchema)
                     {
                         numberSchema.Type = JsonSchemaType.Integer;
                         numberSchema.Format = null;
                     }
+                }
+
+                if (schemas.TryGetValue("RegisterInput", out var registerInput) && registerInput is OpenApiSchema registerInputSchema)
+                {
+                    registerInputSchema.Required = new HashSet<string> { "name", "locationId", "accountId" };
                 }
 
                 if (schemas.TryGetValue("ProceedsAccountUpdateInput", out var accountUpdateInput) && accountUpdateInput is OpenApiSchema accountUpdateSchema)
@@ -275,7 +290,8 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns"]),
+                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns", "usedByRegisters", "hasRegisterTransactions", "dayOpen", "accountLocked", "locationInactive"]),
+                                    ["names"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["blockedBy"] = new OpenApiSchema
                                     {
@@ -300,6 +316,7 @@ public static class OpenApiExtensions
                     {
                         if (operation.OperationId is "deleteTaxRate" or "deleteProceedsAccount" or "setProceedsAccountActive" or "deleteCategory" or "deleteVendor"
                                 or "deleteStockLocation" or "setStockLocationActive" or "deleteMovementReason" or "setMovementReasonActive"
+                                or "deleteRegister" or "setRegisterActive"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -439,6 +456,29 @@ public static class OpenApiExtensions
                     }
 
                     articleProperties["valueBasis"] = new OpenApiSchemaReference("ValueBasis", document);
+                }
+
+                // Accounts and registers (feature 010): the kind and the day status are named enums, the cash balance is money, and the
+                // open day is absent (not required) while no day is open.
+                schemas["AccountKind"] = EnumSchema(["asset", "proceeds"]);
+                schemas["DayStatus"] = EnumSchema(["none", "open", "closed", "closingMissing"]);
+                foreach (var accountSchemaName in new[] { "AccountRef", "ProceedsAccount", "ProceedsAccountDetails" })
+                {
+                    if (schemas.TryGetValue(accountSchemaName, out var accountSchema) && accountSchema is OpenApiSchema { Properties: { } accountProperties })
+                    {
+                        accountProperties["kind"] = new OpenApiSchemaReference("AccountKind", document);
+                    }
+                }
+
+                foreach (var registerSchemaName in new[] { "Register", "RegisterDetails" })
+                {
+                    if (schemas.TryGetValue(registerSchemaName, out var registerSchema) && registerSchema is OpenApiSchema { Properties: { } registerProperties })
+                    {
+                        registerProperties["balance"] = new OpenApiSchemaReference("Money", document);
+                        registerProperties["dayStatus"] = new OpenApiSchemaReference("DayStatus", document);
+                        registerSchema.Required?.Remove("openDayDate");
+                        registerSchema.Required?.Remove("openedAt");
+                    }
                 }
 
                 // The body of createInventoryEntry (contract: InventoryEntryInput, InventoryEntryCreate = Input + id and articleId).

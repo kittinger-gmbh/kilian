@@ -111,7 +111,7 @@ describe("stock master data routes for an Admin", () => {
     expect(sidebarLinks()).toEqual([
       "Lieferanten",
       "Steuersätze",
-      "Erlöskonten",
+      "Konten",
       "Kategorien",
       "Lagerorte",
       "Bewegungsgründe",

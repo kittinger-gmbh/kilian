@@ -5,7 +5,13 @@ import { buildTree, type CategoryListItem } from "../../../src/sections/admin/ca
 // list in server order (top-level by name, each followed by its subcategories) and returns one group
 // per visible top-level category: `{ category, children, expanded, hiddenChildren }`.
 
-const account = { id: "acc", accountNumber: 4020, name: "Erlöse 20 %", isActive: true };
+const account = {
+  id: "acc",
+  accountNumber: 4020,
+  kind: "proceeds",
+  name: "Erlöse 20 %",
+  isActive: true,
+};
 
 function top(id: string, name: string, isActive = true, subs = 0): CategoryListItem {
   return {

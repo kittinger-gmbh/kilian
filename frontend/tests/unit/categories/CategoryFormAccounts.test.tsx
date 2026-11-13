@@ -11,7 +11,7 @@ import { json, renderAt } from "../detailsTestUtils";
 // account: 409 errors.proceedsAccountId = ["accountKind"].
 
 const accounts = [
-  { id: "p1", accountNumber: 4020, name: "Erlöse 20 %", kind: "proceeds", isActive: true },
+  { id: "p1", accountNumber: 4020, kind: "proceeds", name: "Erlöse 20 %", isActive: true },
   { id: "a1", accountNumber: 2700, name: "Kasse", kind: "asset", isActive: true },
 ];
 const categories: unknown[] = [];

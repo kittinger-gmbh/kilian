@@ -7,7 +7,7 @@ import { setViewport } from "../shellTestUtils";
 import { at, json, notFound, plainUser, renderAt, text } from "../detailsTestUtils";
 
 // Contract (specs/003-tax-accounts-categories/contracts/ui-routes.md, "Details pages"):
-//   /admin/erloeskonten/:id: h1 "4020 – Erlöse 20 %", Status, Steuersatz (link + badge), the stamps,
+//   /admin/konten/:id: h1 "4020 – Erlöse 20 %", Status, Steuersatz (link + badge), the stamps,
 //   "Kategorien mit diesem Erlöskonto" (display names), edit / status / delete actions, history.
 
 const id = "00000000-0000-0000-0000-0000000000b1";
@@ -15,6 +15,7 @@ const label = "4020 – Erlöse 20 %";
 const account = {
   id,
   accountNumber: 4020,
+  kind: "proceeds",
   name: "Erlöse 20 %",
   taxRate: { id: "r-1", percentage: 20, isActive: true },
   isActive: true,
@@ -80,25 +81,27 @@ describe("Proceeds account details page (US5)", () => {
 
   it("shows the back link first, the heading, the fields, the categories and the history", async () => {
     serve();
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
 
     expect(text(await heading())).toBe(label);
     const main = screen.getByRole("main");
     expect(within(main).getAllByRole("link")[0]!.textContent).toContain(t("common.back"));
     expect(screen.getAllByRole("term").map(text)).toEqual([
       t("common.status"),
+      t("accounts.col.type"),
       t("proceedsAccounts.column.taxRate"),
       t("common.details.created"),
       t("common.details.lastChanged"),
     ]);
     const definitions = screen.getAllByRole("definition").map(text);
     expect(definitions[0]).toBe(t("common.status.active"));
-    expect(definitions[1]).toBe("20 %");
-    expect(definitions.slice(2)).toEqual([
+    expect(definitions[1]).toBe(t("accounts.type.proceeds"));
+    expect(definitions[2]).toBe("20 %");
+    expect(definitions.slice(3)).toEqual([
       "01.03.2026, 09:00 von Erika Muster",
       "04.03.2026, 14:05 von Max Beispiel",
     ]);
-    const rateLink = within(screen.getAllByRole("definition")[1]!).getByRole("link");
+    const rateLink = within(screen.getAllByRole("definition")[2]!).getByRole("link");
     expect(rateLink.getAttribute("href")).toBe("/admin/steuersaetze/r-1");
     await waitFor(() => expect(document.title).toBe(`${label} – KILIAN`));
 
@@ -138,14 +141,14 @@ describe("Proceeds account details page (US5)", () => {
           { ETag: '"2"' },
         ),
     });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await heading();
-    expect(text(screen.getAllByRole("definition")[1]!)).toBe(`20 % ${t("common.status.inactive")}`);
+    expect(text(screen.getAllByRole("definition")[2]!)).toBe(`20 % ${t("common.status.inactive")}`);
   });
 
   it("offers edit, status and delete actions", async () => {
     serve();
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await heading();
     for (const key of ["edit", "deactivate", "delete"] as const) {
       expect(
@@ -158,7 +161,7 @@ describe("Proceeds account details page (US5)", () => {
 
   it("shows 'Keine.' without categories", async () => {
     serve({ detail: () => json(200, { ...account, categoryCount: 0, categories: [] }) });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     const related = (
       await screen.findByRole("heading", { level: 2, name: t("proceedsAccounts.related.heading") })
     ).closest("section")!;
@@ -167,7 +170,7 @@ describe("Proceeds account details page (US5)", () => {
 
   it("shows the inactive heading badge and offers reactivate", async () => {
     serve({ detail: () => json(200, { ...account, isActive: false }) });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     expect(text(await heading())).toBe(`${label} ${t("common.status.inactive")}`);
     expect(
       screen.getByRole("button", {
@@ -188,7 +191,7 @@ describe("Proceeds account details page (US5)", () => {
         return Promise.resolve(json(200, history));
       return Promise.resolve(notFound());
     });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await userEvent.click(
       await screen.findByRole("button", {
         name: t("proceedsAccounts.action.edit.label", { name: label }),
@@ -224,7 +227,7 @@ describe("Proceeds account details page (US5)", () => {
         return Promise.resolve(json(200, history));
       return Promise.resolve(notFound());
     });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await userEvent.click(
       await screen.findByRole("button", {
         name: t("proceedsAccounts.action.deactivate.label", { name: label }),
@@ -261,7 +264,7 @@ describe("Proceeds account details page (US5)", () => {
         return Promise.resolve(json(200, history));
       return Promise.resolve(notFound());
     });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await userEvent.click(
       await screen.findByRole("button", {
         name: t("proceedsAccounts.action.reactivate.label", { name: label }),
@@ -280,7 +283,7 @@ describe("Proceeds account details page (US5)", () => {
 
   it("deletes after confirmation and returns to the list with the status message", async () => {
     serve();
-    const router = renderAt(`/admin/erloeskonten/${id}`);
+    const router = renderAt(`/admin/konten/${id}`);
     await userEvent.click(
       await screen.findByRole("button", {
         name: t("proceedsAccounts.action.delete.label", { name: label }),
@@ -294,23 +297,23 @@ describe("Proceeds account details page (US5)", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: t("proceedsAccounts.title") }),
     ).toBeTruthy();
-    expect(router.state.location.pathname).toBe("/admin/erloeskonten");
+    expect(router.state.location.pathname).toBe("/admin/konten");
     expect(await screen.findByText(t("proceedsAccounts.deleted", { name: label }))).toBeTruthy();
     await waitFor(() => expect(router.state.location.state).toBeNull());
   });
 
   it("shows the gone message with the back link on 404", async () => {
     serve({ detail: notFound });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     expect(await screen.findByText(t("proceedsAccounts.details.gone"))).toBeTruthy();
     expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
-      "/admin/erloeskonten",
+      "/admin/konten",
     );
   });
 
   it("shows the forbidden page for Users and sends no data request", async () => {
     serve();
-    renderAt(`/admin/erloeskonten/${id}`, plainUser);
+    renderAt(`/admin/konten/${id}`, plainUser);
     expect(await screen.findByText(t("error.forbidden.title"))).toBeTruthy();
     expect(
       fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/proceeds")),
@@ -319,25 +322,25 @@ describe("Proceeds account details page (US5)", () => {
 
   it("is reached by the name link in the list", async () => {
     serve();
-    const router = renderAt("/admin/erloeskonten");
+    const router = renderAt("/admin/konten");
     await userEvent.click(await screen.findByRole("link", { name: label }));
     expect(await heading()).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/admin/erloeskonten/${id}`);
+    expect(router.state.location.pathname).toBe(`/admin/konten/${id}`);
     expect(
       screen.getAllByRole("link", { current: "page" }).map((a) => a.getAttribute("href")),
-    ).toContain("/admin/erloeskonten");
+    ).toContain("/admin/konten");
   });
 
   it("has no axe violations", async () => {
     serve();
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await screen.findByText(t("common.history.event.Created"));
     expect((await axe(document.body)).violations).toEqual([]);
   });
 
   it("has no axe violations in the gone state", async () => {
     serve({ detail: notFound });
-    renderAt(`/admin/erloeskonten/${id}`);
+    renderAt(`/admin/konten/${id}`);
     await screen.findByText(t("proceedsAccounts.details.gone"));
     expect((await axe(document.body)).violations).toEqual([]);
   });

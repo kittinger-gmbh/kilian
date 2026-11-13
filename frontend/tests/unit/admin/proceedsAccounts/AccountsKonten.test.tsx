@@ -104,12 +104,18 @@ describe("Konten (formerly Erlöskonten)", () => {
 
     await userEvent.type(number, "2700");
     expect(within(dialog).getByText(t("accounts.type.asset"))).toBeTruthy();
-    expect(within(dialog).queryByRole("combobox", { name: t("accounts.form.taxRate") })).toBeNull();
+    expect(
+      within(dialog).queryByRole("combobox", {
+        name: new RegExp(`^${t("accounts.form.taxRate")}`),
+      }),
+    ).toBeNull();
 
     await userEvent.clear(number);
     await userEvent.type(number, "4020");
     expect(within(dialog).getByText(t("accounts.type.proceeds"))).toBeTruthy();
-    expect(within(dialog).getByRole("combobox", { name: t("accounts.form.taxRate") })).toBeTruthy();
+    expect(
+      within(dialog).getByRole("combobox", { name: new RegExp(`^${t("accounts.form.taxRate")}`) }),
+    ).toBeTruthy();
   });
 
   it("shows the range message for a number outside both ranges", async () => {

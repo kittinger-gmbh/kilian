@@ -393,7 +393,7 @@ components:
           description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
           example: "Weihnachten | Kerzen"
         parentId: { type: [string, "null"], format: uuid }
-        proceedsAccount: { $ref: "#/components/schemas/ProceedsAccountRef" }
+        proceedsAccount: { $ref: "#/components/schemas/AccountRef" }
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles }
         subcategoryCount: { type: integer }

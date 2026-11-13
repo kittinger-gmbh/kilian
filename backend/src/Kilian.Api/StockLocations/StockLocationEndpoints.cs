@@ -11,7 +11,7 @@ namespace Kilian.Api.StockLocations;
 
 /// <summary>
 /// Stock location endpoints (<c>/api/stock-locations</c>; US1; FR-002–FR-006; research R4, R5, R7). Deactivation locks the
-/// location row (<see cref="RowLocks"/>) and refuses while any article has stock there; deletion refuses while a movement refers to it
+/// location row (<see cref="RowLocks"/>) and refuses while an active register uses it (<c>usedByRegisters</c>) or any article has stock there; deletion refuses while a movement refers to it
 /// (<c>inUse</c>) or an inventory run does (<c>hasInventoryRuns</c>, any status).
 /// </summary>
 public static class StockLocationEndpoints
@@ -344,6 +344,20 @@ public static class StockLocationEndpoints
 
         if (!isActive)
         {
+            // The location row is locked: a register created on or moved to it in parallel waits, and one that committed before is seen here.
+            var registerNames = await db.Registers.AsNoTracking()
+                .Where(r => r.LocationId == id && r.IsActive)
+                .OrderBy(r => r.Name)
+                .Select(r => r.Name)
+                .ToListAsync(cancellationToken);
+            if (registerNames.Count > 0)
+            {
+                logger.LogInformation("StockLocation {StockLocationId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "usedByRegisters");
+                return Results.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "usedByRegisters", ["names"] = registerNames });
+            }
+
             var articles = await CountArticlesWithStockAsync(db, id, cancellationToken);
             if (articles > 0)
             {
@@ -491,7 +505,9 @@ public static class StockLocationEndpoints
     /// </summary>
     private static async Task<IResult?> ReferenceRefusal(KilianDbContext db, ILogger logger, Guid id, HistoryEvent @event, CancellationToken cancellationToken)
     {
-        var movements = await MovementReferences.CountForLocation(db, id, cancellationToken);
+        // Registers (any status) and movements both make the location "in use".
+        var movements = await MovementReferences.CountForLocation(db, id, cancellationToken)
+            + await db.Registers.AsNoTracking().CountAsync(r => r.LocationId == id, cancellationToken);
         if (movements > 0)
         {
             return InUse(logger, id, @event, movements);

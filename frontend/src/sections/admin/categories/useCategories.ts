@@ -43,6 +43,8 @@ interface AccountDto {
   id: string;
   accountNumber: number | string;
   name: string;
+  /** Asset accounts (2000 to 2999) are never offered for categories. */
+  kind: "asset" | "proceeds";
   isActive: boolean;
 }
 
@@ -84,7 +86,7 @@ export function useCategories() {
   /** The active proceeds accounts by number; also keeps `hasActiveAccount` current. */
   const loadAccounts = useCallback(async (): Promise<AccountOption[]> => {
     const accounts = (await api.getJson<AccountDto[]>("/api/proceeds-accounts"))
-      .filter((a) => a.isActive)
+      .filter((a) => a.isActive && a.kind === "proceeds")
       .map((a) => ({ id: a.id, accountNumber: Number(a.accountNumber), name: a.name }))
       .sort((a, b) => a.accountNumber - b.accountNumber);
     if (active.current) {

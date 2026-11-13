@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import type { components } from "../../../api/schema";
 import { useResourceApi } from "../../../api/useResourceApi";
 import { BackLink } from "../../../components/BackLink";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -18,7 +17,7 @@ import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { useDetails } from "../../../components/useDetails";
 import { t } from "../../../i18n/de";
 import { formatPercentage } from "../taxRates/formatPercentage";
-import { formatAccountLabel } from "./accountNumber";
+import { formatAccountLabel, kindLabel } from "./accountNumber";
 import { closedTexts, confirmTexts, type ProceedsAccountConfirmKind } from "./confirmTexts";
 import {
   ProceedsAccountFormDialog,
@@ -27,13 +26,14 @@ import {
   type ProceedsAccountSubmitResult,
 } from "./ProceedsAccountFormDialog";
 import { proceedsAccountHistoryFormat } from "./proceedsAccountHistory";
+import type { AccountDetailsDto } from "./types";
 
-type Dto = components["schemas"]["ProceedsAccountDetails"];
+type Dto = AccountDetailsDto;
 
-const LIST = "/admin/erloeskonten";
+const LIST = "/admin/konten";
 const noRates = async () => [];
 
-/** Read-only details of one proceeds account (`/admin/erloeskonten/:id`) with its categories and history. */
+/** Details of one account (`/admin/konten/:id`) with its categories and history. */
 export default function ProceedsAccountDetailsPage() {
   const { id = "" } = useParams();
   const { get, history, update, setActive, remove } = useResourceApi("/api/proceeds-accounts");
@@ -61,7 +61,10 @@ export default function ProceedsAccountDetailsPage() {
       return {
         accountNumber: Number(dto.accountNumber),
         name: dto.name,
-        taxRate: { ...dto.taxRate, percentage: Number(dto.taxRate.percentage) },
+        kind: dto.kind,
+        taxRate: dto.taxRate
+          ? { ...dto.taxRate, percentage: Number(dto.taxRate.percentage) }
+          : null,
         etag: dto.etag,
       };
     },
@@ -182,19 +185,24 @@ export default function ProceedsAccountDetailsPage() {
       <StatusAndStamps
         isActive={account.isActive}
         extra={[
+          [t("accounts.col.type"), kindLabel(account.kind)],
           [
             t("proceedsAccounts.column.taxRate"),
-            <>
-              <Link to={`/admin/steuersaetze/${rate.id}`}>
-                {formatPercentage(Number(rate.percentage))}
-              </Link>
-              {!rate.isActive && (
-                <>
-                  {" "}
-                  <span className={styles.badge}>{t("common.status.inactive")}</span>
-                </>
-              )}
-            </>,
+            rate ? (
+              <>
+                <Link to={`/admin/steuersaetze/${rate.id}`}>
+                  {formatPercentage(Number(rate.percentage))}
+                </Link>
+                {!rate.isActive && (
+                  <>
+                    {" "}
+                    <span className={styles.badge}>{t("common.status.inactive")}</span>
+                  </>
+                )}
+              </>
+            ) : (
+              "–"
+            ),
           ],
         ]}
         created={account.created}

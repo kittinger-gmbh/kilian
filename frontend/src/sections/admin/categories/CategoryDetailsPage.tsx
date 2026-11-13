@@ -200,7 +200,7 @@ export default function CategoryDetailsPage() {
         text: (
           <>
             {t("categories.reactivationBlocked.before")}
-            <Link to={`/admin/erloeskonten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
+            <Link to={`/admin/konten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
             {t("categories.reactivationBlocked.after")}
           </>
         ),
@@ -237,7 +237,7 @@ export default function CategoryDetailsPage() {
     [
       t("categories.details.account"),
       <>
-        <Link to={`/admin/erloeskonten/${account.id}`}>
+        <Link to={`/admin/konten/${account.id}`}>
           {formatAccountLabel(Number(account.accountNumber), account.name)}
         </Link>
         {!account.isActive && badge}

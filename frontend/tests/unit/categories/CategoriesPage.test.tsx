@@ -32,6 +32,7 @@ const user: CurrentUser = {
 interface Acc {
   id: string;
   accountNumber: number;
+  kind: "asset" | "proceeds";
   name: string;
   isActive: boolean;
 }
@@ -64,6 +65,7 @@ const problem = (status: number, extra: Record<string, unknown>) =>
 const acc = (id: string, accountNumber: number, name: string, isActive = true): Acc => ({
   id,
   accountNumber,
+  kind: "proceeds",
   name,
   isActive,
 });
@@ -395,7 +397,7 @@ describe("CategoriesPage (US3)", () => {
       expect(screen.getAllByText(t("categories.needAccount")).length).toBeGreaterThan(0);
       expect(
         screen.getByRole("link", { name: t("categories.toAccounts") }).getAttribute("href"),
-      ).toBe("/admin/erloeskonten");
+      ).toBe("/admin/konten");
       await userEvent.click(add);
       expect(screen.queryByRole("dialog")).toBeNull();
     });

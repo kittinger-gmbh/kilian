@@ -3,14 +3,15 @@ import { Link } from "react-router";
 import styles from "../../../components/ListTable.module.css";
 import { t } from "../../../i18n/de";
 import { formatPercentage } from "../taxRates/formatPercentage";
-import { formatAccountLabel } from "./accountNumber";
+import { formatAccountLabel, kindLabel, type AccountKind } from "./accountNumber";
 
-/** Minimal proceeds account shape the list needs (compatible with the generated API type). */
+/** Minimal account shape the list needs (compatible with the API type of `./types`). */
 export interface ProceedsAccountListItem {
   id: string;
   accountNumber: number;
   name: string;
-  taxRate: { id: string; percentage: number; isActive: boolean };
+  kind: AccountKind;
+  taxRate: { id: string; percentage: number; isActive: boolean } | null;
   isActive: boolean;
   categoryCount: number;
   etag: string;
@@ -25,10 +26,13 @@ interface ProceedsAccountListProps {
 export function ProceedsAccountList({ accounts, renderActions }: ProceedsAccountListProps) {
   return (
     <table className={styles.table}>
-      <caption className={styles.visuallyHidden}>{t("proceedsAccounts.title")}</caption>
+      <caption className={styles.visuallyHidden}>{t("accounts.title")}</caption>
       <thead>
         <tr>
           <th scope="col">{t("proceedsAccounts.column.account")}</th>
+          <th scope="col" className={styles.secondary}>
+            {t("accounts.col.type")}
+          </th>
           <th scope="col" className={styles.secondary}>
             {t("proceedsAccounts.column.taxRate")}
           </th>
@@ -45,7 +49,7 @@ export function ProceedsAccountList({ accounts, renderActions }: ProceedsAccount
           <tr key={account.id}>
             <th scope="row" className={styles.name}>
               <span className={styles.nameText}>
-                <Link className={styles.nameLink} to={`/admin/erloeskonten/${account.id}`}>
+                <Link className={styles.nameLink} to={`/admin/konten/${account.id}`}>
                   {formatAccountLabel(account.accountNumber, account.name)}
                 </Link>
               </span>
@@ -53,12 +57,21 @@ export function ProceedsAccountList({ accounts, renderActions }: ProceedsAccount
                 <span className={styles.badge}>{t("common.status.inactive")}</span>
               )}
             </th>
+            <td className={styles.labelled} data-label={t("accounts.col.type")}>
+              <span className={styles.nameText}>{kindLabel(account.kind)}</span>
+            </td>
             <td className={styles.labelled} data-label={t("proceedsAccounts.column.taxRate")}>
-              <span className={styles.nameText}>
-                {formatPercentage(account.taxRate.percentage)}
-              </span>
-              {!account.taxRate.isActive && (
-                <span className={styles.badge}>{t("common.status.inactive")}</span>
+              {account.taxRate ? (
+                <>
+                  <span className={styles.nameText}>
+                    {formatPercentage(account.taxRate.percentage)}
+                  </span>
+                  {!account.taxRate.isActive && (
+                    <span className={styles.badge}>{t("common.status.inactive")}</span>
+                  )}
+                </>
+              ) : (
+                <span>–</span>
               )}
             </td>
             <td className={styles.numeric} data-label={t("proceedsAccounts.column.categories")}>

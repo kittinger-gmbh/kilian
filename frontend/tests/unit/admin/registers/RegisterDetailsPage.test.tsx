@@ -98,10 +98,15 @@ describe("Kasse details page (admin)", () => {
     expect(
       await screen.findByRole("heading", { level: 2, name: t("common.history.title") }),
     ).toBeTruthy();
-    const items = await screen.findAllByRole("listitem");
-    expect(
-      items.some((item) => text(item).includes("Kasse 1") && text(item).includes("Kasse Eingang")),
-    ).toBe(true);
+    // The history is fetched after the page is shown: wait for its entry, not for the first list items.
+    await waitFor(() => {
+      const items = screen.getAllByRole("listitem");
+      expect(
+        items.some(
+          (item) => text(item).includes("Kasse 1") && text(item).includes("Kasse Eingang"),
+        ),
+      ).toBe(true);
+    });
   });
 
   it("refuses deactivation with an open day and names the reason", async () => {
@@ -111,7 +116,7 @@ describe("Kasse details page (admin)", () => {
     await screen.findByRole("heading", { level: 1, name: "Kasse Eingang" });
 
     await userEvent.click(screen.getByRole("button", { name: /deaktivieren/ }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /deaktivieren/ }));
 
     expect(await screen.findByText(t("registers.refusal.dayOpen"))).toBeTruthy();
@@ -126,7 +131,7 @@ describe("Kasse details page (admin)", () => {
     await screen.findByRole("heading", { level: 1, name: "Kasse Eingang" });
 
     await userEvent.click(screen.getByRole("button", { name: /löschen/ }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /löschen/ }));
 
     expect(await screen.findByText(t("registers.refusal.hasTransactions"))).toBeTruthy();
@@ -140,7 +145,7 @@ describe("Kasse details page (admin)", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /löschen/ }));
 
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByRole("heading", { name: /Kasse Eingang löschen\?/ })).toBeTruthy();
     expect(sent("DELETE")).toHaveLength(0);
   });

@@ -96,11 +96,31 @@ describe("Kassen list (admin)", () => {
     renderAt("/admin/kassen");
     await screen.findByText("Kasse Eingang");
 
-    await userEvent.click(screen.getByRole("checkbox", { name: t("registers.showInactive") }));
+    await userEvent.click(screen.getByRole("switch", { name: t("common.showInactive") }));
 
     const inactive = await screen.findByText("Kasse Alt");
     expect(text(inactive.closest("tr")!)).toContain(t("registers.status.inactive"));
     expect(rows()).toHaveLength(3);
+  });
+
+  it("confirms a row action in an alertdialog before any request is sent", async () => {
+    serve();
+    renderAt("/admin/kassen");
+    await screen.findByText("Kasse Eingang");
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: t("registers.action.delete.label", { name: "Kasse Eingang" }),
+      }),
+    );
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByRole("heading", { name: /Kasse Eingang löschen\?/ })).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.some(
+        ([, init]) => (init as RequestInit | undefined)?.method === "DELETE",
+      ),
+    ).toBe(false);
   });
 
   it("filters by name with the search field", async () => {

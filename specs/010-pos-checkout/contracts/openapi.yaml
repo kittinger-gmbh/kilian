@@ -165,11 +165,7 @@ paths:
       operationId: getRegisterHistory
       description: Permission `registers.manage`.
       responses:
-        "200":
-          description: The history, newest first
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/History" }
+        "200": { $ref: "#/components/responses/History" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
@@ -448,12 +444,13 @@ components:
         day is closed; `closingMissing` – an earlier day is open (blocks all transactions).
     Register:
       type: object
-      required: [id, name, location, account, isActive, balance, dayStatus]
+      required: [id, name, location, account, isActive, balance, dayStatus, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, maxLength: 100 }
         location: { $ref: "#/components/schemas/LocationRef" }
         account: { $ref: "#/components/schemas/AccountRef" }
+        etag: { type: string, description: The value `If-Match` expects (same as the ETag header of the single item) }
         isActive: { type: boolean }
         balance: { $ref: "#/components/schemas/Money" }
         dayStatus: { $ref: "#/components/schemas/DayStatus" }

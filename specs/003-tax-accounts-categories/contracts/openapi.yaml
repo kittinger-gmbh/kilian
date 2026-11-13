@@ -147,8 +147,10 @@ paths:
   /api/proceeds-accounts:
     get:
       operationId: listProceedsAccounts
-      summary: All proceeds accounts, active and deactivated, by account number
-      description: Permission `proceedsAccounts.view`.
+      summary: All accounts (proceeds and asset), active and deactivated, by account number
+      description: Permission `proceedsAccounts.view`. `kind` narrows the list.
+      parameters:
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/AccountKind" } }
       responses:
         "200":
           description: All proceeds accounts
@@ -545,37 +547,30 @@ components:
             proceedsAccounts:
               type: array
               description: Accounts using this rate, by account number
-              items: { $ref: "#/components/schemas/ProceedsAccountRef" }
+              items: { $ref: "#/components/schemas/AccountRef" }
 
     ProceedsAccountInput:
       type: object
-      required: [accountNumber, name, taxRateId]
+      required: [accountNumber, name]
       properties:
-        accountNumber: { type: integer, minimum: 4000, maximum: 4999, example: 4020 }
+        accountNumber: { type: integer, minimum: 2000, maximum: 4999, description: "2000–2999 asset account, 4000–4999 proceeds account; other numbers → 400 outOfRange", example: 4020 }
         name: { type: string, maxLength: 100, description: Trimmed; unique ignoring capitalisation }
-        taxRateId: { type: string, format: uuid, description: An existing, active tax rate }
+        taxRateId: { type: string, format: uuid, description: "An existing, active tax rate; required for proceeds accounts, not allowed (400 notAllowed) for asset accounts" }
     ProceedsAccountUpdateInput:
       type: object
       required: [name]
       description: Only the name is editable; `accountNumber` or `taxRateId` present → 400 `notChangeable`.
       properties:
         name: { type: string, maxLength: 100 }
-    ProceedsAccountRef:
-      type: object
-      required: [id, accountNumber, name, isActive]
-      properties:
-        id: { type: string, format: uuid }
-        accountNumber: { type: integer }
-        name: { type: string }
-        isActive: { type: boolean }
     ProceedsAccount:
       type: object
-      required: [id, accountNumber, name, taxRate, isActive, categoryCount, etag]
+      required: [id, accountNumber, name, kind, taxRate, isActive, categoryCount, etag]
       properties:
         id: { type: string, format: uuid }
         accountNumber: { type: integer, example: 4020 }
         name: { type: string }
-        taxRate: { $ref: "#/components/schemas/TaxRateRef" }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        taxRate: { oneOf: [{ $ref: "#/components/schemas/TaxRateRef" }, { type: "null" }], description: "null for asset accounts" }
         isActive: { type: boolean }
         categoryCount: { type: integer, description: Categories (any status, parents included) using this account }
         etag: { type: string }
@@ -627,7 +622,7 @@ components:
           description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
           example: "Weihnachten | Kerzen"
         parentId: { type: [string, "null"], format: uuid }
-        proceedsAccount: { $ref: "#/components/schemas/ProceedsAccountRef" }
+        proceedsAccount: { $ref: "#/components/schemas/AccountRef" }
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
         subcategoryCount: { type: integer }

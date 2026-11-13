@@ -25,18 +25,20 @@ public sealed record ProceedsAccountResponse(
     Guid Id,
     int AccountNumber,
     string Name,
-    TaxRateRef TaxRate,
+    string Kind,
+    TaxRateRef? TaxRate,
     bool IsActive,
     int CategoryCount,
     string Etag)
 {
-    /// <summary><paramref name="account"/> must have its <see cref="ProceedsAccount.TaxRate"/> loaded.</summary>
+    /// <summary><paramref name="account"/> must have its <see cref="ProceedsAccount.TaxRate"/> loaded when it has one.</summary>
     public static ProceedsAccountResponse From(ProceedsAccount account, int categoryCount) =>
         new(
             account.Id,
             account.AccountNumber,
             account.Name,
-            TaxRateRef.From(account.TaxRate!),
+            ProceedsAccountRef.Wire(account.Kind),
+            account.TaxRate is { } rate ? TaxRateRef.From(rate) : null,
             account.IsActive,
             categoryCount,
             Hosting.ETags.Format(account.RowVersion));
@@ -47,7 +49,8 @@ public sealed record ProceedsAccountDetails(
     Guid Id,
     int AccountNumber,
     string Name,
-    TaxRateRef TaxRate,
+    string Kind,
+    TaxRateRef? TaxRate,
     bool IsActive,
     int CategoryCount,
     string Etag,
@@ -56,5 +59,5 @@ public sealed record ProceedsAccountDetails(
     IReadOnlyList<CategoryRef> Categories)
 {
     public static ProceedsAccountDetails From(ProceedsAccountResponse account, ChangeStamp created, ChangeStamp lastChanged, IReadOnlyList<CategoryRef> categories) =>
-        new(account.Id, account.AccountNumber, account.Name, account.TaxRate, account.IsActive, account.CategoryCount, account.Etag, created, lastChanged, categories);
+        new(account.Id, account.AccountNumber, account.Name, account.Kind, account.TaxRate, account.IsActive, account.CategoryCount, account.Etag, created, lastChanged, categories);
 }

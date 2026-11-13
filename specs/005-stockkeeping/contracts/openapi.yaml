@@ -1008,13 +1008,19 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive] }
             count:
               type: integer
               description: |
                 As in 004, plus: `inUse` for locations and reasons = movements referring to it; `hasStock` =
                 articles with stock at the location; `hasStockMovements` = deliveries of the vendor;
-                `hasInventoryRuns` (007) = inventory runs of the location, any status.
+                `hasInventoryRuns` (007) = inventory runs of the location, any status. 010: `inUse` of an account also counts
+                registers and sale lines, of a location also registers; `usedByRegisters` (deactivating a location) lists the
+                register `names`; `hasRegisterTransactions`, `dayOpen`, `accountLocked` refuse register writes; `locationInactive`
+                (reactivating a register) names the inactive location in `name`.
+            names:
+              type: array
+              items: { type: string }
             blockedBy:
               type: object
               required: [type, id]

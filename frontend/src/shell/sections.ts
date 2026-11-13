@@ -115,9 +115,14 @@ export const sections: readonly Section[] = [
         requiredPermission: "taxRates.manage",
       },
       {
-        path: "/admin/erloeskonten",
-        label: "nav.admin.proceedsAccounts",
+        path: "/admin/konten",
+        label: "nav.admin.accounts",
         requiredPermission: "proceedsAccounts.manage",
+      },
+      {
+        path: "/admin/kassen",
+        label: "nav.admin.registers",
+        requiredPermission: "registers.manage",
       },
       {
         path: "/admin/kategorien",
