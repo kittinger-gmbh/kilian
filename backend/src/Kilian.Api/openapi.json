@@ -9652,7 +9652,8 @@
           "id",
           "accountNumber",
           "name",
-          "isActive"
+          "isActive",
+          "kind"
         ],
         "type": "object",
         "properties": {
@@ -9673,6 +9674,9 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
           }
         }
       },

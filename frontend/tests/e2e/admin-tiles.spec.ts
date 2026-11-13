@@ -18,7 +18,8 @@ test.describe("Admin index tiles", () => {
     for (const label of [
       t("nav.admin.vendors"),
       t("nav.admin.taxRates"),
-      t("nav.admin.proceedsAccounts"),
+      t("accounts.title"),
+      t("nav.admin.registers"),
       t("nav.admin.categories"),
     ]) {
       await expect(main.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();

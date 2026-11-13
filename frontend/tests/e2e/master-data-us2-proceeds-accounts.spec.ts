@@ -129,12 +129,12 @@ async function addAccount(page: Page, number: number, name: string, rate: number
 }
 
 test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
-  test("an Admin finds Erlöskonten in the sidebar and opens the list", async ({ page }) => {
+  test("an Admin finds Konten in the sidebar and opens the list", async ({ page }) => {
     await signInAs(page, "admin", "/admin");
     await openFromSidebar(page);
 
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/erloeskonten");
-    await expect(page).toHaveTitle(/Erlöskonten – KILIAN/);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/konten");
+    await expect(page).toHaveTitle(/Konten – KILIAN/);
     const add = addButton(page);
     await expect(add).toHaveAttribute("title", t("proceedsAccounts.add"));
     const box = await add.boundingBox();
@@ -158,7 +158,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     await signInAs(page, "admin", "/admin/steuersaetze");
     await addRate(page, rate);
 
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await expect(page.getByText(t("loading"))).toHaveCount(0);
 
     // The add dialog: focus on the number, only a placeholder preselected.
@@ -292,7 +292,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       if (route.request().method() !== "GET") return route.continue();
       return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
-    await signInAs(page, "admin", "/admin/erloeskonten");
+    await signInAs(page, "admin", "/admin/konten");
 
     const add = addButton(page);
     await expect(add).toHaveAttribute("aria-disabled", "true");
@@ -316,7 +316,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
 
     await signInAs(page, "admin", "/admin/steuersaetze");
     await addRate(page, rate);
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await expect(page.getByText(t("loading"))).toHaveCount(0);
     await addAccount(page, number, name, rate);
 
@@ -335,7 +335,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     await expect(rateAction(page, "deactivate", rate)).toHaveCount(0);
 
     // The account list shows the rate with the badge; reactivating is refused.
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await expect(page.getByText(t("loading"))).toHaveCount(0);
     await showInactive(page).check();
     await expect(accountRow(page, number)).toContainText(t("common.status.inactive"));
@@ -375,7 +375,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       .getByRole("button", { name: t("taxRates.reactivate.confirm") })
       .click();
     await expect(rateAction(page, "reactivate", rate)).toHaveCount(0);
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await showInactive(page).check();
     await accountAction(page, "delete", number, name).click();
     await confirmDialog(page)
@@ -389,7 +389,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       .click();
   });
 
-  test("a User gets Kein Zugriff on /admin/erloeskonten and no account request is sent", async ({
+  test("a User gets Kein Zugriff on /admin/konten and no account request is sent", async ({
     page,
   }) => {
     const requests: string[] = [];
@@ -399,7 +399,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       }
     });
 
-    await signInAs(page, "user", "/admin/erloeskonten");
+    await signInAs(page, "user", "/admin/konten");
 
     await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toBeVisible();
     await expect(addButton(page)).toHaveCount(0);

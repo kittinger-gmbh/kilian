@@ -123,7 +123,7 @@ public static class TaxRateEndpoints
         var accounts = await db.ProceedsAccounts.AsNoTracking()
             .Where(a => a.TaxRateId == id)
             .OrderBy(a => a.AccountNumber)
-            .Select(a => new ProceedsAccountRef(a.Id, a.AccountNumber, a.Name, a.IsActive))
+            .Select(a => new ProceedsAccountRef(a.Id, a.AccountNumber, a.Name, a.IsActive, a.AccountNumber >= 2000 && a.AccountNumber <= 2999 ? "asset" : "proceeds"))
             .ToListAsync(cancellationToken);
 
         var body = TaxRateDetails.From(TaxRateResponse.From(rate, accounts.Count), created, lastChanged, accounts);

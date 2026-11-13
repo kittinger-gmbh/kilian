@@ -216,6 +216,11 @@ public static class CategoryEndpoints
             {
                 conflicts["proceedsAccountId"] = ["inactive"];
             }
+            else if (account.Kind != AccountKind.Proceeds)
+            {
+                // Categories take proceeds accounts (4000 to 4999) only; asset accounts (2000 to 2999) belong to registers.
+                conflicts["proceedsAccountId"] = ["accountKind"];
+            }
 
             Category? parent = null;
             if (parentId is { } pid)
@@ -379,6 +384,10 @@ public static class CategoryEndpoints
                 else if (!newAccount.IsActive)
                 {
                     conflicts["proceedsAccountId"] = ["inactive"];
+                }
+                else if (newAccount.Kind != AccountKind.Proceeds)
+                {
+                    conflicts["proceedsAccountId"] = ["accountKind"];
                 }
             }
 
