@@ -3,7 +3,9 @@ using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.Pos;
 using Kilian.Api.Registers;
 using Kilian.Api.StockLocations;
+using System.Runtime.ExceptionServices;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kilian.Api.IntegrationTests.Pos;
@@ -34,7 +36,16 @@ public static class PosTestData
         var register = new Register { Name = name, LocationId = locationId, AccountId = accountId };
         db.Set<Register>().Add(register);
         db.Set<RegisterState>().Add(new RegisterState { RegisterId = register.Id });
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException sql)
+        {
+            // Tests assert the database's own error, not the EF wrapper.
+            ExceptionDispatchInfo.Capture(sql).Throw();
+        }
+
         return register.Id;
     }
 
@@ -114,7 +125,7 @@ public static class PosTestData
             factory,
             "INSERT INTO RegisterTransactions (Id, RegisterId, Number, Kind, DayId, RecordedAt, RecordedById, RecordedByName, Amount, " +
             "BalanceAfter, Subtotal, Total, TurnoverAfter, PaymentMethod, CancelsTransactionId) " +
-            "VALUES (@id, @r, @n, @k, @d, SYSDATETIMEOFFSET(), @by, 'Test', @amount, @amount, @amount, @amount, @amount, " +
+            "VALUES (@id, @r, @n, @k, @d, SYSDATETIMEOFFSET(), @by, 'Test', @amount, ABS(@amount), @amount, @amount, @amount, " +
             "CASE WHEN @k = 1 THEN 1 ELSE NULL END, @cancels)",
             ("@id", Guid.NewGuid()), ("@r", registerId), ("@n", number), ("@k", (byte)kind), ("@d", dayId), ("@by", Guid.NewGuid()),
             ("@amount", total), ("@cancels", (object?)cancels ?? DBNull.Value));

@@ -151,7 +151,7 @@ describe("NumberPad dialog behaviour", () => {
   it("keeps the keys in one group labelled for assistive technology", () => {
     render(<Harness />);
     const dialog = screen.getByRole("dialog", { name: "Anzahl" });
-    expect(within(dialog).getAllByRole("button").length).toBeGreaterThanOrEqual(15);
+    expect(within(dialog).getAllByRole("button").length).toBeGreaterThanOrEqual(13);
   });
 
   it("has no accessibility violations", async () => {

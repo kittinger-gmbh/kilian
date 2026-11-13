@@ -1,3 +1,5 @@
+using Kilian.Api.Hosting;
+
 namespace Kilian.Api.Pos;
 
 /// <summary>What a new transaction does with the business day (research R5).</summary>
@@ -60,7 +62,7 @@ public static class DayRules
     }
 
     /// <summary>The same decision with "today" derived from <paramref name="now"/> in the shop time zone (<see cref="ShopClock"/>).</summary>
-    public static DayDecision Decide(DayState state, DateTimeOffset now) => Decide(state, ShopClock.Today(now));
+    public static DayDecision Decide(DayState state, DateTimeOffset now, ShopClock clock) => Decide(state, clock.Today(now));
 
     /// <summary>
     /// The day a closing refers to: the open day, whatever its date (closing an earlier unclosed day is allowed, research R5);

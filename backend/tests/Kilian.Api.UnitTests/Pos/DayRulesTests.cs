@@ -1,4 +1,6 @@
+using Kilian.Api.Hosting;
 using Kilian.Api.Pos;
+using Microsoft.Extensions.Options;
 
 namespace Kilian.Api.UnitTests.Pos;
 
@@ -58,6 +60,8 @@ public sealed class DayRulesTests
         Assert.Null(DayRules.ClosingDay(new DayState(null, DayStatus.Closed)));
     }
 
+    private static readonly ShopClock Clock = new(Options.Create(new ShopOptions()));
+
     [Fact]
     public void TheDateComesFromTheGivenInstant_NotFromTheDeviceClock()
     {
@@ -66,9 +70,9 @@ public sealed class DayRulesTests
         var justAfterMidnight = new DateTimeOffset(2026, 11, 14, 0, 0, 1, TimeSpan.FromHours(1));
         var yesterdayOpen = new DayState(Today, DayStatus.Open);
 
-        Assert.Equal(DayAction.UseDay, DayRules.Decide(yesterdayOpen, lateEvening).Action);
+        Assert.Equal(DayAction.UseDay, DayRules.Decide(yesterdayOpen, lateEvening, Clock).Action);
 
-        var decision = DayRules.Decide(yesterdayOpen, justAfterMidnight);
+        var decision = DayRules.Decide(yesterdayOpen, justAfterMidnight, Clock);
         Assert.Equal(DayAction.Refuse, decision.Action);
         Assert.Equal(DayRefusal.DayNotClosed, decision.Refusal);
         Assert.Equal(Today, decision.Date);
@@ -80,6 +84,6 @@ public sealed class DayRulesTests
         // 23:30 UTC on 13 November is 00:30 on 14 November in Vienna.
         var instant = new DateTimeOffset(2026, 11, 13, 23, 30, 0, TimeSpan.Zero);
 
-        Assert.Equal(new DateOnly(2026, 11, 14), ShopClock.Today(instant));
+        Assert.Equal(new DateOnly(2026, 11, 14), Clock.Today(instant));
     }
 }

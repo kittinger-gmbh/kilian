@@ -366,7 +366,8 @@ public static class ProceedsAccountEndpoints
 
         var logger = loggers.CreateLogger(LogCategory);
         var accountEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
-        var taxRateId = current.TaxRateId;
+        // Asset accounts (2000 to 2999) have no tax rate; their handling arrives with the account endpoints of feature 010.
+        var taxRateId = current.TaxRateId ?? Guid.Empty;
 
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {

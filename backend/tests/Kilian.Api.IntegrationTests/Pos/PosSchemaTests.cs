@@ -148,6 +148,76 @@ public sealed class PosSchemaTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task AccountReferencedByASaleLine_CannotBeDeleted()
+    {
+        var taxRate = await PosTestData.SeedTaxRateAsync(_factory, 20m);
+        var proceeds = await PosTestData.SeedProceedsAccountAsync(_factory, 4140, taxRate);
+        var articleId = await PosTestData.SeedArticleAsync(_factory, proceeds, "Konto verkauft");
+        // A second account that only the sale line refers to.
+        var lineAccount = await PosTestData.SeedProceedsAccountAsync(_factory, 4141, taxRate);
+        await SeedSaleWithLineAsync("Konto verkauft", articleId, taxRate, lineAccount);
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() =>
+            PosTestData.ExecuteAsync(_factory, "DELETE FROM ProceedsAccounts WHERE Id = @a", ("@a", lineAccount)));
+
+        Assert.Equal(ForeignKeyViolation, exception.Number);
+    }
+
+    [Fact]
+    public async Task TaxRateReferencedOnlyByASaleLine_CannotBeDeleted()
+    {
+        var taxRate = await PosTestData.SeedTaxRateAsync(_factory, 20m);
+        var proceeds = await PosTestData.SeedProceedsAccountAsync(_factory, 4150, taxRate);
+        var articleId = await PosTestData.SeedArticleAsync(_factory, proceeds, "Satz verkauft");
+        // A rate that no account refers to, only the sale line.
+        var lineRate = await PosTestData.SeedTaxRateAsync(_factory, 7.5m);
+        await SeedSaleWithLineAsync("Satz verkauft", articleId, lineRate, proceeds);
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() =>
+            PosTestData.ExecuteAsync(_factory, "DELETE FROM TaxRates WHERE Id = @r", ("@r", lineRate)));
+
+        Assert.Equal(ForeignKeyViolation, exception.Number);
+    }
+
+    [Fact]
+    public async Task AccountReferencedByARegister_CannotBeDeleted()
+    {
+        var account = await PosTestData.SeedAssetAccountAsync(_factory, UniqueAccountNumber());
+        var location = await PosTestData.SeedLocationAsync(_factory, "Lager Konto");
+        await PosTestData.SeedRegisterAsync(_factory, location, account, "Kasse Konto");
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() =>
+            PosTestData.ExecuteAsync(_factory, "DELETE FROM ProceedsAccounts WHERE Id = @a", ("@a", account)));
+
+        Assert.Equal(ForeignKeyViolation, exception.Number);
+    }
+
+    [Fact]
+    public async Task LocationReferencedByARegister_CannotBeDeleted()
+    {
+        var account = await PosTestData.SeedAssetAccountAsync(_factory, UniqueAccountNumber());
+        var location = await PosTestData.SeedLocationAsync(_factory, "Lager Standort");
+        await PosTestData.SeedRegisterAsync(_factory, location, account, "Kasse Standort");
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() =>
+            PosTestData.ExecuteAsync(_factory, "DELETE FROM StockLocations WHERE Id = @l", ("@l", location)));
+
+        Assert.Equal(ForeignKeyViolation, exception.Number);
+    }
+
+    private async Task<Guid> SeedSaleWithLineAsync(string registerName, Guid articleId, Guid taxRateId, Guid accountId)
+    {
+        var (registerId, dayId) = await SeedRegisterWithDayAsync(registerName);
+        var transactionId = await PosTestData.SeedTransactionAsync(_factory, registerId, dayId, number: 1, total: 9.90m);
+        await PosTestData.ExecuteInsertAsync(
+            _factory,
+            "INSERT INTO RegisterSaleLines (TransactionId, Position, ArticleId, ArticleName, [Count], UnitPrice, LineDiscount, " +
+            "DistributedDiscount, LineTotal, TaxRate, TaxRateId, AccountId) VALUES (@id, 0, @a, 'Zeile', 1.0, 9.90, 0, 0, 9.90, 20, @t, @acc)",
+            ("@id", transactionId), ("@a", articleId), ("@t", taxRateId), ("@acc", accountId));
+        return transactionId;
+    }
+
+    [Fact]
     public async Task RegisterWithTransactions_CannotBeDeleted()
     {
         var (registerId, dayId) = await SeedRegisterWithDayAsync("Kasse mit Umsatz");

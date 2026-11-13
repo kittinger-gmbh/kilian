@@ -51,6 +51,9 @@ public sealed class ShopClock
     /// <summary>The instant in the shop's time zone, with that zone's offset (the API shows date-times of runs this way).</summary>
     public DateTimeOffset ToShopTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, _timeZone);
 
+    /// <summary>The shop's local calendar date at <paramref name="instant"/> (the business day of the register, research R5 of 010).</summary>
+    public DateOnly Today(DateTimeOffset instant) => DateOnly.FromDateTime(ToShopTime(instant).DateTime);
+
     /// <summary>The first day on which a run of <paramref name="date"/> may be closed: the day after the Stichtag.</summary>
     public DateOnly ClosableFrom(DateOnly date) => date.AddDays(1);
 }

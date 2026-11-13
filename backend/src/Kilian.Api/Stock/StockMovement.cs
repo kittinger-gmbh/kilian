@@ -56,6 +56,9 @@ public enum MovementType : byte
     Delivery = 1,
     Transfer = 2,
     Correction = 3,
+
+    /// <summary>A sale or cancellation at a register (feature 010); created finalized, never a draft, not revertable.</summary>
+    Sale = 4,
 }
 
 /// <summary>The state of a movement. Stored as <c>tinyint</c>.</summary>
