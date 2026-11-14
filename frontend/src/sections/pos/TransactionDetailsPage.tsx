@@ -50,7 +50,7 @@ function cancelRefusalText(error: ConflictError): string {
     case "isCancellation":
       return t("pos.refusal.isCancellation");
     case "locationInactive":
-      return t("pos.refusal.locationInactive");
+      return t("pos.refusal.locationInactive", { location: error.location ?? "" });
     case "insufficientCash":
       return t("pos.refusal.insufficientCash", { amount: formatEuro(error.available ?? 0) });
     case "dayClosed":

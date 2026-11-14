@@ -24,7 +24,11 @@ type ErrorKey = Extract<MessageKey, `pos.cash.${string}`>;
 const FOCUSABLE =
   'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 const REASON_MAX = 200;
-const SUGGESTIONS = ["pos.cash.reasonSuggestion.change", "pos.cash.reasonSuggestion.bank"] as const;
+/** The reason suggestions per kind: "Wechselgeld" for a deposit, "Bankeinzahlung" (cash taken to the bank) for a withdrawal. */
+const SUGGESTIONS: Record<"deposit" | "withdrawal", MessageKey[]> = {
+  deposit: ["pos.cash.reasonSuggestion.change"],
+  withdrawal: ["pos.cash.reasonSuggestion.bank"],
+};
 
 /** Parses the number pad's text ("100", "12,5", "12,50") into cents; null when it is no amount. */
 function parseAmountCents(text: string): number | null {
@@ -54,7 +58,7 @@ function refusalText(error: ConflictError): string {
 
 /**
  * Deposit (Einlage) or withdrawal (Entnahme) of cash into or out of a register (`ui-routes.md` "Deposit / withdrawal
- * dialog"): the amount on the number pad, the reason with two suggestions for deposits, "Speichern". Native `<dialog>`
+ * dialog"): the amount on the number pad, the reason with one suggestion per kind, "Speichern". Native `<dialog>`
  * like the other form dialogs; the form is mounted only while open, so every opening starts empty.
  */
 export function CashMovementDialog({
@@ -248,20 +252,18 @@ function CashMovementForm({ titleId, registerId, kind, onClose, onSaved }: CashM
 
       <div className={formStyles.field}>
         <label htmlFor={reasonId}>{t("pos.cash.reason")}</label>
-        {kind === "deposit" && (
-          <div className={styles.suggestions}>
-            {SUGGESTIONS.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                className={styles.suggestion}
-                onClick={() => setReason(t(suggestion))}
-              >
-                {t(suggestion)}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className={styles.suggestions}>
+          {SUGGESTIONS[kind].map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className={styles.suggestion}
+              onClick={() => setReason(t(suggestion))}
+            >
+              {t(suggestion)}
+            </button>
+          ))}
+        </div>
         <input
           id={reasonId}
           type="text"

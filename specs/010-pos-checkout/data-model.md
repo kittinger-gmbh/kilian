@@ -172,7 +172,7 @@ PK (`TransactionId`, `TaxRateId`); `TaxRate decimal(5,2)`, `Gross`, `Net`, `Tax`
 
 ## Refusal codes (409 `PosRefusal`)
 
-`registerInactive`, `dayClosed`, `dayNotClosed {date}`, `articleInactive {articleId, name}`, `articleDeleted`,
-`insufficientCash {available}`, `alreadyCancelled {cancellationId, number}`, `isCancellation`, `notASale`,
-`locationInactive {name}` (cancellation), `countMismatch {expected, counted, difference}`, `lastNumberChanged {figures}`,
+`registerInactive`, `dayClosed`, `dayNotClosed {date}`, `articleInactive {article: {id, name}}`, `articleDeleted {article: {id}}`,
+`insufficientCash {available}`, `alreadyCancelled {cancellation: {id, number}}`, `isCancellation`, `notASale`,
+`locationInactive {location: "<name>"}` (cancellation), `countMismatch {expected, counted, difference}`, `lastNumberChanged {figures}`,
 `notReopenable`, `noOpenDay` (closing without an open day), `idConflict` (id used on another register).

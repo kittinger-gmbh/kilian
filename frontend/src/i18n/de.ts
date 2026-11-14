@@ -1319,7 +1319,8 @@ export const de = {
   "pos.refusal.alreadyCancelled": "Dieser Verkauf ist bereits storniert.",
   "pos.refusal.notASale": "Nur Verkäufe können storniert werden.",
   "pos.refusal.isCancellation": "Ein Storno kann nicht storniert werden.",
-  "pos.refusal.locationInactive": "Der Lagerort ist deaktiviert.",
+  "pos.refusal.locationInactive":
+    "Der Lagerort {location} ist deaktiviert. Der Verkauf kann nicht storniert werden.",
   "pos.cash.amountInvalid": "Bitte einen Betrag über 0,00 € eingeben.",
   "pos.cash.reasonRequired": "Bitte einen Grund angeben.",
   "pos.cash.reasonTooLong": "Der Grund darf höchstens 200 Zeichen haben.",

@@ -105,6 +105,17 @@ function toStringArray(value: unknown): string[] | undefined {
     : undefined;
 }
 
+/** A transaction named by a refusal (409 `alreadyCancelled`): the cancellation's id and number. */
+function toTransactionRef(value: unknown): { id: string; number: number } | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const ref = value as { id?: unknown; number?: unknown };
+  return typeof ref.id === "string" && typeof ref.number === "number"
+    ? { id: ref.id, number: ref.number }
+    : undefined;
+}
+
 function toMovementRef(value: unknown): MovementRef | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
@@ -219,6 +230,10 @@ export class ConflictError extends ApiError {
   readonly date?: string;
   /** For `insufficientCash`: the cash in the register (euros). */
   readonly available?: number;
+  /** For `locationInactive` (cancellation): the name of the deactivated stock location. */
+  readonly location?: string;
+  /** For `alreadyCancelled`: the cancellation that exists (its id and number). */
+  readonly cancellation?: { id: string; number: number };
 
   constructor(
     detail: {
@@ -244,6 +259,8 @@ export class ConflictError extends ApiError {
       input?: string;
       date?: string;
       available?: number;
+      location?: string;
+      cancellation?: { id: string; number: number };
     },
     traceId?: string,
   ) {
@@ -269,6 +286,8 @@ export class ConflictError extends ApiError {
     this.input = detail.input;
     this.date = detail.date;
     this.available = detail.available;
+    this.location = detail.location;
+    this.cancellation = detail.cancellation;
   }
 }
 
@@ -452,6 +471,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         input?: unknown;
         date?: unknown;
         available?: unknown;
+        location?: unknown;
+        cancellation?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -493,6 +514,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             articleId: typeof problem.articleId === "string" ? problem.articleId : undefined,
             date: typeof problem.date === "string" ? problem.date : undefined,
             available: typeof problem.available === "number" ? problem.available : undefined,
+            location: typeof problem.location === "string" ? problem.location : undefined,
+            cancellation: toTransactionRef(problem.cancellation),
           },
           traceId,
         );

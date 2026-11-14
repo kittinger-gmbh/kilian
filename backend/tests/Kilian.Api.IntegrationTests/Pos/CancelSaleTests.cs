@@ -203,7 +203,7 @@ public sealed class CancelSaleTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var json = await ArticleApi.ReadJson(response);
         Assert.Equal("alreadyCancelled", json.GetProperty("code").GetString());
-        Assert.Equal(cancellation, json.GetProperty("cancellation").GetProperty("cancellationId").GetGuid());
+        Assert.Equal(cancellation, json.GetProperty("cancellation").GetProperty("id").GetGuid());
         Assert.Equal(sold.SaleNumber + 1, json.GetProperty("cancellation").GetProperty("number").GetInt32());
     }
 
@@ -268,7 +268,7 @@ public sealed class CancelSaleTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var json = await ArticleApi.ReadJson(response);
         Assert.Equal("locationInactive", json.GetProperty("code").GetString());
-        Assert.Equal(name, json.GetProperty("location").GetProperty("name").GetString());
+        Assert.Equal(name, json.GetProperty("location").GetString());
     }
 
     [Fact]

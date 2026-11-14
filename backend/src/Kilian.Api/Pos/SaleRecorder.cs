@@ -334,7 +334,7 @@ internal static class SaleRecorder
                 return new SaleOutcome(
                     PosRefusal.Of(
                         PosRefusal.AlreadyCancelled,
-                        new Dictionary<string, object?> { ["cancellation"] = new Dictionary<string, object?> { ["cancellationId"] = cancelledBy.Id, ["number"] = cancelledBy.Number } }),
+                        new Dictionary<string, object?> { ["cancellation"] = new Dictionary<string, object?> { ["id"] = cancelledBy.Id, ["number"] = cancelledBy.Number } }),
                     null,
                     false);
             }
@@ -362,7 +362,7 @@ internal static class SaleRecorder
             if (location is null || !location.IsActive)
             {
                 return new SaleOutcome(
-                    PosRefusal.Of(PosRefusal.LocationInactive, new Dictionary<string, object?> { ["location"] = new Dictionary<string, object?> { ["name"] = location?.Name } }),
+                    PosRefusal.Of(PosRefusal.LocationInactive, new Dictionary<string, object?> { ["location"] = location?.Name }),
                     null,
                     false);
             }

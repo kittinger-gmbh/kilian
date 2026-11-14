@@ -65,13 +65,20 @@ describe("CashMovementDialog", () => {
     expect(screen.getByRole("alertdialog", { name: "Entnahme" })).toBeTruthy();
   });
 
-  it("fills the reason from the suggestions Wechselgeld and Bankeinzahlung", async () => {
+  it("suggests Wechselgeld for a deposit and fills it into the reason", async () => {
     const user = userEvent.setup();
     renderDialog("deposit");
+    expect(screen.queryByRole("button", { name: "Bankeinzahlung" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Wechselgeld" }));
     expect((screen.getByRole("textbox", { name: "Grund" }) as HTMLInputElement).value).toBe(
       "Wechselgeld",
     );
+  });
+
+  it("suggests Bankeinzahlung for a withdrawal and fills it into the reason", async () => {
+    const user = userEvent.setup();
+    renderDialog("withdrawal");
+    expect(screen.queryByRole("button", { name: "Wechselgeld" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Bankeinzahlung" }));
     expect((screen.getByRole("textbox", { name: "Grund" }) as HTMLInputElement).value).toBe(
       "Bankeinzahlung",

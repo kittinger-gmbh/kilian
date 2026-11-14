@@ -351,6 +351,20 @@ describe("TransactionDetailsPage: cancelling a sale", () => {
     expect(within(refusal).getByRole("button", { name: "Schließen" })).toBeTruthy();
   });
 
+  it("names the inactive location in the refusal of a cancellation", async () => {
+    const user = userEvent.setup();
+    openWithCancel(() => json(409, { code: "locationInactive", location: "Lager Nord" }));
+    await user.click(await screen.findByRole("button", { name: "Stornieren" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Verkauf 2 stornieren?" });
+    await user.click(within(dialog).getByRole("button", { name: "Stornieren" }));
+    const refusal = await screen.findByRole("alertdialog", { name: "Verkauf nicht möglich" });
+    expect(
+      within(refusal).getByText(
+        "Der Lagerort Lager Nord ist deaktiviert. Der Verkauf kann nicht storniert werden.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("offers no Stornieren on a sale that is already cancelled", async () => {
     const fetchMock = serveCancel([sale({ cancelledBy: { id: CANCELLATION_ID, number: 4 } })], () =>
       json(201, {}),
