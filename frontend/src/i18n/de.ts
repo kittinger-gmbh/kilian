@@ -1240,6 +1240,7 @@ export const de = {
   "pos.line.countButton": "Anzahl {name}: {count}, ändern",
   "pos.line.countTitle": "Anzahl",
   "pos.line.discountTitle": "Rabatt in Euro",
+  "pos.line.discountExceeds": "Der Rabatt darf den Betrag der Position nicht übersteigen.",
   "pos.line.discountLabel": "Rabatt {name}",
   "pos.line.removeLabel": "{name} entfernen",
   "pos.line.lessLabel": "{name}: eine Einheit weniger",

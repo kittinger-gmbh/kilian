@@ -195,11 +195,34 @@ describe("totals and actions", () => {
     await screen.findByText("Stumpenkerze rot");
 
     await user.click(screen.getByRole("button", { name: "Verkauf verwerfen" }));
-    const dialog = await screen.findByRole("dialog", { name: "Verkauf verwerfen?" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Verkauf verwerfen?" });
     await user.click(within(dialog).getByRole("button", { name: "Verwerfen" }));
 
     await waitFor(() => expect(basketLines()).toHaveLength(0));
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+  });
+});
+
+describe("line discount", () => {
+  it("shows the message for a discount above the line amount and keeps the pad open", async () => {
+    const user = userEvent.setup();
+    openSale();
+    await ready();
+    await scan(user, EAN_KERZE);
+    await screen.findByText("Stumpenkerze rot");
+
+    await user.click(screen.getByRole("button", { name: /^Rabatt Stumpenkerze rot/ }));
+    const pad = await screen.findByRole("dialog", { name: "Rabatt in Euro" });
+    for (const key of ["5", "0"]) {
+      await user.click(within(pad).getByRole("button", { name: key }));
+    }
+    await user.click(within(pad).getByRole("button", { name: "OK" }));
+
+    expect(within(pad).getByRole("alert").textContent).toBe(
+      "Der Rabatt darf den Betrag der Position nicht übersteigen.",
+    );
+    expect(screen.getByRole("dialog", { name: "Rabatt in Euro" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("−50");
   });
 });
 
@@ -212,7 +235,7 @@ describe("leave guard", () => {
     await screen.findByText("Stumpenkerze rot");
 
     await act(() => router.navigate("/kassa"));
-    const dialog = await screen.findByRole("dialog", { name: "Verkauf verwerfen?" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Verkauf verwerfen?" });
     expect(
       within(dialog).getByText("Der aktuelle Verkauf mit 1 Position wird verworfen."),
     ).toBeTruthy();
@@ -221,7 +244,7 @@ describe("leave guard", () => {
 
     await act(() => router.navigate("/kassa"));
     await user.click(
-      within(await screen.findByRole("dialog", { name: "Verkauf verwerfen?" })).getByRole(
+      within(await screen.findByRole("alertdialog", { name: "Verkauf verwerfen?" })).getByRole(
         "button",
         {
           name: "Verwerfen",

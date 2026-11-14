@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, useBlocker, useParams } from "react-router";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CashRegisterIcon, SearchIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
@@ -25,7 +26,6 @@ import {
 import { writeLastRegister } from "./lastRegister";
 import { newId } from "./newId";
 import { PaymentStep } from "./PaymentStep";
-import { PosDialog } from "./PosDialog";
 import type { PosArticle, Register } from "./types";
 import { useScan } from "./useScan";
 import { usePosApi } from "./usePosApi";
@@ -439,24 +439,18 @@ function SaleScreen({ registerId }: { registerId: string }) {
           }}
         />
       )}
-      {(discardOpen || leaving) && (
-        <PosDialog
-          title={t("pos.leave.title")}
-          onDismiss={closeDiscard}
-          actions={
-            <>
-              <button type="button" onClick={closeDiscard}>
-                {t("common.cancel")}
-              </button>
-              <button type="button" data-tone="danger" onClick={confirmDiscard}>
-                {t("pos.leave.confirm")}
-              </button>
-            </>
-          }
-        >
-          <p>{discardBody}</p>
-        </PosDialog>
-      )}
+      <ConfirmDialog
+        open={discardOpen || leaving}
+        title={t("pos.leave.title")}
+        body={<p>{discardBody}</p>}
+        confirmLabel={t("pos.leave.confirm")}
+        tone="danger"
+        onCancel={closeDiscard}
+        onConfirm={async () => {
+          confirmDiscard();
+          return false;
+        }}
+      />
     </div>
   );
 }

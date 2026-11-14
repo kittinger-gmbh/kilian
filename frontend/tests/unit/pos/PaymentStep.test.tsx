@@ -161,6 +161,19 @@ describe("payment step: finalize", () => {
     });
   });
 
+  it("finalizes without an amount handed over: no change, no given sent", async () => {
+    const user = userEvent.setup();
+    const fetchMock = servePos();
+    const { onSold } = renderStep();
+
+    expect(finalize().hasAttribute("disabled")).toBe(false);
+    expect(text()).not.toContain("Rückgeld");
+    await user.click(finalize());
+
+    await waitFor(() => expect(onSold).toHaveBeenCalledTimes(1));
+    expect(saleRequests(fetchMock)[0]!.given).toBeNull();
+  });
+
   it("on success shows the status text and empties the basket", async () => {
     const user = userEvent.setup();
     servePos();
@@ -187,7 +200,7 @@ describe("payment step: finalize", () => {
     await user.click(screen.getByRole("button", { name: "Passend" }));
     await user.click(finalize());
 
-    const dialog = await screen.findByRole("dialog", { name: "Verkauf nicht möglich" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Verkauf nicht möglich" });
     // textContent: getByText normalizes the no-break space of the amount, the message text keeps it.
     expect(dialog.textContent).toContain(message);
     expect(basketCount()).toBe("1");

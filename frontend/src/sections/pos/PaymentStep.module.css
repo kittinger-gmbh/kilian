@@ -72,9 +72,7 @@
 }
 
 .finalize:disabled {
-  border-color: var(--color-border);
-  background: var(--color-border);
-  color: var(--color-text-muted);
+  opacity: 0.5;
   cursor: not-allowed;
 }
 

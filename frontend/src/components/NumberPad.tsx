@@ -21,6 +21,8 @@ export interface NumberPadProps {
   maxDecimals?: number;
   /** No decimal comma at all. */
   integerOnly?: boolean;
+  /** A validation message under the value (the pad stays open until the value is valid or the pad is dismissed). */
+  error?: string | null;
 }
 
 const FOCUSABLE = "button:not([disabled])";
@@ -74,11 +76,13 @@ export function NumberPad({
   allowNegative = false,
   maxDecimals = 2,
   integerOnly = false,
+  error = null,
 }: NumberPadProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const okRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const errorId = useId();
   const options = { allowNegative, maxDecimals: integerOnly ? 0 : maxDecimals, integerOnly };
 
   useEffect(() => {
@@ -153,9 +157,19 @@ export function NumberPad({
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
-          <output className={styles.value} data-testid="number-pad-value" aria-label={title}>
+          <output
+            className={styles.value}
+            data-testid="number-pad-value"
+            aria-label={title}
+            aria-describedby={error ? errorId : undefined}
+          >
             {value}
           </output>
+          {error && (
+            <p id={errorId} role="alert" className={styles.error}>
+              {error}
+            </p>
+          )}
           <div role="group" aria-label={title} className={styles.keys}>
             {DIGITS.map((digit) => (
               <button key={digit} type="button" className={styles.key} onClick={() => press(digit)}>

@@ -34,18 +34,31 @@ function parseCents(text: string): number | null {
 export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLinesProps) {
   const [pad, setPad] = useState<Pad>(null);
   const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const open = (lineId: string, kind: "count" | "discount") => {
     setValue("");
+    setError(null);
     setPad({ lineId, kind });
   };
 
   const close = () => {
-    if (pad && value !== "") {
+    // A second close (Escape) after the message dismisses the pad without applying the rejected value.
+    if (pad && value !== "" && error === null) {
       if (pad.kind === "count") {
         dispatch({ type: "setCount", lineId: pad.lineId, text: value });
       } else {
         const cents = parseCents(value);
+        const line = lines.find((item) => item.id === pad.lineId);
+        if (
+          cents !== null &&
+          line &&
+          cents > Math.abs(lineAmountCents(line.countTenths, line.unitPriceCents))
+        ) {
+          // exceedsLine: the message is shown and the pad stays open for a correction.
+          setError(t("pos.line.discountExceeds"));
+          return;
+        }
         if (cents !== null) {
           // 0 removes the discount.
           dispatch({
@@ -56,6 +69,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
         }
       }
     }
+    setError(null);
     setPad(null);
     onDone?.();
   };
@@ -152,8 +166,12 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
         open={pad !== null}
         title={pad?.kind === "discount" ? t("pos.line.discountTitle") : t("pos.line.countTitle")}
         value={value}
-        onChange={setValue}
+        onChange={(next) => {
+          setError(null);
+          setValue(next);
+        }}
         onClose={close}
+        error={error}
         allowNegative={pad?.kind === "count"}
         maxDecimals={pad?.kind === "count" ? 1 : 2}
       />

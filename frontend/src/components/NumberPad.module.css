@@ -31,6 +31,12 @@
   overflow-wrap: anywhere;
 }
 
+.error {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-danger);
+}
+
 .keys {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

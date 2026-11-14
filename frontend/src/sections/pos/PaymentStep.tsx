@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ConflictError } from "../../api/client";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { t } from "../../i18n/de";
@@ -9,7 +10,6 @@ import { newId } from "./newId";
 import { quickSelectsCents } from "./posMath";
 import type { SaleInput } from "./types";
 import { usePosApi } from "./usePosApi";
-import { PosDialog } from "./PosDialog";
 import styles from "./PaymentStep.module.css";
 
 export interface PaymentStepProps {
@@ -102,7 +102,8 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
   const pays = total > 0;
   const belowTotal = pays && givenCents !== null && givenCents < total;
   const change = pays && givenCents !== null && givenCents >= total ? givenCents - total : null;
-  const canFinalize = !busy && (!pays || (givenCents !== null && !belowTotal));
+  // The amount handed over is optional (FR-024): only an entered amount below the total blocks the sale.
+  const canFinalize = !busy && !belowTotal;
 
   const closePad = () => {
     const parsed = parseGivenCents(padValue);
@@ -222,19 +223,18 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
         onChange={setPadValue}
         onClose={closePad}
       />
-      {refusal !== null && (
-        <PosDialog
-          title={t("pos.refusal.title")}
-          onDismiss={() => setRefusal(null)}
-          actions={
-            <button type="button" onClick={() => setRefusal(null)}>
-              {t("pos.refusal.close")}
-            </button>
-          }
-        >
-          <p>{refusal}</p>
-        </PosDialog>
-      )}
+      <ConfirmDialog
+        open={refusal !== null}
+        title={t("pos.refusal.title")}
+        body={<p>{refusal}</p>}
+        confirmLabel={t("pos.refusal.close")}
+        tone="neutral"
+        onCancel={() => setRefusal(null)}
+        onConfirm={async () => {
+          setRefusal(null);
+          return false;
+        }}
+      />
     </section>
   );
 }
