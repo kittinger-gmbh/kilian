@@ -168,7 +168,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
         id: article.id,
         name: article.name,
         ean: article.mainEan ?? null,
-        sellingPrice: article.sellingPrice,
+        sellingPrice: article.sellingPrice === null ? null : Number(article.sellingPrice),
       }),
     onSearch: (q) => setSearch({ q }),
   });

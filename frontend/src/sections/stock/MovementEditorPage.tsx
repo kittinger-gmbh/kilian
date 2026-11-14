@@ -70,7 +70,7 @@ import type {
   LookupArticle,
   MovementReason,
   MovementStamp,
-  MovementType,
+  EditableMovementType,
   StockMovement,
   StockMovementDocument,
   VendorRef,
@@ -85,7 +85,7 @@ const LIST = "/start/lagerbewegungen";
 const STATUS_BAR_OFFSET = "4.5rem";
 
 /** Which type an entry route (`/start/lieferung`, …) starts. */
-function typeOfPath(pathname: string): MovementType {
+function typeOfPath(pathname: string): EditableMovementType {
   if (pathname.startsWith("/start/umlagern")) return "transfer";
   if (pathname.startsWith("/start/korrektur")) return "correction";
   return "delivery";
@@ -250,7 +250,7 @@ export function MovementEditorPage() {
 interface MovementEditorProps {
   api: ApiClient;
   /** The type of a movement that was not saved yet; a stored movement brings its own. */
-  type: MovementType;
+  type: EditableMovementType;
   movement: StockMovement | null;
   vendors: VendorRef[];
   locations: LocationRef[];
@@ -270,7 +270,12 @@ interface MovementEditorProps {
  * A typed field of a transfer or correction line. A correction keeps its two values in step: a typed new count gives the change
  * from the stock it is entered against, a typed change gives the new count.
  */
-function typeField(type: MovementType, line: EditorLine, column: string, text: string): EditorLine {
+function typeField(
+  type: EditableMovementType,
+  line: EditorLine,
+  column: string,
+  text: string,
+): EditorLine {
   if (type === "transfer") return { ...line, quantity: text };
   const base = line.available ?? line.baseStock;
   if (column === "newCount") {

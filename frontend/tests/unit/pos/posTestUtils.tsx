@@ -225,7 +225,7 @@ export function saleAnswer(body: SaleInput, number = 2) {
     register: { id: REGISTER_ID, name: "Kasse 1" },
     businessDay: "2026-11-14",
     given: body.given,
-    change: body.given === null ? null : Number((body.given - 9.9).toFixed(2)),
+    change: body.given === null ? null : Number((Number(body.given) - 9.9).toFixed(2)),
   };
 }
 

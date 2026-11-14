@@ -4575,7 +4575,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/PosRefusal"
                 }
               }
             }
@@ -8618,6 +8618,26 @@
         ],
         "type": "string"
       },
+      "DiscountInput": {
+        "required": [
+          "kind",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "amount",
+              "percent"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "EvaluationArticleRef": {
         "required": [
           "id",
@@ -10306,6 +10326,69 @@
         ],
         "type": "string"
       },
+      "PosRefusal": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "registerInactive",
+              "dayClosed",
+              "dayNotClosed",
+              "noOpenDay",
+              "articleInactive",
+              "articleDeleted",
+              "insufficientCash",
+              "alreadyCancelled",
+              "isCancellation",
+              "notASale",
+              "locationInactive",
+              "countMismatch",
+              "lastNumberChanged",
+              "notReopenable",
+              "idConflict"
+            ],
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "dayNotClosed",
+            "format": "date"
+          },
+          "article": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "available": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "counted": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cancellation": {
+            "$ref": "#/components/schemas/TransactionRef"
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -10993,9 +11076,7 @@
         "required": [
           "id",
           "lines",
-          "discount",
-          "paymentMethod",
-          "given"
+          "paymentMethod"
         ],
         "type": "object",
         "properties": {
@@ -11059,28 +11140,14 @@
             }
           },
           "discount": {
-            "required": [
-              "kind",
-              "value"
-            ],
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": [
-                  "null",
-                  "string"
-                ]
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscountInput"
               },
-              "value": {
-                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-                "type": [
-                  "null",
-                  "number",
-                  "string"
-                ],
-                "format": "double"
+              {
+                "type": "null"
               }
-            }
+            ]
           },
           "paymentMethod": {
             "type": [
@@ -11322,7 +11389,14 @@
             ]
           },
           "registerTransaction": {
-            "$ref": "#/components/schemas/RegisterTransactionLink"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterTransactionLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created": {
             "$ref": "#/components/schemas/MovementStamp"
@@ -11763,7 +11837,14 @@
             ]
           },
           "registerTransaction": {
-            "$ref": "#/components/schemas/RegisterTransactionLink"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterTransactionLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "etag": {
             "type": "string"

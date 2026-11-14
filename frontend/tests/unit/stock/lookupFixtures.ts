@@ -12,6 +12,7 @@ export const CANDLE: LookupArticle = {
   isActive: true,
   eans: [CANDLE_EAN],
   mainEan: CANDLE_EAN,
+  sellingPrice: 3.5,
   stockTotal: 2.5,
   stockAtLocation: 1,
 };
@@ -25,6 +26,7 @@ export const PAPER: LookupArticle = {
   isActive: false,
   eans: [],
   mainEan: null,
+  sellingPrice: null,
   stockTotal: 0,
   stockAtLocation: 0,
 };

@@ -73,7 +73,7 @@ function toSale(id: string, state: BasketState, givenCents: number | null): Sale
       articleId: line.articleId,
       count: line.countTenths / 10,
       unitPrice: line.unitPriceCents / 100,
-      ...(line.lineDiscountCents > 0 ? { lineDiscount: line.lineDiscountCents / 100 } : {}),
+      lineDiscount: line.lineDiscountCents / 100,
       ean: line.ean,
     })),
     discount: state.discount
@@ -123,7 +123,7 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
       );
       const message = t("pos.pay.success", {
         number: sent.number,
-        amount: euros(Math.round(sent.amount * 100)),
+        amount: euros(Math.round(Number(sent.amount) * 100)),
       });
       dispatch({ type: "finalized" });
       if (change !== null && change > 0) {

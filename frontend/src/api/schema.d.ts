@@ -600,6 +600,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pos/registers/{id}/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finalize a basket as a sale (idempotent by body id) */
+        post: operations["recordSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pos/registers/{id}/transactions/{transactionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One transaction of the register with its lines, totals and payment */
+        get: operations["getRegisterTransaction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/movement-reasons": {
         parameters: {
             query?: never;
@@ -1349,6 +1383,12 @@ export interface components {
         };
         /** @enum {string} */
         DayStatus: "none" | "open" | "closed" | "closingMissing";
+        DiscountInput: {
+            /** @enum {string} */
+            kind: "amount" | "percent";
+            /** Format: double */
+            value: number;
+        };
         EvaluationArticleRef: {
             /** Format: uuid */
             id: string;
@@ -1662,6 +1702,8 @@ export interface components {
             isActive: boolean;
             eans: string[];
             mainEan: null | string;
+            /** Format: double */
+            sellingPrice: null | number | string;
             stockTotal: components["schemas"]["Quantity"];
             stockAtLocation?: components["schemas"]["Quantity"];
         };
@@ -1718,7 +1760,7 @@ export interface components {
         };
         MovementRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "notDraft" | "notFinalized" | "alreadyReverted" | "noLines" | "incomplete" | "zeroQuantity" | "articleDeleted" | "locationInactive" | "stockChanged" | "insufficientStock" | "directionNotAllowed" | "vendorMismatch" | "headerLocked" | "articleInactive";
+            code: "notDraft" | "notFinalized" | "notRevertable" | "alreadyReverted" | "noLines" | "incomplete" | "zeroQuantity" | "articleDeleted" | "locationInactive" | "stockChanged" | "insufficientStock" | "directionNotAllowed" | "vendorMismatch" | "headerLocked" | "articleInactive";
             fields?: string[];
             lineIds?: string[];
             locationIds?: string[];
@@ -1744,7 +1786,7 @@ export interface components {
         /** @enum {string} */
         MovementStatus: "draft" | "finalized";
         /** @enum {string} */
-        MovementType: "delivery" | "transfer" | "correction";
+        MovementType: "delivery" | "transfer" | "correction" | "sale";
         NameInput: {
             name: null | string;
         };
@@ -1754,6 +1796,26 @@ export interface components {
         };
         /** @enum {string} */
         Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage";
+        PosRefusal: {
+            /** @enum {string} */
+            code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict";
+            /**
+             * Format: date
+             * @description dayNotClosed
+             */
+            date?: string;
+            article?: {
+                /** Format: uuid */
+                id?: string;
+                name?: string;
+            };
+            available?: components["schemas"]["Money"];
+            expected?: components["schemas"]["Money"];
+            counted?: components["schemas"]["Money"];
+            difference?: components["schemas"]["Money"];
+            cancellation?: components["schemas"]["TransactionRef"];
+            location?: string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -1849,6 +1911,54 @@ export interface components {
             /** Format: uuid */
             accountId: null | string;
         };
+        RegisterTransactionDetails: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+            kind: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: string;
+            /** Format: double */
+            amount: number | string;
+            /** Format: double */
+            balanceAfter: number | string;
+            reason: null | string;
+            /** Format: int32 */
+            lineCount: null | number | string;
+            cancelledBy: null | components["schemas"]["TransactionRef"];
+            cancels: null | components["schemas"]["TransactionRef"];
+            register: components["schemas"]["TransactionRegisterRef"];
+            /** Format: date */
+            businessDay: string;
+            lines: components["schemas"]["SaleLineResponse"][];
+            /** Format: double */
+            subtotal: null | number | string;
+            discount: null | components["schemas"]["TransactionDiscountResponse"];
+            /** Format: double */
+            total: null | number | string;
+            taxTotals: components["schemas"]["TaxTotalResponse"][];
+            paymentMethod: null | string;
+            /** Format: double */
+            given: null | number | string;
+            /** Format: double */
+            change: null | number | string;
+            /** Format: double */
+            turnoverAfter: null | number | string;
+            /** Format: uuid */
+            stockMovementId: null | string;
+        };
+        RegisterTransactionLink: {
+            /** Format: uuid */
+            registerId: string;
+            registerName: string;
+            /** Format: uuid */
+            transactionId: string;
+            /** Format: int32 */
+            number: number | string;
+            kind: string;
+        };
         RevaluationArticle: {
             /** Format: uuid */
             id: string;
@@ -1868,6 +1978,46 @@ export interface components {
         };
         /** @enum {string} */
         Role: "Admin" | "User";
+        SaleInput: {
+            /** Format: uuid */
+            id: string;
+            lines: null | {
+                /** Format: uuid */
+                articleId: string;
+                /** Format: double */
+                count: null | number | string;
+                /** Format: double */
+                unitPrice: null | number | string;
+                /** Format: double */
+                lineDiscount: null | number | string;
+                ean: null | string;
+            }[];
+            discount?: components["schemas"]["DiscountInput"] | null;
+            paymentMethod: null | string;
+            /** Format: double */
+            given?: null | number | string;
+        };
+        SaleLineResponse: {
+            /** Format: int32 */
+            position: number | string;
+            /** Format: uuid */
+            articleId: string;
+            articleName: string;
+            ean: null | string;
+            /** Format: double */
+            count: number | string;
+            /** Format: double */
+            unitPrice: number | string;
+            /** Format: double */
+            lineDiscount: number | string;
+            /** Format: double */
+            distributedDiscount: number | string;
+            /** Format: double */
+            lineTotal: number | string;
+            /** Format: double */
+            taxRate: number | string;
+            account: components["schemas"]["AccountRef"];
+        };
         StockLocation: {
             /** Format: uuid */
             id: string;
@@ -1898,6 +2048,7 @@ export interface components {
             reverts?: components["schemas"]["MovementRef"];
             revertedBy?: components["schemas"]["MovementRef"];
             inventoryRun: null | components["schemas"]["InventoryRunRef"];
+            registerTransaction: components["schemas"]["RegisterTransactionLink"] | null;
             created: components["schemas"]["MovementStamp"];
             lastChanged: components["schemas"]["MovementStamp"];
             finalized?: components["schemas"]["MovementStamp"];
@@ -2000,6 +2151,7 @@ export interface components {
             /** Format: date-time */
             effectiveAt: null | string;
             inventoryRun: null | components["schemas"]["InventoryRunRef"];
+            registerTransaction: components["schemas"]["RegisterTransactionLink"] | null;
             etag?: string;
         };
         TaxRate: {
@@ -2035,6 +2187,34 @@ export interface components {
             /** Format: double */
             percentage: number | string;
             isActive: boolean;
+        };
+        TaxTotalResponse: {
+            /** Format: double */
+            taxRate: number | string;
+            /** Format: double */
+            gross: number | string;
+            /** Format: double */
+            net: number | string;
+            /** Format: double */
+            tax: number | string;
+        };
+        TransactionDiscountResponse: {
+            kind: string;
+            /** Format: double */
+            value: number | string;
+            /** Format: double */
+            amount: number | string;
+        };
+        TransactionRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+        };
+        TransactionRegisterRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         ValidationProblemDetails: {
             type?: null | string;
@@ -5737,6 +5917,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    recordSale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterTransactionDetails"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterTransactionDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PosRefusal"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getRegisterTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterTransactionDetails"];
                 };
             };
             /** @description Unauthorized */

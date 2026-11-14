@@ -675,6 +675,7 @@ public static class OpenApiExtensions
             {
                 ShapeStockSchemas(document);
                 ShapeLabelSchemas(document);
+                ShapePosSchemas(document);
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer(async (operation, context, cancellationToken) =>
@@ -890,6 +891,90 @@ public static class OpenApiExtensions
     /// nullable references as <c>oneOf</c>, and requires every non-nullable property; the contract names <c>MovementType</c>,
     /// <c>MovementStatus</c> and <c>Quantity</c>, references optional objects directly and lists its own required properties.
     /// </summary>
+    /// <summary>
+    /// The point of sale (feature 010): the 409 refusal of a sale is a <c>PosRefusal</c> (contract). Its members follow the contract;
+    /// <c>overview</c> is added with the closing endpoints that return <c>RegisterOverview</c>.
+    /// </summary>
+    private static void ShapePosSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        // The sale request: the discount is optional (null = none) and so is the payment's given amount.
+        schemas["DiscountInput"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "kind", "value" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["kind"] = EnumSchema(["amount", "percent"]),
+                ["value"] = new OpenApiSchema { Type = JsonSchemaType.Number, Format = "double" },
+            },
+        };
+        if (schemas.TryGetValue("SaleInput", out var saleInput) && saleInput is OpenApiSchema sale)
+        {
+            sale.Required = new HashSet<string> { "id", "lines", "paymentMethod" };
+            sale.Properties ??= new Dictionary<string, IOpenApiSchema>();
+            sale.Properties["discount"] = new OpenApiSchema
+            {
+                OneOf = [new OpenApiSchemaReference("DiscountInput", document), new OpenApiSchema { Type = JsonSchemaType.Null }],
+            };
+        }
+
+        // The register transaction of a movement is null for every movement but a sale (contract: RegisterTransactionLink | null).
+        foreach (var name in new[] { "StockMovement", "StockMovementListItem" })
+        {
+            if (schemas.TryGetValue(name, out var movement) && movement is OpenApiSchema { Properties: not null } movementSchema
+                && movementSchema.Properties.ContainsKey("registerTransaction"))
+            {
+                movementSchema.Properties["registerTransaction"] = new OpenApiSchema
+                {
+                    OneOf = [new OpenApiSchemaReference("RegisterTransactionLink", document), new OpenApiSchema { Type = JsonSchemaType.Null }],
+                };
+            }
+        }
+
+        schemas["PosRefusal"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "code" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["code"] = EnumSchema([
+                    "registerInactive", "dayClosed", "dayNotClosed", "noOpenDay", "articleInactive", "articleDeleted", "insufficientCash",
+                    "alreadyCancelled", "isCancellation", "notASale", "locationInactive", "countMismatch", "lastNumberChanged", "notReopenable",
+                    "idConflict",
+                ]),
+                ["date"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date", Description = "dayNotClosed" },
+                ["article"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                        ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                    },
+                },
+                ["available"] = new OpenApiSchemaReference("Money", document),
+                ["expected"] = new OpenApiSchemaReference("Money", document),
+                ["counted"] = new OpenApiSchemaReference("Money", document),
+                ["difference"] = new OpenApiSchemaReference("Money", document),
+                ["cancellation"] = new OpenApiSchemaReference("TransactionRef", document),
+                ["location"] = new OpenApiSchema { Type = JsonSchemaType.String },
+            },
+        };
+
+        foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+        {
+            if (operation.OperationId == "recordSale"
+                && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+            {
+                conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("PosRefusal", document) },
+                };
+            }
+        }
+    }
+
     private static void ShapeStockSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;
