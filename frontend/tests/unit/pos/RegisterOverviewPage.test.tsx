@@ -71,14 +71,14 @@ function overviewOf(patch: Partial<RegisterOverview> = {}): RegisterOverview {
         grossTurnover: 28.2,
         returnsTotal: 0,
         cancellationsCount: 1,
-        cancellationsTotal: 28.2,
+        cancellationsTotal: -28.2,
         discountsTotal: 1,
         taxTotals: [
           { taxRate: 20, gross: 18.3, net: 15.25, tax: 3.05 },
           { taxRate: 10, gross: 9.9, net: 9, tax: 0.9 },
         ],
         deposits: 100,
-        withdrawals: 20,
+        withdrawals: -20,
         expectedBalance: 165.6,
         lastNumber: 4,
       },
@@ -125,9 +125,13 @@ const routes = [
 ];
 
 function open(path = `/kassa/${REGISTER_ID}/uebersicht`, overview?: RegisterOverview) {
+  return openRouter(path, overview).fetchMock;
+}
+
+function openRouter(path = `/kassa/${REGISTER_ID}/uebersicht`, overview?: RegisterOverview) {
   const fetchMock = serveOverview(overview);
-  renderRoutes(routes, path, cashier);
-  return fetchMock;
+  const router = renderRoutes(routes, path, cashier);
+  return { fetchMock, router };
 }
 
 /** The value of one figure: the `dd` of the `dt` with the label. */
@@ -160,10 +164,10 @@ describe("RegisterOverviewPage", () => {
     expect(figure("Verkäufe (Anzahl)")).toBe("1");
     expect(figure("Umsatz brutto")).toBe(eur(28.2));
     expect(figure("Rücknahmen")).toBe(eur(0));
-    expect(figure(/^Stornos/)).toBe(eur(28.2));
+    expect(figure(/^Stornos/)).toBe(eur(-28.2));
     expect(figure("Rabatte")).toBe(eur(1));
     expect(figure("Einlagen")).toBe(eur(100));
-    expect(figure("Entnahmen")).toBe(eur(20));
+    expect(figure("Entnahmen")).toBe(eur(-20));
     expect(figure("Soll-Bestand")).toBe(eur(165.6));
   });
 
@@ -223,6 +227,55 @@ describe("RegisterOverviewPage", () => {
     const pagination = await screen.findByRole("navigation", { name: "Seitennavigation" });
     await user.click(within(pagination).getByRole("button", { name: "Weiter" }));
     await waitFor(() => expect(overviewQueries(fetchMock).at(-1)?.page).toBe("2"));
+  });
+
+  it("reads the page from the address and requests it", async () => {
+    const { fetchMock } = openRouter(
+      `/kassa/${REGISTER_ID}/uebersicht?page=3`,
+      overviewOf({ transactions: [sale], totalCount: 120, page: 3 }),
+    );
+    await screen.findByRole("navigation", { name: "Seitennavigation" });
+    expect(overviewQueries(fetchMock).at(-1)?.page).toBe("3");
+  });
+
+  it("writes the page to the address, replacing the history entry, and leaves page 1 out", async () => {
+    const user = userEvent.setup();
+    const { router } = openRouter(
+      undefined,
+      overviewOf({ transactions: [sale], totalCount: 120, page: 1 }),
+    );
+    const pagination = await screen.findByRole("navigation", { name: "Seitennavigation" });
+    await user.click(within(pagination).getByRole("button", { name: "Weiter" }));
+    await waitFor(() => expect(router.state.location.search).toContain("page=2"));
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(router.state.location.search).toContain("page=2");
+  });
+
+  it("keeps the day in the address when the page changes and drops the page on page 1", async () => {
+    const user = userEvent.setup();
+    const closedDay = overviewOf({
+      day: { ...overviewOf().day!, date: "2026-11-13", status: "closed" },
+      transactions: [sale],
+      totalCount: 120,
+      page: 2,
+    });
+    const { router, fetchMock } = openRouter(
+      `/kassa/${REGISTER_ID}/uebersicht?datum=2026-11-13&page=2`,
+      closedDay,
+    );
+    const pagination = await screen.findByRole("navigation", { name: "Seitennavigation" });
+    await user.click(within(pagination).getByRole("button", { name: "Zurück" }));
+    await waitFor(() => expect(router.state.location.search).not.toContain("page="));
+    expect(router.state.location.search).toContain("datum=2026-11-13");
+    expect(overviewQueries(fetchMock).at(-1)).toEqual({ date: "2026-11-13", page: "1" });
+  });
+
+  it("shows withdrawals, returns and cancellations with their minus sign", async () => {
+    open();
+    await screen.findByRole("heading", { level: 1 });
+    expect(figure("Entnahmen")).toMatch(/^-/);
+    expect(figure(/^Stornos/)).toMatch(/^-/);
+    expect(figure("Einlagen")).not.toMatch(/^-/);
   });
 
   it("shows the day closed as text, the day status as text too", async () => {

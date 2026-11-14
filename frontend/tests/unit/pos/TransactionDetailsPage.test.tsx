@@ -6,7 +6,7 @@ import { screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TransactionDetailsPage } from "../../../src/sections/pos/TransactionDetailsPage";
-import type { TransactionDetails } from "../../../src/sections/pos/types";
+import type { RegisterTransactionDetails } from "../../../src/sections/pos/types";
 import { REGISTER_ID, cashier, eur, json, renderRoutes } from "./posTestUtils";
 
 const SALE_ID = "0195f6a0-0000-7000-8000-0000000000e2";
@@ -30,7 +30,7 @@ const account4010 = {
 };
 
 /** A sale with two lines, one line discount, cash given and a change; not cancelled. */
-function sale(patch: Partial<TransactionDetails> = {}): TransactionDetails {
+function sale(patch: Partial<RegisterTransactionDetails> = {}): RegisterTransactionDetails {
   return {
     id: SALE_ID,
     number: 2,
@@ -89,7 +89,7 @@ function sale(patch: Partial<TransactionDetails> = {}): TransactionDetails {
   };
 }
 
-const cancellation = (): TransactionDetails => ({
+const cancellation = (): RegisterTransactionDetails => ({
   id: CANCELLATION_ID,
   number: 4,
   kind: "cancellation",
@@ -114,7 +114,7 @@ const cancellation = (): TransactionDetails => ({
   stockMovementId: null,
 });
 
-const deposit = (): TransactionDetails => ({
+const deposit = (): RegisterTransactionDetails => ({
   id: DEPOSIT_ID,
   number: 1,
   kind: "deposit",
@@ -131,7 +131,7 @@ const deposit = (): TransactionDetails => ({
 });
 
 /** Serves `GET …/transactions/{id}` for the given transactions; other ids answer 404. */
-function serveTransactions(transactions: TransactionDetails[]) {
+function serveTransactions(transactions: RegisterTransactionDetails[]) {
   const fetchMock = vi.fn((url: string) => {
     const parsed = new URL(url, "http://localhost");
     const id = parsed.pathname.split("/").pop() ?? "";
@@ -157,7 +157,7 @@ const routes = [
   { path: "/kassa/:id/uebersicht", element: <main>Übersicht</main> },
 ];
 
-function open(transactionId: string, transactions: TransactionDetails[]) {
+function open(transactionId: string, transactions: RegisterTransactionDetails[]) {
   serveTransactions(transactions);
   renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${transactionId}`, cashier);
 }

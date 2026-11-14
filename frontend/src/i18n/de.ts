@@ -1327,7 +1327,7 @@ export const de = {
   "pos.overview.sales": "Verkäufe (Anzahl)",
   "pos.overview.turnover": "Umsatz brutto",
   "pos.overview.returns": "Rücknahmen",
-  "pos.overview.cancellations": "Stornos ({count}, {amount})",
+  "pos.overview.cancellations": "Stornos ({count})",
   "pos.overview.discounts": "Rabatte",
   "pos.overview.deposits": "Einlagen",
   "pos.overview.withdrawals": "Entnahmen",

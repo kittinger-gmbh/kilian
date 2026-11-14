@@ -579,6 +579,13 @@ components:
             stockMovementId: { type: [string, "null"], format: uuid }
     DayFigures:
       type: object
+      description: >-
+        Signed as booked (decided with T088; the contract was silent). Amounts are signed by their effect on the cash
+        balance: withdrawals are negative, cancellations (cancellationsTotal, and the cancelled sales' amounts in
+        grossTurnover) are negative, returnsTotal is the negative line total of the return lines, and deposits and sales
+        are positive. discountsTotal is positive for sales and negative where a cancellation reverses its sale's discount.
+        expectedBalance = openingBalance + the sum of all transaction amounts of the day. The client shows the signs as
+        they are (German money format with a minus sign in front of negative amounts) and does not flip them.
       required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber]
       properties:
         openingBalance: { $ref: "#/components/schemas/Money" }

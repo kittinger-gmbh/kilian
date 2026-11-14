@@ -28,114 +28,30 @@ export type RegisterTransactionDetails = Schemas["RegisterTransactionDetails"];
 export type PosRefusal = Schemas["PosRefusal"];
 
 // ---------------------------------------------------------------- overview and transaction details (US3)
-// Narrow local shapes of `contracts/openapi.yaml` (`RegisterOverview`, `DayFigures`, `RegisterTransaction`,
-// `RegisterTransactionDetails`, `SaleLine`, `TaxTotal`). The generated schema does not carry them yet.
-// TODO(T088): replace these with generated aliases of `api/schema.d.ts` once the backend has regenerated it.
+// Aliases of the generated schema (contract `RegisterOverview`, `DayFigures`, `RegisterTransaction`, `SaleLine`, `TaxTotal`).
+// Money is signed: withdrawals, returns and cancellations are negative amounts, discounts positive (see `DayFigures`).
 
-/** Money in euros, at most two decimals (contract `Money`). */
-export type Money = number;
+export type Money = Schemas["Money"];
 
-export type TransactionKind = "sale" | "cancellation" | "deposit" | "withdrawal";
+export type TransactionKind = Schemas["TransactionKind"];
 
 /** A link to another transaction of the register: a cancellation of a sale, or the sale it cancels. */
-export interface TransactionRef {
-  id: string;
-  number: number;
-}
+export type TransactionRef = Schemas["TransactionRef"];
 
-/** One row of the register's transactions (contract `RegisterTransaction`). */
-export interface RegisterTransaction {
-  id: string;
-  number: number;
-  kind: TransactionKind;
-  recordedAt: string;
-  recordedBy: string;
-  amount: Money;
-  balanceAfter: Money;
-  reason: string | null;
-  lineCount: number | null;
-  cancelledBy: TransactionRef | null;
-  cancels: TransactionRef | null;
-}
+/** One row of the register's transactions. */
+export type RegisterTransaction = Schemas["RegisterTransaction"];
 
-/** Tax totals per rate (contract `TaxTotal`); `gross` is the amount of the rate, `net` and `tax` split it. */
-export interface TaxTotal {
-  taxRate: number;
-  gross: Money;
-  net: Money;
-  tax: Money;
-}
+/** Tax totals per rate; `gross` is the amount of the rate, `net` and `tax` split it. */
+export type TaxTotal = Schemas["TaxTotal"];
 
-/** The account a line books on (contract `AccountRef`). */
-export interface AccountRef {
-  id: string;
-  accountNumber: number;
-  name: string;
-  kind: "asset" | "proceeds";
-  isActive: boolean;
-}
+/** The account a line books on. */
+export type AccountRef = Schemas["AccountRef"];
 
-/** One line of a sale (contract `SaleLine`). */
-export interface SaleLine {
-  position: number;
-  articleId: string;
-  articleName: string;
-  ean: string | null;
-  count: number;
-  unitPrice: Money;
-  lineDiscount: Money;
-  distributedDiscount: Money;
-  lineTotal: Money;
-  taxRate: number;
-  account: AccountRef;
-}
+/** One line of a sale. */
+export type SaleLine = Schemas["SaleLine"];
 
-/** Figures of one business day (contract `DayFigures`). */
-export interface DayFigures {
-  openingBalance: Money;
-  salesCount: number;
-  grossTurnover: Money;
-  returnsTotal: Money;
-  cancellationsCount: number;
-  cancellationsTotal: Money;
-  discountsTotal: Money;
-  taxTotals: TaxTotal[];
-  deposits: Money;
-  withdrawals: Money;
-  expectedBalance: Money;
-  /** Sent as `expectedLastNumber` when the day is closed. */
-  lastNumber: number;
-}
+/** Figures of one business day, signed as the contract describes. */
+export type DayFigures = Schemas["DayFigures"];
 
 /** `GET /api/pos/registers/{id}/overview` (contract `RegisterOverview`). */
-export interface RegisterOverview {
-  register: Register;
-  balance: Money;
-  dayStatus: DayStatus;
-  day: {
-    date: string;
-    status: "open" | "closed";
-    figures: DayFigures;
-    closingId: string | null;
-    canReopen: boolean;
-  } | null;
-  transactions: RegisterTransaction[];
-  page: number;
-  totalCount: number;
-}
-
-/** `GET /api/pos/registers/{id}/transactions/{transactionId}` (contract `RegisterTransactionDetails`). */
-export interface TransactionDetails extends RegisterTransaction {
-  register: { id: string; name: string };
-  businessDay: string;
-  lines?: SaleLine[];
-  subtotal?: Money | null;
-  discount?: { kind: "amount" | "percent"; value: number; amount: Money } | null;
-  total?: Money | null;
-  taxTotals?: TaxTotal[];
-  paymentMethod?: "cash" | null;
-  given?: Money | null;
-  change?: Money | null;
-  turnoverAfter?: number | null;
-  stockMovementId?: string | null;
-}
+export type RegisterOverview = Schemas["RegisterOverview"];

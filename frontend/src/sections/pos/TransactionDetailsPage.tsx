@@ -9,14 +9,14 @@ import { formatEuro } from "../articles/formatEuro";
 import { formatQuantity } from "../stock/formatQuantity";
 import { formatRate, germanDate } from "./posFormat";
 import { usePosApi } from "./usePosApi";
-import type { TransactionDetails } from "./types";
+import type { RegisterTransactionDetails } from "./types";
 import styles from "./TransactionDetailsPage.module.css";
 
 type State =
   | { status: "loading" }
   | { status: "gone" }
   | { status: "error"; network: boolean; traceId?: string }
-  | { status: "ready"; transaction: TransactionDetails };
+  | { status: "ready"; transaction: RegisterTransactionDetails };
 
 /** A signed amount with a true minus (U+2212) for a deduction; zero has no sign. */
 function deduction(value: number): string {
@@ -24,7 +24,7 @@ function deduction(value: number): string {
 }
 
 /** The title per kind: "Verkauf 2", "Storno 4", "Einlage 1", "Entnahme 3". */
-function titleOf(transaction: TransactionDetails): string {
+function titleOf(transaction: RegisterTransactionDetails): string {
   switch (transaction.kind) {
     case "sale":
       return t("pos.details.title.sale", { number: transaction.number });
@@ -131,7 +131,7 @@ export function TransactionDetailsPage() {
         {title}
       </h1>
 
-      {transaction.cancelledBy !== null && (
+      {transaction.cancelledBy && (
         <p className={styles.status}>
           <span className={tableStyles.badge}>{t("pos.tx.cancelled")}</span>
           <Link
@@ -142,7 +142,7 @@ export function TransactionDetailsPage() {
           </Link>
         </p>
       )}
-      {transaction.cancels !== null && (
+      {transaction.cancels && (
         <p className={styles.status}>
           <Link
             className={styles.link}
@@ -172,7 +172,7 @@ export function TransactionDetailsPage() {
           <dt>{t("pos.tx.amount")}</dt>
           <dd>{formatEuro(transaction.amount)}</dd>
         </div>
-        {transaction.reason !== null && (
+        {transaction.reason && (
           <div>
             <dt>{t("pos.cash.reason")}</dt>
             <dd>{transaction.reason}</dd>
@@ -234,7 +234,7 @@ export function TransactionDetailsPage() {
                     <span className={styles.wrap}>{line.articleName}</span>
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.line.col.count")}>
-                    {formatQuantity(line.count)}
+                    {formatQuantity(Number(line.count))}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.line.col.price")}>
                     {formatEuro(line.unitPrice)}
@@ -249,7 +249,7 @@ export function TransactionDetailsPage() {
                     {formatEuro(line.lineTotal)}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.line.col.rate")}>
-                    {formatRate(line.taxRate)}
+                    {formatRate(Number(line.taxRate))}
                   </td>
                   <td className={tableStyles.labelled} data-label={t("pos.line.col.account")}>
                     {`${line.account.accountNumber} ${line.account.name}`}
@@ -274,11 +274,11 @@ export function TransactionDetailsPage() {
               {t("pos.totals.discount", {
                 label:
                   discount.kind === "percent"
-                    ? formatRate(discount.value)
-                    : formatEuro(discount.amount),
+                    ? formatRate(Number(discount.value))
+                    : formatEuro(Number(discount.amount)),
               })}
             </dt>
-            <dd className={styles.discount}>{deduction(discount.amount)}</dd>
+            <dd className={styles.discount}>{deduction(Number(discount.amount))}</dd>
           </div>
         )}
         {typeof transaction.total === "number" && (
@@ -323,7 +323,7 @@ export function TransactionDetailsPage() {
               {taxTotals.map((total) => (
                 <tr key={total.taxRate}>
                   <td className={tableStyles.labelled} data-label={t("pos.tax.rate")}>
-                    {formatRate(total.taxRate)}
+                    {formatRate(Number(total.taxRate))}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.tax.gross")}>
                     {formatEuro(total.gross)}

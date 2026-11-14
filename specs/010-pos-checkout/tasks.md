@@ -197,8 +197,8 @@ description: "Task list for the point of sale and checkout (Kassa)"
 - [X] T085 [US3] Create `backend/src/Kilian.Api/Pos/OverviewEndpoints.cs` (`getRegisterOverview` incl. paging, `date`, `dayStatus`, `lastNumber`) and extend `SaleEndpoints.cs` details with the cancellation links, until T081 passes. — Model: Haiku
 - [X] T086 [P] [US3] Create `frontend/src/sections/pos/RegisterOverviewPage.tsx` and `TransactionDetailsPage.tsx` (texts of [contracts/ui-routes.md](./contracts/ui-routes.md); the "Stornieren" action comes in Phase 9) until T082 passes. — Model: Haiku
 - [X] T087 [US3] Add the routes `/kassa/:id/uebersicht` and `/kassa/:id/buchungen/:transactionId` to `frontend/src/routes.tsx`, route titles and the sidebar entry "Übersicht". — Model: Haiku
-- [ ] T088 [US3] Regenerate `openapi.json` and `schema.d.ts`; amend nothing else (overview paths are in the 010 contract); `api:check` green. — Model: Haiku
-- [ ] T089 [US3] Run the US3 suites in Podman and report red tests. — Model: Haiku
+- [X] T088 [US3] Regenerate `openapi.json` and `schema.d.ts`; amend nothing else (overview paths are in the 010 contract); `api:check` green. — Model: Haiku
+- [X] T089 [US3] Run the US3 suites in Podman and report red tests. — Model: Haiku
 
 **Checkpoint**: staff can see balance, figures and each transaction.
 

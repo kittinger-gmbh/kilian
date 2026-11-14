@@ -7,7 +7,6 @@ import type {
   RegisterOverview,
   RegisterTransactionDetails,
   SaleInput,
-  TransactionDetails,
 } from "./types";
 
 /** Typed calls of the point of sale; each returns the parsed body or throws the client's error classes. */
@@ -18,7 +17,7 @@ export interface PosApi {
     registerId: string,
     query: { date?: string; page: number },
   ): Promise<RegisterOverview>;
-  getTransaction(registerId: string, transactionId: string): Promise<TransactionDetails>;
+  getTransaction(registerId: string, transactionId: string): Promise<RegisterTransactionDetails>;
   lookup(input: string): Promise<LookupResult>;
   recordSale(registerId: string, sale: SaleInput): Promise<RegisterTransactionDetails>;
 }
@@ -42,7 +41,7 @@ export function usePosApi(): PosApi {
         );
       },
       getTransaction: (registerId, transactionId) =>
-        api.getJson<TransactionDetails>(
+        api.getJson<RegisterTransactionDetails>(
           `/api/pos/registers/${encodeURIComponent(registerId)}/transactions/${encodeURIComponent(transactionId)}`,
         ),
       lookup: (input) =>

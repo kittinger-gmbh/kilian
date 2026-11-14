@@ -76,7 +76,7 @@ Title "Einlage" / "Entnahme"; "Betrag" (number pad), "Grund" (text, 200, suggest
 ## Overview (`/kassa/:id/uebersicht`)
 
 "Kassastand {Betrag}" (largest), day status, then a definition list: Anfangsbestand, Verkäufe (Anzahl), Umsatz brutto,
-Rücknahmen, Stornos ({n}, {Betrag}), Rabatte, Einlagen, Entnahmen, Soll-Bestand; table "Umsatz nach Steuersatz" (Satz, Brutto,
+Rücknahmen, Stornos ({n}) with the amount as value, Rabatte, Einlagen, Entnahmen, Soll-Bestand; table "Umsatz nach Steuersatz" (Satz, Brutto,
 Netto, Steuer). Transaction table: Nr, Zeit, Art (Verkauf/Storno/Einlage/Entnahme), Betrag, Person; rows link to details;
 "Storniert" tag on cancelled sales. Paged 50.
 
