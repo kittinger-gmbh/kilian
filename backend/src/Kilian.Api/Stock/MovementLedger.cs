@@ -54,6 +54,15 @@ public static class MovementLedger
             .ToList();
 
     /// <summary>
+    /// One row per line of a sale movement (feature 010, research R8): <c>−quantity</c> at the source location, so a sold count lowers the
+    /// stock and a returned (negative) count raises it. The caller has validated the movement (counts are never zero).
+    /// </summary>
+    public static IReadOnlyList<StockEntry> ForSale(StockMovement movement) =>
+        movement.Lines
+            .Select(line => Entry(movement, line.ArticleId!.Value, movement.SourceLocationId!.Value, -line.Quantity!.Value))
+            .ToList();
+
+    /// <summary>
     /// The lines of a revert (research R7): one line per ledger row of the original, with the opposite change at the row's article and
     /// location, entered as a change against the current stock of that pair. A transfer's revert therefore adds back at the source and
     /// takes from the destination.

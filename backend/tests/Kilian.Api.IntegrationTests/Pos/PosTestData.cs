@@ -1,4 +1,6 @@
 using Kilian.Api.Data;
+using Kilian.Api.Hosting;
+using Kilian.Api.IntegrationTests.Stock;
 using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.Pos;
 using Kilian.Api.Registers;
@@ -7,6 +9,7 @@ using System.Runtime.ExceptionServices;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Kilian.Api.IntegrationTests.Pos;
 
@@ -102,13 +105,13 @@ public static class PosTestData
             ("@id", Guid.NewGuid()), ("@name", name), ("@v", vendorId), ("@c", categoryId));
     }
 
-    /// <summary>An open business day of a register (SQL).</summary>
-    public static Task<Guid> SeedDayAsync(KilianFactory factory, Guid registerId, DateOnly date) =>
+    /// <summary>A business day of a register (SQL): open (status 1, the default) or closed (status 2).</summary>
+    public static Task<Guid> SeedDayAsync(KilianFactory factory, Guid registerId, DateOnly date, byte status = 1) =>
         ExecuteInsertAsync(
             factory,
             "INSERT INTO RegisterDays (Id, RegisterId, Date, OpenedAt, OpeningBalance, Status) " +
-            "VALUES (@id, @r, @d, SYSDATETIMEOFFSET(), 0.00, 1)",
-            ("@id", Guid.NewGuid()), ("@r", registerId), ("@d", date.ToDateTime(TimeOnly.MinValue)));
+            "VALUES (@id, @r, @d, SYSDATETIMEOFFSET(), 0.00, @s)",
+            ("@id", Guid.NewGuid()), ("@r", registerId), ("@d", date.ToDateTime(TimeOnly.MinValue)), ("@s", status));
 
     /// <summary>
     /// A sale transaction of <paramref name="total"/> euros with the given number (SQL). A cancellation of <paramref name="cancels"/> when set.
@@ -160,4 +163,231 @@ public static class PosTestData
 
         await command.ExecuteNonQueryAsync();
     }
+
+    /// <summary>Today's date of the shop (Europe/Vienna) at the factory's fixed clock (<see cref="KilianFactory.Time"/>).</summary>
+    public static DateOnly Today(KilianFactory factory) =>
+        new ShopClock(Options.Create(new ShopOptions())).Today(factory.Time.GetUtcNow());
+
+    /// <summary>Makes <paramref name="dayId"/> the open day of the register (SQL, the state row's <c>OpenDayId</c>).</summary>
+    public static Task SetOpenDayAsync(KilianFactory factory, Guid registerId, Guid? dayId) =>
+        ExecuteAsync(factory, "UPDATE RegisterStates SET OpenDayId = @d WHERE RegisterId = @r", ("@r", registerId), ("@d", (object?)dayId ?? DBNull.Value));
+
+    /// <summary>Sets the cash balance of the register (SQL), for tests that need cash before the sale.</summary>
+    public static Task SetBalanceAsync(KilianFactory factory, Guid registerId, decimal balance) =>
+        ExecuteAsync(factory, "UPDATE RegisterStates SET Balance = @b WHERE RegisterId = @r", ("@r", registerId), ("@b", balance));
+
+    /// <summary>Activates or deactivates the register (SQL).</summary>
+    public static Task SetRegisterActiveAsync(KilianFactory factory, Guid registerId, bool isActive) =>
+        ExecuteAsync(factory, "UPDATE Registers SET IsActive = @a WHERE Id = @r", ("@r", registerId), ("@a", isActive));
+
+    /// <summary>Activates or deactivates the article (SQL).</summary>
+    public static Task SetArticleActiveAsync(KilianFactory factory, Guid articleId, bool isActive) =>
+        ExecuteAsync(factory, "UPDATE Articles SET IsActive = @a WHERE Id = @id", ("@id", articleId), ("@a", isActive));
+
+    /// <summary>Renames the article (SQL), for tests that check a copy taken at finalize.</summary>
+    public static Task RenameArticleAsync(KilianFactory factory, Guid articleId, string name) =>
+        ExecuteAsync(factory, "UPDATE Articles SET Name = @name WHERE Id = @id", ("@id", articleId), ("@name", name));
+
+    /// <summary>Deletes the article (SQL); only for an article that no transaction refers to.</summary>
+    public static Task DeleteArticleAsync(KilianFactory factory, Guid articleId) =>
+        ExecuteAsync(factory, "DELETE FROM Articles WHERE Id = @id", ("@id", articleId));
+
+    /// <summary>The proceeds account of the article's category (SQL).</summary>
+    public static Task<Guid> ProceedsAccountOfArticleAsync(KilianFactory factory, Guid articleId) =>
+        ScalarAsync<Guid>(
+            factory,
+            "SELECT c.ProceedsAccountId FROM Articles a JOIN Categories c ON c.Id = a.CategoryId WHERE a.Id = @id",
+            ("@id", articleId));
+
+    /// <summary>The register state row: balance, last number and turnover total (SQL).</summary>
+    public static async Task<(decimal Balance, int LastNumber, decimal Turnover)> StateAsync(KilianFactory factory, Guid registerId)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Balance, LastNumber, TurnoverTotal FROM RegisterStates WHERE RegisterId = @r";
+        command.Parameters.AddWithValue("@r", registerId);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "The register has no state row.");
+        return (reader.GetDecimal(0), reader.GetInt32(1), reader.GetDecimal(2));
+    }
+
+    /// <summary>The number of transactions recorded for the register (SQL).</summary>
+    public static Task<int> CountTransactionsAsync(KilianFactory factory, Guid registerId) =>
+        ScalarAsync<int>(factory, "SELECT COUNT(*) FROM RegisterTransactions WHERE RegisterId = @r", ("@r", registerId));
+
+    /// <summary>The number of finalized sale stock movements (type 4) whose source is the location (SQL).</summary>
+    public static Task<int> CountSaleMovementsAsync(KilianFactory factory, Guid locationId) =>
+        ScalarAsync<int>(factory, "SELECT COUNT(*) FROM StockMovements WHERE Type = 4 AND SourceLocationId = @l", ("@l", locationId));
+
+    /// <summary>The stock of an article at a location: the sum of its ledger rows (SQL).</summary>
+    public static Task<decimal> StockOfAsync(KilianFactory factory, Guid articleId, Guid locationId) =>
+        ScalarAsync<decimal>(
+            factory,
+            "SELECT CAST(COALESCE(SUM(Delta), 0) AS decimal(18,3)) FROM StockEntries WHERE ArticleId = @a AND LocationId = @l",
+            ("@a", articleId), ("@l", locationId));
+
+    /// <summary>A finalized delivery of the article into the location, so the stock exists before a sale (through the 005 test helper).</summary>
+    public static async Task<Guid> SeedStockAsync(KilianFactory factory, Guid articleId, Guid locationId, decimal quantity)
+    {
+        var vendorId = await ScalarAsync<Guid>(factory, "SELECT VendorId FROM Articles WHERE Id = @id", ("@id", articleId));
+        return await new StockApi(factory).InsertFinalizedDelivery(vendorId, articleId, locationId, quantity);
+    }
+
+    /// <summary>Runs a query that returns one value (SQL).</summary>
+    public static async Task<T> ScalarAsync<T>(KilianFactory factory, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        return (T)(await command.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>One stored register transaction (SQL row of <c>RegisterTransactions</c>).</summary>
+    public sealed record TransactionRow(
+        Guid Id,
+        Guid RegisterId,
+        int Number,
+        byte Kind,
+        Guid DayId,
+        decimal Amount,
+        decimal BalanceAfter,
+        decimal? Subtotal,
+        decimal? Total,
+        decimal? Given,
+        decimal? Change,
+        decimal? TurnoverAfter,
+        Guid? StockMovementId,
+        Guid? CancelsTransactionId);
+
+    /// <summary>One stored sale line (SQL row of <c>RegisterSaleLines</c>).</summary>
+    public sealed record SaleLineRow(
+        short Position,
+        Guid ArticleId,
+        string ArticleName,
+        string? Ean,
+        decimal Count,
+        decimal UnitPrice,
+        decimal LineDiscount,
+        decimal DistributedDiscount,
+        decimal LineTotal,
+        decimal TaxRate,
+        Guid TaxRateId,
+        Guid AccountId);
+
+    /// <summary>One stored tax total of a transaction (SQL row of <c>RegisterSaleTaxTotals</c>).</summary>
+    public sealed record TaxTotalRow(Guid TaxRateId, decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
+
+    /// <summary>One stored stock movement header (SQL row of <c>StockMovements</c>).</summary>
+    public sealed record MovementRow(byte Type, byte Status, Guid? ReasonId, Guid? SourceLocationId, DateTimeOffset? EffectiveAt);
+
+    /// <summary>A transaction by its id (SQL).</summary>
+    public static async Task<TransactionRow> TransactionAsync(KilianFactory factory, Guid transactionId)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT Id, RegisterId, Number, Kind, DayId, Amount, BalanceAfter, Subtotal, Total, Given, [Change], TurnoverAfter, " +
+            "StockMovementId, CancelsTransactionId FROM RegisterTransactions WHERE Id = @id";
+        command.Parameters.AddWithValue("@id", transactionId);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), $"No transaction {transactionId}.");
+        return new TransactionRow(
+            reader.GetGuid(0),
+            reader.GetGuid(1),
+            reader.GetInt32(2),
+            reader.GetByte(3),
+            reader.GetGuid(4),
+            reader.GetDecimal(5),
+            reader.GetDecimal(6),
+            Optional<decimal>(reader, 7),
+            Optional<decimal>(reader, 8),
+            Optional<decimal>(reader, 9),
+            Optional<decimal>(reader, 10),
+            Optional<decimal>(reader, 11),
+            Optional<Guid>(reader, 12),
+            Optional<Guid>(reader, 13));
+    }
+
+    /// <summary>The id of the transaction with this number of the register (SQL).</summary>
+    public static Task<Guid> TransactionIdOfNumberAsync(KilianFactory factory, Guid registerId, int number) =>
+        ScalarAsync<Guid>(factory, "SELECT Id FROM RegisterTransactions WHERE RegisterId = @r AND Number = @n", ("@r", registerId), ("@n", number));
+
+    /// <summary>The lines of a transaction in basket order (SQL).</summary>
+    public static async Task<List<SaleLineRow>> SaleLinesAsync(KilianFactory factory, Guid transactionId)
+    {
+        var rows = new List<SaleLineRow>();
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT Position, ArticleId, ArticleName, Ean, [Count], UnitPrice, LineDiscount, DistributedDiscount, LineTotal, TaxRate, TaxRateId, AccountId " +
+            "FROM RegisterSaleLines WHERE TransactionId = @t ORDER BY Position";
+        command.Parameters.AddWithValue("@t", transactionId);
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(new SaleLineRow(
+                reader.GetInt16(0),
+                reader.GetGuid(1),
+                reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3).TrimEnd(),
+                reader.GetDecimal(4),
+                reader.GetDecimal(5),
+                reader.GetDecimal(6),
+                reader.GetDecimal(7),
+                reader.GetDecimal(8),
+                reader.GetDecimal(9),
+                reader.GetGuid(10),
+                reader.GetGuid(11)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>The tax totals of a transaction, by rate (SQL).</summary>
+    public static async Task<List<TaxTotalRow>> TaxTotalsAsync(KilianFactory factory, Guid transactionId)
+    {
+        var rows = new List<TaxTotalRow>();
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT TaxRateId, TaxRate, Gross, Net, Tax FROM RegisterSaleTaxTotals WHERE TransactionId = @t ORDER BY TaxRate";
+        command.Parameters.AddWithValue("@t", transactionId);
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(new TaxTotalRow(reader.GetGuid(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetDecimal(3), reader.GetDecimal(4)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>A stock movement header by id (SQL).</summary>
+    public static async Task<MovementRow> MovementAsync(KilianFactory factory, Guid movementId)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Type, Status, ReasonId, SourceLocationId, EffectiveAt FROM StockMovements WHERE Id = @m";
+        command.Parameters.AddWithValue("@m", movementId);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), $"No stock movement {movementId}.");
+        return new MovementRow(
+            reader.GetByte(0),
+            reader.GetByte(1),
+            Optional<Guid>(reader, 2),
+            Optional<Guid>(reader, 3),
+            Optional<DateTimeOffset>(reader, 4));
+    }
+
+    private static T? Optional<T>(SqlDataReader reader, int ordinal) where T : struct =>
+        reader.IsDBNull(ordinal) ? null : (T)reader.GetValue(ordinal);
 }

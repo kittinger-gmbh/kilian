@@ -53,7 +53,7 @@ Layout ≥ 1024 px: basket (left, 2/3) and side panel (right: total, "Bezahlen",
   kein Rabatt auf den Verkauf möglich." when returns exist.
 - **Closed / blocked**: banner instead of the scan field: "Der Kassentag ist abgeschlossen." (+ "Tag wieder öffnen" when
   allowed) or "Tagesabschluss für {Datum} fehlt." (+ "Zum Tagesabschluss").
-- **Leave guard**: confirmation "Verkauf verwerfen?" / "Der aktuelle Verkauf mit {n} Positionen wird verworfen." with
+- **Leave guard**: confirmation "Verkauf verwerfen?" / "Der aktuelle Verkauf mit {n} Positionen wird verworfen." (one line: "mit 1 Position") with
   "Verwerfen" (danger) and "Abbrechen"; browser `beforeunload` while lines exist.
 
 ## Payment step

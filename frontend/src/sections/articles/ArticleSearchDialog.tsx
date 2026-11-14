@@ -13,11 +13,13 @@ import styles from "./ArticleSearchDialog.module.css";
 
 export interface ArticleSearchDialogProps {
   /** Prefilled drafts (for example the text of a lookup); the search runs only after "Suchen". */
-  initial?: { name?: string; ean?: string };
+  initial?: { name?: string; ean?: string; q?: string };
   /** "Auswählen" of a row, or Enter on a focused row. */
   onPick: (article: Article) => void;
   /** "Abbrechen" and Escape. */
   onClose: () => void;
+  /** Deactivated rows show "Deaktiviert" and no enabled "Auswählen" (point of sale). */
+  pickActiveOnly?: boolean;
 }
 
 const FOCUSABLE =

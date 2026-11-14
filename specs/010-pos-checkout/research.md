@@ -171,6 +171,9 @@ with a new `initial.q` (the input) that runs the search immediately, and a new `
 button for deactivated rows. Only a valid EAN is a direct hit; the dialog's text search stays as it is (no manufacturer-number
 matching), and nothing is added without the User choosing a row, even for a single result.
 
+The lookup's `LookupArticle` gains `sellingPrice` (`VK brutto`, nullable) so a scan needs one request; 005's contract is amended
+with it (found during implementation). An article without a selling price cannot be added (error text names it).
+
 **Rationale**: No new endpoint; scan path is one PK seek (005 R10), satisfying SC-001.
 
 **Alternatives**: A POS-specific lookup endpoint – rejected (duplicate).
