@@ -20,11 +20,13 @@
 
 .grid {
   display: grid;
+  /* minmax(0, …): a wide total or line never widens the column past the page (no horizontal scrolling at 360 px). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 .page[data-layout="split"] .grid {
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   align-items: start;
 }
 
@@ -171,14 +173,21 @@
 
 .totalRow {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0 1rem;
   font-variant-numeric: tabular-nums;
 }
 
 .totalRow dt,
 .totalRow dd {
   margin: 0;
+}
+
+/* The amount stays in one piece and right-aligned when the row wraps on narrow screens or with wide fonts. */
+.totalRow dd {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .sum {

@@ -224,10 +224,26 @@ export async function expectTouchTargets(page: Page, rules: TouchRules = posTouc
 
 /** The page is not wider than the viewport: no horizontal scrolling on phones (16 px gutters are the layout's job). */
 export async function expectNoHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+  const { overflow, offenders } = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    // The innermost elements reaching past the right edge, so a failure names the culprit.
+    const offenders = [...document.body.querySelectorAll<HTMLElement>("*")]
+      .filter((element) => element.getBoundingClientRect().right > width + 0.5)
+      .filter(
+        (element) =>
+          ![...element.children].some((child) => child.getBoundingClientRect().right > width + 0.5),
+      )
+      .slice(0, 5)
+      .map((element) => {
+        const name = `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).split(" ").join(".")}` : ""}`;
+        return `${name} "${(element.textContent ?? "").trim().slice(0, 40)}" right=${Math.round(element.getBoundingClientRect().right)}`;
+      });
+    return { overflow: document.documentElement.scrollWidth - width, offenders };
+  });
+  expect(
+    overflow,
+    `horizontal overflow in px; widest: ${offenders.join("; ")}`,
+  ).toBeLessThanOrEqual(0);
 }
 
 /** Runs axe on the page and fails on any violation. */
