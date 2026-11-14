@@ -25,6 +25,8 @@ import StockLocationDetailsPage from "./sections/admin/stockLocations/StockLocat
 import StockLocationsPage from "./sections/admin/stockLocations/StockLocationsPage";
 import { MovementEditorPage } from "./sections/stock/MovementEditorPage";
 import { MovementListPage } from "./sections/stock/MovementListPage";
+import { RegisterSelectionPage } from "./sections/pos/RegisterSelectionPage";
+import { SalePage } from "./sections/pos/SalePage";
 import { StartPage } from "./sections/start/StartPage";
 import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
@@ -49,6 +51,25 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
         handle: { title: t("nav.start") },
+      },
+      {
+        path: "/kassa",
+        element: (
+          <RequirePermission permission="sections.pos.view">
+            <RegisterSelectionPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("pos.select.title") },
+      },
+      {
+        path: "/kassa/:id",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <SalePage />
+          </RequirePermission>
+        ),
+        // The register's name is shown by the page itself; the tab title stays "Kassa – KILIAN".
+        handle: { title: t("pos.select.title") },
       },
       {
         path: "/artikelverwaltung",

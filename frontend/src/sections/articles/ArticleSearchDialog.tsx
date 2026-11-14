@@ -12,7 +12,10 @@ import {
 import styles from "./ArticleSearchDialog.module.css";
 
 export interface ArticleSearchDialogProps {
-  /** Prefilled drafts (for example the text of a lookup); the search runs only after "Suchen". */
+  /**
+   * Prefilled drafts (for example the text of a lookup); the search runs only after "Suchen". `q` is the text of
+   * the point of sale's scan field: it prefills the name and searches at once.
+   */
   initial?: { name?: string; ean?: string; q?: string };
   /** "Auswählen" of a row, or Enter on a focused row. */
   onPick: (article: Article) => void;
@@ -25,22 +28,32 @@ export interface ArticleSearchDialogProps {
 const FOCUSABLE =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
-/** The query the dialog starts from: the prefilled drafts, no search yet. */
+/**
+ * The query the dialog starts from: the prefilled drafts. A scanned text (`q`) is searched as the name at once;
+ * other drafts wait for "Suchen".
+ */
 function initialQuery(initial: ArticleSearchDialogProps["initial"]): URLSearchParams {
-  return toSearchParams({
+  const query = initial?.q?.trim();
+  const params = toSearchParams({
     ...parseSearch(new URLSearchParams()),
-    name: initial?.name,
+    name: initial?.name ?? (query ? query : undefined),
     ean: initial?.ean,
   });
+  if (query) {
+    params.set("run", "1");
+  }
+  return params;
 }
 
 /** The criteria, the result and "Auswählen" per row; its state is in memory, the page's address is not touched. */
 function ArticleSearchBody({
   initial,
   onPick,
+  pickActiveOnly,
 }: {
   initial: ArticleSearchDialogProps["initial"];
   onPick: (article: Article) => void;
+  pickActiveOnly: boolean;
 }) {
   const store = useMemorySearchStore(initialQuery(initial));
   const search = useArticleSearch(store);
@@ -52,7 +65,7 @@ function ArticleSearchBody({
       <ArticleSearchResults
         search={search}
         locations={references.locations}
-        pick={{ label: t("articles.search.dialog.pick"), onPick }}
+        pick={{ label: t("articles.search.dialog.pick"), onPick, activeOnly: pickActiveOnly }}
       />
     </>
   );
@@ -62,7 +75,12 @@ function ArticleSearchBody({
  * The advanced article search in a wide native dialog ("Artikel suchen"). Mounted only while it is open: it
  * opens on mount, takes the focus on the name field and returns the focus to the element that opened it.
  */
-export function ArticleSearchDialog({ initial, onPick, onClose }: ArticleSearchDialogProps) {
+export function ArticleSearchDialog({
+  initial,
+  onPick,
+  onClose,
+  pickActiveOnly = false,
+}: ArticleSearchDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // Captured while rendering: the effects below move the focus, the opener must be the element before.
@@ -119,7 +137,7 @@ export function ArticleSearchDialog({ initial, onPick, onClose }: ArticleSearchD
       <h2 id={titleId} className={styles.title}>
         {t("articles.search.dialog.title")}
       </h2>
-      <ArticleSearchBody initial={initial} onPick={onPick} />
+      <ArticleSearchBody initial={initial} onPick={onPick} pickActiveOnly={pickActiveOnly} />
       <div className={styles.actions}>
         <button type="button" onClick={onClose}>
           {t("common.cancel")}

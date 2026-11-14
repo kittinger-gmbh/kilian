@@ -11,6 +11,8 @@ export type FixedKind = components["schemas"]["FixedKind"];
 export type LookupArticle = components["schemas"]["LookupArticle"];
 export type ArticleLookupResult = components["schemas"]["ArticleLookupResult"];
 export type MovementType = components["schemas"]["MovementType"];
+/** Every movement type the list and the details show: the editor's types plus `sale` (feature 010, read-only). */
+export type ListedMovementType = MovementType | "sale";
 export type MovementStatus = components["schemas"]["MovementStatus"];
 export type MovementStamp = components["schemas"]["MovementStamp"];
 export type MovementRef = components["schemas"]["MovementRef"];
@@ -26,6 +28,18 @@ export type StockMovementCreate = components["schemas"]["StockMovementCreate"];
 export type StockMovementDocument = components["schemas"]["StockMovementDocument"];
 export type StockMovementListItem = components["schemas"]["StockMovementListItem"];
 export type StockMovementList = components["schemas"]["StockMovementList"];
+/** The register transaction of a sale movement (feature 010, `RegisterTransactionLink`); null for every other movement. */
+export interface RegisterTransactionLink {
+  registerId: string;
+  registerName: string;
+  transactionId: string;
+  number: number;
+  kind: "sale" | "cancellation";
+}
+/** The point-of-sale field of a movement (feature 010); until `schema.d.ts` carries it. */
+export interface RegisterTransactionField {
+  registerTransaction?: RegisterTransactionLink | null;
+}
 /** One line of a save body (`StockMovementDocument["lines"]`). */
 export type StockMovementDocumentLine = StockMovementDocument["lines"][number];
 export type MovementRefusal = components["schemas"]["MovementRefusal"];

@@ -1,4 +1,216 @@
-// STUB (T076, Haiku): renders nothing until the register selection is implemented.
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
+import { AlertTriangleIcon, CashRegisterIcon, CheckCircleIcon } from "../../components/Icons";
+import { formatTime } from "../../components/formatStamp";
+import { t } from "../../i18n/de";
+import { useSession } from "../../session/useSession";
+import { formatEuro } from "../articles/formatEuro";
+import { readLastRegister, writeLastRegister } from "./lastRegister";
+import { usePosApi } from "./usePosApi";
+import type { Register } from "./types";
+import styles from "./RegisterSelectionPage.module.css";
+
+/** `yyyy-MM-dd` as `dd.MM.yyyy`, read from the string so no time zone shifts the day. */
+function germanDay(isoDay: string): string {
+  const [year, month, day] = isoDay.split("-");
+  return `${day}.${month}.${year}`;
+}
+
+/**
+ * The register a tap preselects (research R10): the one remembered on this browser when it is still active, else the
+ * only active register. A deactivated register is never preselected.
+ */
+function preselected(registers: readonly Register[]): string | null {
+  const active = registers.filter((register) => register.isActive);
+  const remembered = readLastRegister();
+  if (remembered && active.some((register) => register.id === remembered)) {
+    return remembered;
+  }
+  return active.length === 1 ? (active[0]?.id ?? null) : null;
+}
+
+/** The status line of a tile: text per day state, with an icon; a missing closing is a warning. */
+function StatusLine({ register }: { register: Register }) {
+  switch (register.dayStatus) {
+    case "open":
+      return (
+        <span className={styles.status}>
+          <CashRegisterIcon size={20} />
+          {t("pos.status.open", {
+            time: register.openedAt ? formatTime(register.openedAt) : "",
+          })}
+        </span>
+      );
+    case "closed":
+      return (
+        <span className={styles.status}>
+          <CheckCircleIcon size={20} />
+          {t("pos.status.closed")}
+        </span>
+      );
+    case "closingMissing":
+      return (
+        <span className={`${styles.status} ${styles.warning}`}>
+          <AlertTriangleIcon size={20} />
+          {t("pos.status.closingMissing", {
+            date: register.openDayDate ? germanDay(register.openDayDate) : "",
+          })}
+        </span>
+      );
+    default:
+      return (
+        <span className={styles.status}>
+          <CashRegisterIcon size={20} />
+          {t("pos.status.none")}
+        </span>
+      );
+  }
+}
+
+/** The answer of one load attempt; the attempt number tells whether it answers the current request. */
+type Answer =
+  | { attempt: number; status: "error"; network: boolean; traceId?: string }
+  | { attempt: number; status: "ready"; registers: Register[] };
+
+/**
+ * The register selection (`/kassa`, feature 010): one tile per active register with its cash state and day status. The
+ * tile of the last register used here (or the only active one) is preselected and focused; "Kassa öffnen" opens it.
+ */
 export function RegisterSelectionPage() {
-  return null;
+  const api = usePosApi();
+  const navigate = useNavigate();
+  const { hasPermission } = useSession();
+  const headingId = useId();
+  const [attempt, setAttempt] = useState(0);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  // The tile the person tapped; until then the preselection applies.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const tiles = useRef(new Map<string, HTMLButtonElement>());
+  const focused = useRef(false);
+
+  useEffect(() => {
+    let current = true;
+    api.listRegisters().then(
+      (registers) => {
+        if (current) setAnswer({ attempt, status: "ready", registers });
+      },
+      (error: unknown) => {
+        if (current && !(error instanceof SessionExpiredError)) {
+          setAnswer({
+            attempt,
+            status: "error",
+            network: error instanceof NetworkError,
+            traceId: error instanceof ApiError ? (error.traceId ?? undefined) : undefined,
+          });
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, attempt]);
+
+  // Until the answer of the current attempt is in, the page is loading.
+  const load = answer?.attempt === attempt ? answer : null;
+  const registers = load?.status === "ready" ? load.registers : [];
+  const active = registers.filter((register) => register.isActive);
+  const selectedId = chosen ?? preselected(registers);
+  const selected = active.find((register) => register.id === selectedId) ?? null;
+
+  // The preselected tile takes the focus once it is shown; later taps move the selection only.
+  useEffect(() => {
+    if (!focused.current && selectedId) {
+      focused.current = true;
+      tiles.current.get(selectedId)?.focus();
+    }
+  }, [selectedId]);
+
+  const open = (register: Register) => {
+    writeLastRegister(register.id);
+    void navigate(
+      register.dayStatus === "closingMissing"
+        ? `/kassa/${encodeURIComponent(register.id)}/tagesabschluss`
+        : `/kassa/${encodeURIComponent(register.id)}`,
+    );
+  };
+
+  let body;
+  if (load === null) {
+    body = <p>{t("loading")}</p>;
+  } else if (load.status === "error") {
+    body = (
+      <div className={styles.error}>
+        <p>
+          {load.network
+            ? t("error.network.body")
+            : t("error.unexpected.body", { traceId: load.traceId ?? "-" })}
+        </p>
+        <button type="button" onClick={() => setAttempt((current) => current + 1)}>
+          {t("error.retry")}
+        </button>
+      </div>
+    );
+  } else if (active.length === 0) {
+    body = (
+      <div className={styles.empty}>
+        <p>{t("pos.select.none")}</p>
+        {hasPermission("registers.manage") && (
+          <Link to="/admin/kassen" className={styles.link}>
+            {t("pos.select.manage")}
+          </Link>
+        )}
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <div role="group" aria-labelledby={headingId} className={styles.grid}>
+          {active.map((register) => {
+            const isSelected = register.id === selectedId;
+            return (
+              <button
+                key={register.id}
+                type="button"
+                ref={(element) => {
+                  if (element) tiles.current.set(register.id, element);
+                  else tiles.current.delete(register.id);
+                }}
+                aria-pressed={isSelected}
+                className={isSelected ? `${styles.tile} ${styles.selected}` : styles.tile}
+                onClick={() => setChosen(register.id)}
+                onDoubleClick={() => open(register)}
+              >
+                <span className={styles.name}>{register.name}</span>
+                <span className={styles.location}>{register.location.name}</span>
+                <span className={styles.balance}>
+                  {t("pos.select.balance", { amount: formatEuro(register.balance) })}
+                </span>
+                <StatusLine register={register} />
+              </button>
+            );
+          })}
+        </div>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={selected === null}
+            onClick={() => selected && open(selected)}
+          >
+            {t("pos.select.open")}
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <section className={styles.page} aria-labelledby={headingId}>
+      <h1 id={headingId} className={styles.title}>
+        {t("pos.select.title")}
+      </h1>
+      {body}
+    </section>
+  );
 }

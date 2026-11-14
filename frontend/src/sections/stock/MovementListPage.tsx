@@ -25,7 +25,7 @@ import {
 import type {
   LocationRef,
   MovementReason,
-  MovementType,
+  ListedMovementType,
   StockMovementListItem,
   VendorRef,
 } from "./types";
@@ -96,6 +96,7 @@ function useFilterControls(
       { value: "delivery", label: t("stock.type.delivery") },
       { value: "transfer", label: t("stock.type.transfer") },
       { value: "correction", label: t("stock.type.correction") },
+      { value: "sale", label: t("stock.type.sale") },
     ],
     [],
   );
@@ -313,7 +314,7 @@ function MovementRow({ item, open }: { item: StockMovementListItem; open: boolea
         {item.revertedBy && <span className={styles.reverted}> {t("stock.list.reverted")}</span>}
       </td>
       <td className={tableStyles.labelled} data-label={t("stock.list.column.type")}>
-        {t(`stock.type.${item.type as MovementType}`)}
+        {t(`stock.type.${item.type as ListedMovementType}`)}
       </td>
       <td className={tableStyles.labelled} data-label={t("stock.list.column.from")}>
         {from}

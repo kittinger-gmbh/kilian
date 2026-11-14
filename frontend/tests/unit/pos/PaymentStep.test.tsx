@@ -188,7 +188,8 @@ describe("payment step: finalize", () => {
     await user.click(finalize());
 
     const dialog = await screen.findByRole("dialog", { name: "Verkauf nicht möglich" });
-    expect(within(dialog).getByText(message)).toBeTruthy();
+    // textContent: getByText normalizes the no-break space of the amount, the message text keeps it.
+    expect(dialog.textContent).toContain(message);
     expect(basketCount()).toBe("1");
     expect(onSold).not.toHaveBeenCalled();
   });

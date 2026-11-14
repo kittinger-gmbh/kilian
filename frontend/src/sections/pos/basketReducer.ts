@@ -1,4 +1,5 @@
-// STUB (T070, Sonnet): the types and the public surface are final; the behaviour is implemented by T070.
+import { lineAmountCents, lineTotalCents, percentDiscountCents } from "./posMath";
+
 // Counts are integers in tenths (decimal(5,1)), money integers in cents (research R7, posMath.ts).
 
 export interface BasketArticle {
@@ -56,19 +57,129 @@ export interface BasketTotals {
 
 export const initialBasket: BasketState = { lines: [], discount: null };
 
-/** STUB: returns the state unchanged until T070 implements the rules. */
-export function basketReducer(state: BasketState, action: BasketAction): BasketState {
-  void action;
-  return state;
+const MAX_TENTHS = 9999;
+
+/** One whole unit up or down from `countTenths`; 0 is skipped (1 − 1 → −1, −1 + 1 → 1). */
+export function stepCount(countTenths: number, delta: 1 | -1): number {
+  const next = countTenths + delta * 10;
+  return next === 0 ? delta * 10 : next;
 }
 
-/** STUB: zero totals until T070 implements them with posMath. */
+/** The count in tenths of a typed text, or null when it is no valid count (comma or point, one decimal, not 0, ±999,9). */
+export function parseCountTenths(text: string): number | null {
+  const match = /^(-?)(\d{1,3})(?:[.,](\d))?$/.exec(text.trim());
+  if (!match) {
+    return null;
+  }
+  const tenths = Number(match[2]) * 10 + Number(match[3] ?? 0);
+  if (tenths === 0 || tenths > MAX_TENTHS) {
+    return null;
+  }
+  return match[1] === "-" ? -tenths : tenths;
+}
+
+function lineAmount(line: BasketLine): number {
+  return lineAmountCents(line.countTenths, line.unitPriceCents);
+}
+
+/** A line discount larger than the (new) line amount is cut down to it. */
+function clampDiscount(line: BasketLine): BasketLine {
+  const limit = Math.abs(lineAmount(line));
+  return line.lineDiscountCents > limit ? { ...line, lineDiscountCents: limit } : line;
+}
+
+function withCount(state: BasketState, lineId: string, countTenths: number): BasketState {
+  if (Math.abs(countTenths) > MAX_TENTHS) {
+    return state;
+  }
+  const lines = state.lines.map((line) =>
+    line.id === lineId ? clampDiscount({ ...line, countTenths }) : line,
+  );
+  // A return line rules out a transaction discount (FR-022).
+  const hasReturn = lines.some((line) => line.countTenths < 0);
+  return { lines, discount: hasReturn ? null : state.discount };
+}
+
+export function basketReducer(state: BasketState, action: BasketAction): BasketState {
+  switch (action.type) {
+    case "add": {
+      const existing = state.lines.find((line) => line.articleId === action.article.id);
+      if (existing) {
+        return withCount(state, existing.id, stepCount(existing.countTenths, 1));
+      }
+      const line: BasketLine = {
+        id: action.lineId,
+        articleId: action.article.id,
+        name: action.article.name,
+        ean: action.article.ean,
+        unitPriceCents: Math.round(action.article.sellingPrice * 100),
+        countTenths: 10,
+        lineDiscountCents: 0,
+      };
+      return { ...state, lines: [...state.lines, line] };
+    }
+    case "setCount": {
+      const tenths = parseCountTenths(action.text);
+      return tenths === null ? state : withCount(state, action.lineId, tenths);
+    }
+    case "step": {
+      const line = state.lines.find((item) => item.id === action.lineId);
+      return line ? withCount(state, line.id, stepCount(line.countTenths, action.delta)) : state;
+    }
+    case "setLineDiscount": {
+      const line = state.lines.find((item) => item.id === action.lineId);
+      if (!line) {
+        return state;
+      }
+      const cents = action.cents;
+      if (
+        cents !== null &&
+        (!Number.isInteger(cents) || cents <= 0 || cents > Math.abs(lineAmount(line)))
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        lines: state.lines.map((item) =>
+          item.id === line.id ? { ...item, lineDiscountCents: cents ?? 0 } : item,
+        ),
+      };
+    }
+    case "remove":
+      return { ...state, lines: state.lines.filter((line) => line.id !== action.lineId) };
+    case "setDiscount":
+      if (action.discount !== null && state.lines.some((line) => line.countTenths < 0)) {
+        return state;
+      }
+      return { ...state, discount: action.discount };
+    case "discard":
+    case "finalized":
+      return initialBasket;
+  }
+}
+
+/** Line total in cents (line discount applied) of one line. */
+export function lineTotalOf(line: BasketLine): number {
+  return lineTotalCents(line.countTenths, line.unitPriceCents, line.lineDiscountCents);
+}
+
 export function basketTotals(state: BasketState): BasketTotals {
-  void state;
+  const subtotalCents = state.lines.reduce((sum, line) => sum + lineTotalOf(line), 0);
+  const lineDiscountsCents = state.lines.reduce((sum, line) => sum + line.lineDiscountCents, 0);
+  let transactionDiscountCents = 0;
+  if (state.discount?.kind === "amount") {
+    transactionDiscountCents = state.discount.cents;
+  } else if (state.discount?.kind === "percent") {
+    transactionDiscountCents = percentDiscountCents(subtotalCents, state.discount.percent);
+  }
+  transactionDiscountCents = Math.min(
+    Math.max(transactionDiscountCents, 0),
+    Math.max(subtotalCents, 0),
+  );
   return {
-    subtotalCents: 0,
-    lineDiscountsCents: 0,
-    transactionDiscountCents: 0,
-    totalCents: 0,
+    subtotalCents,
+    lineDiscountsCents,
+    transactionDiscountCents,
+    totalCents: subtotalCents - transactionDiscountCents,
   };
 }

@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
-import type { MovementType, StockMovementList } from "./types";
+import type { ListedMovementType, StockMovementList } from "./types";
 
 /** The filters of the list, as they live in the address (`/start/lagerbewegungen?type=…`). */
 export interface MovementCriteria {
-  type?: MovementType;
+  type?: ListedMovementType;
   reasonId?: string;
   /** Von: a location (transfer source, correction decrease) or a vendor (delivery); at most one of the two. */
   fromLocationId?: string;
@@ -34,7 +34,7 @@ export type ListLoad =
   | { status: "ready"; data: StockMovementList }
   | { status: "error"; network: boolean; traceId?: string };
 
-const TYPES: readonly MovementType[] = ["delivery", "transfer", "correction"];
+const TYPES: readonly ListedMovementType[] = ["delivery", "transfer", "correction", "sale"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The typed criteria of an address; unknown or malformed values fall back to "no filter" (the server answers the same). */

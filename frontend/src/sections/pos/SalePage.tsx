@@ -1,4 +1,482 @@
-// STUB (T074, Sonnet): renders nothing until the sales screen is implemented.
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Link, useBlocker, useParams } from "react-router";
+import { CashRegisterIcon, SearchIcon } from "../../components/Icons";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import { t } from "../../i18n/de";
+import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
+import { formatEuro } from "../articles/formatEuro";
+import type { Article } from "../articles/types";
+import { BasketLines } from "./BasketLines";
+import {
+  basketReducer,
+  basketTotals,
+  initialBasket,
+  stepCount,
+  type BasketArticle,
+} from "./basketReducer";
+import { writeLastRegister } from "./lastRegister";
+import { newId } from "./newId";
+import { PaymentStep } from "./PaymentStep";
+import { PosDialog } from "./PosDialog";
+import type { PosArticle, Register } from "./types";
+import { useScan } from "./useScan";
+import { usePosApi } from "./usePosApi";
+import styles from "./SalePage.module.css";
+
+const WIDE_QUERY = "(min-width: 1024px)";
+const COARSE_QUERY = "(pointer: coarse)";
+const HIGHLIGHT_MS = 1500;
+
+/** A media query as a boolean that follows the viewport. */
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (callback) => {
+      const list = window.matchMedia(query);
+      list.addEventListener("change", callback);
+      return () => list.removeEventListener("change", callback);
+    },
+    () => window.matchMedia(query).matches,
+  );
+}
+
+const euros = (cents: number) => formatEuro(cents / 100);
+
+/** yyyy-MM-dd as dd.MM.yyyy. */
+function germanDate(iso: string): string {
+  const [year, month, day] = iso.split("-");
+  return year && month && day ? `${day}.${month}.${year}` : iso;
+}
+
+type RegisterState =
+  { status: "loading" } | { status: "failed" } | { status: "ready"; register: Register };
+
+/** The sales screen of a register (`/kassa/:id`); the basket is forgotten when another register is opened. */
 export function SalePage() {
-  return null;
+  const { id = "" } = useParams();
+  return <SaleScreen key={id} registerId={id} />;
+}
+
+function SaleScreen({ registerId }: { registerId: string }) {
+  const api = usePosApi();
+  const wide = useMedia(WIDE_QUERY);
+  const coarse = useMedia(COARSE_QUERY);
+  const [state, dispatch] = useReducer(basketReducer, initialBasket);
+  const [registerState, setRegisterState] = useState<RegisterState>({ status: "loading" });
+  const [step, setStep] = useState<"basket" | "pay">("basket");
+  const [keyboard, setKeyboard] = useState(false);
+  const [text, setText] = useState("");
+  const [search, setSearch] = useState<{ q: string } | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [notice, setNotice] = useState<StatusMessage | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [changeCents, setChangeCents] = useState<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const stateRef = useRef(state);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getRegister(registerId)
+      .then((register) => {
+        if (!cancelled) {
+          setRegisterState({ status: "ready", register });
+          writeLastRegister(register.id);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRegisterState({ status: "failed" });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, registerId]);
+
+  useEffect(() => {
+    if (highlightId === null) {
+      return;
+    }
+    const timer = window.setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
+
+  const register = registerState.status === "ready" ? registerState.register : null;
+  const canSell =
+    register !== null &&
+    register.isActive &&
+    register.dayStatus !== "closed" &&
+    register.dayStatus !== "closingMissing";
+
+  const focusScan = useCallback(() => inputRef.current?.focus(), []);
+
+  // The scan field takes the focus when it appears and whenever the basket step is shown again.
+  useEffect(() => {
+    if (canSell && step === "basket") {
+      focusScan();
+    }
+  }, [canSell, step, focusScan]);
+
+  const addArticle = useCallback(
+    (
+      article:
+        | BasketArticle
+        | (Omit<BasketArticle, "sellingPrice"> & { sellingPrice: number | null | undefined }),
+    ) => {
+      if (article.sellingPrice === null || article.sellingPrice === undefined) {
+        setNotice({ tone: "error", text: t("pos.scan.noPrice", { name: article.name }) });
+        return;
+      }
+      const existing = stateRef.current.lines.find((line) => line.articleId === article.id);
+      const lineId = existing?.id ?? newId();
+      const count = existing ? stepCount(existing.countTenths, 1) : 10;
+      dispatch({
+        type: "add",
+        lineId,
+        article: { ...article, sellingPrice: article.sellingPrice },
+      });
+      setHighlightId(lineId);
+      setAnnouncement(
+        t("pos.line.added", {
+          name: article.name,
+          count: String(count / 10).replace(".", ","),
+        }),
+      );
+      setChangeCents(null);
+      focusScan();
+    },
+    [focusScan],
+  );
+
+  const scan = useScan({
+    lookup: api.lookup,
+    onAdd: (article: PosArticle) =>
+      addArticle({
+        id: article.id,
+        name: article.name,
+        ean: article.mainEan ?? null,
+        sellingPrice: article.sellingPrice,
+      }),
+    onSearch: (q) => setSearch({ q }),
+  });
+
+  const pickFromSearch = (article: Article) => {
+    setSearch(null);
+    addArticle({
+      id: article.id,
+      name: article.name,
+      ean: null,
+      sellingPrice: article.sellingPrice,
+    });
+  };
+
+  // Leaving the page (another route, another register) with lines asks first; a reload or close asks the browser.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      state.lines.length > 0 && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (state.lines.length === 0) {
+      return;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [state.lines.length]);
+
+  const submitScan = () => {
+    const input = text.trim();
+    setText("");
+    if (input !== "") {
+      setChangeCents(null);
+      setNotice(null);
+      void scan.scan(input);
+    }
+  };
+
+  const scanNode = useMemo<StatusMessage | null>(
+    () =>
+      scan.message
+        ? {
+            tone: "error",
+            text: (
+              <>
+                {scan.message.text}
+                {scan.message.advancedSearch && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className={styles.inlineAction}
+                      onClick={() => {
+                        scan.clearMessage();
+                        setSearch({ q: "" });
+                      }}
+                    >
+                      {t("pos.search.advanced")}
+                    </button>
+                  </>
+                )}
+              </>
+            ),
+          }
+        : null,
+    // The message object is replaced for every new message, which restarts the status bar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scan.message],
+  );
+
+  const dismissStatus = useCallback(() => {
+    scan.clearMessage();
+    setNotice(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scan.clearMessage]);
+
+  if (registerState.status === "loading") {
+    return <p>{t("loading")}</p>;
+  }
+  if (register === null) {
+    return <p role="alert">{t("pos.sale.loadFailed")}</p>;
+  }
+
+  const totals = basketTotals(state);
+  const lineCount = state.lines.length;
+  const leaving = blocker.state === "blocked";
+  const discountLabel =
+    state.discount?.kind === "percent"
+      ? `${String(state.discount.percent).replace(".", ",")} %`
+      : state.discount
+        ? euros(state.discount.cents)
+        : "";
+
+  const discardBody = t(lineCount === 1 ? "pos.leave.body.one" : "pos.leave.body", {
+    count: lineCount,
+  });
+  const closeDiscard = () => {
+    if (leaving) {
+      blocker.reset();
+    }
+    setDiscardOpen(false);
+    focusScan();
+  };
+  const confirmDiscard = () => {
+    if (leaving) {
+      blocker.proceed();
+      return;
+    }
+    dispatch({ type: "discard" });
+    setDiscardOpen(false);
+    setStep("basket");
+    setChangeCents(null);
+    focusScan();
+  };
+
+  return (
+    <div className={styles.page} data-layout={wide ? "split" : "stacked"}>
+      <h1 className={styles.title}>
+        <CashRegisterIcon size={28} /> {register.name}
+      </h1>
+
+      {step === "pay" ? (
+        <PaymentStep
+          registerId={registerId}
+          state={state}
+          dispatch={dispatch}
+          onBack={() => setStep("basket")}
+          onSold={(message, change) => {
+            setStep("basket");
+            scan.clearMessage();
+            setNotice({ tone: "success", text: message });
+            setChangeCents(change ?? null);
+          }}
+        />
+      ) : (
+        <div className={styles.grid}>
+          <section className={styles.basket} aria-label={t("pos.sale.basket")}>
+            {canSell ? (
+              <div className={styles.scanRow}>
+                <label className={styles.scanLabel} htmlFor="pos-scan">
+                  {t("pos.scan.label")}
+                </label>
+                <div className={styles.scanControls}>
+                  <input
+                    id="pos-scan"
+                    ref={inputRef}
+                    type="text"
+                    className={styles.scanInput}
+                    value={text}
+                    inputMode={coarse && !keyboard ? "none" : "text"}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    onChange={(event) => setText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        submitScan();
+                      }
+                    }}
+                  />
+                  {coarse && (
+                    <button
+                      type="button"
+                      className={styles.tool}
+                      aria-pressed={keyboard}
+                      onClick={() => {
+                        setKeyboard((value) => !value);
+                        focusScan();
+                      }}
+                    >
+                      {t("pos.scan.keyboard")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.tool}
+                    onClick={() => setSearch({ q: "" })}
+                  >
+                    <SearchIcon size={20} /> {t("pos.search.advanced")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Banner register={register} registerId={registerId} />
+            )}
+            {lineCount === 0 ? (
+              <p className={styles.empty}>{t("pos.sale.empty")}</p>
+            ) : (
+              <BasketLines
+                lines={state.lines}
+                dispatch={dispatch}
+                highlightId={highlightId}
+                onDone={focusScan}
+              />
+            )}
+          </section>
+
+          <section className={styles.panel} aria-label={t("pos.sale.sticky")}>
+            <dl className={styles.totals}>
+              <div className={styles.totalRow}>
+                <dt>{t("pos.totals.subtotal")}</dt>
+                <dd>{euros(totals.subtotalCents)}</dd>
+              </div>
+              {state.discount && (
+                <div className={styles.totalRow}>
+                  <dt>{t("pos.totals.discount", { label: discountLabel })}</dt>
+                  <dd>
+                    {t("pos.line.discountAmount", {
+                      amount: euros(totals.transactionDiscountCents),
+                    })}{" "}
+                    <button
+                      type="button"
+                      className={styles.inlineAction}
+                      onClick={() => dispatch({ type: "setDiscount", discount: null })}
+                    >
+                      {t("pos.line.remove")}
+                    </button>
+                  </dd>
+                </div>
+              )}
+              <div className={`${styles.totalRow} ${styles.sum}`}>
+                <dt>{t("pos.totals.total")}</dt>
+                <dd>{euros(totals.totalCents)}</dd>
+              </div>
+            </dl>
+            <p className={styles.change} aria-live="polite">
+              {changeCents !== null ? t("pos.pay.change", { amount: euros(changeCents) }) : ""}
+            </p>
+            <div className={styles.panelActions}>
+              <button
+                type="button"
+                className={styles.pay}
+                disabled={!canSell || lineCount === 0}
+                onClick={() => setStep("pay")}
+              >
+                {t("pos.action.pay")}
+              </button>
+              <button
+                type="button"
+                className={styles.discard}
+                disabled={lineCount === 0}
+                onClick={() => setDiscardOpen(true)}
+              >
+                {t("pos.action.discard")}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <div className={styles.hidden} aria-live="polite">
+        {announcement}
+      </div>
+      <StatusBar message={scanNode ?? notice} onDismiss={dismissStatus} />
+
+      {search && (
+        <ArticleSearchDialog
+          initial={search.q === "" ? undefined : { q: search.q }}
+          pickActiveOnly
+          onPick={pickFromSearch}
+          onClose={() => {
+            setSearch(null);
+            focusScan();
+          }}
+        />
+      )}
+      {(discardOpen || leaving) && (
+        <PosDialog
+          title={t("pos.leave.title")}
+          onDismiss={closeDiscard}
+          actions={
+            <>
+              <button type="button" onClick={closeDiscard}>
+                {t("common.cancel")}
+              </button>
+              <button type="button" data-tone="danger" onClick={confirmDiscard}>
+                {t("pos.leave.confirm")}
+              </button>
+            </>
+          }
+        >
+          <p>{discardBody}</p>
+        </PosDialog>
+      )}
+    </div>
+  );
+}
+
+/** The register cannot sell: read-only text instead of the scan field (reopening comes with the closing screens). */
+function Banner({ register, registerId }: { register: Register; registerId: string }) {
+  if (!register.isActive) {
+    return <p className={styles.banner}>{t("pos.refusal.registerInactive")}</p>;
+  }
+  if (register.dayStatus === "closingMissing") {
+    return (
+      <p className={styles.banner}>
+        {t("pos.banner.closingMissing", {
+          date: register.openDayDate ? germanDate(register.openDayDate) : "",
+        })}{" "}
+        <Link to={`/kassa/${encodeURIComponent(registerId)}/tagesabschluss`}>
+          {t("pos.banner.toClosing")}
+        </Link>
+      </p>
+    );
+  }
+  return <p className={styles.banner}>{t("pos.banner.closed")}</p>;
 }

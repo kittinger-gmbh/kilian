@@ -214,7 +214,7 @@ describe("leave guard", () => {
     await act(() => router.navigate("/kassa"));
     const dialog = await screen.findByRole("dialog", { name: "Verkauf verwerfen?" });
     expect(
-      within(dialog).getByText(/^Der aktuelle Verkauf mit \d+ Positionen wird verworfen\.$/),
+      within(dialog).getByText("Der aktuelle Verkauf mit 1 Position wird verworfen."),
     ).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
     expect(router.state.location.pathname).toBe(`/kassa/${REGISTER_ID}`);

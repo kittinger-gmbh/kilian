@@ -215,6 +215,10 @@ export class ConflictError extends ApiError {
   readonly articleId?: string;
   /** For `stockChanged` and `insufficientStock`: the lines with their stock figures. */
   readonly lines?: StockConflictLine[];
+  /** For the register refusals `dayClosed` and `dayNotClosed`: the business day (yyyy-MM-dd). */
+  readonly date?: string;
+  /** For `insufficientCash`: the cash in the register (euros). */
+  readonly available?: number;
 
   constructor(
     detail: {
@@ -238,6 +242,8 @@ export class ConflictError extends ApiError {
       closableFrom?: string;
       preview?: BookingPreview;
       input?: string;
+      date?: string;
+      available?: number;
     },
     traceId?: string,
   ) {
@@ -261,6 +267,8 @@ export class ConflictError extends ApiError {
     this.closableFrom = detail.closableFrom;
     this.preview = detail.preview;
     this.input = detail.input;
+    this.date = detail.date;
+    this.available = detail.available;
   }
 }
 
@@ -442,6 +450,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         closableFrom?: unknown;
         preview?: unknown;
         input?: unknown;
+        date?: unknown;
+        available?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -481,6 +491,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             movement: toMovementRef(problem.movement),
             lines: toStockConflictLines(problem.lines),
             articleId: typeof problem.articleId === "string" ? problem.articleId : undefined,
+            date: typeof problem.date === "string" ? problem.date : undefined,
+            available: typeof problem.available === "number" ? problem.available : undefined,
           },
           traceId,
         );
