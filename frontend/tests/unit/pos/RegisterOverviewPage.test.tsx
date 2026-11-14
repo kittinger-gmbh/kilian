@@ -291,6 +291,12 @@ describe("RegisterOverviewPage", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("sets the document title to Übersicht with the register name", async () => {
+    open();
+    await screen.findByRole("heading", { level: 1 });
+    expect(document.title).toBe("Übersicht Kasse 1 – KILIAN");
+  });
+
   it("has no axe violations", async () => {
     open();
     await screen.findByRole("heading", { level: 1 });

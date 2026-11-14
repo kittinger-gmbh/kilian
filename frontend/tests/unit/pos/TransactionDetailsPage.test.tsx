@@ -313,7 +313,9 @@ describe("TransactionDetailsPage: cancelling a sale", () => {
     await user.click(await screen.findByRole("button", { name: "Stornieren" }));
     const dialog = screen.getByRole("alertdialog", { name: "Verkauf 2 stornieren?" });
     expect(
-      within(dialog).getByText(`${eur(28.2)} werden ausgezahlt. Der Bestand wird zurückgebucht.`),
+      within(dialog).getByText(
+        `${eur(28.2).replace(/\u00a0/g, " ")} werden ausgezahlt. Der Bestand wird zurückgebucht.`,
+      ),
     ).toBeTruthy();
   });
 

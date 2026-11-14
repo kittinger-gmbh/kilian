@@ -1,5 +1,5 @@
 .page {
-  --sticky-height: 9rem;
+  --sticky-height: 13rem;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -89,6 +89,7 @@
 }
 
 .tool:focus-visible,
+.secondary:focus-visible,
 .pay:focus-visible,
 .discard:focus-visible,
 .inlineAction:focus-visible {
@@ -201,7 +202,8 @@
 }
 
 .pay,
-.discard {
+.discard,
+.secondary {
   box-sizing: border-box;
   min-height: 3.5rem;
   padding: 0 1.25rem;
@@ -220,13 +222,20 @@
   color: var(--color-on-brand);
 }
 
+.secondary {
+  flex: 1 1 6rem;
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
 .discard {
   border-color: var(--color-danger);
   color: var(--color-danger);
 }
 
 .pay:disabled,
-.discard:disabled {
+.discard:disabled,
+.secondary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

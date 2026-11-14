@@ -159,7 +159,9 @@ describe("CashMovementDialog", () => {
     await user.type(screen.getByRole("textbox", { name: "Grund" }), "Einkauf");
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
-    expect(await screen.findByText(`In der Kassa sind nur ${eur(40)}.`)).toBeTruthy();
+    expect(
+      await screen.findByText(`In der Kassa sind nur ${eur(40).replace(/\u00a0/g, " ")}.`),
+    ).toBeTruthy();
     expect(screen.getByRole("alertdialog", { name: "Entnahme" })).toBeTruthy();
     expect(onSaved).not.toHaveBeenCalled();
   });

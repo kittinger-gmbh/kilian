@@ -115,6 +115,13 @@ function Overview({
 
   // The previous answer stays on screen while the next page loads (guideline 3d); only the first load is a placeholder.
   const shown = answer;
+  // The tab title names the register once the overview is known (ui-routes.md: "Übersicht {Kassa} – KILIAN").
+  const registerName = shown?.status === "ready" ? shown.overview.register.name : null;
+  useEffect(() => {
+    if (registerName !== null) {
+      document.title = `${t("pos.overview.title", { register: registerName })} – KILIAN`;
+    }
+  }, [registerName]);
 
   if (shown === null) {
     return <p>{t("loading")}</p>;

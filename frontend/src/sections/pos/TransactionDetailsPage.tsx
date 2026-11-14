@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
+import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BackLink } from "../../components/BackLink";
 import tableStyles from "../../components/ListTable.module.css";
 import { formatDate, formatTime } from "../../components/formatStamp";
@@ -8,6 +9,8 @@ import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
 import { formatQuantity } from "../stock/formatQuantity";
 import { formatRate, germanDate } from "./posFormat";
+import { newId } from "./newId";
+import { useCashApi } from "./useCashApi";
 import { usePosApi } from "./usePosApi";
 import type { RegisterTransactionDetails } from "./types";
 import styles from "./TransactionDetailsPage.module.css";
@@ -37,6 +40,32 @@ function titleOf(transaction: RegisterTransactionDetails): string {
   }
 }
 
+/** The German text of a refusal (409) of a cancellation. */
+function cancelRefusalText(error: ConflictError): string {
+  switch (error.code) {
+    case "alreadyCancelled":
+      return t("pos.refusal.alreadyCancelled");
+    case "notASale":
+      return t("pos.refusal.notASale");
+    case "isCancellation":
+      return t("pos.refusal.isCancellation");
+    case "locationInactive":
+      return t("pos.refusal.locationInactive");
+    case "insufficientCash":
+      return t("pos.refusal.insufficientCash", { amount: formatEuro(error.available ?? 0) });
+    case "dayClosed":
+      return t("pos.refusal.dayClosed");
+    case "dayNotClosed":
+      return t("pos.refusal.dayNotClosed", { date: error.date ? germanDate(error.date) : "" });
+    case "registerInactive":
+      return t("pos.refusal.registerInactive");
+    case "noOpenDay":
+      return t("pos.refusal.noOpenDay");
+    default:
+      return t("pos.refusal.other");
+  }
+}
+
 /**
  * One transaction of a register (`/kassa/:id/buchungen/:transactionId`, feature 010): the sale's lines, totals and tax
  * table, the cash handed over and the change, the time and the person, and the links to the cancellation or the sale and
@@ -48,7 +77,12 @@ export function TransactionDetailsPage() {
   const headingId = useId();
   const linesId = useId();
   const taxId = useId();
+  const cashApi = useCashApi();
   const [attempt, setAttempt] = useState(0);
+  // Cancellation: the dialog, the id of the cancellation (kept for retries) and the refusal text.
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ key: string; state: State } | null>(null);
   // The request of this transaction and attempt; until its answer is in, the page is loading.
   const requestKey = `${transactionId}|${attempt}`;
@@ -130,6 +164,19 @@ export function TransactionDetailsPage() {
       <h1 id={headingId} className={styles.title}>
         {title}
       </h1>
+
+      {transaction.kind === "sale" && transaction.cancelledBy === null && (
+        <button
+          type="button"
+          className={styles.cancelAction}
+          onClick={() => {
+            setCancelId(newId());
+            setCancelOpen(true);
+          }}
+        >
+          {t("pos.cancel.action")}
+        </button>
+      )}
 
       {transaction.cancelledBy && (
         <p className={styles.status}>
@@ -300,6 +347,50 @@ export function TransactionDetailsPage() {
           </div>
         )}
       </dl>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        title={t("pos.cancel.title", { number: transaction.number })}
+        body={<p>{t("pos.cancel.body", { amount: formatEuro(transaction.amount) })}</p>}
+        confirmLabel={t("pos.cancel.confirm")}
+        tone="danger"
+        onCancel={() => setCancelOpen(false)}
+        onConfirm={async () => {
+          if (cancelId === null) {
+            return false;
+          }
+          try {
+            await cashApi.cancelSale(id, transactionId, { id: cancelId });
+          } catch (error) {
+            if (error instanceof ConflictError) {
+              setCancelOpen(false);
+              setRefusal(cancelRefusalText(error));
+              return false;
+            }
+            if (error instanceof SessionExpiredError) {
+              return false;
+            }
+            // Network or server failure: the dialog stays open and the same id is sent again.
+            return true;
+          }
+          setCancelOpen(false);
+          // Reload the transaction: it now carries the cancellation.
+          setAttempt((current) => current + 1);
+          return false;
+        }}
+      />
+      <ConfirmDialog
+        open={refusal !== null}
+        title={t("pos.refusal.title")}
+        body={<p>{refusal}</p>}
+        confirmLabel={t("pos.refusal.close")}
+        tone="neutral"
+        onCancel={() => setRefusal(null)}
+        onConfirm={async () => {
+          setRefusal(null);
+          return false;
+        }}
+      />
 
       {taxTotals !== undefined && taxTotals.length > 0 && (
         <section className={styles.block} aria-labelledby={taxId}>

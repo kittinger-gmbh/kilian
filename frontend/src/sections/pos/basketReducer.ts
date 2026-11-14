@@ -95,9 +95,32 @@ function withCount(state: BasketState, lineId: string, countTenths: number): Bas
   const lines = state.lines.map((line) =>
     line.id === lineId ? clampDiscount({ ...line, countTenths }) : line,
   );
-  // A return line rules out a transaction discount (FR-022).
-  const hasReturn = lines.some((line) => line.countTenths < 0);
-  return { lines, discount: hasReturn ? null : state.discount };
+  return normalize({ lines, discount: state.discount });
+}
+
+/** Whether a transaction discount is valid for these lines: no return line, amount within the subtotal, percent 0 to 100 (FR-020). */
+export function isValidDiscount(lines: BasketLine[], discount: TransactionDiscount): boolean {
+  if (lines.some((line) => line.countTenths < 0)) {
+    return false;
+  }
+  if (discount.kind === "amount") {
+    const subtotal = lines.reduce((sum, line) => sum + lineTotalOf(line), 0);
+    return Number.isInteger(discount.cents) && discount.cents > 0 && discount.cents <= subtotal;
+  }
+  const { percent } = discount;
+  return (
+    Number.isFinite(percent) &&
+    percent > 0 &&
+    percent <= 100 &&
+    Math.abs(percent * 100 - Math.round(percent * 100)) < 1e-9
+  );
+}
+
+/** Drops a transaction discount that no longer fits the lines (a return line, an amount above the subtotal). */
+function normalize(state: BasketState): BasketState {
+  return state.discount && !isValidDiscount(state.lines, state.discount)
+    ? { ...state, discount: null }
+    : state;
 }
 
 export function basketReducer(state: BasketState, action: BasketAction): BasketState {
@@ -138,17 +161,20 @@ export function basketReducer(state: BasketState, action: BasketAction): BasketS
       ) {
         return state;
       }
-      return {
+      return normalize({
         ...state,
         lines: state.lines.map((item) =>
           item.id === line.id ? { ...item, lineDiscountCents: cents ?? 0 } : item,
         ),
-      };
+      });
     }
     case "remove":
-      return { ...state, lines: state.lines.filter((line) => line.id !== action.lineId) };
+      return normalize({
+        ...state,
+        lines: state.lines.filter((line) => line.id !== action.lineId),
+      });
     case "setDiscount":
-      if (action.discount !== null && state.lines.some((line) => line.countTenths < 0)) {
+      if (action.discount !== null && !isValidDiscount(state.lines, action.discount)) {
         return state;
       }
       return { ...state, discount: action.discount };

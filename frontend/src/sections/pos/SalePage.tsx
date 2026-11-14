@@ -16,6 +16,8 @@ import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
 import { formatEuro } from "../articles/formatEuro";
 import type { Article } from "../articles/types";
 import { BasketLines } from "./BasketLines";
+import { CashMovementDialog } from "./CashMovementDialog";
+import { DiscountDialog } from "./DiscountDialog";
 import {
   basketReducer,
   basketTotals,
@@ -76,6 +78,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const [text, setText] = useState("");
   const [search, setSearch] = useState<{ q: string } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | null>(null);
   const [notice, setNotice] = useState<StatusMessage | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -433,6 +437,32 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 {t("pos.action.discard")}
               </button>
             </div>
+            <div className={styles.panelActions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={!canSell || lineCount === 0}
+                onClick={() => setDiscountOpen(true)}
+              >
+                {t("pos.action.transactionDiscount")}
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={!register.isActive}
+                onClick={() => setCashKind("deposit")}
+              >
+                {t("pos.action.deposit")}
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={!register.isActive}
+                onClick={() => setCashKind("withdrawal")}
+              >
+                {t("pos.action.withdrawal")}
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -453,6 +483,35 @@ function SaleScreen({ registerId }: { registerId: string }) {
           }}
         />
       )}
+      <DiscountDialog
+        open={discountOpen}
+        subtotalCents={totals.subtotalCents}
+        discount={state.discount}
+        hasReturns={state.lines.some((line) => line.countTenths < 0)}
+        onApply={(discount) => {
+          dispatch({ type: "setDiscount", discount });
+          setDiscountOpen(false);
+          focusScan();
+        }}
+        onClose={() => {
+          setDiscountOpen(false);
+          focusScan();
+        }}
+      />
+      <CashMovementDialog
+        open={cashKind !== null}
+        registerId={registerId}
+        kind={cashKind ?? "deposit"}
+        onClose={() => {
+          setCashKind(null);
+          focusScan();
+        }}
+        onSaved={(message) => {
+          setCashKind(null);
+          scan.clearMessage();
+          setNotice({ tone: "success", text: message });
+        }}
+      />
       <ConfirmDialog
         open={discardOpen || leaving}
         title={t("pos.leave.title")}

@@ -134,3 +134,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* The cancellation action of a sale: danger outline, touch height 44 px (guideline 3p, secondary action). */
+.cancelAction {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--color-danger);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--color-danger);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

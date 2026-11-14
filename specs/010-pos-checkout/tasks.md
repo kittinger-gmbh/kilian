@@ -245,15 +245,15 @@ description: "Task list for the point of sale and checkout (Kassa)"
 ### Tests for User Story 5
 
 - [X] T106 [P] [US5] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Pos/CashMovementTests.cs`: deposit and withdrawal change the balance and take the next number, `insufficientCash` for a withdrawal above the balance, `amount` required/notPositive/tooLarge (> 99.999,99)/tooManyDecimals, `reason` required/tooLong (200), the day refusals (`dayClosed`, `dayNotClosed`, `registerInactive`), repeated `id` → 200 without double booking, deposits are not turnover, 16 KB body limit, authorization. — Model: Haiku
-- [ ] T107 [P] [US5] Write failing race tests `backend/tests/Kilian.Api.IntegrationTests/Pos/CashMovementRaceTests.cs`: parallel withdrawals totalling more than the balance → the balance never falls below 0 and numbers stay gap-free; a withdrawal racing a sale that adds the cash. — Model: Sonnet
+- [X] T107 [P] [US5] Write failing race tests `backend/tests/Kilian.Api.IntegrationTests/Pos/CashMovementRaceTests.cs`: parallel withdrawals totalling more than the balance → the balance never falls below 0 and numbers stay gap-free; a withdrawal racing a sale that adds the cash. — Model: Sonnet
 - [X] T108 [P] [US5] Write failing component tests `frontend/tests/unit/pos/CashMovementDialog.test.tsx` (title Einlage/Entnahme, amount via `NumberPad`, reason with suggestions "Wechselgeld"/"Bankeinzahlung", messages for empty reason, 0, negative, > 2 decimals, success "Einlage {Nr} über {Betrag} gespeichert.", refusal text "In der Kassa sind nur {Betrag}.", axe). — Model: Haiku
 - [X] T109 [P] [US5] Write failing E2E `frontend/tests/e2e/pos-us5-cash.spec.ts` (quickstart scenario 4, three viewports). — Model: Haiku
 
 ### Implementation for User Story 5
 
-- [ ] T110 [US5] Create `backend/src/Kilian.Api/Pos/CashMovementInput.cs` and `CashMovementEndpoints.cs` (`recordCashMovement` using `RegisterLedger`, client id idempotency, validation codes, 16 KB limit) and register them in `MapPos()`, until T106 and T107 pass. — Model: Haiku
-- [ ] T111 [P] [US5] Implement `frontend/src/sections/pos/CashMovementDialog.tsx` until T108 passes. — Model: Haiku
-- [ ] T112 [US5] Add the buttons "Einlage" and "Entnahme" to `frontend/src/sections/pos/SalePage.tsx` (side panel / action bar) opening the dialog. — Model: Haiku
+- [X] T110 [US5] Create `backend/src/Kilian.Api/Pos/CashMovementInput.cs` and `CashMovementEndpoints.cs` (`recordCashMovement` using `RegisterLedger`, client id idempotency, validation codes, 16 KB limit) and register them in `MapPos()`, until T106 and T107 pass. — Model: Haiku
+- [X] T111 [P] [US5] Implement `frontend/src/sections/pos/CashMovementDialog.tsx` until T108 passes. — Model: Haiku
+- [X] T112 [US5] Add the buttons "Einlage" and "Entnahme" to `frontend/src/sections/pos/SalePage.tsx` (side panel / action bar) opening the dialog. — Model: Haiku
 - [ ] T113 [US5] Regenerate `openapi.json` and `schema.d.ts`, run the US5 suites in Podman and report red tests. — Model: Haiku
 
 **Checkpoint**: change money can be put in and taken out.
@@ -278,9 +278,9 @@ description: "Task list for the point of sale and checkout (Kassa)"
 
 - [X] T119 [US6] Add the transaction discount to `backend/src/Kilian.Api/Pos/SaleDocument.cs` (kind, value, codes) until T114 passes. — Model: Haiku
 - [X] T120 [US6] Extend `backend/src/Kilian.Api/Pos/SaleRecorder.cs`: percent/amount discount via `PosMath`, `PosMath.Distribute` into `DistributedDiscount` per line, tax totals from the discounted line totals, stored discount fields, until T115 passes. — Model: Haiku
-- [ ] T121 [US6] Extend `frontend/src/sections/pos/basketReducer.ts` with the discount actions and the recalculation/removal rules until T116 passes. — Model: Sonnet
-- [ ] T122 [P] [US6] Implement `frontend/src/sections/pos/DiscountDialog.tsx` until T117 passes. — Model: Haiku
-- [ ] T123 [US6] Show subtotal, discount and total and the "Rabatt auf Verkauf" button in `frontend/src/sections/pos/SalePage.tsx`; include the discount in the sale request (`PaymentStep.tsx`). — Model: Haiku
+- [X] T121 [US6] Extend `frontend/src/sections/pos/basketReducer.ts` with the discount actions and the recalculation/removal rules until T116 passes. — Model: Sonnet
+- [X] T122 [P] [US6] Implement `frontend/src/sections/pos/DiscountDialog.tsx` until T117 passes. — Model: Haiku
+- [X] T123 [US6] Show subtotal, discount and total and the "Rabatt auf Verkauf" button in `frontend/src/sections/pos/SalePage.tsx`; include the discount in the sale request (`PaymentStep.tsx`). — Model: Haiku
 - [ ] T124 [US6] Run the US6 suites in Podman and report red tests. — Model: Haiku
 
 **Checkpoint**: whole-sale discounts work and are booked correctly per tax rate.
@@ -296,15 +296,15 @@ description: "Task list for the point of sale and checkout (Kassa)"
 ### Tests for User Story 7
 
 - [X] T125 [P] [US7] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Pos/CancelSaleTests.cs`: 201 with the next number, lines negated (count, line discount sign rule, distributed discount, line total) with the same unit price/tax rate/account, tax totals negated, balance falls by the total, stock restored by a `Sale` movement with reason "Storno" at the original location, turnover reduced, links both ways, `alreadyCancelled {cancellationId, number}`, `isCancellation`, `notASale`, `insufficientCash`, `locationInactive {name}`, deactivated articles do not block, original day closed → recorded on today's day and the closed day unchanged, today closed → `dayClosed`, quickstart numbers (Storno 4), authorization. — Model: Haiku
-- [ ] T126 [P] [US7] Write failing race tests `backend/tests/Kilian.Api.IntegrationTests/Pos/CancelRaceTests.cs`: parallel double cancel → one 201, one 409 `alreadyCancelled`, balance and stock changed once; cancel racing a location deactivation (no deadlock, consistent outcome); cancel racing a sale on the same register (gap-free numbers). — Model: Sonnet
+- [X] T126 [P] [US7] Write failing race tests `backend/tests/Kilian.Api.IntegrationTests/Pos/CancelRaceTests.cs`: parallel double cancel → one 201, one 409 `alreadyCancelled`, balance and stock changed once; cancel racing a location deactivation (no deadlock, consistent outcome); cancel racing a sale on the same register (gap-free numbers). — Model: Sonnet
 - [X] T127 [P] [US7] Write failing component tests for `TransactionDetailsPage` cancellation (action "Stornieren" only for sales not cancelled, confirmation "Verkauf {Nr} stornieren?" / "{Betrag} werden ausgezahlt. Der Bestand wird zurückgebucht.", cancel does nothing, "Storniert" tag with link, "Storno zu Verkauf {Nr}" with link back, refusal dialogs, axe) in `frontend/tests/unit/pos/TransactionDetailsPage.test.tsx` and for the movement details link "Aus Storno {Nr}" in `frontend/tests/unit/stock/`. — Model: Haiku
 - [X] T128 [P] [US7] Write failing E2E `frontend/tests/e2e/pos-us7-cancel.spec.ts` (quickstart scenario 8, three viewports). — Model: Haiku
 
 ### Implementation for User Story 7
 
-- [ ] T129 [US7] Add cancellation to `backend/src/Kilian.Api/Pos/SaleRecorder.cs` (research R4/R8; FR-030a–030f): lock register, state, the original transaction row, then the location (inactive → `locationInactive`), reject `alreadyCancelled`/`isCancellation`/`notASale` (unique filtered index as the last guard), apply the day rules for today, copy and negate lines and tax totals, `Sale` movement with `MovementReason.ReversalId` and reversed quantities, update balance/turnover, until T125 and T126 pass. — Model: Sonnet
-- [ ] T130 [US7] Add `cancelSale` to `backend/src/Kilian.Api/Pos/SaleEndpoints.cs` (201 with the cancellation, `Location`, refusals as `PosRefusal`); with this endpoint the 010 paths of `OpenApiContractTests` turn green. — Model: Haiku
-- [ ] T131 [US7] Add the "Stornieren" action and confirmation to `frontend/src/sections/pos/TransactionDetailsPage.tsx` and the "Aus Storno {Nr}" link to `frontend/src/sections/stock/MovementDetailsPage.tsx`, until T127 passes. — Model: Haiku
+- [X] T129 [US7] Add cancellation to `backend/src/Kilian.Api/Pos/SaleRecorder.cs` (research R4/R8; FR-030a–030f): lock register, state, the original transaction row, then the location (inactive → `locationInactive`), reject `alreadyCancelled`/`isCancellation`/`notASale` (unique filtered index as the last guard), apply the day rules for today, copy and negate lines and tax totals, `Sale` movement with `MovementReason.ReversalId` and reversed quantities, update balance/turnover, until T125 and T126 pass. — Model: Sonnet
+- [X] T130 [US7] Add `cancelSale` to `backend/src/Kilian.Api/Pos/SaleEndpoints.cs` (201 with the cancellation, `Location`, refusals as `PosRefusal`); with this endpoint the 010 paths of `OpenApiContractTests` turn green. — Model: Haiku
+- [X] T131 [US7] Add the "Stornieren" action and confirmation to `frontend/src/sections/pos/TransactionDetailsPage.tsx` and the "Aus Storno {Nr}" link to `frontend/src/sections/stock/MovementDetailsPage.tsx`, until T127 passes. — Model: Haiku
 - [ ] T132 [US7] Regenerate `openapi.json` and `schema.d.ts`, `api:check` green. — Model: Haiku
 - [ ] T133 [US7] Run the US7 suites in Podman (race tests several times) and report red tests. — Model: Haiku
 
