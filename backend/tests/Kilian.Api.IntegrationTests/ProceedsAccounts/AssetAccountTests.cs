@@ -9,7 +9,7 @@ namespace Kilian.Api.IntegrationTests.ProceedsAccounts;
 
 /// <summary>
 /// Asset accounts (2000 to 2999) next to proceeds accounts in <c>/api/proceeds-accounts</c> (research R2, data-model "Changed:
-/// ProceedsAccounts"). Written before T034 and T035: every test that depends on the asset rules or on <c>kind</c> is red now.
+/// ProceedsAccounts").
 /// </summary>
 public sealed class AssetAccountTests : IClassFixture<KilianFactory>
 {

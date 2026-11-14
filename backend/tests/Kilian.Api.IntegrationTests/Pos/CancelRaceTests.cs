@@ -8,8 +8,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// Races of the cancellation (FR-030a to FR-030d, research R4/R6): a double cancel gives one 201 and one 409 <c>alreadyCancelled</c> and changes
 /// balance and stock once; a cancel racing a deactivation of the location is recorded in full or refused with <c>locationInactive</c>, no
-/// deadlock; a cancel racing sales of the same register keeps the numbers gap-free. Written before <c>SaleRecorder</c> cancels (T126): the
-/// cancel endpoint answers 404 now, so every case is red.
+/// deadlock; a cancel racing sales of the same register keeps the numbers gap-free.
 /// </summary>
 public sealed class CancelRaceTests : IClassFixture<KilianFactory>
 {

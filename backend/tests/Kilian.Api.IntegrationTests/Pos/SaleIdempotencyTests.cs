@@ -7,7 +7,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// A repeated finalize is idempotent by the client's transaction id (FR-029, research R6): the same id again answers 200 with the stored
 /// sale and records nothing a second time; an id used on another register is 409 <c>idConflict</c>; parallel requests with one id produce
-/// exactly one 201 and one number. Written before <c>SaleRecorder</c> exists (T064): every case is red.
+/// exactly one 201 and one number.
 /// </summary>
 public sealed class SaleIdempotencyTests : IClassFixture<KilianFactory>
 {

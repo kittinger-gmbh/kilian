@@ -12,8 +12,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// The day closing of a register (FR-037, FR-040 to FR-044, research R5, contract <c>closeDay</c>, <c>reopenDay</c>, <c>listDayClosings</c>):
 /// the refusals <c>countMismatch</c> (both directions, with the difference), <c>lastNumberChanged</c> (with the current overview),
 /// <c>noOpenDay</c>, the validation of <c>counted</c>, what a closing records, the refusal of sales after it, reopening of today's
-/// closing only, the closings list (newest first, 50 per page) and the permissions. Written before <c>DayClosingEndpoints</c> exists
-/// (T096): every case that reaches the closings endpoints is red.
+/// closing only, the closings list (newest first, 50 per page) and the permissions.
 /// </summary>
 public sealed class DayClosingTests : IClassFixture<KilianFactory>
 {

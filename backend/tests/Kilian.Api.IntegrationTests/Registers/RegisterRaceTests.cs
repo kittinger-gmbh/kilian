@@ -16,7 +16,7 @@ namespace Kilian.Api.IntegrationTests.Registers;
 /// <summary>
 /// Races around registers (research R6; FR-009a): a location deactivated while a register is created on or moved to it, a register
 /// deactivated while its first sale is recorded (lock order register, then state), and two creates with the same name. The locks decide,
-/// the loser gets 409, and no invariant breaks. Each scenario runs 20 times. Written before T037 and T038: red until they exist.
+/// the loser gets 409, and no invariant breaks. Each scenario runs 20 times.
 /// </summary>
 public sealed class RegisterRaceTests : IClassFixture<KilianFactory>
 {

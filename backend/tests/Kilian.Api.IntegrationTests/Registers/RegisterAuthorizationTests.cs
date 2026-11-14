@@ -7,7 +7,6 @@ namespace Kilian.Api.IntegrationTests.Registers;
 
 /// <summary>
 /// Research R1: <c>registers.view</c> for both roles, <c>registers.manage</c> for Admins only; no token → 401, missing permission → 403.
-/// Written before <c>RegisterEndpoints</c> exists (T037): the register routes answer 404/405 now, so the cases below are red.
 /// </summary>
 public sealed class RegisterAuthorizationTests : IClassFixture<KilianFactory>
 {

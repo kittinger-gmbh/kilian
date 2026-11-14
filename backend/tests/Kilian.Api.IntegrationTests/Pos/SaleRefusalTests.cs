@@ -11,7 +11,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// The refusals of a sale (FR-028, FR-030, data-model "Refusal codes", research R6): one 409 <c>PosRefusal</c> code per case, a 400 for a
 /// given amount below the total, 413 above 64 KB and 415 for another media type. Nothing is recorded in any refusal: no number is used,
-/// the balance and the stock do not move, no movement is created. Written before <c>SaleEndpoints</c> exists (T065): every case is red.
+/// the balance and the stock do not move, no movement is created.
 /// </summary>
 public sealed class SaleRefusalTests : IClassFixture<KilianFactory>
 {

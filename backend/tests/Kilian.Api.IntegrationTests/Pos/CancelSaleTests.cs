@@ -14,7 +14,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// on today's business day with the next number and the link to the sale; its lines and tax totals are the original's negated; the
 /// balance and the turnover fall by the negated total; stock goes back through a sale movement with the reason "Storno" at the original
 /// location; a sale can be cancelled once; deactivated articles do not block; the original's day may be closed. Quickstart scenario 8 is
-/// the numbers test. Written before <c>SaleRecorder</c> cancels (T129): <c>POST .../cancel</c> answers 404 now, so every case is red.
+/// the numbers test.
 /// </summary>
 public sealed class CancelSaleTests : IClassFixture<KilianFactory>
 {

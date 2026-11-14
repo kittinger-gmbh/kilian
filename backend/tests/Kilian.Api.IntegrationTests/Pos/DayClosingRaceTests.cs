@@ -8,8 +8,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// Races of the day closing (FR-037, research R3, R5): a closing racing a sale either sees the sale (<c>lastNumberChanged</c>) or comes
 /// first and the sale answers <c>dayClosed</c>, never both succeed; the balance never disagrees with the closing's <c>Expected</c>; two
-/// parallel closings give one 201 and one 409; two parallel reopenings give one 200 and one 409. Written before
-/// <c>DayClosingEndpoints</c> exists (T096): every case is red.
+/// parallel closings give one 201 and one 409; two parallel reopenings give one 200 and one 409.
 /// </summary>
 public sealed class DayClosingRaceTests : IClassFixture<KilianFactory>
 {

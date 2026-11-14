@@ -8,7 +8,7 @@ namespace Kilian.Api.IntegrationTests.StockLocations;
 
 /// <summary>
 /// A stock location used by an active register cannot be deactivated (FR-009a, contract <c>setStockLocationActive</c> 409
-/// <c>usedByRegisters</c>); only active locations accept a register. Written before T038: red until the guard exists.
+/// <c>usedByRegisters</c>); only active locations accept a register.
 /// </summary>
 public sealed class StockLocationRegisterTests : IClassFixture<KilianFactory>
 {

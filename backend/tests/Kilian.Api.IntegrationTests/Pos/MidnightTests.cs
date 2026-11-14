@@ -12,7 +12,6 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <c>closingMissing</c>; the closing of that day is recorded for the earlier date with the time it was actually made; the next day opens
 /// with the balance as its opening balance; and a closing of an earlier day cannot be reopened. The clock is the factory's
 /// <see cref="Microsoft.Extensions.Time.Testing.FakeTimeProvider"/> (<see cref="KilianFactory.Time"/>), set to Vienna-local instants.
-/// Written before <c>DayRules</c> is wired into the sale and closing endpoints (T065, T096): the cases that reach them are red.
 /// </summary>
 public sealed class MidnightTests : IDisposable
 {

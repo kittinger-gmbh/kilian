@@ -8,7 +8,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// Races of the cash movements (FR-035, research R3): parallel withdrawals totalling more than the balance never take the balance below
 /// 0,00 and leave the numbers gap-free; a withdrawal racing a sale that adds the cash is either refused or booked after the sale, never
-/// inconsistent. Written before <c>CashMovementEndpoints</c> exists (T107): the endpoint answers 404 now, so every case is red.
+/// inconsistent.
 /// </summary>
 public sealed class CashMovementRaceTests : IClassFixture<KilianFactory>
 {

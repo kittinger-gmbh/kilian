@@ -11,8 +11,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// The register overview (<c>getRegisterOverview</c>, FR-036, contract) and the transaction details (<c>getRegisterTransaction</c>, FR-030e):
 /// figures against a hand calculation, the expected balance, the <c>date</c> parameter, paging (50, newest first), refusals of bad
-/// parameters, the cancellation links and the permissions. Written before <c>OverviewEndpoints</c> exists (T085): the overview answers 404
-/// now, so the cases that read it are red. Cash movements are seeded with SQL (the endpoint comes with US5).
+/// parameters, the cancellation links and the permissions. Cash movements are seeded with SQL.
 /// </summary>
 public sealed class OverviewEndpointTests : IClassFixture<KilianFactory>
 {

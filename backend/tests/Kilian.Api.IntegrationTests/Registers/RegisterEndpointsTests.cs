@@ -9,8 +9,7 @@ using Microsoft.Data.SqlClient;
 namespace Kilian.Api.IntegrationTests.Registers;
 
 /// <summary>
-/// <c>/api/registers</c> (US4; data-model "New: Registers", "RegisterStates"; research R3, R5). Written before T037: every case is red
-/// until the endpoints exist. Accounts and locations are seeded with SQL (<see cref="PosTestData"/>) so the cases do not depend on T034.
+/// <c>/api/registers</c> (US4; data-model "New: Registers", "RegisterStates"; research R3, R5). Accounts and locations are seeded with SQL (<see cref="PosTestData"/>) so the cases do not depend on T034.
 /// </summary>
 public sealed class RegisterEndpointsTests : IClassFixture<KilianFactory>
 {

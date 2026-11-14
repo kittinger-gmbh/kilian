@@ -8,7 +8,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// Races of the sale finalize (FR-031, research R3, R6): parallel sales on one register get the numbers 1..n without gaps or duplicates
 /// and an exact balance; sales of one article from two registers both succeed; a sale racing a deactivation of its article is either
 /// recorded in full or refused, never half; sales and edits of the article and location rows do not deadlock (lock order register,
-/// state, articles, locations). Written before <c>SaleRecorder</c> exists (T064): every case is red.
+/// state, articles, locations).
 /// </summary>
 public sealed class SaleRaceTests : IClassFixture<KilianFactory>
 {

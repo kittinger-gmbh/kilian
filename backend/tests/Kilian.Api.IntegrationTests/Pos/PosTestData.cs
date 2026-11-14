@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.IntegrationTests.Stock;
@@ -5,7 +6,6 @@ using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.Pos;
 using Kilian.Api.Registers;
 using Kilian.Api.StockLocations;
-using System.Runtime.ExceptionServices;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

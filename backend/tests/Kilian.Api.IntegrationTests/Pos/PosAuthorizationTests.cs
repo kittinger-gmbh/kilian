@@ -6,7 +6,6 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// <summary>
 /// Permissions of the sale operations (research R1, contract header): <c>recordSale</c> needs <c>pos.sell</c>; reading a transaction needs
 /// <c>pos.sell</c> and <c>registers.view</c>. No token → 401, a caller without the permissions → 403. Both roles hold both permissions.
-/// Written before <c>SaleEndpoints</c> exists (T065): the operations answer 404 now, so the allowed cases are red.
 /// </summary>
 public sealed class PosAuthorizationTests : IClassFixture<KilianFactory>
 {

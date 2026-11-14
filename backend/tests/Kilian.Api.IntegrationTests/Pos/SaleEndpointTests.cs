@@ -1,19 +1,18 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kilian.Api.IntegrationTests.Articles;
 using Kilian.Api.IntegrationTests.Stock;
 using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.MovementReasons;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Kilian.Api.IntegrationTests.Pos;
 
 /// <summary>
 /// Finalizing a sale (FR-027, FR-031 to FR-033, research R6 to R8): the numbers of the quickstart's sale scenario, copies taken at
 /// finalize, tax totals per rate, the stock movement and its ledger rows, returns, zero and negative totals, and the server ignoring the
-/// client's totals. Written before <c>SaleEndpoints</c> exists (T065): <c>POST /api/pos/registers/{id}/sales</c> answers 404 now, so
-/// every case below is red.
+/// client's totals.
 /// </summary>
 public sealed class SaleEndpointTests : IClassFixture<KilianFactory>
 {

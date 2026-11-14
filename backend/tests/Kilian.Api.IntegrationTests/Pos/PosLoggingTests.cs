@@ -10,8 +10,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 
 /// <summary>
 /// Principles III and IV for the point of sale (plan "Constitution check", <c>PosLog</c>): a sale logs one line with the register id, the
-/// number, the kind and the line count, a refusal logs its code, and no line carries article names, EANs or amounts. Written before the
-/// sale recorder logs anything (T064): the log lines do not exist yet, so the cases are red. The category is <c>Kilian.Api.Pos</c>.
+/// number, the kind and the line count, a refusal logs its code, and no line carries article names, EANs or amounts. The category is <c>Kilian.Api.Pos</c>.
 /// </summary>
 public sealed class PosLoggingTests : IClassFixture<KilianFactory>
 {
