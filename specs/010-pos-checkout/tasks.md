@@ -322,9 +322,9 @@ description: "Task list for the point of sale and checkout (Kassa)"
 - [X] T139 Backend verification in Podman: full `dotnet test backend` with `KILIAN_TEST_SQL` against the `kilian-sql` container (unit, integration, contract, race tests, `Kilian.Import.Tests`); all green. — Model: Haiku
 - [X] T140 EF verification in Podman: `dotnet tool restore && dotnet ef migrations has-pending-model-changes --project backend/src/Kilian.Api` reports no pending changes. — Model: Haiku
 - [X] T141 Build the image and run the full Playwright E2E locally exactly as the CI `image-e2e` job does: `podman build -t kilian:ci .`, SQL Server (or azure-sql-edge) and the image on `kilian-net` with the E2E test-auth settings, Playwright container matching the version in `frontend/package.json`; all suites incl. `pos-us1…us7` and the earlier ones green at 360, 1024 (touch) and 1280 px. If a suite cannot run locally, say so explicitly in the PR description. — Model: Haiku
-- [ ] T142 Walk through the manual validation scenarios 1–13 of [quickstart.md](./quickstart.md) against the running image (scenario 11 via the fake-clock integration test, scenario 12 with two browsers, scenario 13 with touch emulation) and note deviations. — Model: Haiku
-- [ ] T143 Clean up: `podman rm -f kilian-sql` (and the image container), `podman network rm kilian-net`, remove unused volumes you created; `git status` shows no `bin/`, `obj/`, `dist/`, `node_modules/`, reports or seed output. — Model: Haiku
-- [ ] T144 Draft the PR description: summary, the verification results of T135 and T138–T142, every model escalation (task, from → to, reason), suites not run locally, and the fiscalization caveat of the spec. Do not open or update the PR until T138–T142 are green. — Model: Haiku
+- [X] T142 Walk through the manual validation scenarios 1–13 of [quickstart.md](./quickstart.md) against the running image (scenario 11 via the fake-clock integration test, scenario 12 with two browsers, scenario 13 with touch emulation) and note deviations. — Model: Haiku
+- [X] T143 Clean up: `podman rm -f kilian-sql` (and the image container), `podman network rm kilian-net`, remove unused volumes you created; `git status` shows no `bin/`, `obj/`, `dist/`, `node_modules/`, reports or seed output. — Model: Haiku
+- [X] T144 Draft the PR description: summary, the verification results of T135 and T138–T142, every model escalation (task, from → to, reason), suites not run locally, and the fiscalization caveat of the spec. Do not open or update the PR until T138–T142 are green. — Model: Haiku
 
 ---
 
