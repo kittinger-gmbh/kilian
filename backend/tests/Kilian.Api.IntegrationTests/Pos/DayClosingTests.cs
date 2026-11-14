@@ -346,6 +346,71 @@ public sealed class DayClosingTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task CanReopen_IsTrue_ForTodaysClosing_AndFalseAfterReopening()
+    {
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var candle = await SaleApi.SeedArticleAsync(_factory, 20m);
+        using var client = _api.As(Caller.User);
+        await SellAsync(client, setup, candle, 9.90m);
+
+        var closed = await ArticleApi.ReadJson(await CloseAsync(client, setup.RegisterId, 9.90m, 1));
+        Assert.True(closed.GetProperty("canReopen").GetBoolean());
+
+        var reopened = await ArticleApi.ReadJson(await ReopenAsync(client, setup.RegisterId, closed.GetProperty("id").GetGuid()));
+        Assert.False(reopened.GetProperty("canReopen").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CanReopen_IsFalse_ForAClosingOfAnEarlierDay()
+    {
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var yesterday = PosTestData.Today(_factory).AddDays(-1);
+        await SeedClosedDayAsync(_factory, setup.RegisterId, yesterday, closedAt: _factory.Time.GetUtcNow().AddDays(-1));
+        using var client = _api.As(Caller.User);
+
+        var list = await ArticleApi.ReadJson(await client.GetAsync(ClosingsUrl(setup.RegisterId)));
+
+        var item = list.GetProperty("items").EnumerateArray().Single();
+        Assert.False(item.GetProperty("canReopen").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CanReopen_IsFalse_ForTodaysClosing_WhenAnotherClosingIsNewer()
+    {
+        var now = _factory.Time.GetUtcNow();
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var today = PosTestData.Today(_factory);
+        await SeedClosedDayAsync(_factory, setup.RegisterId, today, closedAt: now);
+        await SeedClosedDayAsync(_factory, setup.RegisterId, today.AddDays(-1), closedAt: now.AddMinutes(1));
+        using var client = _api.As(Caller.User);
+
+        var list = await ArticleApi.ReadJson(await client.GetAsync(ClosingsUrl(setup.RegisterId)));
+
+        var items = list.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(Iso(today.AddDays(-1)), items[0].GetProperty("date").GetString());
+        Assert.False(items[0].GetProperty("canReopen").GetBoolean());
+        Assert.Equal(Iso(today), items[1].GetProperty("date").GetString());
+        Assert.False(items[1].GetProperty("canReopen").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CanReopen_IsFalse_ForTodaysLatestClosing_WhenTheRegisterHasAnOpenDay()
+    {
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var today = PosTestData.Today(_factory);
+        await SeedClosedDayAsync(_factory, setup.RegisterId, today, closedAt: _factory.Time.GetUtcNow());
+        var openDay = await PosTestData.SeedDayAsync(_factory, setup.RegisterId, today.AddDays(1));
+        await PosTestData.SetOpenDayAsync(_factory, setup.RegisterId, openDay);
+        using var client = _api.As(Caller.User);
+
+        var list = await ArticleApi.ReadJson(await client.GetAsync(ClosingsUrl(setup.RegisterId)));
+
+        var item = list.GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(Iso(today), item.GetProperty("date").GetString());
+        Assert.False(item.GetProperty("canReopen").GetBoolean());
+    }
+
+    [Fact]
     public async Task ListDayClosings_NewestFirst_FiftyPerPage_ReopenedClosingsMarked()
     {
         var setup = await SaleApi.SeedRegisterAsync(_factory);

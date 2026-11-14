@@ -229,8 +229,8 @@ description: "Task list for the point of sale and checkout (Kassa)"
 - [X] T101 [P] [US2] Implement `frontend/src/sections/pos/DayClosingsPage.tsx` until T094 (list part) passes. — Model: Haiku
 - [X] T102 [US2] Change `frontend/src/sections/pos/SalePage.tsx` and `RegisterSelectionPage.tsx`: blocking banners with the actions "Tag wieder öffnen" (confirmation per [contracts/ui-routes.md](./contracts/ui-routes.md)) and "Zum Tagesabschluss", `closingMissing` opens the closing route, until T094 passes. — Model: Haiku
 - [X] T103 [US2] Add the routes `/kassa/:id/tagesabschluesse` and `/kassa/:id/tagesabschluss` to `frontend/src/routes.tsx`, route titles and the sidebar entries. — Model: Haiku
-- [ ] T104 [US2] Regenerate `openapi.json` and `schema.d.ts`; `api:check` green. — Model: Haiku
-- [ ] T105 [US2] Run the US2 suites in Podman (race tests several times) and report red tests. — Model: Haiku
+- [X] T104 [US2] Regenerate `openapi.json` and `schema.d.ts`; `api:check` green. — Model: Haiku
+- [X] T105 [US2] Run the US2 suites in Podman (race tests several times) and report red tests. — Model: Haiku
 
 **Checkpoint**: days can be counted, closed, blocked and reopened.
 

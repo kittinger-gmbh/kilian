@@ -1151,15 +1151,18 @@ public static class OpenApiExtensions
 
         if (schemas.TryGetValue("DayClosing", out var closing) && closing is OpenApiSchema { Properties: { } closingProperties } closingSchema)
         {
-            closingSchema.Required = new HashSet<string> { "id", "date", "counted", "expected", "lastNumber", "figures", "closedAt", "closedBy" };
+            closingSchema.Required = new HashSet<string> { "id", "date", "counted", "expected", "lastNumber", "figures", "closedAt", "closedBy", "canReopen" };
             closingProperties["counted"] = Ref("Money");
             closingProperties["expected"] = Ref("Money");
             closingProperties["figures"] = Ref("DayFigures");
+            closingProperties["lastNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer };
         }
 
-        if (schemas.TryGetValue("DayClosingPage", out var closingPage) && closingPage is OpenApiSchema pageSchema)
+        if (schemas.TryGetValue("DayClosingPage", out var closingPage) && closingPage is OpenApiSchema { Properties: { } pageProperties } pageSchema)
         {
             pageSchema.Required = new HashSet<string> { "items", "page", "totalCount" };
+            pageProperties["page"] = new OpenApiSchema { Type = JsonSchemaType.Integer };
+            pageProperties["totalCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer };
         }
 
         if (schemas.TryGetValue("RegisterOverviewDay", out var overviewDay) && overviewDay is OpenApiSchema { Properties: { } dayProperties } daySchema)

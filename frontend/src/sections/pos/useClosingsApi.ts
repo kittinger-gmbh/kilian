@@ -1,23 +1,13 @@
 import { useMemo } from "react";
 import { createApiClient } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
-import type { DayClosing } from "./types";
+import type { DayClosing, DayClosingPage } from "./types";
 
-/**
- * A closing as the closings list and the reopen answer carry it: the contract's `DayClosing` plus `canReopen`, which the
- * server sets for the latest, not yet reopened closing of today's business day (the server's date decides, not the
- * browser clock).
- */
-export interface ClosingListItem extends DayClosing {
-  canReopen: boolean;
-}
+/** A closing as the closings list and the reopen answer carry it (the generated `DayClosing`, with `canReopen`). */
+export type ClosingListItem = DayClosing;
 
 /** `GET /api/pos/registers/{id}/closings` (newest first, 50 per page). */
-export interface ClosingListPage {
-  items: ClosingListItem[];
-  page: number;
-  totalCount: number;
-}
+export type ClosingListPage = DayClosingPage;
 
 /** Typed calls of the closings list and of reopening (feature 010, US2). */
 export interface ClosingsApi {

@@ -105,6 +105,14 @@ export function DayClosingPage() {
     };
   }, [api, id, attempt]);
 
+  // The tab title names the register once the overview is known (ui-routes.md: "Tagesabschluss {Kassa} – KILIAN").
+  const registerName = answer?.status === "ready" ? answer.overview.register.name : null;
+  useEffect(() => {
+    if (registerName !== null) {
+      document.title = `${t("pos.closing.documentTitle", { register: registerName })} – KILIAN`;
+    }
+  }, [registerName]);
+
   if (answer === null) {
     return <p>{t("loading")}</p>;
   }

@@ -1369,6 +1369,7 @@ export const de = {
   "pos.cancel.body": "{amount} werden ausgezahlt. Der Bestand wird zurückgebucht.",
   "pos.cancel.confirm": "Stornieren",
   "pos.closing.title": "Tagesabschluss {date}",
+  "pos.closing.documentTitle": "Tagesabschluss {register}",
   "pos.closing.target": "Soll-Bestand {amount}",
   "pos.closing.mode.total": "Gesamtbetrag",
   "pos.closing.mode.denominations": "Nach Stückelung",

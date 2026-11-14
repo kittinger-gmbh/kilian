@@ -8964,7 +8964,8 @@
           "lastNumber",
           "figures",
           "closedAt",
-          "closedBy"
+          "closedBy",
+          "canReopen"
         ],
         "type": "object",
         "properties": {
@@ -8983,12 +8984,7 @@
             "$ref": "#/components/schemas/Money"
           },
           "lastNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "type": "integer"
           },
           "figures": {
             "$ref": "#/components/schemas/DayFigures"
@@ -9012,6 +9008,9 @@
               "null",
               "string"
             ]
+          },
+          "canReopen": {
+            "type": "boolean"
           }
         }
       },
@@ -9046,20 +9045,10 @@
             }
           },
           "page": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "type": "integer"
           },
           "totalCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "type": "integer"
           }
         }
       },

@@ -22,15 +22,19 @@ public sealed record DayClosingResponse(
     DateTimeOffset ClosedAt,
     string ClosedBy,
     DateTimeOffset? ReopenedAt,
-    string? ReopenedBy)
+    string? ReopenedBy,
+    bool CanReopen)
 {
     private static readonly JsonSerializerOptions SnapshotOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>The JSON stored in <c>RegisterDayClosings.Figures</c> (FR-042).</summary>
     public static string Snapshot(DayFiguresResponse figures) => JsonSerializer.Serialize(figures, SnapshotOptions);
 
-    /// <summary>The response of a stored closing of the day dated <paramref name="date"/>.</summary>
-    public static DayClosingResponse From(RegisterDayClosing closing, DateOnly date)
+    /// <summary>
+    /// The response of a stored closing of the day dated <paramref name="date"/>; <paramref name="canReopen"/> is decided by the caller
+    /// (see <see cref="DayClosingEndpoints.CanReopen"/>).
+    /// </summary>
+    public static DayClosingResponse From(RegisterDayClosing closing, DateOnly date, bool canReopen)
     {
         var figures = JsonSerializer.Deserialize<DayFiguresResponse>(closing.Figures, SnapshotOptions)
             ?? throw new InvalidOperationException("The figures snapshot of a closing is empty.");
@@ -44,7 +48,8 @@ public sealed record DayClosingResponse(
             closing.ClosedAt,
             closing.ClosedByName,
             closing.ReopenedAt,
-            closing.ReopenedByName);
+            closing.ReopenedByName,
+            canReopen);
     }
 }
 
@@ -103,7 +108,20 @@ public static class DayClosingEndpoints
             .RequireAuthorization(Permissions.PosSell);
     }
 
-    private static async Task<IResult> ListClosings(Guid id, int? page, KilianDbContext db, CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether "Tag wieder öffnen" is offered for a closing (contract <c>DayClosing.canReopen</c>): it is the register's latest closing,
+    /// not reopened yet, its day is today (shop clock) and the register has no open day. The same rule <c>reopenDay</c> enforces.
+    /// </summary>
+    public static bool CanReopen(RegisterDayClosing closing, DateOnly date, Guid? latestClosingId, Guid? openDayId, DateOnly today) =>
+        closing.Id == latestClosingId && closing.ReopenedAt is null && openDayId is null && date == today;
+
+    private static async Task<IResult> ListClosings(
+        Guid id,
+        int? page,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        CancellationToken cancellationToken)
     {
         if (page is < 1)
         {
@@ -117,6 +135,11 @@ public static class DayClosingEndpoints
 
         var query = db.RegisterDayClosings.AsNoTracking().Where(c => c.RegisterId == id);
         var totalCount = await query.CountAsync(cancellationToken);
+        var latestClosingId = await query.OrderByDescending(c => c.ClosedAt).ThenByDescending(c => c.Id)
+            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken);
+        var openDayId = await db.RegisterStates.AsNoTracking().Where(s => s.RegisterId == id)
+            .Select(s => s.OpenDayId).SingleAsync(cancellationToken);
+        var today = clock.Today(time.GetUtcNow());
         var rows = await (
             from closing in query
             join day in db.RegisterDays.AsNoTracking() on closing.DayId equals day.Id
@@ -127,7 +150,10 @@ public static class DayClosingEndpoints
             .ToListAsync(cancellationToken);
 
         return Results.Ok(new DayClosingPageResponse(
-            rows.Select(row => DayClosingResponse.From(row.Closing, row.Date)).ToList(),
+            rows.Select(row => DayClosingResponse.From(
+                row.Closing,
+                row.Date,
+                CanReopen(row.Closing, row.Date, latestClosingId, openDayId, today))).ToList(),
             page ?? 1,
             totalCount));
     }
@@ -223,6 +249,7 @@ public static class DayClosingEndpoints
                     null);
             }
 
+            var now = time.GetUtcNow();
             var closing = new RegisterDayClosing
             {
                 DayId = day.Id,
@@ -231,7 +258,7 @@ public static class DayClosingEndpoints
                 Expected = state.Balance,
                 LastNumber = figures.LastNumber,
                 Figures = DayClosingResponse.Snapshot(figures),
-                ClosedAt = time.GetUtcNow(),
+                ClosedAt = now,
                 ClosedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
                 ClosedByName = actor.DisplayName,
             };
@@ -240,7 +267,8 @@ public static class DayClosingEndpoints
             state.OpenDayId = null;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date), false, day.Date);
+            // The new closing is the latest one (the state lock orders closings), the register has no open day now.
+            return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date, day.Date == clock.Today(now)), false, day.Date);
         });
 
         if (outcome.CurrentOverview)
@@ -312,7 +340,8 @@ public static class DayClosingEndpoints
             locked.State.OpenDayId = day.Id;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date), false, day.Date);
+            // A reopened closing is never offered again.
+            return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date, false), false, day.Date);
         });
 
         if (outcome.Refusal is { } refusal)

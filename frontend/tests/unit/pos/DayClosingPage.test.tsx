@@ -60,6 +60,15 @@ describe("DayClosingPage", () => {
     expect(modeRadio("Nach Stückelung").getAttribute("aria-checked")).toBe("false");
   });
 
+  it("sets the document title to Tagesabschluss with the register name", async () => {
+    openClosing();
+    await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    expect(document.title).toBe(
+      `${t("pos.closing.documentTitle", { register: "Kasse 1" })} – KILIAN`,
+    );
+    expect(document.title).toBe("Tagesabschluss Kasse 1 – KILIAN");
+  });
+
   it("starts with Tag abschließen disabled while nothing is counted", async () => {
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
