@@ -186,17 +186,17 @@ description: "Task list for the point of sale and checkout (Kassa)"
 
 ### Tests for User Story 3
 
-- [ ] T080 [P] [US3] Write failing unit tests `backend/tests/Kilian.Api.UnitTests/Pos/DayFiguresTests.cs` for `DayFigures` over in-memory transaction rows: opening balance, sales count, gross turnover (sales minus cancellations), returns total, cancellations (count, total), discounts, per tax rate gross/net/tax, deposits, withdrawals, expected balance. — Model: Haiku
-- [ ] T081 [P] [US3] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Pos/OverviewEndpointTests.cs`: figures vs hand calculation (20 %/10 % sale, return, withdrawal), expected balance = balance, `date` parameter for another day, invalid date → 400, transactions newest first, 50 per page, `lastNumber` for the closing, `getRegisterTransaction` lines/tax totals/cancellation links fields, a transaction of another register → 404, authorization matrix. — Model: Haiku
-- [ ] T082 [P] [US3] Write failing component tests in `frontend/tests/unit/pos/` for `RegisterOverviewPage` (balance most prominent, definition list, tax table, transaction table with "Storniert" tag, paging 50, `?datum=`) and `TransactionDetailsPage` (title per kind, lines table columns, totals, tax table, "Gegeben"/"Rückgeld", links), axe. — Model: Haiku
-- [ ] T083 [P] [US3] Write failing E2E `frontend/tests/e2e/pos-us3-overview.spec.ts` (quickstart scenario 9, three viewports, axe). — Model: Haiku
+- [X] T080 [P] [US3] Write failing unit tests `backend/tests/Kilian.Api.UnitTests/Pos/DayFiguresTests.cs` for `DayFigures` over in-memory transaction rows: opening balance, sales count, gross turnover (sales minus cancellations), returns total, cancellations (count, total), discounts, per tax rate gross/net/tax, deposits, withdrawals, expected balance. — Model: Haiku
+- [X] T081 [P] [US3] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Pos/OverviewEndpointTests.cs`: figures vs hand calculation (20 %/10 % sale, return, withdrawal), expected balance = balance, `date` parameter for another day, invalid date → 400, transactions newest first, 50 per page, `lastNumber` for the closing, `getRegisterTransaction` lines/tax totals/cancellation links fields, a transaction of another register → 404, authorization matrix. — Model: Haiku
+- [X] T082 [P] [US3] Write failing component tests in `frontend/tests/unit/pos/` for `RegisterOverviewPage` (balance most prominent, definition list, tax table, transaction table with "Storniert" tag, paging 50, `?datum=`) and `TransactionDetailsPage` (title per kind, lines table columns, totals, tax table, "Gegeben"/"Rückgeld", links), axe. — Model: Haiku
+- [X] T083 [P] [US3] Write failing E2E `frontend/tests/e2e/pos-us3-overview.spec.ts` (quickstart scenario 9, three viewports, axe). — Model: Haiku
 
 ### Implementation for User Story 3
 
-- [ ] T084 [US3] Create `backend/src/Kilian.Api/Pos/DayFigures.cs` (one grouped query over the day's transactions and tax totals, research R15a; also used for the closing snapshot) until T080 passes. — Model: Haiku
-- [ ] T085 [US3] Create `backend/src/Kilian.Api/Pos/OverviewEndpoints.cs` (`getRegisterOverview` incl. paging, `date`, `dayStatus`, `lastNumber`) and extend `SaleEndpoints.cs` details with the cancellation links, until T081 passes. — Model: Haiku
-- [ ] T086 [P] [US3] Create `frontend/src/sections/pos/RegisterOverviewPage.tsx` and `TransactionDetailsPage.tsx` (texts of [contracts/ui-routes.md](./contracts/ui-routes.md); the "Stornieren" action comes in Phase 9) until T082 passes. — Model: Haiku
-- [ ] T087 [US3] Add the routes `/kassa/:id/uebersicht` and `/kassa/:id/buchungen/:transactionId` to `frontend/src/routes.tsx`, route titles and the sidebar entry "Übersicht". — Model: Haiku
+- [X] T084 [US3] Create `backend/src/Kilian.Api/Pos/DayFigures.cs` (one grouped query over the day's transactions and tax totals, research R15a; also used for the closing snapshot) until T080 passes. — Model: Haiku
+- [X] T085 [US3] Create `backend/src/Kilian.Api/Pos/OverviewEndpoints.cs` (`getRegisterOverview` incl. paging, `date`, `dayStatus`, `lastNumber`) and extend `SaleEndpoints.cs` details with the cancellation links, until T081 passes. — Model: Haiku
+- [X] T086 [P] [US3] Create `frontend/src/sections/pos/RegisterOverviewPage.tsx` and `TransactionDetailsPage.tsx` (texts of [contracts/ui-routes.md](./contracts/ui-routes.md); the "Stornieren" action comes in Phase 9) until T082 passes. — Model: Haiku
+- [X] T087 [US3] Add the routes `/kassa/:id/uebersicht` and `/kassa/:id/buchungen/:transactionId` to `frontend/src/routes.tsx`, route titles and the sidebar entry "Übersicht". — Model: Haiku
 - [ ] T088 [US3] Regenerate `openapi.json` and `schema.d.ts`; amend nothing else (overview paths are in the 010 contract); `api:check` green. — Model: Haiku
 - [ ] T089 [US3] Run the US3 suites in Podman and report red tests. — Model: Haiku
 

@@ -132,3 +132,61 @@ public sealed record RegisterTransactionDetails(
             row.StockMovementId);
     }
 }
+
+/// <summary>
+/// The <c>RegisterTransaction</c> schema: one row of the overview's transaction list (the journal fields, the line count and the cancellation
+/// links; lines, totals and payment only in <see cref="RegisterTransactionDetails"/>).
+/// </summary>
+public sealed record RegisterTransactionSummary(
+    Guid Id,
+    int Number,
+    string Kind,
+    DateTimeOffset RecordedAt,
+    string RecordedBy,
+    decimal Amount,
+    decimal BalanceAfter,
+    string? Reason,
+    int? LineCount,
+    TransactionRef? CancelledBy,
+    TransactionRef? Cancels)
+{
+    /// <summary>
+    /// The rows of one page of a business day, in the given order, with the line count of each sale or cancellation and the links between a
+    /// sale and its cancellation (both directions, also when the other side is on another page).
+    /// </summary>
+    public static async Task<List<RegisterTransactionSummary>> ForRowsAsync(
+        KilianDbContext db,
+        IReadOnlyList<RegisterTransaction> rows,
+        CancellationToken cancellationToken)
+    {
+        var ids = rows.Select(r => r.Id).ToList();
+        var lineCounts = await db.RegisterSaleLines.AsNoTracking().Where(l => ids.Contains(l.TransactionId))
+            .GroupBy(l => l.TransactionId)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
+
+        var cancelledBy = await db.RegisterTransactions.AsNoTracking()
+            .Where(t => t.CancelsTransactionId != null && ids.Contains(t.CancelsTransactionId.Value))
+            .Select(t => new { Target = t.CancelsTransactionId!.Value, Ref = new TransactionRef(t.Id, t.Number) })
+            .ToDictionaryAsync(x => x.Target, x => x.Ref, cancellationToken);
+
+        var cancelTargets = rows.Where(r => r.CancelsTransactionId is not null).Select(r => r.CancelsTransactionId!.Value).ToList();
+        var cancels = await db.RegisterTransactions.AsNoTracking().Where(t => cancelTargets.Contains(t.Id))
+            .Select(t => new TransactionRef(t.Id, t.Number))
+            .ToDictionaryAsync(t => t.Id, cancellationToken);
+
+        return rows.Select(row => new RegisterTransactionSummary(
+            row.Id,
+            row.Number,
+            RegisterTransactionDetails.KindName(row.Kind),
+            row.RecordedAt,
+            row.RecordedByName,
+            row.Amount,
+            row.BalanceAfter,
+            row.Reason,
+            row.Kind is TransactionKind.Sale or TransactionKind.Cancellation ? lineCounts.GetValueOrDefault(row.Id) : null,
+            cancelledBy.GetValueOrDefault(row.Id),
+            row.CancelsTransactionId is { } target ? cancels.GetValueOrDefault(target) : null))
+            .ToList();
+    }
+}

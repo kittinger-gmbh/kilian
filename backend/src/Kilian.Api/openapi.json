@@ -4664,6 +4664,97 @@
         }
       }
     },
+    "/api/pos/registers/{id}/overview": {
+      "get": {
+        "tags": [
+          "OverviewEndpoints"
+        ],
+        "summary": "Balance, day status, figures and transactions of the open (or latest) day",
+        "operationId": "getRegisterOverview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/movement-reasons": {
       "get": {
         "tags": [
@@ -8609,6 +8700,64 @@
           }
         }
       },
+      "DayFigures": {
+        "required": [
+          "openingBalance",
+          "salesCount",
+          "grossTurnover",
+          "returnsTotal",
+          "cancellationsCount",
+          "cancellationsTotal",
+          "discountsTotal",
+          "taxTotals",
+          "deposits",
+          "withdrawals",
+          "expectedBalance",
+          "lastNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "openingBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "salesCount": {
+            "type": "integer"
+          },
+          "grossTurnover": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "returnsTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cancellationsCount": {
+            "type": "integer"
+          },
+          "cancellationsTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discountsTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "taxTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxTotal"
+            }
+          },
+          "deposits": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "withdrawals": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expectedBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lastNumber": {
+            "type": "integer"
+          }
+        }
+      },
       "DayStatus": {
         "enum": [
           "none",
@@ -10386,6 +10535,9 @@
           },
           "location": {
             "type": "string"
+          },
+          "overview": {
+            "$ref": "#/components/schemas/RegisterOverview"
           }
         }
       },
@@ -10773,7 +10925,81 @@
           }
         }
       },
-      "RegisterTransactionDetails": {
+      "RegisterOverview": {
+        "required": [
+          "register",
+          "balance",
+          "dayStatus",
+          "transactions",
+          "page",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "register": {
+            "$ref": "#/components/schemas/Register"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "dayStatus": {
+            "$ref": "#/components/schemas/DayStatus"
+          },
+          "day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterOverviewDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterTransaction"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "totalCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "RegisterOverviewDay": {
+        "required": [
+          "date",
+          "status",
+          "figures"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/DayFigures"
+          },
+          "closingId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canReopen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RegisterTransaction": {
         "required": [
           "id",
           "number",
@@ -10781,23 +11007,7 @@
           "recordedAt",
           "recordedBy",
           "amount",
-          "balanceAfter",
-          "reason",
-          "lineCount",
-          "cancelledBy",
-          "cancels",
-          "register",
-          "businessDay",
-          "lines",
-          "subtotal",
-          "discount",
-          "total",
-          "taxTotals",
-          "paymentMethod",
-          "given",
-          "change",
-          "turnoverAfter",
-          "stockMovementId"
+          "balanceAfter"
         ],
         "type": "object",
         "properties": {
@@ -10814,7 +11024,7 @@
             "format": "int32"
           },
           "kind": {
-            "type": "string"
+            "$ref": "#/components/schemas/TransactionKind"
           },
           "recordedAt": {
             "type": "string",
@@ -10824,20 +11034,89 @@
             "type": "string"
           },
           "amount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "balanceAfter": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "$ref": "#/components/schemas/Money"
+          },
+          "reason": {
             "type": [
-              "number",
+              "null",
+              "string"
+            ]
+          },
+          "lineCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
               "string"
             ],
-            "format": "double"
+            "format": "int32"
+          },
+          "cancelledBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionRef"
+              }
+            ]
+          },
+          "cancels": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionRef"
+              }
+            ]
+          }
+        }
+      },
+      "RegisterTransactionDetails": {
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "recordedAt",
+          "recordedBy",
+          "amount",
+          "balanceAfter",
+          "register",
+          "businessDay"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransactionKind"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "balanceAfter": {
+            "$ref": "#/components/schemas/Money"
           },
           "reason": {
             "type": [
@@ -10884,7 +11163,7 @@
           "lines": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SaleLineResponse"
+              "$ref": "#/components/schemas/SaleLine"
             }
           },
           "subtotal": {
@@ -10918,7 +11197,7 @@
           "taxTotals": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TaxTotalResponse"
+              "$ref": "#/components/schemas/TaxTotal"
             }
           },
           "paymentMethod": {
@@ -11072,6 +11351,10 @@
         ],
         "type": "string"
       },
+      "SaleCount": {
+        "type": "number",
+        "description": "Not 0; negative = return line. One decimal, −999.9 to 999.9."
+      },
       "SaleInput": {
         "required": [
           "id",
@@ -11085,58 +11368,11 @@
             "format": "uuid"
           },
           "lines": {
-            "type": [
-              "null",
-              "array"
-            ],
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
             "items": {
-              "required": [
-                "articleId",
-                "count",
-                "unitPrice",
-                "lineDiscount",
-                "ean"
-              ],
-              "type": "object",
-              "properties": {
-                "articleId": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "count": {
-                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-                  "type": [
-                    "null",
-                    "number",
-                    "string"
-                  ],
-                  "format": "double"
-                },
-                "unitPrice": {
-                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-                  "type": [
-                    "null",
-                    "number",
-                    "string"
-                  ],
-                  "format": "double"
-                },
-                "lineDiscount": {
-                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-                  "type": [
-                    "null",
-                    "number",
-                    "string"
-                  ],
-                  "format": "double"
-                },
-                "ean": {
-                  "type": [
-                    "null",
-                    "string"
-                  ]
-                }
-              }
+              "$ref": "#/components/schemas/SaleLineInput"
             }
           },
           "discount": {
@@ -11166,12 +11402,11 @@
           }
         }
       },
-      "SaleLineResponse": {
+      "SaleLine": {
         "required": [
           "position",
           "articleId",
           "articleName",
-          "ean",
           "count",
           "unitPrice",
           "lineDiscount",
@@ -11212,36 +11447,16 @@
             "format": "double"
           },
           "unitPrice": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "lineDiscount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "distributedDiscount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "lineTotal": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "taxRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
@@ -11253,6 +11468,36 @@
           },
           "account": {
             "$ref": "#/components/schemas/AccountRef"
+          }
+        }
+      },
+      "SaleLineInput": {
+        "required": [
+          "articleId",
+          "count",
+          "unitPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "articleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "$ref": "#/components/schemas/SaleCount"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "ean": {
+            "pattern": "^[0-9]{13}$",
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11984,7 +12229,7 @@
           }
         }
       },
-      "TaxTotalResponse": {
+      "TaxTotal": {
         "required": [
           "taxRate",
           "gross",
@@ -12002,28 +12247,13 @@
             "format": "double"
           },
           "gross": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "net": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           },
           "tax": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           }
         }
       },
@@ -12055,6 +12285,15 @@
             "format": "double"
           }
         }
+      },
+      "TransactionKind": {
+        "enum": [
+          "sale",
+          "cancellation",
+          "deposit",
+          "withdrawal"
+        ],
+        "type": "string"
       },
       "TransactionRef": {
         "required": [
@@ -12332,6 +12571,9 @@
     },
     {
       "name": "SaleEndpoints"
+    },
+    {
+      "name": "OverviewEndpoints"
     },
     {
       "name": "MovementReasonEndpoints"

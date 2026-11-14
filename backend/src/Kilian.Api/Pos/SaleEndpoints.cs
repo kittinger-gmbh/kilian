@@ -47,6 +47,8 @@ public static partial class SaleEndpoints
             .RequireAuthorization(Permissions.PosSell)
             .RequireAuthorization(Permissions.RegistersView);
 
+        OverviewEndpoints.Map(group);
+
         return endpoints;
     }
 
