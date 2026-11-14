@@ -66,3 +66,20 @@ export type DayClosing = Schemas["DayClosing"];
 
 /** `GET /api/pos/registers/{id}/closings` (newest first, 50 per page). */
 export type DayClosingPage = Schemas["DayClosingPage"];
+
+// ---------------------------------------------------------------- cash movements and cancellation (US5, US7)
+// Narrow local shapes until the generated schema holds them: `CashMovementInput` (contract `recordCashMovement`) comes
+// with the regeneration of T113, the cancellation body (`cancelSale`) with T132. Swap these for the schema aliases then.
+
+/** `POST /api/pos/registers/{id}/cash-movements` body: a deposit or a withdrawal, the amount positive. */
+export interface CashMovementInput {
+  id: string;
+  kind: "deposit" | "withdrawal";
+  amount: number;
+  reason: string;
+}
+
+/** `POST /api/pos/registers/{id}/transactions/{transactionId}/cancel` body: the client-generated id of the cancellation. */
+export interface CancelSaleInput {
+  id: string;
+}

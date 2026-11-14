@@ -152,4 +152,80 @@ public sealed class SaleDocumentTests
 
         Assert.Empty(errors);
     }
+
+    // Transaction discount (FR-020, data-model "Validation codes"): validated by SaleDocument.Validate (T119).
+
+    /// <summary>A sale request with a transaction discount; the subtotal of the lines below is 23,00 euros.</summary>
+    private static SaleInput Discounted(DiscountInput? discount, params SaleLineInput[] lines) =>
+        new(Guid.NewGuid(), lines, discount, "cash", null);
+
+    private static SaleLineInput[] BasketWithSubtotal23() =>
+        [Line(count: 2m, unitPrice: 4.50m, lineDiscount: 1m), Line(count: 1.5m, unitPrice: 10m)];
+
+    [Theory]
+    [InlineData("percent", "0")]
+    [InlineData("percent", "-5")]
+    [InlineData("percent", "100.01")]
+    [InlineData("amount", "0")]
+    [InlineData("amount", "-1")]
+    [InlineData("bogus", "10")]
+    public void Discount_OutOfRange_IsOutOfRange(string kind, string value)
+    {
+        var errors = SaleDocument.Validate(Discounted(new DiscountInput(kind, decimal.Parse(value)), BasketWithSubtotal23()));
+
+        Assert.Contains("outOfRange", Codes(errors, "discount"));
+    }
+
+    [Fact]
+    public void Discount_OfOneHundredPercent_IsAllowed()
+    {
+        var errors = SaleDocument.Validate(Discounted(new DiscountInput("percent", 100m), BasketWithSubtotal23()));
+
+        Assert.Empty(Codes(errors, "discount"));
+    }
+
+    [Theory]
+    [InlineData("percent", "10.001")]
+    [InlineData("amount", "1.005")]
+    public void Discount_WithMoreThanTwoDecimals_IsTooManyDecimals(string kind, string value)
+    {
+        var errors = SaleDocument.Validate(Discounted(new DiscountInput(kind, decimal.Parse(value)), BasketWithSubtotal23()));
+
+        Assert.Contains("tooManyDecimals", Codes(errors, "discount"));
+    }
+
+    [Fact]
+    public void AmountDiscount_AboveTheSubtotalAfterLineDiscounts_ExceedsSubtotal()
+    {
+        // Subtotal after the line discount: 2 × 4,50 − 1,00 + 1,5 × 10,00 = 23,00 euros.
+        var errors = SaleDocument.Validate(Discounted(new DiscountInput("amount", 23.01m), BasketWithSubtotal23()));
+
+        Assert.Contains("exceedsSubtotal", Codes(errors, "discount"));
+    }
+
+    [Fact]
+    public void AmountDiscount_EqualToTheSubtotal_IsAllowed()
+    {
+        var errors = SaleDocument.Validate(Discounted(new DiscountInput("amount", 23m), BasketWithSubtotal23()));
+
+        Assert.Empty(Codes(errors, "discount"));
+    }
+
+    [Fact]
+    public void Discount_WithAReturnLine_IsWithReturns()
+    {
+        var basket = new[] { Line(count: 2m, unitPrice: 4.50m), Line(count: -1m, unitPrice: 4.50m) };
+
+        var percent = SaleDocument.Validate(Discounted(new DiscountInput("percent", 10m), basket));
+        var amount = SaleDocument.Validate(Discounted(new DiscountInput("amount", 1m), basket));
+
+        Assert.Contains("withReturns", Codes(percent, "discount"));
+        Assert.Contains("withReturns", Codes(amount, "discount"));
+    }
+
+    [Fact]
+    public void NoDiscount_HasNoDiscountErrors()
+    {
+        Assert.Empty(Codes(SaleDocument.Validate(Discounted(null, BasketWithSubtotal23())), "discount"));
+    }
 }

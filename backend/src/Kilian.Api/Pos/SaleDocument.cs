@@ -67,7 +67,12 @@ public static class SaleDocument
                 allLinesValid &= ValidateLine(lines[index], $"lines[{index}]", errors);
             }
 
-            // The total without a transaction discount; with a discount the recorder decides (US6).
+            if (input.Discount is { } discount && allLinesValid)
+            {
+                ValidateDiscount(discount, lines, errors);
+            }
+
+            // The total without a transaction discount; with a discount the recorder checks <c>given</c> against the discounted total (US6).
             if (input.Given is { } given && input.Discount is null && allLinesValid)
             {
                 var total = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
@@ -83,6 +88,38 @@ public static class SaleDocument
         }
 
         return errors.ToDictionary();
+    }
+
+    /// <summary>
+    /// Checks the transaction discount (FR-020, data-model "Validation codes"): <c>discount</c> → <c>outOfRange</c> (kind unknown, value at or
+    /// below 0, percent above 100), <c>tooManyDecimals</c>, <c>withReturns</c> (any return line), <c>exceedsSubtotal</c> (amount above the
+    /// subtotal after line discounts). Only called for lines that passed.
+    /// </summary>
+    private static void ValidateDiscount(DiscountInput discount, IReadOnlyList<SaleLineInput> lines, ErrorBag errors)
+    {
+        var subtotal = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+        var isAmount = discount.Kind == "amount";
+        var isPercent = discount.Kind == "percent";
+        if ((!isAmount && !isPercent) || discount.Value is not { } value || value <= 0m)
+        {
+            errors.Add("discount", "outOfRange");
+        }
+        else if (decimal.Round(value, 2) != value)
+        {
+            errors.Add("discount", "tooManyDecimals");
+        }
+        else if (lines.Any(line => line.Count < 0m))
+        {
+            errors.Add("discount", "withReturns");
+        }
+        else if (isPercent && value > 100m)
+        {
+            errors.Add("discount", "outOfRange");
+        }
+        else if (isAmount && value > subtotal)
+        {
+            errors.Add("discount", "exceedsSubtotal");
+        }
     }
 
     /// <summary>Checks one line; returns <c>false</c> when any of its fields has a code.</summary>

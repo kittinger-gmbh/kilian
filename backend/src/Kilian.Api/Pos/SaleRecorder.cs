@@ -25,9 +25,9 @@ internal static class SaleRecorder
     private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, Guid AccountId, Guid TaxRateId, decimal TaxPercentage);
 
     /// <summary>
-    /// The validation of the transaction discount and of <c>given</c> against the total with a discount (data-model "Validation codes"):
-    /// <c>discount</c> → <c>outOfRange</c>, <c>tooManyDecimals</c>, <c>withReturns</c>, <c>exceedsSubtotal</c>; <c>given</c> → <c>belowTotal</c>,
-    /// <c>notAllowed</c>. Pure; call it with a request whose lines passed <see cref="SaleDocument.Validate"/>. Empty when there is no discount.
+    /// The validation of <c>given</c> against the discounted total (data-model "Validation codes": <c>belowTotal</c>, <c>notAllowed</c>). The
+    /// discount itself is checked by <see cref="SaleDocument.Validate"/> (T119). Pure; call it with a request that passed that validation.
+    /// Empty when there is no discount or no given amount.
     /// </summary>
     public static IReadOnlyDictionary<string, string[]> ValidateDiscount(SaleInput input)
     {
@@ -38,29 +38,7 @@ internal static class SaleRecorder
         }
 
         var subtotal = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
-        var isAmount = discount.Kind == "amount";
-        var isPercent = discount.Kind == "percent";
-        if ((!isAmount && !isPercent) || discount.Value is not { } value || value <= 0m)
-        {
-            errors["discount"] = ["outOfRange"];
-        }
-        else if (decimal.Round(value, 2) != value)
-        {
-            errors["discount"] = ["tooManyDecimals"];
-        }
-        else if (lines.Any(line => line.Count < 0m))
-        {
-            errors["discount"] = ["withReturns"];
-        }
-        else if (isPercent && value > 100m)
-        {
-            errors["discount"] = ["outOfRange"];
-        }
-        else if (isAmount && value > subtotal)
-        {
-            errors["discount"] = ["exceedsSubtotal"];
-        }
-        else if (input.Given is { } given)
+        if (input.Given is { } given)
         {
             var total = subtotal - DiscountAmount(discount, subtotal);
             if (total <= 0m)

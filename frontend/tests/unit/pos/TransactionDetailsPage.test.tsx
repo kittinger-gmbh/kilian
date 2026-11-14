@@ -2,7 +2,8 @@
 // Contract: specs/010-pos-checkout/contracts/ui-routes.md "Transaction details", openapi `getRegisterTransaction`.
 // Title per kind; "Storniert" tag with the link to the cancellation (or "Storno zu Verkauf" on a cancellation); lines table;
 // totals; tax table; "Gegeben" and "Rückgeld"; time, person; link to the stock movement.
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TransactionDetailsPage } from "../../../src/sections/pos/TransactionDetailsPage";
@@ -265,5 +266,96 @@ describe("TransactionDetailsPage", () => {
     open(SALE_ID, [sale()]);
     await screen.findByRole("heading", { level: 1 });
     expect((await axe(document.body)).violations).toEqual([]);
+  });
+});
+
+// T127 (US7): cancellation of a sale from its details. Red until T131 adds the action and the confirmation.
+// Contract: ui-routes.md "Transaction details" (action "Stornieren" on sales not cancelled, confirmation
+// "Verkauf {Nr} stornieren?" / "{Betrag} werden ausgezahlt. Der Bestand wird zurückgebucht.").
+const CANCEL_PATH = `/api/pos/registers/${REGISTER_ID}/transactions/${SALE_ID}/cancel`;
+
+/** Serves the transaction for GET and answers the cancellation POST with `cancelAnswer`. */
+function serveCancel(transactions: RegisterTransactionDetails[], cancelAnswer: () => Response) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const parsed = new URL(url, "http://localhost");
+    if (init?.method === "POST" && parsed.pathname === CANCEL_PATH) {
+      return Promise.resolve(cancelAnswer());
+    }
+    const id = parsed.pathname.split("/").pop() ?? "";
+    const found = transactions.find((transaction) => transaction.id === id);
+    return Promise.resolve(found ? json(200, found) : new Response(null, { status: 404 }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const cancelPosts = (fetchMock: ReturnType<typeof serveCancel>) =>
+  fetchMock.mock.calls.filter(
+    ([url, init]) =>
+      init?.method === "POST" && new URL(String(url), "http://localhost").pathname === CANCEL_PATH,
+  );
+
+function openWithCancel(cancelAnswer: () => Response = () => json(201, cancellation())) {
+  const fetchMock = serveCancel([sale()], cancelAnswer);
+  renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+  return fetchMock;
+}
+
+describe("TransactionDetailsPage: cancelling a sale", () => {
+  it("offers Stornieren on a sale that is not cancelled", async () => {
+    openWithCancel();
+    expect(await screen.findByRole("button", { name: "Stornieren" })).toBeTruthy();
+  });
+
+  it("asks first with the sale number and the amount to pay out", async () => {
+    const user = userEvent.setup();
+    openWithCancel();
+    await user.click(await screen.findByRole("button", { name: "Stornieren" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Verkauf 2 stornieren?" });
+    expect(
+      within(dialog).getByText(`${eur(28.2)} werden ausgezahlt. Der Bestand wird zurückgebucht.`),
+    ).toBeTruthy();
+  });
+
+  it("does nothing when the confirmation is cancelled", async () => {
+    const user = userEvent.setup();
+    const fetchMock = openWithCancel();
+    await user.click(await screen.findByRole("button", { name: "Stornieren" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Verkauf 2 stornieren?" });
+    await user.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    expect(cancelPosts(fetchMock)).toHaveLength(0);
+  });
+
+  it("sends one cancellation with a client id when confirmed", async () => {
+    const user = userEvent.setup();
+    const fetchMock = openWithCancel();
+    await user.click(await screen.findByRole("button", { name: "Stornieren" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Verkauf 2 stornieren?" });
+    await user.click(within(dialog).getByRole("button", { name: "Stornieren" }));
+    await waitFor(() => expect(cancelPosts(fetchMock)).toHaveLength(1));
+    const body = JSON.parse(String(cancelPosts(fetchMock)[0]?.[1]?.body)) as { id: string };
+    expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  });
+
+  it("shows a refusal of a second cancellation in a dialog", async () => {
+    const user = userEvent.setup();
+    openWithCancel(() =>
+      json(409, { code: "alreadyCancelled", cancellation: { id: CANCELLATION_ID, number: 4 } }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Stornieren" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Verkauf 2 stornieren?" });
+    await user.click(within(dialog).getByRole("button", { name: "Stornieren" }));
+    const refusal = await screen.findByRole("alertdialog", { name: "Verkauf nicht möglich" });
+    expect(within(refusal).getByRole("button", { name: "Schließen" })).toBeTruthy();
+  });
+
+  it("offers no Stornieren on a sale that is already cancelled", async () => {
+    const fetchMock = serveCancel([sale({ cancelledBy: { id: CANCELLATION_ID, number: 4 } })], () =>
+      json(201, {}),
+    );
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    await screen.findByRole("heading", { level: 1, name: "Verkauf 2" });
+    expect(screen.queryByRole("button", { name: "Stornieren" })).toBeNull();
+    expect(cancelPosts(fetchMock)).toHaveLength(0);
   });
 });

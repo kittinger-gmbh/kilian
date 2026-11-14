@@ -234,3 +234,87 @@ describe("basket: reset", () => {
     ).toEqual(initialBasket);
   });
 });
+
+// T116 (US6): transaction discount rules of FR-020 and FR-022. Red where the reducer does not enforce them yet.
+describe("basket: transaction discount rules (US6)", () => {
+  it("recalculates a percent discount when the lines change: 10 % of 20,00 € is 2,00 €", () => {
+    const state = run([
+      add(BUCH),
+      { type: "setDiscount", discount: { kind: "percent", percent: 10 } },
+      setCount("2"),
+    ]);
+    expect(basketTotals(state)).toMatchObject({
+      subtotalCents: 2000,
+      transactionDiscountCents: 200,
+      totalCents: 1800,
+    });
+  });
+
+  it("keeps an amount discount when the lines change and it still fits the subtotal", () => {
+    const state = run([
+      add(BUCH),
+      { type: "setDiscount", discount: { kind: "amount", cents: 300 } },
+      setCount("2"),
+    ]);
+    expect(state.discount).toEqual({ kind: "amount", cents: 300 });
+    expect(basketTotals(state).totalCents).toBe(1700);
+  });
+
+  it("removes an amount discount that exceeds the subtotal after a line change", () => {
+    // Subtotal 10,00 €, discount 5,00 € fits; 0,4 units make the subtotal 4,00 € and the discount no longer fits.
+    const state = run([
+      add(BUCH),
+      { type: "setDiscount", discount: { kind: "amount", cents: 500 } },
+      setCount("0,4"),
+    ]);
+    expect(state.discount).toBeNull();
+  });
+
+  it("refuses an amount discount above the subtotal when it is set", () => {
+    const state = run([
+      add(BUCH),
+      { type: "setDiscount", discount: { kind: "amount", cents: 1001 } },
+    ]);
+    expect(state.discount).toBeNull();
+  });
+
+  it("refuses an amount discount of 0 or less", () => {
+    for (const cents of [0, -100]) {
+      const state = run([add(BUCH), { type: "setDiscount", discount: { kind: "amount", cents } }]);
+      expect(state.discount).toBeNull();
+    }
+  });
+
+  it("refuses a percent discount outside 0 to 100", () => {
+    for (const percent of [0, -5, 100.5]) {
+      const state = run([
+        add(BUCH),
+        { type: "setDiscount", discount: { kind: "percent", percent } },
+      ]);
+      expect(state.discount).toBeNull();
+    }
+  });
+
+  it("refuses a percent discount with more than two decimals", () => {
+    const state = run([
+      add(BUCH),
+      { type: "setDiscount", discount: { kind: "percent", percent: 10.555 } },
+    ]);
+    expect(state.discount).toBeNull();
+  });
+
+  it("refuses a transaction discount while the basket has a return line, and drops an existing one", () => {
+    const withReturn = run([
+      add(BUCH),
+      { type: "setDiscount", discount: { kind: "percent", percent: 10 } },
+      add(KERZE, "l2"),
+      step(-1, "l2"),
+      step(-1, "l2"),
+    ]);
+    expect(withReturn.discount).toBeNull();
+    expect(
+      run([add(BUCH), step(-1), { type: "setDiscount", discount: { kind: "amount", cents: 100 } }])
+        .discount,
+    ).toBeNull();
+  });
+});
