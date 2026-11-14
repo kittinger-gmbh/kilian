@@ -3,6 +3,7 @@ using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
+using Kilian.Api.Pos;
 using Kilian.Api.Vendors;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +30,39 @@ public sealed record LineArticle(Guid Id, string Name, bool IsActive, string? Ma
 
 /// <summary>The <c>MovementStamp</c> schema: when and by whom (both roles see the person, spec assumption).</summary>
 public sealed record MovementStamp(DateTimeOffset At, string By);
+
+/// <summary>
+/// The <c>RegisterTransactionLink</c> schema (feature 010): the sale or cancellation a sale movement was written with. <c>null</c> for
+/// every other movement.
+/// </summary>
+public sealed record RegisterTransactionLink(Guid RegisterId, string RegisterName, Guid TransactionId, int Number, string Kind)
+{
+    /// <summary>The links of the given movements (one query for the transactions, one for their registers); movements without one are absent.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, RegisterTransactionLink>> LoadAsync(
+        KilianDbContext db,
+        IEnumerable<Guid> movementIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = movementIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, RegisterTransactionLink>();
+        }
+
+        var rows = await db.RegisterTransactions.AsNoTracking()
+            .Where(t => t.StockMovementId != null && ids.Contains(t.StockMovementId.Value))
+            .Join(
+                db.Registers.AsNoTracking(),
+                t => t.RegisterId,
+                r => r.Id,
+                (t, r) => new { MovementId = t.StockMovementId!.Value, t.Id, t.RegisterId, r.Name, t.Number, t.Kind })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            r => r.MovementId,
+            r => new RegisterTransactionLink(r.RegisterId, r.Name, r.Id, r.Number, r.Kind == TransactionKind.Cancellation ? "cancellation" : "sale"));
+    }
+}
 
 /// <summary>A count of a delivery line at one location (<c>StockMovementLine.counts</c>).</summary>
 public sealed record LineCountResponse(Guid LocationId, decimal Quantity);
@@ -59,6 +93,7 @@ public sealed record MovementResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? Reverts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? RevertedBy,
     InventoryRunRef? InventoryRun,
+    RegisterTransactionLink? RegisterTransaction,
     MovementStamp Created,
     MovementStamp LastChanged,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementStamp? Finalized,
@@ -69,6 +104,7 @@ public sealed record MovementResponse(
     {
         MovementType.Delivery => "delivery",
         MovementType.Transfer => "transfer",
+        MovementType.Sale => "sale",
         _ => "correction",
     };
 
@@ -190,6 +226,8 @@ public sealed record MovementResponse(
             ? (await InventoryRunRef.LoadAsync(db, [runId], cancellationToken)).GetValueOrDefault(runId)
             : null;
 
+        var register = (await RegisterTransactionLink.LoadAsync(db, [id], cancellationToken)).GetValueOrDefault(id);
+
         var available = await AvailableAsync(db, movement, cancellationToken);
         var isDelivery = movement.Type == MovementType.Delivery;
         var lines = movement.Lines.OrderBy(l => l.Position).Select(line => new MovementLineResponse(
@@ -219,6 +257,7 @@ public sealed record MovementResponse(
             reverts,
             revert is null ? null : MovementRef.Of(revert.Id, revert.Type, revert.Status, revert.CreatedAt, revert.EffectiveAt, null),
             inventoryRun,
+            register,
             new MovementStamp(movement.CreatedAt, movement.CreatedByName),
             new MovementStamp(movement.LastChangedAt, movement.LastChangedByName),
             movement.FinalizedAt is { } finalizedAt ? new MovementStamp(finalizedAt, movement.FinalizedByName ?? string.Empty) : null,

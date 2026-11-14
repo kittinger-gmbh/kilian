@@ -759,7 +759,7 @@ components:
         inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }] }
     StockMovement:
       type: object
-      required: [id, type, status, reason, lines, created, lastChanged, effectiveAt, inventoryRun, etag]
+      required: [id, type, status, reason, lines, created, lastChanged, effectiveAt, inventoryRun, registerTransaction, etag]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/MovementType" }
@@ -786,10 +786,15 @@ components:
         finalized: { $ref: "#/components/schemas/MovementStamp" }
         effectiveAt: { type: [string, "null"], format: date-time, description: "The Stichzeitpunkt of an inventory booking (`Korrektur vom {effectiveAt}`); the finalize time otherwise; `null` for drafts" }
         inventoryRun: { oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }], description: "Set on the booking of an inventory run" }
+        registerTransaction:
+          oneOf:
+            - $ref: "#/components/schemas/RegisterTransactionLink"
+            - type: "null"
+          description: "Feature 010: the sale or cancellation a sale movement was written with; `null` for every other movement"
         etag: { type: string }
     StockMovementListItem:
       type: object
-      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, effectiveAt, inventoryRun]
+      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, effectiveAt, inventoryRun, registerTransaction]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/MovementType" }
@@ -815,6 +820,11 @@ components:
         inventoryRun:
           description: The run of an inventory booking (named by `effectiveAt`); `null` for every other movement
           oneOf: [{ $ref: "#/components/schemas/InventoryRunRef" }, { type: "null" }]
+        registerTransaction:
+          oneOf:
+            - $ref: "#/components/schemas/RegisterTransactionLink"
+            - type: "null"
+          description: "Feature 010: the register transaction of a sale movement; `null` otherwise"
         etag: { type: string }
     ArticleInput:
       type: object

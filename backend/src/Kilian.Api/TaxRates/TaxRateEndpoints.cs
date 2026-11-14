@@ -270,11 +270,11 @@ public static class TaxRateEndpoints
 
         var logger = loggers.CreateLogger(LogCategory);
 
-        // Reference counts: later features that refer to tax rates add their own count here (and their FK is the backstop).
-        var accounts = await CountAccounts(db, id, cancellationToken);
-        if (accounts > 0)
+        // Reference counts: accounts (003) and sale lines (010, FR-034); the foreign keys are the backstop.
+        var references = await CountDeleteReferences(db, id, cancellationToken);
+        if (references > 0)
         {
-            return InUse(logger, id, accounts);
+            return InUse(logger, id, references);
         }
 
         db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, HistoryEvent.Deleted, TaxRateHistory.Deleted(rate)));
@@ -292,9 +292,9 @@ public static class TaxRateEndpoints
         }
         catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
         {
-            // An account was created between the count and the delete.
+            // A reference (an account or a sale line) was created between the count and the delete.
             db.ChangeTracker.Clear();
-            var count = await CountAccounts(db, id, cancellationToken);
+            var count = await CountDeleteReferences(db, id, cancellationToken);
             if (count == 0)
             {
                 throw;
@@ -310,6 +310,11 @@ public static class TaxRateEndpoints
 
     private static Task<int> CountAccounts(KilianDbContext db, Guid taxRateId, CancellationToken cancellationToken) =>
         db.ProceedsAccounts.AsNoTracking().CountAsync(a => a.TaxRateId == taxRateId, cancellationToken);
+
+    /// <summary>What refuses the delete of a rate: the accounts using it and the sale lines (feature 010) that carry it.</summary>
+    private static async Task<int> CountDeleteReferences(KilianDbContext db, Guid taxRateId, CancellationToken cancellationToken) =>
+        await CountAccounts(db, taxRateId, cancellationToken)
+        + await db.RegisterSaleLines.AsNoTracking().CountAsync(l => l.TaxRateId == taxRateId, cancellationToken);
 
     private static HistoryEntry NewEntry(
         HttpContext context,

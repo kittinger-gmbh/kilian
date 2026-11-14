@@ -169,7 +169,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
-          description: Refused while finalized stock movements refer to the article (feature 005, `hasStockMovements`)
+          description: Refused while finalized stock movements refer to the article (feature 005, `hasStockMovements`; from 010 a sale movement is one of them, so a sold article answers this code too)
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/ArticleRefusal" }

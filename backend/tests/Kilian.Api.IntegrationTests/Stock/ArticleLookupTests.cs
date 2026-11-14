@@ -398,6 +398,24 @@ public sealed class ArticleLookupTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
     }
 
+    /// <summary>Feature 010 (research R9): a lookup answers the selling price (VK brutto) so a scan at the register needs one request.</summary>
+    [Fact]
+    public async Task LookupArticle_CarriesTheSellingPrice_ByEanAndByText()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var ean = ArticleApi.NewEan();
+        var word = "Kerzenhalter" + Guid.NewGuid().ToString("N")[..10];
+        var (article, _, _) = await _api.CreateArticle(admin, seed, word, ean);
+
+        var byEan = await Lookup(admin, $"input={ean}&vendorId={seed.VendorId}");
+        var byText = await Lookup(admin, $"input={word}&vendorId={seed.VendorId}");
+
+        Assert.Equal(10m, byEan.GetProperty("match").GetProperty("sellingPrice").GetDecimal());
+        var match = Assert.Single(byText.GetProperty("matches").EnumerateArray(), m => m.GetProperty("id").GetGuid() == article);
+        Assert.Equal(10m, match.GetProperty("sellingPrice").GetDecimal());
+    }
+
     [Fact]
     public async Task LocationId_AddsTheStockAtThatLocation()
     {

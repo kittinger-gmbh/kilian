@@ -11,7 +11,7 @@ info:
     `AccountKind`, `AccountRef`, `RegisterTransactionLink`): `ProceedsAccount` / `ProceedsAccountDetails` (+ `kind`;
     `taxRate` nullable), `ProceedsAccountInput` (`taxRateId` optional), `StockMovement` (+ `registerTransaction:
     RegisterTransactionLink | null`), `MovementRefusal` (+ `notRevertable`), `MasterDataRefusal` (+ `usedByRegisters`,
-    `hasRegisterTransactions`, `dayOpen`, `accountLocked`), `HistoryEntityType` (+ `register`).
+    `hasRegisterTransactions`, `dayOpen`, `accountLocked`), `HistoryEntityType` (+ `register`), `LookupArticle` (+ `sellingPrice`, 005 and 006).
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
     `LocationRef`, `ItemId`.

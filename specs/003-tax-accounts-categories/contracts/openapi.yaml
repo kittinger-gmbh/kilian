@@ -89,7 +89,7 @@ paths:
     delete:
       operationId: deleteTaxRate
       summary: Permanently delete a tax rate that no proceeds account uses
-      description: Permission `taxRates.manage`. Used → 409 `inUse` with `count`. Writes a `Deleted` entry.
+      description: Permission `taxRates.manage`. Used → 409 `inUse` with `count` (accounts using the rate and, from 010, sale lines that carry it). Writes a `Deleted` entry.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -678,7 +678,7 @@ components:
             code: { type: string, enum: [inUse, reactivationBlocked] }
             count:
               type: integer
-              description: "`inUse`: number of accounts using the tax rate, categories and (010) registers and sale lines using the account, or subcategories of the category"
+              description: "`inUse`: number of accounts using the tax rate and (010) sale lines carrying it; categories and (010) registers and sale lines using the account, or subcategories of the category"
             blockedBy:
               type: object
               description: "`reactivationBlocked`: the deactivated item that must be reactivated first"

@@ -893,7 +893,7 @@ public static class OpenApiExtensions
     private static void ShapeStockSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;
-        schemas["MovementType"] = EnumSchema(["delivery", "transfer", "correction"]);
+        schemas["MovementType"] = EnumSchema(["delivery", "transfer", "correction", "sale"]);
         schemas["MovementStatus"] = EnumSchema(["draft", "finalized"]);
         schemas["Quantity"] = new OpenApiSchema
         {
@@ -932,10 +932,11 @@ public static class OpenApiExtensions
             ("available", "Quantity"));
         Shape(
             "StockMovement",
-            ["id", "type", "status", "reason", "lines", "created", "lastChanged", "effectiveAt", "inventoryRun", "etag"],
+            ["id", "type", "status", "reason", "lines", "created", "lastChanged", "effectiveAt", "inventoryRun", "registerTransaction", "etag"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),
+            ("registerTransaction", "RegisterTransactionLink"),
             ("sourceLocation", "LocationRef"),
             ("destinationLocation", "LocationRef"),
             ("reverts", "MovementRef"),
@@ -946,10 +947,11 @@ public static class OpenApiExtensions
         // The list (research R11): a row and the two sections; the row's vendor, creator and revert are optional.
         Shape(
             "StockMovementListItem",
-            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity", "effectiveAt", "inventoryRun"],
+            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity", "effectiveAt", "inventoryRun", "registerTransaction"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),
+            ("registerTransaction", "RegisterTransactionLink"),
             ("totalQuantity", "Quantity"),
             ("revertedBy", "MovementRef"));
         Shape("StockMovementList", ["open", "finalized"]);
@@ -998,7 +1000,7 @@ public static class OpenApiExtensions
 
         Shape(
             "LookupArticle",
-            ["id", "name", "vendor", "isActive", "eans", "mainEan", "stockTotal"],
+            ["id", "name", "vendor", "isActive", "eans", "mainEan", "sellingPrice", "stockTotal"],
             ("stockTotal", "Quantity"),
             ("stockAtLocation", "Quantity"));
         // The movements of an article (feature 005, C8): every property is required, the change is a Quantity.
@@ -1027,7 +1029,7 @@ public static class OpenApiExtensions
                     Required = new HashSet<string> { "code" },
                     Properties = new Dictionary<string, IOpenApiSchema>
                     {
-                        ["code"] = EnumSchema(["notDraft", "notFinalized", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock", "directionNotAllowed", "vendorMismatch", "headerLocked", "articleInactive"]),
+                        ["code"] = EnumSchema(["notDraft", "notFinalized", "notRevertable", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock", "directionNotAllowed", "vendorMismatch", "headerLocked", "articleInactive"]),
                         ["fields"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                         ["lineIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },
                         ["locationIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },

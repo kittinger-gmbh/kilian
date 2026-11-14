@@ -9855,6 +9855,7 @@
           "isActive",
           "eans",
           "mainEan",
+          "sellingPrice",
           "stockTotal"
         ],
         "type": "object",
@@ -9892,6 +9893,15 @@
               "null",
               "string"
             ]
+          },
+          "sellingPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           },
           "stockTotal": {
             "$ref": "#/components/schemas/Quantity"
@@ -10122,6 +10132,7 @@
                 "enum": [
                   "notDraft",
                   "notFinalized",
+                  "notRevertable",
                   "alreadyReverted",
                   "noLines",
                   "incomplete",
@@ -10226,7 +10237,8 @@
         "enum": [
           "delivery",
           "transfer",
-          "correction"
+          "correction",
+          "sale"
         ],
         "type": "string"
       },
@@ -10868,6 +10880,40 @@
           }
         }
       },
+      "RegisterTransactionLink": {
+        "required": [
+          "registerId",
+          "registerName",
+          "transactionId",
+          "number",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "registerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "registerName": {
+            "type": "string"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
       "RevaluationArticle": {
         "required": [
           "id",
@@ -11210,6 +11256,7 @@
           "lastChanged",
           "effectiveAt",
           "inventoryRun",
+          "registerTransaction",
           "etag"
         ],
         "type": "object",
@@ -11273,6 +11320,9 @@
                 "$ref": "#/components/schemas/InventoryRunRef"
               }
             ]
+          },
+          "registerTransaction": {
+            "$ref": "#/components/schemas/RegisterTransactionLink"
           },
           "created": {
             "$ref": "#/components/schemas/MovementStamp"
@@ -11641,7 +11691,8 @@
           "destinations",
           "totalQuantity",
           "effectiveAt",
-          "inventoryRun"
+          "inventoryRun",
+          "registerTransaction"
         ],
         "type": "object",
         "properties": {
@@ -11710,6 +11761,9 @@
                 "$ref": "#/components/schemas/InventoryRunRef"
               }
             ]
+          },
+          "registerTransaction": {
+            "$ref": "#/components/schemas/RegisterTransactionLink"
           },
           "etag": {
             "type": "string"

@@ -7,7 +7,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 
 /// <summary>
 /// A recorded sale keeps what it refers to (FR-034, FR-030c, FR-030f, research R8): deleting an article, tax rate or account that a sale line
-/// refers to is refused with <c>inUse</c>; the sale movement appears in the movement list with its type and a link to the transaction; a
+/// refers to is refused with <c>inUse</c> (an article: <c>hasStockMovements</c>, as a finalized movement refers to it); the sale movement appears in the movement list with its type and a link to the transaction; a
 /// sale movement cannot be reverted (<c>notRevertable</c>); its <c>EffectiveAt</c> is the time of the recording, so the inventory (007)
 /// counts it like any other movement. Written before the sale endpoints and the guards exist (T065–T067): all cases are red.
 /// </summary>
@@ -47,14 +47,15 @@ public sealed class SaleReferenceTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task DeleteArticle_ReferencedBySale_IsRefused_WithInUse()
+    public async Task DeleteArticle_ReferencedBySale_IsRefused_WithHasStockMovements()
     {
         var (_, candle, _) = await RecordSaleAsync();
 
         var response = await DeleteAsync($"/api/articles/{candle}");
 
+        // Contract 004/005 (ArticleRefusal): a finalized movement refers to the article; the sale movement is one of them.
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("inUse", (await ArticleApi.ReadJson(response)).GetProperty("code").GetString());
+        Assert.Equal("hasStockMovements", (await ArticleApi.ReadJson(response)).GetProperty("code").GetString());
     }
 
     [Fact]
