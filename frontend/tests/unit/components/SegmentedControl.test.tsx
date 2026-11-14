@@ -141,6 +141,28 @@ describe("SegmentedControl", () => {
     expect(radio("Nur Differenzen anzeigen").getAttribute("tabindex")).toBe("0");
   });
 
+  it("disabled: segments are inert, the group is marked disabled and onChange never fires", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SegmentedControl
+        label="Anzeige"
+        options={options}
+        value="all"
+        onChange={onChange}
+        disabled
+      />,
+    );
+
+    expect(screen.getByRole("radiogroup").getAttribute("aria-disabled")).toBe("true");
+    expect((radio("Nur Differenzen anzeigen") as HTMLButtonElement).disabled).toBe(true);
+    expect(radio("Alle anzeigen").getAttribute("aria-checked")).toBe("true");
+    await user.click(radio("Nur Differenzen anzeigen"));
+    await user.tab();
+    expect(document.activeElement === radio("Alle anzeigen")).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("has no axe violations", async () => {
     const { container } = render(<Harness />);
     expect((await axe(container)).violations).toEqual([]);

@@ -41,7 +41,7 @@ async function typeOnPad(user: ReturnType<typeof userEvent.setup>, keys: string[
 describe("DiscountDialog", () => {
   it("opens as Rabatt auf Verkauf with the segmented choice Betrag or Prozent", () => {
     renderDialog();
-    expect(screen.getByRole("alertdialog", { name: "Rabatt auf Verkauf" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Rabatt auf Verkauf" })).toBeTruthy();
     const group = screen.getByRole("radiogroup");
     expect(within(group).getByRole("radio", { name: "Betrag" })).toBeTruthy();
     expect(within(group).getByRole("radio", { name: "Prozent" })).toBeTruthy();

@@ -4,6 +4,8 @@ import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
 import type { TransactionDiscount } from "./basketReducer";
 import { percentDiscountCents } from "./posMath";
+import { SegmentedControl } from "../../components/SegmentedControl";
+import formStyles from "../../components/FormDialog.module.css";
 import styles from "./DiscountDialog.module.css";
 
 /** The transaction discount dialog (ui-routes.md "Transaction discount dialog", FR-020). */
@@ -162,8 +164,7 @@ export function DiscountDialog({
     <>
       <dialog
         ref={dialogRef}
-        role="alertdialog"
-        className={styles.dialog}
+        className={formStyles.dialog}
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onCancel={(event) => {
@@ -178,32 +179,17 @@ export function DiscountDialog({
       >
         {open && (
           <>
-            <h2 id={titleId} className={styles.title}>
+            <h2 id={titleId} className={formStyles.title}>
               {t("pos.discount.title")}
             </h2>
             {hasReturns && <p className={styles.hint}>{t("pos.discount.withReturns")}</p>}
-            <div role="radiogroup" aria-label={t("pos.discount.title")} className={styles.group}>
-              {modes.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={item.value === mode}
-                  tabIndex={item.value === mode ? 0 : -1}
-                  disabled={hasReturns}
-                  className={styles.segment}
-                  onClick={() => choose(item.value)}
-                  onKeyDown={(event) => {
-                    if (event.key.startsWith("Arrow")) {
-                      event.preventDefault();
-                      choose(item.value === "amount" ? "percent" : "amount");
-                    }
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label={t("pos.discount.title")}
+              options={modes}
+              value={mode}
+              onChange={choose}
+              disabled={hasReturns}
+            />
             <button
               ref={valueRef}
               type="button"
@@ -214,7 +200,7 @@ export function DiscountDialog({
               {t("pos.discount.value", { mode: modeLabel, value: shownValue })}
             </button>
             {error && (
-              <p role="alert" className={styles.error}>
+              <p role="alert" className={formStyles.error}>
                 {error}
               </p>
             )}
@@ -234,7 +220,7 @@ export function DiscountDialog({
                 <dd>{euros(subtotalCents - discountCents)}</dd>
               </div>
             </dl>
-            <div className={styles.actions}>
+            <div className={formStyles.actions}>
               <button type="button" onClick={onClose}>
                 {t("common.cancel")}
               </button>
@@ -245,7 +231,7 @@ export function DiscountDialog({
               )}
               <button
                 type="button"
-                className={styles.primary}
+                className={formStyles.primary}
                 disabled={!valid || hasReturns}
                 onClick={apply}
               >

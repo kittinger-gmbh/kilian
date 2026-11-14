@@ -7,6 +7,8 @@ interface SegmentedControlProps<T extends string | number> {
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  /** All segments are inert (not focusable, no selection); the checked one stays visible. */
+  disabled?: boolean;
 }
 
 /**
@@ -19,6 +21,7 @@ export function SegmentedControl<T extends string | number>({
   options,
   value,
   onChange,
+  disabled = false,
 }: SegmentedControlProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -62,7 +65,12 @@ export function SegmentedControl<T extends string | number>({
       <span className={styles.caption} aria-hidden="true">
         {label}
       </span>
-      <div role="radiogroup" aria-label={label} className={styles.group}>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        aria-disabled={disabled || undefined}
+        className={styles.group}
+      >
         {options.map((option, index) => {
           const checked = index === checkedIndex;
           return (
@@ -74,6 +82,7 @@ export function SegmentedControl<T extends string | number>({
               type="button"
               role="radio"
               aria-checked={checked}
+              disabled={disabled}
               tabIndex={index === tabbable ? 0 : -1}
               className={styles.segment}
               onClick={() => select(index)}
