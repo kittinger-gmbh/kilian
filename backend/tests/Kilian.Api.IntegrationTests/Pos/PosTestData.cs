@@ -126,10 +126,13 @@ public static class PosTestData
         TransactionKind kind = TransactionKind.Sale) =>
         ExecuteInsertAsync(
             factory,
-            "INSERT INTO RegisterTransactions (Id, RegisterId, Number, Kind, DayId, RecordedAt, RecordedById, RecordedByName, Amount, " +
-            "BalanceAfter, Subtotal, Total, TurnoverAfter, PaymentMethod, CancelsTransactionId) " +
-            "VALUES (@id, @r, @n, @k, @d, SYSDATETIMEOFFSET(), @by, 'Test', @amount, ABS(@amount), @amount, @amount, @amount, " +
-            "CASE WHEN @k = 1 THEN 1 ELSE NULL END, @cancels)",
+            kind is TransactionKind.Deposit or TransactionKind.Withdrawal
+                ? "INSERT INTO RegisterTransactions (Id, RegisterId, Number, Kind, DayId, RecordedAt, RecordedById, RecordedByName, Amount, BalanceAfter, Reason) " +
+                  "VALUES (@id, @r, @n, @k, @d, SYSDATETIMEOFFSET(), @by, 'Test', CASE WHEN @k = 3 THEN ABS(@amount) ELSE -ABS(@amount) END, ABS(@amount), 'Test')"
+                : "INSERT INTO RegisterTransactions (Id, RegisterId, Number, Kind, DayId, RecordedAt, RecordedById, RecordedByName, Amount, " +
+                  "BalanceAfter, Subtotal, Total, TurnoverAfter, PaymentMethod, CancelsTransactionId) " +
+                  "VALUES (@id, @r, @n, @k, @d, SYSDATETIMEOFFSET(), @by, 'Test', @amount, ABS(@amount), @amount, @amount, @amount, " +
+                  "CASE WHEN @k = 1 THEN 1 ELSE NULL END, @cancels)",
             ("@id", Guid.NewGuid()), ("@r", registerId), ("@n", number), ("@k", (byte)kind), ("@d", dayId), ("@by", Guid.NewGuid()),
             ("@amount", total), ("@cancels", (object?)cancels ?? DBNull.Value));
 

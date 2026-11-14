@@ -106,13 +106,13 @@ public sealed class CancelSaleTests : IClassFixture<KilianFactory>
             Assert.Equal(original.TaxRateId, cancel.TaxRateId);
             Assert.Equal(original.AccountId, cancel.AccountId);
             Assert.Equal(-original.Count, cancel.Count);
-            Assert.Equal(-original.LineDiscount, cancel.LineDiscount);
+            Assert.Equal(original.LineDiscount, cancel.LineDiscount);
             Assert.Equal(-original.DistributedDiscount, cancel.DistributedDiscount);
             Assert.Equal(-original.LineTotal, cancel.LineTotal);
         }
 
-        // Quickstart numbers: A 7,20 € gross and −1,00 € line discount become −7,20 € and −1,00 €; B 9,00 € becomes −9,00 €.
-        Assert.Equal((-7.20m, -1.00m, -0.80m), (negated[0].LineTotal, negated[0].LineDiscount, negated[0].DistributedDiscount));
+        // Quickstart numbers: A 7,20 € gross becomes −7,20 € while the line discount stays +1,00 € (positive, sign follows the count); B 9,00 € becomes −9,00 €.
+        Assert.Equal((-7.20m, 1.00m, -0.80m), (negated[0].LineTotal, negated[0].LineDiscount, negated[0].DistributedDiscount));
         Assert.Equal(-9.00m, negated[1].LineTotal);
     }
 

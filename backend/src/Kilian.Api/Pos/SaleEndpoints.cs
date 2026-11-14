@@ -18,6 +18,7 @@ public static partial class SaleEndpoints
     private const string ProblemJson = "application/problem+json";
     private const string LoggerName = "Kilian.Api.Pos";
     private const int MaxBodyBytes = 64 * 1024;
+    private const int MaxCancelBodyBytes = 4 * 1024;
 
     public static IEndpointRouteBuilder MapPos(this IEndpointRouteBuilder endpoints)
     {
@@ -47,6 +48,19 @@ public static partial class SaleEndpoints
             .RequireAuthorization(Permissions.PosSell)
             .RequireAuthorization(Permissions.RegistersView);
 
+        group.MapPost("/{id:guid}/transactions/{transactionId:guid}/cancel", CancelSale)
+            .WithName("cancelSale")
+            .WithSummary("Record the cancellation (Storno) of a sale (idempotent by body id)")
+            .Produces<RegisterTransactionDetails>(StatusCodes.Status201Created)
+            .Produces<RegisterTransactionDetails>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxCancelBodyBytes))
+            .RequireAuthorization(Permissions.PosSell);
+
+        CashMovementEndpoints.Map(group);
         OverviewEndpoints.Map(group);
         DayClosingEndpoints.Map(group);
 
@@ -98,6 +112,46 @@ public static partial class SaleEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var outcome = await SaleRecorder.RecordAsync(id, input, actor, db, clock, time, logger, cancellationToken);
+        if (outcome.Refusal is { } refusal)
+        {
+            return refusal;
+        }
+
+        var details = await RegisterTransactionDetails.LoadAsync(db, id, outcome.TransactionId!.Value, cancellationToken);
+        return outcome.Created
+            ? Results.Created($"/api/pos/registers/{id}/transactions/{details!.Id}", details)
+            : Results.Ok(details);
+    }
+
+    private static async Task<IResult> CancelSale(
+        Guid id,
+        Guid transactionId,
+        HttpContext context,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        if (!Guid.TryParse(JsonBody.GetString(root, "id"), out var cancellationId) || cancellationId == Guid.Empty)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["required"] });
+        }
+
+        var logger = loggers.CreateLogger(LoggerName);
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken);
         if (outcome.Refusal is { } refusal)
         {
             return refusal;

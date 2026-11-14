@@ -79,7 +79,6 @@ public static class DayClosingEndpoints
             .WithName("listDayClosings")
             .WithSummary("The closings of the register, newest first")
             .Produces<DayClosingPageResponse>()
-            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)

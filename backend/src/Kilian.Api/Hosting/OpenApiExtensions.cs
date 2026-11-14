@@ -732,6 +732,29 @@ public static class OpenApiExtensions
                     };
                 }
 
+                if (operation.OperationId == "cancelSale")
+                {
+                    operation.RequestBody = new OpenApiRequestBody
+                    {
+                        Required = true,
+                        Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/json"] = new()
+                            {
+                                Schema = new OpenApiSchema
+                                {
+                                    Type = JsonSchemaType.Object,
+                                    Required = new HashSet<string> { "id" },
+                                    Properties = new Dictionary<string, IOpenApiSchema>
+                                    {
+                                        ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid", Description = "Client-generated id of the cancellation" },
+                                    },
+                                },
+                            },
+                        },
+                    };
+                }
+
                 if (operation.OperationId == "bookInventoryRun")
                 {
                     operation.RequestBody = new OpenApiRequestBody
@@ -1005,7 +1028,7 @@ public static class OpenApiExtensions
 
         foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
         {
-            if (operation.OperationId is "recordSale" or "closeDay" or "reopenDay"
+            if (operation.OperationId is "recordSale" or "closeDay" or "reopenDay" or "cancelSale" or "recordCashMovement"
                 && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
             {
                 conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
