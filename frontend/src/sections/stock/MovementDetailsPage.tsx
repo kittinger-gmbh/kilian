@@ -45,9 +45,12 @@ const namesOf = (locations: readonly LocationRef[] | null | undefined) =>
  * "Korrektur vom {effectiveAt}" by its effective time (feature 007, `movementRefName`).
  */
 export function movementTitle(movement: StockMovement): string {
+  // A sale is named by its booking time: it is created and finalized in one step at the register (feature 010).
+  const createdAt =
+    movement.type === "sale" && movement.finalized ? movement.finalized.at : movement.created.at;
   return movementRefName({
     type: movement.type,
-    createdAt: movement.created.at,
+    createdAt,
     effectiveAt: movement.effectiveAt,
     inventoryRun: movement.inventoryRun,
   });
@@ -149,7 +152,9 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
   const [printingAll, setPrintingAll] = useState(false);
   const printHintId = useId();
   const dismiss = useCallback(() => setMessage(null), []);
-  const canRevert = hasPermission("stockMovements.edit") && !movement.revertedBy;
+  // A sale is reversed at the register (a Storno there), never as a stock movement (feature 010).
+  const canRevert =
+    hasPermission("stockMovements.edit") && !movement.revertedBy && movement.type !== "sale";
   // FR-021a: a finalized delivery (also after revert) offers the bulk print; transfers and corrections never do.
   const canPrintAll =
     movement.type === "delivery" &&
@@ -334,6 +339,24 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
           ) : (
             t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })
           )}
+        </p>
+      )}
+
+      {movement.registerTransaction && (
+        <p>
+          <Link
+            to={`/kassa/${encodeURIComponent(movement.registerTransaction.registerId)}/buchungen/${encodeURIComponent(movement.registerTransaction.transactionId)}`}
+            className={styles.link}
+          >
+            {movement.registerTransaction.kind === "cancellation"
+              ? t("stock.details.fromCancellation", {
+                  number: movement.registerTransaction.number,
+                })
+              : t("stock.details.fromSale", {
+                  number: movement.registerTransaction.number,
+                  register: movement.registerTransaction.registerName,
+                })}
+          </Link>
         </p>
       )}
 

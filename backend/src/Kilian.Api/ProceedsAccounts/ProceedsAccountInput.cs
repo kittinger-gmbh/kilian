@@ -4,9 +4,14 @@ using Kilian.Api.Hosting;
 
 namespace Kilian.Api.ProceedsAccounts;
 
-/// <summary>Request body for creating a proceeds account. Validation returns error codes, not prose.</summary>
+/// <summary>
+/// Request body for creating an account: a proceeds account (4000 to 4999, tax rate required) or an asset account (2000 to 2999, no tax
+/// rate). Validation returns error codes, not prose.
+/// </summary>
 public sealed record ProceedsAccountInput(decimal? AccountNumber, string? Name, Guid? TaxRateId)
 {
+    public const int MinAssetNumber = 2000;
+    public const int MaxAssetNumber = 2999;
     public const int MinNumber = 4000;
     public const int MaxNumber = 4999;
 
@@ -39,7 +44,13 @@ public sealed record ProceedsAccountInput(decimal? AccountNumber, string? Name, 
             errors["name"] = [nameError];
         }
 
-        if (TaxRateId is null)
+        // The tax rate rule depends on the kind: asset numbers take none, every other number (also a missing or invalid one) needs one.
+        var isAsset = AccountNumber is >= MinAssetNumber and <= MaxAssetNumber;
+        if (isAsset && TaxRateId is not null)
+        {
+            errors["taxRateId"] = ["notAllowed"];
+        }
+        else if (!isAsset && TaxRateId is null)
         {
             errors["taxRateId"] = ["required"];
         }
@@ -70,8 +81,8 @@ public sealed record ProceedsAccountInput(decimal? AccountNumber, string? Name, 
             return "required";
         }
 
-        // A value outside the range is reported as such even when it also has a fraction.
-        if (value is < MinNumber or > MaxNumber)
+        // A value outside both ranges is reported as such even when it also has a fraction.
+        if (value is < MinAssetNumber or > MaxAssetNumber and < MinNumber or > MaxNumber)
         {
             return "outOfRange";
         }

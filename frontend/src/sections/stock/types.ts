@@ -11,6 +11,8 @@ export type FixedKind = components["schemas"]["FixedKind"];
 export type LookupArticle = components["schemas"]["LookupArticle"];
 export type ArticleLookupResult = components["schemas"]["ArticleLookupResult"];
 export type MovementType = components["schemas"]["MovementType"];
+/** The types the stock editor books (drafts); `sale` movements come from the point of sale and are never drafts. */
+export type EditableMovementType = Exclude<MovementType, "sale">;
 export type MovementStatus = components["schemas"]["MovementStatus"];
 export type MovementStamp = components["schemas"]["MovementStamp"];
 export type MovementRef = components["schemas"]["MovementRef"];
@@ -26,6 +28,8 @@ export type StockMovementCreate = components["schemas"]["StockMovementCreate"];
 export type StockMovementDocument = components["schemas"]["StockMovementDocument"];
 export type StockMovementListItem = components["schemas"]["StockMovementListItem"];
 export type StockMovementList = components["schemas"]["StockMovementList"];
+/** The register transaction of a sale movement (feature 010); null for every other movement (`StockMovement.registerTransaction`). */
+export type RegisterTransactionLink = components["schemas"]["RegisterTransactionLink"];
 /** One line of a save body (`StockMovementDocument["lines"]`). */
 export type StockMovementDocumentLine = StockMovementDocument["lines"][number];
 export type MovementRefusal = components["schemas"]["MovementRefusal"];

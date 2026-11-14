@@ -39,6 +39,7 @@ interface Rate {
 interface Account {
   id: string;
   accountNumber: number;
+  kind: "asset" | "proceeds";
   name: string;
   taxRate: { id: string; percentage: number; isActive: boolean };
   isActive: boolean;
@@ -77,6 +78,7 @@ const makeAccount = (
 ): Account => ({
   id,
   accountNumber,
+  kind: "proceeds",
   name,
   taxRate: { id: taxRate.id, percentage: taxRate.percentage, isActive: taxRate.isActive },
   isActive,
@@ -284,6 +286,7 @@ describe("ProceedsAccountsPage (US2)", () => {
     ).toBeTruthy();
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       t("proceedsAccounts.column.account"),
+      t("accounts.col.type"),
       t("proceedsAccounts.column.taxRate"),
       t("proceedsAccounts.column.categories"),
       t("common.column.actions"),
@@ -291,11 +294,12 @@ describe("ProceedsAccountsPage (US2)", () => {
     const r = row(4020);
     const link = within(r).getByRole("link");
     expect(link.textContent).toBe("4020 – Erlöse 20 %");
-    expect(link.getAttribute("href")).toBe("/admin/erloeskonten/a2");
+    expect(link.getAttribute("href")).toBe("/admin/konten/a2");
     const cells = within(r).getAllByRole("cell");
-    expect(cells[0]!.textContent).toBe(pct("20"));
-    expect(cells[1]!.textContent).toBe("3");
-    expect(cells[1]!.className).toMatch(/numeric/);
+    expect(cells[0]!.textContent).toBe(t("accounts.type.proceeds"));
+    expect(cells[1]!.textContent).toBe(pct("20"));
+    expect(cells[2]!.textContent).toBe("3");
+    expect(cells[2]!.className).toMatch(/numeric/);
     // Sorted by number as delivered; the deactivated account is hidden.
     expect(screen.queryByRole("link", { name: /4030/ })).toBeNull();
   });
@@ -310,7 +314,7 @@ describe("ProceedsAccountsPage (US2)", () => {
     renderPage();
     await userEvent.click(await toggle());
     const r = await screen.findByRole("row", { name: /^4030 –/ });
-    const rateCell = within(r).getAllByRole("cell")[0]!;
+    const rateCell = within(r).getAllByRole("cell")[1]!;
     expect(rateCell.textContent).toContain(pct("13"));
     expect(within(rateCell).getByText(t("common.status.inactive"))).toBeTruthy();
     // The account itself is deactivated too: one badge in the name cell.
@@ -340,17 +344,17 @@ describe("ProceedsAccountsPage (US2)", () => {
     expect(await screen.findByText(t("proceedsAccounts.noResults"))).toBeTruthy();
   });
 
-  it("disables adding without an active tax rate and explains it with a link", async () => {
+  it("keeps adding possible without an active tax rate; a proceeds number then explains the missing rate", async () => {
     rates = rates.map((r) => ({ ...r, isActive: false }));
     renderPage();
     const add = await addButton();
-    await waitFor(() => expect(add.getAttribute("aria-disabled")).toBe("true"));
-    expect(add.getAttribute("title")).toBe(t("proceedsAccounts.needTaxRate"));
-    expect(screen.getAllByText(t("proceedsAccounts.needTaxRate")).length).toBeGreaterThan(0);
-    const link = screen.getByRole("link", { name: t("proceedsAccounts.toTaxRates") });
-    expect(link.getAttribute("href")).toBe("/admin/steuersaetze");
+    await screen.findByRole("table");
+    expect(add.getAttribute("aria-disabled")).toBeNull();
     await userEvent.click(add);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.type(numberField(), "4040");
+    const link = await screen.findByRole("link", { name: t("proceedsAccounts.toTaxRates") });
+    expect(link.getAttribute("href")).toBe("/admin/steuersaetze");
+    expect(screen.getByText(t("proceedsAccounts.needTaxRate"))).toBeTruthy();
   });
 
   it("does not show the hint while an active tax rate exists", async () => {
@@ -366,6 +370,9 @@ describe("ProceedsAccountsPage (US2)", () => {
       renderPage();
       await userEvent.click(await addButton());
       expect(document.activeElement).toBe(numberField());
+      // The tax rate select appears for a proceeds number only.
+      expect(screen.queryByRole("combobox", { name: /^Steuersatz/ })).toBeNull();
+      await userEvent.type(numberField(), "4040");
       await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
       const options = (await optionTextsOf(rateField())).map(normalise);
       expect(options).toEqual(["20 %", "10 %", "7,5 %"]);
@@ -382,7 +389,10 @@ describe("ProceedsAccountsPage (US2)", () => {
         await fillAdd(input, "Neu");
         await save();
         expect(numberField().getAttribute("aria-invalid")).toBe("true");
-        expect(description(numberField())).toContain(t("proceedsAccounts.error.number"));
+        // Four digits outside both ranges name the ranges; anything else the format.
+        expect(description(numberField())).toContain(
+          t(/^\d{4}$/.test(input) ? "accounts.range" : "proceedsAccounts.error.number"),
+        );
         expect((numberField() as HTMLInputElement).value).toBe(input);
         expect(document.activeElement).toBe(numberField());
         expect(calls("POST")).toHaveLength(0);
@@ -671,6 +681,7 @@ describe("ProceedsAccountsPage (US2)", () => {
     expect((await axe(container)).violations).toEqual([]);
 
     await userEvent.click(await addButton());
+    await userEvent.type(numberField(), "4040");
     await waitFor(async () => expect((await optionTextsOf(rateField())).length).toBe(3));
     expect((await axe(container)).violations).toEqual([]);
     await userEvent.click(within(addDialog()).getByRole("button", { name: t("common.cancel") }));

@@ -23,6 +23,7 @@ public sealed record StockMovementListItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? RevertedBy,
     DateTimeOffset? EffectiveAt,
     InventoryRunRef? InventoryRun,
+    RegisterTransactionLink? RegisterTransaction,
     string Etag);
 
 /// <summary>The finalized section of the list: one page of at most 50 movements (<see cref="PageCount"/> is at least 1).</summary>
@@ -130,10 +131,10 @@ public static class MovementPage
         }
 
         // Each location filter is an IN over a union of small, index-backed id sets (not an OR of correlated EXISTS over all movements).
-        // Only corrections have lines with a location, and only deliveries have StockMovementLocations.
+        // Only corrections have lines with a location, and only deliveries have StockMovementLocations. A sale decreases stock at its register's location.
         if (criteria.FromLocationId is { } fromId)
         {
-            var ids = db.StockMovements.Where(m => m.Type == MovementType.Transfer && m.SourceLocationId == fromId).Select(m => m.Id)
+            var ids = db.StockMovements.Where(m => (m.Type == MovementType.Transfer || m.Type == MovementType.Sale) && m.SourceLocationId == fromId).Select(m => m.Id)
                 .Concat(db.StockMovementLines.Where(l => l.LocationId == fromId && l.Quantity < 0).Select(l => l.MovementId));
             query = query.Where(m => ids.Contains(m.Id));
         }
@@ -218,6 +219,7 @@ public static class MovementPage
             .ToDictionaryAsync(r => r.Id, r => new ReasonRef(r.Id, r.Name, MovementReasonResponse.FixedKindName(r.FixedKind)), cancellationToken);
 
         var inventoryRuns = await InventoryRunRef.LoadAsync(db, movements.Select(m => m.InventoryRunId), cancellationToken);
+        var registers = await RegisterTransactionLink.LoadAsync(db, ids, cancellationToken);
 
         var rows = new List<StockMovementListItem>(movements.Count);
         foreach (var movement in movements)
@@ -230,6 +232,13 @@ public static class MovementPage
                 case MovementType.Delivery:
                     destinations = deliveryLocations.Where(l => l.MovementId == id).OrderBy(l => l.Position)
                         .Select(l => locations[l.LocationId]).ToList();
+                    break;
+                case MovementType.Sale:
+                    if (movement.SourceLocationId is { } register)
+                    {
+                        sources.Add(locations[register]);
+                    }
+
                     break;
                 case MovementType.Transfer:
                     if (movement.SourceLocationId is { } source)
@@ -255,7 +264,7 @@ public static class MovementPage
             var total = movement.Type switch
             {
                 MovementType.Delivery => counts.GetValueOrDefault(id),
-                MovementType.Transfer => lineTotals.GetValueOrDefault(id).Plain,
+                MovementType.Transfer or MovementType.Sale => lineTotals.GetValueOrDefault(id).Plain,
                 _ => lineTotals.GetValueOrDefault(id).Absolute,
             };
             var isDraft = movement.Status == MovementStatus.Draft;
@@ -274,6 +283,7 @@ public static class MovementPage
                 reverts.GetValueOrDefault(id),
                 movement.EffectiveAt,
                 movement.InventoryRunId is { } runId ? inventoryRuns.GetValueOrDefault(runId) : null,
+                registers.GetValueOrDefault(id),
                 ETags.Format(movement.RowVersion)));
         }
 

@@ -105,6 +105,17 @@ function toStringArray(value: unknown): string[] | undefined {
     : undefined;
 }
 
+/** A transaction named by a refusal (409 `alreadyCancelled`): the cancellation's id and number. */
+function toTransactionRef(value: unknown): { id: string; number: number } | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const ref = value as { id?: unknown; number?: unknown };
+  return typeof ref.id === "string" && typeof ref.number === "number"
+    ? { id: ref.id, number: ref.number }
+    : undefined;
+}
+
 function toMovementRef(value: unknown): MovementRef | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
@@ -215,6 +226,16 @@ export class ConflictError extends ApiError {
   readonly articleId?: string;
   /** For `stockChanged` and `insufficientStock`: the lines with their stock figures. */
   readonly lines?: StockConflictLine[];
+  /** For the register refusals `dayClosed` and `dayNotClosed`: the business day (yyyy-MM-dd). */
+  readonly date?: string;
+  /** For `insufficientCash`: the cash in the register (euros). */
+  readonly available?: number;
+  /** For `locationInactive` (cancellation): the name of the deactivated stock location. */
+  readonly location?: string;
+  /** For `alreadyCancelled`: the cancellation that exists (its id and number). */
+  readonly cancellation?: { id: string; number: number };
+  /** For `usedByRegisters` (stock location deactivation): the names of the active registers on the location. */
+  readonly names?: string[];
 
   constructor(
     detail: {
@@ -238,6 +259,11 @@ export class ConflictError extends ApiError {
       closableFrom?: string;
       preview?: BookingPreview;
       input?: string;
+      date?: string;
+      available?: number;
+      location?: string;
+      cancellation?: { id: string; number: number };
+      names?: string[];
     },
     traceId?: string,
   ) {
@@ -261,6 +287,11 @@ export class ConflictError extends ApiError {
     this.closableFrom = detail.closableFrom;
     this.preview = detail.preview;
     this.input = detail.input;
+    this.date = detail.date;
+    this.available = detail.available;
+    this.location = detail.location;
+    this.cancellation = detail.cancellation;
+    this.names = detail.names;
   }
 }
 
@@ -442,6 +473,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         closableFrom?: unknown;
         preview?: unknown;
         input?: unknown;
+        date?: unknown;
+        available?: unknown;
+        location?: unknown;
+        cancellation?: unknown;
+        names?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -481,6 +517,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             movement: toMovementRef(problem.movement),
             lines: toStockConflictLines(problem.lines),
             articleId: typeof problem.articleId === "string" ? problem.articleId : undefined,
+            date: typeof problem.date === "string" ? problem.date : undefined,
+            available: typeof problem.available === "number" ? problem.available : undefined,
+            location: typeof problem.location === "string" ? problem.location : undefined,
+            cancellation: toTransactionRef(problem.cancellation),
+            names: toStringArray(problem.names),
           },
           traceId,
         );

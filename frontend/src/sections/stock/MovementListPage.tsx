@@ -22,13 +22,7 @@ import {
   type MovementChange,
   type MovementCriteria,
 } from "./useMovementList";
-import type {
-  LocationRef,
-  MovementReason,
-  MovementType,
-  StockMovementListItem,
-  VendorRef,
-} from "./types";
+import type { LocationRef, MovementReason, StockMovementListItem, VendorRef } from "./types";
 import styles from "./MovementListPage.module.css";
 
 type Option = { id: string; name: string; isActive: boolean };
@@ -96,6 +90,7 @@ function useFilterControls(
       { value: "delivery", label: t("stock.type.delivery") },
       { value: "transfer", label: t("stock.type.transfer") },
       { value: "correction", label: t("stock.type.correction") },
+      { value: "sale", label: t("stock.type.sale") },
     ],
     [],
   );
@@ -313,7 +308,7 @@ function MovementRow({ item, open }: { item: StockMovementListItem; open: boolea
         {item.revertedBy && <span className={styles.reverted}> {t("stock.list.reverted")}</span>}
       </td>
       <td className={tableStyles.labelled} data-label={t("stock.list.column.type")}>
-        {t(`stock.type.${item.type as MovementType}`)}
+        {t(`stock.type.${item.type}`)}
       </td>
       <td className={tableStyles.labelled} data-label={t("stock.list.column.from")}>
         {from}

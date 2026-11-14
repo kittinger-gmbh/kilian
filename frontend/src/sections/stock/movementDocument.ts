@@ -2,8 +2,8 @@ import { parseDecimal } from "../../components/decimal";
 import { t, type MessageKey } from "../../i18n/de";
 import type {
   LineArticle,
+  EditableMovementType,
   MovementReason,
-  MovementType,
   StockMovement,
   StockMovementDocument,
   StockMovementDocumentLine,
@@ -39,7 +39,7 @@ export interface EditorLine {
 
 /** The whole editor state: the header of every type (unused fields stay empty) and the lines. */
 export interface EditorState {
-  type: MovementType;
+  type: EditableMovementType;
   /** Correction: the chosen reason. */
   reasonId: string;
   /** Delivery. */
@@ -66,7 +66,7 @@ export type HeaderPatch = Partial<
   >
 >;
 
-export function emptyState(type: MovementType): EditorState {
+export function emptyState(type: EditableMovementType): EditorState {
   return {
     type,
     reasonId: "",
@@ -116,7 +116,8 @@ export function newLine(
 /** The editor state of a stored movement. */
 export function toEditorState(movement: StockMovement): EditorState {
   return {
-    type: movement.type,
+    // A sale is finalized at once and never opened in the editor, so its type is one of the editable ones.
+    type: movement.type as EditableMovementType,
     reasonId: movement.reason?.id ?? "",
     vendorId: movement.vendor?.id ?? "",
     locationIds: (movement.locations ?? []).map((location) => location.id),

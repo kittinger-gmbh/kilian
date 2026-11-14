@@ -14,7 +14,13 @@ import { at, json, notFound, plainUser, renderAt, text } from "../detailsTestUti
 
 const parentId = "00000000-0000-0000-0000-0000000000c1";
 const childId = "00000000-0000-0000-0000-0000000000c2";
-const proceedsAccount = { id: "a-1", accountNumber: 4020, name: "Erlöse 20 %", isActive: true };
+const proceedsAccount = {
+  id: "a-1",
+  accountNumber: 4020,
+  kind: "proceeds",
+  name: "Erlöse 20 %",
+  isActive: true,
+};
 const stamps = {
   created: { at: at(1, 9, 0), by: "Erika Muster" },
   lastChanged: { at: at(4, 14, 5), by: "Max Beispiel" },
@@ -72,7 +78,7 @@ const history = [
       {
         field: "proceedsAccount",
         old: null,
-        new: { id: "a-1", accountNumber: 4020, name: "Erlöse 20 %" },
+        new: { id: "a-1", accountNumber: 4020, kind: "proceeds", name: "Erlöse 20 %" },
       },
       { field: "isActive", old: null, new: true },
     ],
@@ -134,7 +140,7 @@ describe("Category details page (US5)", () => {
     const definitions = screen.getAllByRole("definition");
     expect(text(definitions[1]!)).toBe("4020 – Erlöse 20 %");
     expect(within(definitions[1]!).getByRole("link").getAttribute("href")).toBe(
-      "/admin/erloeskonten/a-1",
+      "/admin/konten/a-1",
     );
     expect(within(definitions[2]!).getByRole("link").getAttribute("href")).toBe(
       `/admin/kategorien/${parentId}`,

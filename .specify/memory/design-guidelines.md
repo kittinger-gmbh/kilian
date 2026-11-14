@@ -6,9 +6,9 @@ management page (feature 002). Change this file in the same pull request as the 
 
 # Kilian Design Guidelines
 
-**Version**: 1.13.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-09
+**Version**: 1.14.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-14
 
-**Changelog**: 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+**Changelog**: 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
 the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
 row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
@@ -63,17 +63,17 @@ Rules:
 
 ### 1.2 Semantic mapping
 
-| Meaning                                             | Colour                          | Where                                                                    |
-| --------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
-| Edit (non-destructive change)                       | blue `--color-info`             | Row edit button                                                          |
-| Deactivate (reversible, takes something out of use) | rust `--color-brand`            | Row deactivate button, its dialog confirm button                         |
-| Reactivate                                          | green `--color-success`         | Row reactivate button, its dialog confirm button                         |
-| Add / create (primary page action)                  | green `--color-success`, filled | Add icon button in the toolbar                                           |
-| Success feedback                                    | green                           | Status bar                                                               |
-| Delete, errors                                      | red `--color-danger`            | Row delete button, delete confirm button, error messages, invalid fields |
-| Warning, conflict ("changed in the meantime")       | amber `--color-warning`         | Warning status bar; inline price warning of the article form (3e); never on an action button                       |
-| Navigation state, focus, links, switch on           | rust `--color-brand`            | Active tab/link, focus ring, switch                                      |
-| Dialog primary action "Speichern"                   | filled rust                     | Form dialog                                                              |
+| Meaning                                             | Colour                          | Where                                                                                        |
+| --------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
+| Edit (non-destructive change)                       | blue `--color-info`             | Row edit button                                                                              |
+| Deactivate (reversible, takes something out of use) | rust `--color-brand`            | Row deactivate button, its dialog confirm button                                             |
+| Reactivate                                          | green `--color-success`         | Row reactivate button, its dialog confirm button                                             |
+| Add / create (primary page action)                  | green `--color-success`, filled | Add icon button in the toolbar                                                               |
+| Success feedback                                    | green                           | Status bar                                                                                   |
+| Delete, errors                                      | red `--color-danger`            | Row delete button, delete confirm button, error messages, invalid fields                     |
+| Warning, conflict ("changed in the meantime")       | amber `--color-warning`         | Warning status bar; inline price warning of the article form (3e); never on an action button |
+| Navigation state, focus, links, switch on           | rust `--color-brand`            | Active tab/link, focus ring, switch                                                          |
+| Dialog primary action "Speichern"                   | filled rust                     | Form dialog                                                                                  |
 
 Amber is kept for the status bar tone: it reads as a warning, and since deactivate is rust, a
 second amber control would again sit next to the accent and look like a near miss. The one other amber text is the inline price warning of the article form (3e): it is
@@ -336,7 +336,7 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
   the text filters (36 px, muted border) and shows the range: "{von} – {bis}", "ab {von}", "bis {bis}", or the column name in muted
   text while no range is set ("VK"). A click opens a small popover under the field (fixed, 224 px, 1 px muted border, 0.5 rem radius,
   shadow like the dropdown popup, kept inside the viewport) with two labelled inputs "VK von" and "VK bis" (`Filter VK von`, `Filter VK
-  bis` as accessible names); the first input takes the focus. The popover has `role="dialog"` named "Filter VK"; the field has
+bis` as accessible names); the first input takes the focus. The popover has `role="dialog"` named "Filter VK"; the field has
   `aria-haspopup="dialog"`, `aria-expanded`, and the name "Filter VK, {range}". Escape and Enter close it and return the focus to the
   field; a second click on the field, a click outside and leaving it with Tab close it. Typing changes the field at once and is
   applied to the list after the usual debounce (section 3d, "Address state"). A range typed the wrong way round (von above bis)
@@ -385,14 +385,14 @@ cards below 768 px) and adds the following. Its code is `useArticleList.ts` (sta
 
 The one dropdown for master-data choices (vendor, category, location, reason, Von/Nach) and for the short
 lists next to them in filters. It replaces the native `<select>` there; new forms use it for master data too
-  (article form, movement headers, category and proceeds account dialogs; `invalid` marks the button `aria-invalid`,
-  a locked choice is `disabled`, the other side of a transfer is left out of its list).
+(article form, movement headers, category and proceeds account dialogs; `invalid` marks the button `aria-invalid`,
+a locked choice is `disabled`, the other side of a transfer is left out of its list).
 Code: `frontend/src/components/SearchableSelect.tsx` / `.module.css`; filter wrappers in `FilterControls.tsx`.
 
 - **Look.** A button like a text field (44 px, `0.5 rem` radius, 1 px muted border, chevron right, text cut
   with an ellipsis). The popup opens under the button (above it when there is no room), is at least 16 rem
   wide, never wider than the viewport minus 1 rem, and scrolls inside (max. 24 rem high). It is `position:
-  fixed` and follows scrolling and resizing, so a scrolling table or a dialog does not clip it. Options are
+fixed` and follows scrolling and resizing, so a scrolling table or a dialog does not clip it. Options are
   44 px high; the active one has the light rust background, the chosen one is bold.
 - **Search box.** The popup starts with a text field (focused on open) that filters the options by
   case-insensitive substring of the displayed text ("deaktiviert" included). Nothing found: one disabled
@@ -729,6 +729,68 @@ not started). Research R17 applies: the camera images stay in the browser and ne
   After the list has reloaded a visually hidden `role="status"` says "Sortiert nach {Spalte}, aufsteigend." / "…, absteigend." /
   "Sortierung aufgehoben." (`useSortAnnouncement`).
 
+## 3p. Kassa (reference: `SalePage`, feature 010)
+
+The sales screens (`frontend/src/sections/pos/`) are used on a touch device at the counter, so targets are larger than
+the 44 px of section 2. Everything else of this document applies: tokens, 0.25 rem radius for text buttons, focus ring,
+the status bar (section 4), `ConfirmDialog` (section 5) and the German texts (section 7). Where a Kassa screen differs, it is
+named here.
+
+- **Targets.** Primary targets (scan field, "Bezahlen", "Verkauf abschließen", "Zurück", quantity −/+ and count buttons,
+  "Rabatt", quick selects, number pad keys, the "Kassa öffnen" button) are at least 56 x 56 px (3.5 rem). All other
+  targets (line remove button, inline text actions) are at least 44 px (2.75 rem). Gaps between targets are 8 px (0.5 rem).
+- **Figures.** The total and the change are 2.5 rem (the change in the sticky bar 1.5 rem), semibold, `tabular-nums`. The
+  amount due of the payment step is 2.5 rem as well. Amounts use `formatEuro`.
+- **Layout.** From 1024 px two columns: the basket on the left (2fr), the actions (totals, "Bezahlen", "Verkauf verwerfen") on
+  the right (1fr). Below 1024 px the columns are stacked and the actions form a sticky action bar
+  (`position: sticky; bottom: 0` inside the scrolling `main`, section 3j, full width through `margin: 0 -1rem`, safe-area
+  padding, top border, `--color-bg`), exactly like the one of the movement editor (section 3h); the page sets
+  `--status-bar-offset` so the status bar sits above it. The layout follows a media query, not the user agent.
+- **Buttons.** Text buttons are outline rust (1 px border, 0.25 rem radius); the one primary action of a screen ("Bezahlen",
+  "Verkauf abschließen", "Kassa öffnen") is filled rust. "Verkauf verwerfen" and the line remove button are red outline (they
+  delete data; section 1.2). A disabled button is dimmed with `opacity: 0.5` and `cursor: not-allowed`, as on the other pages;
+  there is no separate grey fill. A toggle (quick select, "Tastatur") uses `aria-pressed` and the `--color-brand-bg` fill plus
+  semibold text, never colour alone.
+- **Dialogs.** Confirmations (discard the basket, leave the page with lines, a refused sale) are `ConfirmDialog`
+  (`alertdialog`, section 5): "Verkauf verwerfen?" is danger tone, a refusal ("Verkauf nicht möglich") is neutral with the
+  text of the refusal and the confirm button "Schließen". The search is the shared `ArticleSearchDialog`. The only Kassa
+  dialog of its own is the number pad, because no existing dialog is a keypad.
+- **Number pad** (`NumberPad`, `frontend/src/components/NumberPad.tsx`, research R11): a native `<dialog>` like the others
+  (backdrop, focus trap, Esc, focus returns to the opener) but 20 rem wide with the title, the value in 2 rem tabular figures
+  (right-aligned `<output>`), a 3 x 4 grid of 56 px keys (7 8 9, 4 5 6, 1 2 3, "," 0 backspace), "−" (only where negative values
+  make sense, for example the count of a return) and a full-width "OK" (filled rust, focused on open). A hardware keyboard
+  types into the same value (a point becomes the comma). OK and Esc close the pad and apply the value. A validation message
+  (`error`, for example "Der Rabatt darf den Betrag der Position nicht übersteigen.") is shown in red in a `role="alert"`
+  under the value and `aria-describedby` points at it; the pad stays open, typing clears the message, and a second Esc or OK
+  without a change dismisses the pad without applying the value.
+- **Scan field.** Always present while the register can sell (a read-only banner replaces it otherwise), labelled "Barcode
+  scannen oder Artikel suchen", 56 px high, focused on open and again after every action (adding, removing, closing a pad
+  or dialog, returning from the payment step). On a coarse pointer (`(pointer: coarse)`) it has `inputmode="none"` so the
+  on-screen keyboard stays away; the toggle "Tastatur" (`aria-pressed`) switches it to `inputmode="text"`. Enter submits;
+  "Erweiterte Suche" is a button beside it. Scan results are reported in the status bar, with an announcement in a visually
+  hidden `aria-live` region for an added article.
+- **Register tiles** (`RegisterSelectionPage`): buttons in a grid of `repeat(auto-fill, minmax(16rem, 1fr))` (one column on
+  the phone), 1 px border, 0.5 rem radius, at least 10 rem high (larger than the 7.5 rem of the admin tiles because the tile
+  is a touch button holding four lines: name, location, balance, status). The status is text plus icon (open, closed,
+  closing missing), never colour alone; "Tagesabschluss für {Datum} fehlt" is amber text. The preselected tile (the last used one)
+  has a 2 px rust border and the tint, `aria-pressed="true"` and the focus; a tap selects, a double tap opens, "Kassa öffnen"
+  opens the selection.
+- **Basket line** (`BasketLines`): zebra rows. Line one holds the name (semibold) with the muted "{Anzahl} × {Preis}" and,
+  for a return (negative count), the tag "Rücknahme" (outline pill, 0.875 rem, the same shape as the "Deaktiviert" badge); on
+  the right the amounts, right-aligned and tabular: with a line discount the line amount struck through in muted text, the
+  discount in red with a true minus ("−1,00 €"), then the line total in semibold. Line two holds the controls: "−", the
+  count (opens the number pad), "+", "Rabatt" (opens the pad for euros) and the remove button with the trash icon. A line
+  that was just added or raised is tinted `--color-success-bg` for 1.5 s (no motion, so reduced motion needs nothing extra).
+- **Payment step.** Heading, amount due (2.5 rem), segmented control "Zahlungsart" (only "Bar"), the button "Gegeben"
+  (opens the pad), the quick selects ("Passend" and the next bills, at most five) and the change (2.5 rem, `aria-live`). The
+  amount handed over is optional: without it the sale is finalized directly and no change is shown; only an entered amount
+  below the total shows the red `role="status"` text and disables "Verkauf abschließen". After the sale the basket is empty,
+  the status bar reports the sale and the change stays visible in the action area until the next scan.
+- **Denomination grid** (cash count of the closing screens, not implemented yet; described from `contracts/ui-routes.md`): one
+  row per note and coin (500 € to 0,02 €), the denomination as label, a 56 px count field (`inputmode="numeric"`, opens no
+  pad on a hardware keyboard) with "−" and "+" steps, and the row total right-aligned in tabular figures; the sum of the
+  counted cash sits in the sticky bar next to the target amount and the difference.
+
 ## 4. Feedback: status bar
 
 Component `StatusBar` (fixed bottom, full width with 1rem side padding, safe-area aware, z-index
@@ -1012,5 +1074,9 @@ shared by the list and the search. A part moves to `components/` when a page out
   (3n): `frontend/src/components/camera/` (`CameraScanButton.tsx`, `CameraScanDialog.tsx` / `.module.css`,
   `useCameraStream.ts`, `loadDetector.ts`); contract `specs/007-inventur/contracts/ui-routes.md`; tests
   `frontend/tests/unit/inventory/`, `frontend/tests/unit/camera/`, `frontend/tests/e2e/inventory-us*.spec.ts`
+- Kassa (feature 010, section 3p): `frontend/src/sections/pos/` (`SalePage.tsx` / `.module.css`, `BasketLines.tsx` /
+  `.module.css`, `PaymentStep.tsx` / `.module.css`, `RegisterSelectionPage.tsx` / `.module.css`, `basketReducer.ts`,
+  `posMath.ts`, `useScan.ts`, `usePosApi.ts`), `frontend/src/components/NumberPad.tsx` / `.module.css`; contract
+  `specs/010-pos-checkout/contracts/ui-routes.md`; tests `frontend/tests/unit/pos/`
 - Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`; articles:
   `frontend/tests/unit/articles/`, `frontend/tests/e2e/articles-us*.spec.ts`

@@ -1,0 +1,149 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  /* Room for the fixed status bar. */
+  padding-bottom: 1rem;
+}
+
+.title {
+  margin: 0;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 1rem 2rem;
+  margin: 0;
+  max-width: 48rem;
+}
+
+.figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.figures dt {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.target {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.totalField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 20rem;
+}
+
+.totalField label {
+  font-weight: 600;
+}
+
+.totalInput {
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-text-muted);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalInput:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* The count, the difference and the button stay in reach (guideline 3p: sticky bar). */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 -1rem;
+  padding: 0.5rem 1rem;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.counted,
+.equal,
+.different,
+.hint {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.counted {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.equal {
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.different {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.submit {
+  box-sizing: border-box;
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.25rem;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font: inherit;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.submit:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}

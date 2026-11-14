@@ -30,6 +30,8 @@ export type ResourceResult =
   | { kind: "hasInventoryEntries"; count: number }
   /** Refused because inventory runs refer to the location (409 `hasInventoryRuns`, any status); `count` is how many. */
   | { kind: "hasInventoryRuns"; count: number }
+  /** Refused because active registers use the location (409 `usedByRegisters`); `names` are their names. */
+  | { kind: "usedByRegisters"; names: string[] }
   | { kind: "blocked"; blockedBy: { type: string; id: string; label: string } };
 
 /** Single-item reads and writes of one resource (`base` such as "/api/tax-rates") for details pages. */
@@ -76,6 +78,9 @@ export function useResourceApi(base: string) {
       }
       if (error instanceof ConflictError && error.code === "hasInventoryRuns") {
         return { kind: "hasInventoryRuns", count: error.count ?? 0 };
+      }
+      if (error instanceof ConflictError && error.code === "usedByRegisters") {
+        return { kind: "usedByRegisters", names: error.names ?? [] };
       }
       if (
         error instanceof ConflictError &&

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiClient } from "../../api/client";
-import type { MovementType, StockMovement } from "./types";
+import type { EditableMovementType, StockMovement } from "./types";
 
 /** A change is saved this long after the last one (research R4). */
 export const AUTOSAVE_DEBOUNCE_MS = 700;
@@ -11,7 +11,7 @@ export type AutosaveStatus = "idle" | "saving" | "saved" | "error";
 
 export interface AutosaveOptions {
   /** Sent with the first save, which creates the draft. */
-  type: MovementType;
+  type: EditableMovementType;
   client: ApiClient;
   /** The stored draft this editor starts with; `null` for a movement that was not saved yet. */
   draftId: string | null;

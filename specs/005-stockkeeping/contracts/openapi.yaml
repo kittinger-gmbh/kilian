@@ -147,7 +147,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
     put:
       operationId: setStockLocationActive
-      description: Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+      description: |
+        Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+        Deactivating while an active register (010) uses the location → 409 `usedByRegisters` (count and `names`); the location is
+        locked first, so a register cannot be linked meanwhile.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       requestBody:
         required: true
@@ -340,7 +343,7 @@ paths:
         inventory bookings the run's cutoff), not by the time of finalization.
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [all, open, finalized], default: all }, description: "Kept for other clients; the Lagerbewegungen page does not send it (it shows both sections)" }
-        - { name: type, in: query, schema: { $ref: "#/components/schemas/MovementType" } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/MovementType" }, description: "`sale` (feature 010): the sales and cancellations of the registers, each with its `registerTransaction`" }
         - { name: reasonId, in: query, schema: { type: string, format: uuid } }
         - { name: fromLocationId, in: query, schema: { type: string, format: uuid }, description: "Von: the transfer source, or a correction location whose line decreases stock (the `sources` of the list item)" }
         - { name: fromVendorId, in: query, schema: { type: string, format: uuid }, description: "Von: the vendor of a delivery; 400 `invalidValue` together with `fromLocationId`" }
@@ -476,7 +479,7 @@ paths:
       summary: Create the "Storno" correction draft
       description: |
         Permission `stockMovements.edit`. The original must be finalized (`notFinalized`) and not already
-        have a revert draft or revert (`alreadyReverted`). Returns the new draft.
+        have a revert draft or revert (`alreadyReverted`). A sale movement (feature 010) answers `notRevertable`. Returns the new draft.
       responses:
         "201":
           description: Revert draft created
@@ -677,7 +680,7 @@ components:
         name: { type: string }
         fixedKind: { $ref: "#/components/schemas/FixedKind" }
 
-    MovementType: { type: string, enum: [delivery, transfer, correction] }
+    MovementType: { type: string, enum: [delivery, transfer, correction, sale] }
     MovementStatus: { type: string, enum: [draft, finalized] }
     Quantity:
       type: number
@@ -732,7 +735,7 @@ components:
         by: { type: string }
     StockMovement:
       type: object
-      required: [id, type, status, reason, lines, created, lastChanged, etag]
+      required: [id, type, status, reason, lines, created, lastChanged, registerTransaction, etag]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/MovementType" }
@@ -757,6 +760,11 @@ components:
         created: { $ref: "#/components/schemas/MovementStamp" }
         lastChanged: { $ref: "#/components/schemas/MovementStamp" }
         finalized: { $ref: "#/components/schemas/MovementStamp" }
+        registerTransaction:
+          oneOf:
+            - $ref: "#/components/schemas/RegisterTransactionLink"
+            - type: "null"
+          description: "Feature 010: the sale or cancellation a sale movement was written with; `null` for every other movement"
         etag: { type: string }
     StockMovementDocument:
       type: object
@@ -801,7 +809,7 @@ components:
         - $ref: "#/components/schemas/StockMovementDocument"
     StockMovementListItem:
       type: object
-      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity]
+      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, registerTransaction]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/MovementType" }
@@ -852,7 +860,7 @@ components:
           properties:
             code:
               type: string
-              enum: [notDraft, notFinalized, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
+              enum: [notDraft, notFinalized, notRevertable, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
             fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields; `headerLocked`: the locked fields that changed (`sourceLocationId`, `destinationLocationId`, `reasonId`, `locationId`)" }
             lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`" }
             direction: { $ref: "#/components/schemas/CorrectionDirection", description: "`directionNotAllowed`: the direction the reason allows (`increase` or `decrease`)" }
@@ -874,7 +882,7 @@ components:
 
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, stockTotal]
+      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -883,6 +891,7 @@ components:
         categoryDisplayName: { type: string }
         isActive: { type: boolean }
         eans: { type: array, items: { type: string } }
+        sellingPrice: { type: [number, "null"], description: "Feature 010 (research R9): VK brutto in euros, the price a register adds to a basket; `null` without one" }
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
     ArticleLookupResult:
@@ -1008,13 +1017,19 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive] }
             count:
               type: integer
               description: |
                 As in 004, plus: `inUse` for locations and reasons = movements referring to it; `hasStock` =
                 articles with stock at the location; `hasStockMovements` = deliveries of the vendor;
-                `hasInventoryRuns` (007) = inventory runs of the location, any status.
+                `hasInventoryRuns` (007) = inventory runs of the location, any status. 010: `inUse` of an account also counts
+                registers and sale lines, of a location also registers; `usedByRegisters` (deactivating a location) lists the
+                register `names`; `hasRegisterTransactions`, `dayOpen`, `accountLocked` refuse register writes; `locationInactive`
+                (reactivating a register) names the inactive location in `name`.
+            names:
+              type: array
+              items: { type: string }
             blockedBy:
               type: object
               required: [type, id]
@@ -1043,6 +1058,8 @@ components:
             - taxRate
             - parent
             - proceedsAccount
+            - location
+            - account
             - vendor
             - category
             - buyingPrice

@@ -23,6 +23,12 @@ The application is a single container: an ASP.NET Core API (.NET 10) serves the 
 - The printer is not reachable from the cloud. A **shop connector** (`Kilian.LabelConnector`, a Windows service on the shop's print server, source in `backend/src/Kilian.LabelConnector`) receives print jobs from KILIAN through Azure Web PubSub and prints them. It has no inbound port and holds no business data. Setup, installation and the checks are in [quickstart.md](specs/006-label-printing/quickstart.md#shop-setup); the contract is in [contracts/connector.md](specs/006-label-printing/contracts/connector.md).
 - The label relay uses an **Azure Web PubSub** resource (tier `Free_F1`, **€0 per month**), enabled by `deployLabelRelay` in the infrastructure parameters. The feature is specified in [specs/006-label-printing](specs/006-label-printing/spec.md).
 
+## Kassa (point of sale)
+
+The Kassa records sales at the shop counter: each sale is numbered per register, reduces stock at the chosen location, and is stored with its tax totals and cash-ledger rows. Sales can be discounted, cash can be deposited or withdrawn, a day can be closed with a denomination count, and a sale can be cancelled with a reversal. The feature is specified in [specs/010-pos-checkout](specs/010-pos-checkout/spec.md); setup and the manual validation scenarios are in [quickstart.md](specs/010-pos-checkout/quickstart.md).
+
+Fiscalization (RKSV) and receipts are **not** part of this version. KILIAN must not be the only register of a business under the Registrierkassenpflicht; a certified cash register is still required there. Run the checks with the Podman commands in [Database](#database) and [Checks](#checks).
+
 ## Database
 
 The app uses SQL Server through EF Core. The connection string is `ConnectionStrings__Kilian`. Migrations live in `backend/src/Kilian.Api/Data/Migrations/` and are applied at startup, before the app starts listening. If a migration fails, the process exits and the platform keeps the previous revision serving.

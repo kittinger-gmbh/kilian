@@ -11,9 +11,13 @@ public sealed record TaxRateRef(Guid Id, decimal Percentage, bool IsActive)
 }
 
 /// <summary>The <c>ProceedsAccountRef</c> schema: a proceeds account as shown inside another item.</summary>
-public sealed record ProceedsAccountRef(Guid Id, int AccountNumber, string Name, bool IsActive)
+public sealed record ProceedsAccountRef(Guid Id, int AccountNumber, string Name, bool IsActive, string Kind)
 {
-    public static ProceedsAccountRef From(ProceedsAccount account) => new(account.Id, account.AccountNumber, account.Name, account.IsActive);
+    public static ProceedsAccountRef From(ProceedsAccount account) =>
+        new(account.Id, account.AccountNumber, account.Name, account.IsActive, Wire(account.Kind));
+
+    /// <summary>The <c>AccountKind</c> value of the contract: <c>asset</c> or <c>proceeds</c>.</summary>
+    public static string Wire(AccountKind kind) => kind == AccountKind.Asset ? "asset" : "proceeds";
 }
 
 /// <summary>The <c>ProceedsAccount</c> schema of the API contract; <see cref="Etag"/> is what <c>If-Match</c> expects for actions from the list.</summary>
@@ -21,18 +25,20 @@ public sealed record ProceedsAccountResponse(
     Guid Id,
     int AccountNumber,
     string Name,
-    TaxRateRef TaxRate,
+    string Kind,
+    TaxRateRef? TaxRate,
     bool IsActive,
     int CategoryCount,
     string Etag)
 {
-    /// <summary><paramref name="account"/> must have its <see cref="ProceedsAccount.TaxRate"/> loaded.</summary>
+    /// <summary><paramref name="account"/> must have its <see cref="ProceedsAccount.TaxRate"/> loaded when it has one.</summary>
     public static ProceedsAccountResponse From(ProceedsAccount account, int categoryCount) =>
         new(
             account.Id,
             account.AccountNumber,
             account.Name,
-            TaxRateRef.From(account.TaxRate!),
+            ProceedsAccountRef.Wire(account.Kind),
+            account.TaxRate is { } rate ? TaxRateRef.From(rate) : null,
             account.IsActive,
             categoryCount,
             Hosting.ETags.Format(account.RowVersion));
@@ -43,7 +49,8 @@ public sealed record ProceedsAccountDetails(
     Guid Id,
     int AccountNumber,
     string Name,
-    TaxRateRef TaxRate,
+    string Kind,
+    TaxRateRef? TaxRate,
     bool IsActive,
     int CategoryCount,
     string Etag,
@@ -52,5 +59,5 @@ public sealed record ProceedsAccountDetails(
     IReadOnlyList<CategoryRef> Categories)
 {
     public static ProceedsAccountDetails From(ProceedsAccountResponse account, ChangeStamp created, ChangeStamp lastChanged, IReadOnlyList<CategoryRef> categories) =>
-        new(account.Id, account.AccountNumber, account.Name, account.TaxRate, account.IsActive, account.CategoryCount, account.Etag, created, lastChanged, categories);
+        new(account.Id, account.AccountNumber, account.Name, account.Kind, account.TaxRate, account.IsActive, account.CategoryCount, account.Etag, created, lastChanged, categories);
 }

@@ -89,7 +89,7 @@ paths:
     delete:
       operationId: deleteTaxRate
       summary: Permanently delete a tax rate that no proceeds account uses
-      description: Permission `taxRates.manage`. Used → 409 `inUse` with `count`. Writes a `Deleted` entry.
+      description: Permission `taxRates.manage`. Used → 409 `inUse` with `count` (accounts using the rate and, from 010, sale lines that carry it). Writes a `Deleted` entry.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -147,8 +147,10 @@ paths:
   /api/proceeds-accounts:
     get:
       operationId: listProceedsAccounts
-      summary: All proceeds accounts, active and deactivated, by account number
-      description: Permission `proceedsAccounts.view`.
+      summary: All accounts (proceeds and asset), active and deactivated, by account number
+      description: Permission `proceedsAccounts.view`. `kind` narrows the list.
+      parameters:
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/AccountKind" } }
       responses:
         "200":
           description: All proceeds accounts
@@ -161,9 +163,10 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: createProceedsAccount
-      summary: Add a proceeds account (active) with an active tax rate
+      summary: Add a proceeds account (4000–4999, with an active tax rate) or an asset account (2000–2999, without one), active
       description: |
-        Permission `proceedsAccounts.manage`. 409 for `accountNumber: duplicate`, `name: duplicate`,
+        Permission `proceedsAccounts.manage`. 400 `accountNumber: outOfRange` for other numbers; `taxRateId: required` for a
+        proceeds account, `taxRateId: notAllowed` for an asset account. 409 for `accountNumber: duplicate`, `name: duplicate`,
         `taxRateId: notFound | inactive` (the tax rate is read with an update lock, research R5).
       requestBody:
         required: true
@@ -235,8 +238,8 @@ paths:
         "428": { $ref: "#/components/responses/PreconditionRequired" }
     delete:
       operationId: deleteProceedsAccount
-      summary: Permanently delete a proceeds account that no category uses
-      description: Permission `proceedsAccounts.manage`. Used → 409 `inUse` with `count`.
+      summary: Permanently delete a proceeds account that no category, register or sale line uses
+      description: Permission `proceedsAccounts.manage`. Used → 409 `inUse` with `count` (categories, registers and sale lines using it).
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -314,7 +317,8 @@ paths:
       summary: Add a top-level category or a subcategory beneath an active top-level category
       description: |
         Permission `categories.manage`. 409 for `name: duplicate` (among siblings),
-        `proceedsAccountId: notFound | inactive`, `parentId: notFound | inactive | notTopLevel`.
+        `proceedsAccountId: notFound | inactive | accountKind` (an asset account, 2000–2999, is not a proceeds account),
+        `parentId: notFound | inactive | notTopLevel`.
         Changes the ETag of every category in the parent's family.
       requestBody:
         required: true
@@ -359,7 +363,8 @@ paths:
       summary: Change name and proceeds account (the parent is fixed)
       description: |
         Permission `categories.manage`. `parentId` in the body → 400 `notChangeable`. A different account
-        must be active (409 `proceedsAccountId: inactive`); the current one may be kept even if inactive.
+        must be active (409 `proceedsAccountId: inactive`) and a proceeds account (409 `proceedsAccountId: accountKind` for an
+        asset account); the current one may be kept even if inactive.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -459,7 +464,7 @@ components:
       description: |
         Invalid input; nothing saved. `errors` maps fields to codes: `percentage`: required | outOfRange |
         tooManyDecimals; `accountNumber`: required | invalidFormat | outOfRange; `name`: required | tooLong |
-        invalidCharacters; `taxRateId`, `proceedsAccountId`: required; fixed fields in an update body:
+        invalidCharacters; `taxRateId`, `proceedsAccountId`: required; `taxRateId`: notAllowed (asset account); fixed fields in an update body:
         notChangeable; `isActive`: required; `""`: invalidBody.
       content:
         application/problem+json:
@@ -467,7 +472,7 @@ components:
     MasterDataConflict:
       description: |
         Refused because of stored state; nothing saved. Either a field error
-        (`ValidationProblemDetails`: `duplicate`, `notFound`, `inactive`, `notTopLevel`) or a
+        (`ValidationProblemDetails`: `duplicate`, `notFound`, `inactive`, `notTopLevel`, `accountKind`) or a
         `MasterDataRefusal` (`inUse`, `reactivationBlocked`).
       content:
         application/problem+json:
@@ -545,37 +550,43 @@ components:
             proceedsAccounts:
               type: array
               description: Accounts using this rate, by account number
-              items: { $ref: "#/components/schemas/ProceedsAccountRef" }
+              items: { $ref: "#/components/schemas/AccountRef" }
 
+    AccountKind:
+      type: string
+      enum: [asset, proceeds]
+      description: Derived from the number (2000–2999 asset, 4000–4999 proceeds).
+    AccountRef:
+      type: object
+      required: [id, accountNumber, name, kind, isActive]
+      properties:
+        id: { type: string, format: uuid }
+        accountNumber: { type: integer }
+        name: { type: string }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        isActive: { type: boolean }
     ProceedsAccountInput:
       type: object
-      required: [accountNumber, name, taxRateId]
+      required: [accountNumber, name]
       properties:
-        accountNumber: { type: integer, minimum: 4000, maximum: 4999, example: 4020 }
+        accountNumber: { type: integer, minimum: 2000, maximum: 4999, description: "2000–2999 asset account, 4000–4999 proceeds account; other numbers → 400 outOfRange", example: 4020 }
         name: { type: string, maxLength: 100, description: Trimmed; unique ignoring capitalisation }
-        taxRateId: { type: string, format: uuid, description: An existing, active tax rate }
+        taxRateId: { type: string, format: uuid, description: "An existing, active tax rate; required for proceeds accounts, not allowed (400 notAllowed) for asset accounts" }
     ProceedsAccountUpdateInput:
       type: object
       required: [name]
       description: Only the name is editable; `accountNumber` or `taxRateId` present → 400 `notChangeable`.
       properties:
         name: { type: string, maxLength: 100 }
-    ProceedsAccountRef:
-      type: object
-      required: [id, accountNumber, name, isActive]
-      properties:
-        id: { type: string, format: uuid }
-        accountNumber: { type: integer }
-        name: { type: string }
-        isActive: { type: boolean }
     ProceedsAccount:
       type: object
-      required: [id, accountNumber, name, taxRate, isActive, categoryCount, etag]
+      required: [id, accountNumber, name, kind, taxRate, isActive, categoryCount, etag]
       properties:
         id: { type: string, format: uuid }
         accountNumber: { type: integer, example: 4020 }
         name: { type: string }
-        taxRate: { $ref: "#/components/schemas/TaxRateRef" }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        taxRate: { oneOf: [{ $ref: "#/components/schemas/TaxRateRef" }, { type: "null" }], description: "null for asset accounts" }
         isActive: { type: boolean }
         categoryCount: { type: integer, description: Categories (any status, parents included) using this account }
         etag: { type: string }
@@ -627,7 +638,7 @@ components:
           description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
           example: "Weihnachten | Kerzen"
         parentId: { type: [string, "null"], format: uuid }
-        proceedsAccount: { $ref: "#/components/schemas/ProceedsAccountRef" }
+        proceedsAccount: { $ref: "#/components/schemas/AccountRef" }
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
         subcategoryCount: { type: integer }
@@ -667,7 +678,7 @@ components:
             code: { type: string, enum: [inUse, reactivationBlocked] }
             count:
               type: integer
-              description: "`inUse`: number of accounts using the tax rate, categories using the account, or subcategories of the category"
+              description: "`inUse`: number of accounts using the tax rate and (010) sale lines carrying it; categories and (010) registers and sale lines using the account, or subcategories of the category"
             blockedBy:
               type: object
               description: "`reactivationBlocked`: the deactivated item that must be reactivated first"

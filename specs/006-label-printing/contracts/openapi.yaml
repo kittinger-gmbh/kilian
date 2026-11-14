@@ -271,7 +271,7 @@ components:
         mainEan: { type: [string, "null"], description: "`null`: the article has no EAN; labels cannot be printed" }
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, mainEan, stockTotal]
+      required: [id, name, vendor, isActive, eans, mainEan, sellingPrice, stockTotal]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -281,6 +281,7 @@ components:
         isActive: { type: boolean }
         eans: { type: array, items: { type: string }, description: Main first, then in the order added }
         mainEan: { type: [string, "null"], description: The current main EAN, also when another EAN matched }
+        sellingPrice: { type: [number, "null"], description: "Feature 010 (research R9): VK brutto in euros; `null` without one" }
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
     HistoryChange:

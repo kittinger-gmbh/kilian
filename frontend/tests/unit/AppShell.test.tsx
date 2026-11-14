@@ -1,7 +1,18 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CurrentUser } from "../../src/session/sessionContext";
 import { renderApp, setViewport } from "./shellTestUtils";
+
+const cashier = {
+  role: "User",
+  permissions: [
+    "sections.start.view",
+    "sections.pos.view",
+    "pos.sell",
+    "registers.view",
+  ] as CurrentUser["permissions"],
+} satisfies Partial<CurrentUser>;
 
 beforeEach(() => setViewport(false));
 afterEach(() => vi.restoreAllMocks());
@@ -80,6 +91,38 @@ describe("AppShell", () => {
     expect(router.state.location.pathname).toBe("/start");
     // /admin is left out on purpose: its index tiles load their counts.
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  describe("Kassa sidebar (T010)", () => {
+    it("lists the register entries inside a register, with the register id in the links", () => {
+      renderApp("/kassa/5", cashier);
+      const aside = screen.getByRole("complementary", { name: "Aktionen" });
+      expect(
+        within(aside)
+          .getAllByRole("link")
+          .map((link) => [link.textContent, link.getAttribute("href")]),
+      ).toEqual([
+        ["Verkauf", "/kassa/5"],
+        ["Übersicht", "/kassa/5/uebersicht"],
+        ["Tagesabschlüsse", "/kassa/5/tagesabschluesse"],
+        ["Tagesabschluss", "/kassa/5/tagesabschluss"],
+        ["Kasse wechseln", "/kassa"],
+      ]);
+    });
+
+    it("shows no register entries on the selection page", () => {
+      renderApp("/kassa", cashier);
+      const aside = screen.getByRole("complementary", { name: "Aktionen" });
+      expect(within(aside).queryAllByRole("link")).toHaveLength(0);
+    });
+
+    it("hides the Kassa links without pos.sell", () => {
+      renderApp("/kassa/5", {
+        ...cashier,
+        permissions: ["sections.start.view", "sections.pos.view"] as CurrentUser["permissions"],
+      });
+      expect(screen.queryByRole("link", { name: "Verkauf" })).toBeNull();
+    });
   });
 
   describe("Admin sidebar", () => {

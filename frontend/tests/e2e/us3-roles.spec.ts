@@ -50,7 +50,13 @@ async function expectForbidden(page: Page) {
 test.describe("US3 roles", () => {
   test("admin sees all three tabs and every section", async ({ page }) => {
     await signInAs(page, "admin", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.inventory"), t("nav.admin")]);
+    await expectTabs(page, [
+      t("nav.start"),
+      t("nav.pos"),
+      t("nav.articles"),
+      t("nav.inventory"),
+      t("nav.admin"),
+    ]);
 
     for (const path of ["/artikelverwaltung/artikel", "/admin"]) {
       await page.goto(path);
@@ -62,14 +68,14 @@ test.describe("US3 roles", () => {
 
   test("user sees the Start and Artikelverwaltung tabs and the greeting", async ({ page }) => {
     await signInAs(page, "user", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.inventory")]);
+    await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
     await expect(page.getByText(t("start.welcome", { name: "Test User" }))).toBeVisible();
   });
 
   test('user gets "Kein Zugriff" on /admin inside the shell', async ({ page }) => {
     await signInAs(page, "user", "/admin");
     await expectForbidden(page);
-    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.inventory")]);
+    await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
   });
 
   test("user sees the article list on /artikelverwaltung", async ({ page }) => {
@@ -83,13 +89,14 @@ test.describe("US3 roles", () => {
       isPhone(page)
         ? [
             t("nav.start"),
+            t("nav.pos"),
             t("nav.articles"),
             t("nav.articles.list"),
             t("nav.articles.new"),
             t("nav.articles.search"),
             t("nav.inventory"),
           ]
-        : [t("nav.start"), t("nav.articles"), t("nav.inventory")],
+        : [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")],
     );
   });
 
@@ -161,6 +168,10 @@ test.describe("US3 roles", () => {
           "inventory.manage",
           "inventory.view",
           "sections.inventory.view",
+          "sections.pos.view",
+          "pos.sell",
+          "registers.view",
+          "registers.manage",
         ],
       },
       user: {
@@ -182,6 +193,9 @@ test.describe("US3 roles", () => {
           "inventory.count",
           "inventory.view",
           "sections.inventory.view",
+          "sections.pos.view",
+          "pos.sell",
+          "registers.view",
         ],
       },
       norole: { role: null, permissions: [] },

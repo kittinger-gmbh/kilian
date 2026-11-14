@@ -129,12 +129,12 @@ async function addAccount(page: Page, number: number, name: string, rate: number
 }
 
 test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
-  test("an Admin finds Erlöskonten in the sidebar and opens the list", async ({ page }) => {
+  test("an Admin finds Konten in the sidebar and opens the list", async ({ page }) => {
     await signInAs(page, "admin", "/admin");
     await openFromSidebar(page);
 
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/erloeskonten");
-    await expect(page).toHaveTitle(/Erlöskonten – KILIAN/);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/konten");
+    await expect(page).toHaveTitle(/Konten – KILIAN/);
     const add = addButton(page);
     await expect(add).toHaveAttribute("title", t("proceedsAccounts.add"));
     const box = await add.boundingBox();
@@ -158,12 +158,19 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     await signInAs(page, "admin", "/admin/steuersaetze");
     await addRate(page, rate);
 
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await expect(page.getByText(t("loading"))).toHaveCount(0);
 
     // The add dialog: focus on the number, only a placeholder preselected.
     await addButton(page).click();
     await expect(numberField(page)).toBeFocused();
+    // The tax rate and the type appear as soon as four digits of a 4xxx number are typed; an asset number takes none.
+    await expect(rateSelect(page)).toHaveCount(0);
+    await numberField(page).fill("2000");
+    await expect(addDialog(page)).toContainText(t("accounts.type.asset"));
+    await expect(rateSelect(page)).toHaveCount(0);
+    await numberField(page).fill(String(number));
+    await expect(addDialog(page)).toContainText(t("accounts.type.proceeds"));
     await expect(rateSelect(page)).toContainText(t("proceedsAccounts.form.taxRateChoose"));
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
@@ -222,7 +229,11 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     for (const bad of ["3999", "5000", "400", "40200", "abc"]) {
       await numberField(page).fill(bad);
       await saveButton(addDialog(page)).click();
-      await expect(addDialog(page).getByText(t("proceedsAccounts.error.number"))).toBeVisible();
+      // Four digits outside both ranges get the range message, anything else the format message.
+      const message = /^\d{4}$/.test(bad)
+        ? t("accounts.range")
+        : t("proceedsAccounts.error.number");
+      await expect(addDialog(page).getByText(message, { exact: true })).toBeVisible();
       await expect(numberField(page)).toHaveAttribute("aria-invalid", "true");
       await expect(numberField(page)).toBeFocused();
     }
@@ -284,7 +295,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     await expect(rateAction(page, "delete", rate)).toHaveCount(0);
   });
 
-  test("without an active tax rate adding is disabled and a hint links to Steuersätze", async ({
+  test("without an active tax rate a hint links to Steuersätze for Erlöskonten", async ({
     page,
   }) => {
     // Shared data stays untouched: the list is answered as if every rate were deactivated.
@@ -292,18 +303,23 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       if (route.request().method() !== "GET") return route.continue();
       return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
-    await signInAs(page, "admin", "/admin/erloeskonten");
+    await signInAs(page, "admin", "/admin/konten");
 
+    // Asset accounts need no tax rate, so adding stays possible; the hint shows with a 4xxx number.
     const add = addButton(page);
-    await expect(add).toHaveAttribute("aria-disabled", "true");
-    await expect(add).toHaveAttribute("title", t("proceedsAccounts.needTaxRate"));
-    await expect(page.getByText(t("proceedsAccounts.needTaxRate")).first()).toBeVisible();
-    await add.click({ force: true });
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(add).not.toHaveAttribute("aria-disabled", "true");
+    await add.click();
+    await expect(addDialog(page)).toBeVisible();
+    await expect(rateSelect(page)).toHaveCount(0);
+    await numberField(page).fill("4000");
+    await expect(rateSelect(page)).toBeVisible();
+    await expect(addDialog(page).getByText(t("proceedsAccounts.needTaxRate"))).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
 
-    await page.getByRole("link", { name: t("proceedsAccounts.toTaxRates") }).click();
+    await addDialog(page)
+      .getByRole("link", { name: t("proceedsAccounts.toTaxRates") })
+      .click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/steuersaetze");
     await expect(page.getByRole("heading", { level: 1, name: t("taxRates.title") })).toBeVisible();
   });
@@ -316,7 +332,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
 
     await signInAs(page, "admin", "/admin/steuersaetze");
     await addRate(page, rate);
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await expect(page.getByText(t("loading"))).toHaveCount(0);
     await addAccount(page, number, name, rate);
 
@@ -335,7 +351,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     await expect(rateAction(page, "deactivate", rate)).toHaveCount(0);
 
     // The account list shows the rate with the badge; reactivating is refused.
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await expect(page.getByText(t("loading"))).toHaveCount(0);
     await showInactive(page).check();
     await expect(accountRow(page, number)).toContainText(t("common.status.inactive"));
@@ -375,7 +391,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       .getByRole("button", { name: t("taxRates.reactivate.confirm") })
       .click();
     await expect(rateAction(page, "reactivate", rate)).toHaveCount(0);
-    await page.goto("/admin/erloeskonten?as=admin");
+    await page.goto("/admin/konten?as=admin");
     await showInactive(page).check();
     await accountAction(page, "delete", number, name).click();
     await confirmDialog(page)
@@ -389,7 +405,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       .click();
   });
 
-  test("a User gets Kein Zugriff on /admin/erloeskonten and no account request is sent", async ({
+  test("a User gets Kein Zugriff on /admin/konten and no account request is sent", async ({
     page,
   }) => {
     const requests: string[] = [];
@@ -399,7 +415,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
       }
     });
 
-    await signInAs(page, "user", "/admin/erloeskonten");
+    await signInAs(page, "user", "/admin/konten");
 
     await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toBeVisible();
     await expect(addButton(page)).toHaveCount(0);

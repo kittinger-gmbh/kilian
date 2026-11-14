@@ -47,3 +47,16 @@
 .segment[aria-checked="true"]:hover {
   background: var(--color-brand-bg);
 }
+
+.segment:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.segment:disabled:hover {
+  background: var(--color-bg);
+}
+
+.segment[aria-checked="true"]:disabled:hover {
+  background: var(--color-brand-bg);
+}

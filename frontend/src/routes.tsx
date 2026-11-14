@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from "react-router";
+import { Navigate, useParams, type RouteObject } from "react-router";
 import { t } from "./i18n/de";
 import { NotFound } from "./pages/NotFound";
 import { AdminPage } from "./sections/admin/AdminPage";
@@ -6,6 +6,8 @@ import CategoriesPage from "./sections/admin/categories/CategoriesPage";
 import CategoryDetailsPage from "./sections/admin/categories/CategoryDetailsPage";
 import ProceedsAccountDetailsPage from "./sections/admin/proceedsAccounts/ProceedsAccountDetailsPage";
 import ProceedsAccountsPage from "./sections/admin/proceedsAccounts/ProceedsAccountsPage";
+import RegisterDetailsPage from "./sections/admin/registers/RegisterDetailsPage";
+import RegistersPage from "./sections/admin/registers/RegistersPage";
 import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
 import TaxRatesPage from "./sections/admin/taxRates/TaxRatesPage";
 import VendorDetailsPage from "./sections/admin/vendors/VendorDetailsPage";
@@ -23,11 +25,23 @@ import StockLocationDetailsPage from "./sections/admin/stockLocations/StockLocat
 import StockLocationsPage from "./sections/admin/stockLocations/StockLocationsPage";
 import { MovementEditorPage } from "./sections/stock/MovementEditorPage";
 import { MovementListPage } from "./sections/stock/MovementListPage";
+import { DayClosingPage } from "./sections/pos/DayClosingPage";
+import { DayClosingsPage } from "./sections/pos/DayClosingsPage";
+import { RegisterOverviewPage } from "./sections/pos/RegisterOverviewPage";
+import { RegisterSelectionPage } from "./sections/pos/RegisterSelectionPage";
+import { SalePage } from "./sections/pos/SalePage";
+import { TransactionDetailsPage } from "./sections/pos/TransactionDetailsPage";
 import { StartPage } from "./sections/start/StartPage";
 import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
 
 /** `handle.title` feeds the document title "{Section} – KILIAN" (see AppShell). */
+/** Redirects a former "Erlöskonten" item address to the same item under /admin/konten. */
+function RedirectToAccount() {
+  const { id = "" } = useParams();
+  return <Navigate to={`/admin/konten/${encodeURIComponent(id)}`} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     element: <RoleGate />,
@@ -41,6 +55,65 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
         handle: { title: t("nav.start") },
+      },
+      {
+        path: "/kassa",
+        element: (
+          <RequirePermission permission="sections.pos.view">
+            <RegisterSelectionPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("pos.select.title") },
+      },
+      {
+        path: "/kassa/:id",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <SalePage />
+          </RequirePermission>
+        ),
+        // The register's name is shown by the page itself; the tab title stays "Kassa – KILIAN".
+        handle: { title: t("pos.select.title") },
+      },
+      {
+        path: "/kassa/:id/uebersicht",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <RegisterOverviewPage />
+          </RequirePermission>
+        ),
+        // The page sets "Übersicht {Kassa} – KILIAN" once the register is known.
+        handle: { title: t("nav.pos.overview") },
+      },
+      {
+        path: "/kassa/:id/buchungen/:transactionId",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <TransactionDetailsPage />
+          </RequirePermission>
+        ),
+        // The page sets "Verkauf {Nr} – KILIAN" (or Storno, Einlage, Entnahme) once the transaction is loaded.
+        handle: { title: t("pos.select.title") },
+      },
+      {
+        path: "/kassa/:id/tagesabschluesse",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <DayClosingsPage />
+          </RequirePermission>
+        ),
+        // The page sets "Tagesabschlüsse {Kassa} – KILIAN" once the register is known.
+        handle: { title: t("nav.pos.closings") },
+      },
+      {
+        path: "/kassa/:id/tagesabschluss",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <DayClosingPage />
+          </RequirePermission>
+        ),
+        // The page sets "Tagesabschluss {Kassa} – KILIAN" once the register is known.
+        handle: { title: t("nav.pos.closing") },
       },
       {
         path: "/artikelverwaltung",
@@ -146,7 +219,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("taxRates.details.title") },
       },
       {
-        path: "/admin/erloeskonten",
+        path: "/admin/konten",
         element: (
           <RequirePermission permission="proceedsAccounts.manage">
             <ProceedsAccountsPage />
@@ -155,7 +228,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("proceedsAccounts.title") },
       },
       {
-        path: "/admin/erloeskonten/:id",
+        path: "/admin/konten/:id",
         element: (
           <RequirePermission permission="proceedsAccounts.manage">
             <ProceedsAccountDetailsPage />
@@ -163,6 +236,28 @@ export const routes: RouteObject[] = [
         ),
         // The page replaces this with the item's name once it is loaded.
         handle: { title: t("proceedsAccounts.details.title") },
+      },
+      // The former "Erlöskonten" addresses: replaced by the same address under /admin/konten.
+      { path: "/admin/erloeskonten", element: <Navigate to="/admin/konten" replace /> },
+      { path: "/admin/erloeskonten/:id", element: <RedirectToAccount /> },
+      {
+        path: "/admin/kassen",
+        element: (
+          <RequirePermission permission="registers.manage">
+            <RegistersPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("registers.title") },
+      },
+      {
+        path: "/admin/kassen/:id",
+        element: (
+          <RequirePermission permission="registers.manage">
+            <RegisterDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with the register's name once it is loaded.
+        handle: { title: t("registers.details.title") },
       },
       {
         path: "/admin/kategorien",

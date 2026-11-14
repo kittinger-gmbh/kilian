@@ -7,14 +7,21 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { Link } from "react-router";
 import { NotFoundError } from "../../../api/client";
 import styles from "../../../components/FormDialog.module.css";
 import { t, type MessageKey } from "../../../i18n/de";
-import { parseAccountNumber } from "./accountNumber";
+import {
+  accountKindOf,
+  isOutOfRange,
+  kindLabel,
+  parseAccountNumber,
+  type AccountKind,
+} from "./accountNumber";
 import { formatPercentage } from "../taxRates/formatPercentage";
 import { SearchableSelect } from "../../../components/SearchableSelect";
 
-/** What the form submits: add sends all three, edit only the name. */
+/** What the form submits: add sends number, name and (proceeds accounts only) tax rate; edit only the name. */
 export interface ProceedsAccountFormValues {
   name: string;
   accountNumber?: number;
@@ -31,7 +38,8 @@ export interface TaxRateOption {
 export interface EditableAccount {
   accountNumber: number;
   name: string;
-  taxRate: { percentage: number; isActive: boolean };
+  kind: AccountKind;
+  taxRate: { percentage: number; isActive: boolean } | null;
   etag: string;
 }
 
@@ -86,7 +94,7 @@ function validate(
   const errors: FieldErrors = {};
   const accountNumber = parseAccountNumber(numberText);
   if (mode === "add" && accountNumber === null) {
-    errors.number = "proceedsAccounts.error.number";
+    errors.number = isOutOfRange(numberText) ? "accounts.range" : "proceedsAccounts.error.number";
   }
   const trimmed = name.trim();
   if (trimmed === "") {
@@ -96,7 +104,8 @@ function validate(
   } else if (CONTROL_CHARACTERS.test(trimmed)) {
     errors.name = "proceedsAccounts.error.name.invalidCharacters";
   }
-  if (mode === "add" && taxRateId === "") {
+  const kind = accountNumber === null ? null : accountKindOf(accountNumber);
+  if (mode === "add" && kind === "proceeds" && taxRateId === "") {
     errors.taxRate = "proceedsAccounts.error.taxRate.required";
   }
   if (errors.number || errors.name || errors.taxRate) {
@@ -106,7 +115,12 @@ function validate(
     errors,
     values:
       mode === "add"
-        ? { accountNumber: accountNumber ?? undefined, name: trimmed, taxRateId }
+        ? {
+            accountNumber: accountNumber ?? undefined,
+            name: trimmed,
+            // Asset accounts take no tax rate (the server refuses one with `notAllowed`).
+            taxRateId: kind === "proceeds" ? taxRateId : undefined,
+          }
         : { name: trimmed },
   };
 }
@@ -120,7 +134,9 @@ function mapServerErrors(serverErrors: Record<string, string[]>) {
   const number = serverErrors.accountNumber;
   if (number?.includes("duplicate")) {
     errors.number = "proceedsAccounts.error.number.duplicate";
-  } else if (number?.some((c) => ["required", "invalidFormat", "outOfRange"].includes(c))) {
+  } else if (number?.includes("outOfRange")) {
+    errors.number = "accounts.range";
+  } else if (number?.some((c) => ["required", "invalidFormat"].includes(c))) {
     errors.number = "proceedsAccounts.error.number";
   }
   const nameCode = serverErrors.name?.find((c) => NAME_CODES.includes(c));
@@ -367,11 +383,19 @@ function EditAccount({
         <dl className={styles.facts}>
           <dt>{t("proceedsAccounts.form.number")}</dt>
           <dd>{account.accountNumber}</dd>
-          <dt>{t("proceedsAccounts.form.taxRate")}</dt>
-          <dd>
-            {formatPercentage(account.taxRate.percentage)}
-            {!account.taxRate.isActive && ` (${t("common.status.inactive")})`}
-          </dd>
+          <dt>{t("accounts.col.type")}</dt>
+          <dd>{kindLabel(account.kind)}</dd>
+          {account.kind === "proceeds" && (
+            <>
+              <dt>{t("proceedsAccounts.form.taxRate")}</dt>
+              <dd>
+                {account.taxRate ? formatPercentage(account.taxRate.percentage) : "–"}
+                {account.taxRate &&
+                  !account.taxRate.isActive &&
+                  ` (${t("common.status.inactive")})`}
+              </dd>
+            </>
+          )}
         </dl>
       }
     />
@@ -408,6 +432,10 @@ function AccountForm({
   facts,
 }: AccountFormProps) {
   const [numberText, setNumberText] = useState("");
+  const parsedNumber = parseAccountNumber(numberText);
+  const liveKind = parsedNumber === null ? null : accountKindOf(parsedNumber);
+  // Four digits outside both ranges are refused at once, before any submit.
+  const liveRange = mode === "add" && isOutOfRange(numberText);
   const [name, setName] = useState(initialName);
   const [taxRateId, setTaxRateId] = useState("");
   const [options, setOptions] = useState<TaxRateOption[]>([]);
@@ -547,16 +575,19 @@ function AccountForm({
             inputMode="numeric"
             autoComplete="off"
             value={numberText}
-            aria-invalid={errors.number ? true : undefined}
-            aria-describedby={errors.number ? `${numberHintId} ${numberErrorId}` : numberHintId}
+            aria-invalid={errors.number || liveRange ? true : undefined}
+            aria-describedby={
+              errors.number || liveRange ? `${numberHintId} ${numberErrorId}` : numberHintId
+            }
             onChange={(event) => setNumberText(event.target.value)}
           />
           <p id={numberHintId} className={styles.hint}>
             {t("proceedsAccounts.form.numberHint")}
           </p>
-          {errors.number && (
+          {liveKind && <p className={styles.hint}>{kindLabel(liveKind)}</p>}
+          {(liveRange || errors.number) && (
             <p id={numberErrorId} className={styles.error}>
-              {t(errors.number)}
+              {t(liveRange ? "accounts.range" : (errors.number ?? "accounts.range"))}
             </p>
           )}
         </div>
@@ -581,14 +612,14 @@ function AccountForm({
           </p>
         )}
       </div>
-      {mode === "add" && (
+      {mode === "add" && liveKind === "proceeds" && (
         <div className={styles.field}>
           <label id={`${titleId}-rate-label`} htmlFor={`${titleId}-rate`}>
-            {t("proceedsAccounts.form.taxRate")}
+            {t("accounts.form.taxRate")}
           </label>
           <SearchableSelect
             id={`${titleId}-rate`}
-            label={t("proceedsAccounts.form.taxRate")}
+            label={t("accounts.form.taxRate")}
             labelledBy={`${titleId}-rate-label`}
             placeholder={t("proceedsAccounts.form.taxRateChoose")}
             value={taxRateId}
@@ -600,6 +631,12 @@ function AccountForm({
             }))}
             onChange={setTaxRateId}
           />
+          {options.length === 0 && (
+            <p className={styles.hint}>
+              {t("proceedsAccounts.needTaxRate")}{" "}
+              <Link to="/admin/steuersaetze">{t("proceedsAccounts.toTaxRates")}</Link>
+            </p>
+          )}
           {errors.taxRate && (
             <p id={rateErrorId} className={styles.error}>
               {t(errors.taxRate)}

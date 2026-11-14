@@ -1246,8 +1246,25 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "All proceeds accounts, active and deactivated, by account number",
+        "summary": "All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list",
         "operationId": "listProceedsAccounts",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1288,7 +1305,7 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "Add a proceeds account (active) with an active tax rate",
+        "summary": "Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without)",
         "operationId": "createProceedsAccount",
         "requestBody": {
           "content": {
@@ -1550,7 +1567,7 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "Permanently delete a proceeds account that no category uses",
+        "summary": "Permanently delete an account that no category, register or sale line uses",
         "operationId": "deleteProceedsAccount",
         "parameters": [
           {
@@ -3895,6 +3912,1300 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers": {
+      "get": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "All registers, any status, by name, with cash state and day status",
+        "operationId": "listRegisters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Register"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "Add an active register with balance 0,00",
+        "operationId": "createRegister",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}": {
+      "get": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "One register with when (and, for managers, by whom) it was created and last changed",
+        "operationId": "getRegister",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "Change name, location, account; the account is fixed after the first transaction",
+        "operationId": "updateRegister",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "Permanently delete a register without any transaction",
+        "operationId": "deleteRegister",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDataRefusal"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/active": {
+      "put": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "Deactivate (`false`) or reactivate (`true`) a register; deactivating is refused while a business day is open",
+        "operationId": "setRegisterActive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDataRefusal"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/history": {
+      "get": {
+        "tags": [
+          "RegisterEndpoints"
+        ],
+        "summary": "All history entries of a register, newest first",
+        "operationId": "getRegisterHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/sales": {
+      "post": {
+        "tags": [
+          "SaleEndpoints"
+        ],
+        "summary": "Finalize a basket as a sale (idempotent by body id)",
+        "operationId": "recordSale",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosRefusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/transactions/{transactionId}": {
+      "get": {
+        "tags": [
+          "SaleEndpoints"
+        ],
+        "summary": "One transaction of the register with its lines, totals and payment",
+        "operationId": "getRegisterTransaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transactionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/transactions/{transactionId}/cancel": {
+      "post": {
+        "tags": [
+          "SaleEndpoints"
+        ],
+        "summary": "Record the cancellation (Storno) of a sale (idempotent by body id)",
+        "operationId": "cancelSale",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transactionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "id"
+                ],
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Client-generated id of the cancellation",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/cash-movements": {
+      "post": {
+        "tags": [
+          "CashMovementEndpoints"
+        ],
+        "summary": "Record a deposit (Einlage) or withdrawal (Entnahme)",
+        "operationId": "recordCashMovement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashMovementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTransactionDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/overview": {
+      "get": {
+        "tags": [
+          "OverviewEndpoints"
+        ],
+        "summary": "Balance, day status, figures and transactions of the open (or latest) day",
+        "operationId": "getRegisterOverview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/closings": {
+      "get": {
+        "tags": [
+          "DayClosingEndpoints"
+        ],
+        "summary": "The closings of the register, newest first",
+        "operationId": "listDayClosings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayClosingPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "DayClosingEndpoints"
+        ],
+        "summary": "Close the register's open business day (today's or an earlier one)",
+        "operationId": "closeDay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayClosingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayClosing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/closings/{closingId}/reopen": {
+      "post": {
+        "tags": [
+          "DayClosingEndpoints"
+        ],
+        "summary": "Reopen today's closing (Tag wieder öffnen)",
+        "operationId": "reopenDay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "closingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayClosing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosRefusal"
                 }
               }
             }
@@ -6789,6 +8100,46 @@
   },
   "components": {
     "schemas": {
+      "AccountKind": {
+        "enum": [
+          "asset",
+          "proceeds"
+        ],
+        "type": "string"
+      },
+      "AccountRef": {
+        "required": [
+          "id",
+          "accountNumber",
+          "name",
+          "isActive",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          }
+        }
+      },
       "ActiveInput": {
         "required": [
           "isActive"
@@ -7420,6 +8771,42 @@
           }
         }
       },
+      "CashMovementInput": {
+        "required": [
+          "id",
+          "kind",
+          "amount",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "Category": {
         "required": [
           "id",
@@ -7453,7 +8840,7 @@
             "format": "uuid"
           },
           "proceedsAccount": {
-            "$ref": "#/components/schemas/ProceedsAccountRef"
+            "$ref": "#/components/schemas/AccountRef"
           },
           "isActive": {
             "type": "boolean"
@@ -7519,7 +8906,7 @@
             "format": "uuid"
           },
           "proceedsAccount": {
-            "$ref": "#/components/schemas/ProceedsAccountRef"
+            "$ref": "#/components/schemas/AccountRef"
           },
           "isActive": {
             "type": "boolean"
@@ -7804,6 +9191,190 @@
             "items": {
               "$ref": "#/components/schemas/Permission"
             }
+          }
+        }
+      },
+      "DayClosing": {
+        "required": [
+          "id",
+          "date",
+          "counted",
+          "expected",
+          "lastNumber",
+          "figures",
+          "closedAt",
+          "closedBy",
+          "canReopen"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "counted": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lastNumber": {
+            "type": "integer"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/DayFigures"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedBy": {
+            "type": "string"
+          },
+          "reopenedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reopenedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canReopen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DayClosingInput": {
+        "required": [
+          "counted",
+          "expectedLastNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "counted": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expectedLastNumber": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      },
+      "DayClosingPage": {
+        "required": [
+          "items",
+          "page",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayClosing"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "totalCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "DayFigures": {
+        "required": [
+          "openingBalance",
+          "salesCount",
+          "grossTurnover",
+          "returnsTotal",
+          "cancellationsCount",
+          "cancellationsTotal",
+          "discountsTotal",
+          "taxTotals",
+          "deposits",
+          "withdrawals",
+          "expectedBalance",
+          "lastNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "openingBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "salesCount": {
+            "type": "integer"
+          },
+          "grossTurnover": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "returnsTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cancellationsCount": {
+            "type": "integer"
+          },
+          "cancellationsTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "discountsTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "taxTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxTotal"
+            }
+          },
+          "deposits": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "withdrawals": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expectedBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lastNumber": {
+            "type": "integer"
+          }
+        }
+      },
+      "DayStatus": {
+        "enum": [
+          "none",
+          "open",
+          "closed",
+          "closingMissing"
+        ],
+        "type": "string"
+      },
+      "DiscountInput": {
+        "required": [
+          "kind",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "amount",
+              "percent"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -9044,6 +10615,7 @@
           "isActive",
           "eans",
           "mainEan",
+          "sellingPrice",
           "stockTotal"
         ],
         "type": "object",
@@ -9082,6 +10654,15 @@
               "string"
             ]
           },
+          "sellingPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
           "stockTotal": {
             "$ref": "#/components/schemas/Quantity"
           },
@@ -9109,9 +10690,20 @@
                   "hasStock",
                   "fixedReason",
                   "hasStockMovements",
-                  "hasInventoryRuns"
+                  "hasInventoryRuns",
+                  "usedByRegisters",
+                  "hasRegisterTransactions",
+                  "dayOpen",
+                  "accountLocked",
+                  "locationInactive"
                 ],
                 "type": "string"
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "count": {
                 "type": "integer"
@@ -9300,6 +10892,7 @@
                 "enum": [
                   "notDraft",
                   "notFinalized",
+                  "notRevertable",
                   "alreadyReverted",
                   "noLines",
                   "incomplete",
@@ -9404,7 +10997,8 @@
         "enum": [
           "delivery",
           "transfer",
-          "correction"
+          "correction",
+          "sale"
         ],
         "type": "string"
       },
@@ -9464,9 +11058,79 @@
           "sections.inventory.view",
           "inventory.view",
           "inventory.count",
-          "inventory.manage"
+          "inventory.manage",
+          "sections.pos.view",
+          "pos.sell",
+          "registers.view",
+          "registers.manage"
         ],
         "type": "string"
+      },
+      "PosRefusal": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "registerInactive",
+              "dayClosed",
+              "dayNotClosed",
+              "noOpenDay",
+              "articleInactive",
+              "articleDeleted",
+              "insufficientCash",
+              "alreadyCancelled",
+              "isCancellation",
+              "notASale",
+              "locationInactive",
+              "countMismatch",
+              "lastNumberChanged",
+              "notReopenable",
+              "idConflict"
+            ],
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "dayNotClosed",
+            "format": "date"
+          },
+          "article": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "available": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "counted": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cancellation": {
+            "$ref": "#/components/schemas/TransactionRef"
+          },
+          "location": {
+            "type": "string"
+          },
+          "overview": {
+            "$ref": "#/components/schemas/RegisterOverview"
+          }
+        }
       },
       "ProblemDetails": {
         "type": "object",
@@ -9514,6 +11178,7 @@
           "id",
           "accountNumber",
           "name",
+          "kind",
           "taxRate",
           "isActive",
           "categoryCount",
@@ -9536,8 +11201,18 @@
           "name": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
           "taxRate": {
-            "$ref": "#/components/schemas/TaxRateRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxRateRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -9560,6 +11235,7 @@
           "id",
           "accountNumber",
           "name",
+          "kind",
           "taxRate",
           "isActive",
           "categoryCount",
@@ -9585,8 +11261,18 @@
           "name": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
           "taxRate": {
-            "$ref": "#/components/schemas/TaxRateRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxRateRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -9619,8 +11305,7 @@
       "ProceedsAccountInput": {
         "required": [
           "accountNumber",
-          "name",
-          "taxRateId"
+          "name"
         ],
         "type": "object",
         "properties": {
@@ -9640,35 +11325,6 @@
               "string"
             ],
             "format": "uuid"
-          }
-        }
-      },
-      "ProceedsAccountRef": {
-        "required": [
-          "id",
-          "accountNumber",
-          "name",
-          "isActive"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "accountNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "name": {
-            "type": "string"
-          },
-          "isActive": {
-            "type": "boolean"
           }
         }
       },
@@ -9707,6 +11363,507 @@
           },
           "fixedKind": {
             "$ref": "#/components/schemas/FixedKind"
+          }
+        }
+      },
+      "Register": {
+        "required": [
+          "id",
+          "name",
+          "location",
+          "account",
+          "isActive",
+          "balance",
+          "dayStatus",
+          "etag"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "dayStatus": {
+            "$ref": "#/components/schemas/DayStatus"
+          },
+          "openDayDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "openedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterDetails": {
+        "required": [
+          "id",
+          "name",
+          "location",
+          "account",
+          "isActive",
+          "balance",
+          "dayStatus",
+          "etag",
+          "created",
+          "lastChanged",
+          "hasTransactions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationRef"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "dayStatus": {
+            "$ref": "#/components/schemas/DayStatus"
+          },
+          "openDayDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "openedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "created": {
+            "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "lastChanged": {
+            "$ref": "#/components/schemas/ChangeStamp"
+          },
+          "hasTransactions": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RegisterInput": {
+        "required": [
+          "name",
+          "locationId",
+          "accountId"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "RegisterOverview": {
+        "required": [
+          "register",
+          "balance",
+          "dayStatus",
+          "transactions",
+          "page",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "register": {
+            "$ref": "#/components/schemas/Register"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "dayStatus": {
+            "$ref": "#/components/schemas/DayStatus"
+          },
+          "day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterOverviewDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RegisterTransaction"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "totalCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "RegisterOverviewDay": {
+        "required": [
+          "date",
+          "status",
+          "figures"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/DayFigures"
+          },
+          "closingId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canReopen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RegisterTransaction": {
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "recordedAt",
+          "recordedBy",
+          "amount",
+          "balanceAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransactionKind"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "balanceAfter": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cancelledBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionRef"
+              }
+            ]
+          },
+          "cancels": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionRef"
+              }
+            ]
+          }
+        }
+      },
+      "RegisterTransactionDetails": {
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "recordedAt",
+          "recordedBy",
+          "amount",
+          "balanceAfter",
+          "register",
+          "businessDay"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransactionKind"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "balanceAfter": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cancelledBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionRef"
+              }
+            ]
+          },
+          "cancels": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionRef"
+              }
+            ]
+          },
+          "register": {
+            "$ref": "#/components/schemas/TransactionRegisterRef"
+          },
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLine"
+            }
+          },
+          "subtotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "discount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransactionDiscountResponse"
+              }
+            ]
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "taxTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaxTotal"
+            }
+          },
+          "paymentMethod": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "given": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "change": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "turnoverAfter": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "stockMovementId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "RegisterTransactionLink": {
+        "required": [
+          "registerId",
+          "registerName",
+          "transactionId",
+          "number",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "registerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "registerName": {
+            "type": "string"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
           }
         }
       },
@@ -9785,6 +11942,156 @@
         ],
         "type": "string"
       },
+      "SaleCount": {
+        "type": "number",
+        "description": "Not 0; negative = return line. One decimal, −999.9 to 999.9."
+      },
+      "SaleInput": {
+        "required": [
+          "id",
+          "lines",
+          "paymentMethod"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLineInput"
+            }
+          },
+          "discount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscountInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paymentMethod": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "given": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SaleLine": {
+        "required": [
+          "position",
+          "articleId",
+          "articleName",
+          "count",
+          "unitPrice",
+          "lineDiscount",
+          "distributedDiscount",
+          "lineTotal",
+          "taxRate",
+          "account"
+        ],
+        "type": "object",
+        "properties": {
+          "position": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "articleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "articleName": {
+            "type": "string"
+          },
+          "ean": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "distributedDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineTotal": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "taxRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountRef"
+          }
+        }
+      },
+      "SaleLineInput": {
+        "required": [
+          "articleId",
+          "count",
+          "unitPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "articleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "$ref": "#/components/schemas/SaleCount"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "lineDiscount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "ean": {
+            "pattern": "^[0-9]{13}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "StockLocation": {
         "required": [
           "id",
@@ -9852,6 +12159,7 @@
           "lastChanged",
           "effectiveAt",
           "inventoryRun",
+          "registerTransaction",
           "etag"
         ],
         "type": "object",
@@ -9913,6 +12221,16 @@
               },
               {
                 "$ref": "#/components/schemas/InventoryRunRef"
+              }
+            ]
+          },
+          "registerTransaction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterTransactionLink"
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10283,7 +12601,8 @@
           "destinations",
           "totalQuantity",
           "effectiveAt",
-          "inventoryRun"
+          "inventoryRun",
+          "registerTransaction"
         ],
         "type": "object",
         "properties": {
@@ -10350,6 +12669,16 @@
               },
               {
                 "$ref": "#/components/schemas/InventoryRunRef"
+              }
+            ]
+          },
+          "registerTransaction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterTransactionLink"
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10444,7 +12773,7 @@
           "proceedsAccounts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProceedsAccountRef"
+              "$ref": "#/components/schemas/AccountRef"
             }
           }
         }
@@ -10488,6 +12817,109 @@
           },
           "isActive": {
             "type": "boolean"
+          }
+        }
+      },
+      "TaxTotal": {
+        "required": [
+          "taxRate",
+          "gross",
+          "net",
+          "tax"
+        ],
+        "type": "object",
+        "properties": {
+          "taxRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "gross": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "TransactionDiscountResponse": {
+        "required": [
+          "kind",
+          "value",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "TransactionKind": {
+        "enum": [
+          "sale",
+          "cancellation",
+          "deposit",
+          "withdrawal"
+        ],
+        "type": "string"
+      },
+      "TransactionRef": {
+        "required": [
+          "id",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TransactionRegisterRef": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -10724,6 +13156,21 @@
     },
     {
       "name": "StockLocationEndpoints"
+    },
+    {
+      "name": "RegisterEndpoints"
+    },
+    {
+      "name": "SaleEndpoints"
+    },
+    {
+      "name": "CashMovementEndpoints"
+    },
+    {
+      "name": "OverviewEndpoints"
+    },
+    {
+      "name": "DayClosingEndpoints"
     },
     {
       "name": "MovementReasonEndpoints"

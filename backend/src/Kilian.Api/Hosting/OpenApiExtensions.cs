@@ -53,6 +53,16 @@ public static class OpenApiExtensions
                     return "StockLocation";
                 }
 
+                if (type.Type == typeof(Registers.RegisterResponse))
+                {
+                    return "Register";
+                }
+
+                if (type.Type == typeof(ProceedsAccounts.ProceedsAccountRef))
+                {
+                    return "AccountRef";
+                }
+
                 if (type.Type == typeof(MovementReasons.MovementReasonResponse))
                 {
                     return "MovementReason";
@@ -116,6 +126,42 @@ public static class OpenApiExtensions
                 if (type.Type == typeof(Inventory.RevaluationPreviewResponse))
                 {
                     return "RevaluationPreview";
+                }
+
+                // Point of sale (feature 010): the contract's names of the sale, tax and overview schemas.
+                if (type.Type == typeof(Pos.SaleLineResponse))
+                {
+                    return "SaleLine";
+                }
+
+                if (type.Type == typeof(Pos.TaxTotalResponse))
+                {
+                    return "TaxTotal";
+                }
+
+                if (type.Type == typeof(Pos.RegisterTransactionSummary))
+                {
+                    return "RegisterTransaction";
+                }
+
+                if (type.Type == typeof(Pos.DayFiguresResponse))
+                {
+                    return "DayFigures";
+                }
+
+                if (type.Type == typeof(Pos.RegisterOverviewResponse))
+                {
+                    return "RegisterOverview";
+                }
+
+                if (type.Type == typeof(Pos.DayClosingResponse))
+                {
+                    return "DayClosing";
+                }
+
+                if (type.Type == typeof(Pos.DayClosingPageResponse))
+                {
+                    return "DayClosingPage";
                 }
 
                 // The API names differ from the entity and helper types behind them.
@@ -238,12 +284,17 @@ public static class OpenApiExtensions
                 // Both account inputs are read by hand with nullable properties; the contract requires them and types the number as integer.
                 if (schemas.TryGetValue("ProceedsAccountInput", out var accountInput) && accountInput is OpenApiSchema accountInputSchema)
                 {
-                    accountInputSchema.Required = new HashSet<string> { "accountNumber", "name", "taxRateId" };
+                    accountInputSchema.Required = new HashSet<string> { "accountNumber", "name" };
                     if (accountInputSchema.Properties?.TryGetValue("accountNumber", out var accountNumber) == true && accountNumber is OpenApiSchema numberSchema)
                     {
                         numberSchema.Type = JsonSchemaType.Integer;
                         numberSchema.Format = null;
                     }
+                }
+
+                if (schemas.TryGetValue("RegisterInput", out var registerInput) && registerInput is OpenApiSchema registerInputSchema)
+                {
+                    registerInputSchema.Required = new HashSet<string> { "name", "locationId", "accountId" };
                 }
 
                 if (schemas.TryGetValue("ProceedsAccountUpdateInput", out var accountUpdateInput) && accountUpdateInput is OpenApiSchema accountUpdateSchema)
@@ -275,7 +326,8 @@ public static class OpenApiExtensions
                                 Required = new HashSet<string> { "code" },
                                 Properties = new Dictionary<string, IOpenApiSchema>
                                 {
-                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns"]),
+                                    ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns", "usedByRegisters", "hasRegisterTransactions", "dayOpen", "accountLocked", "locationInactive"]),
+                                    ["names"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                                     ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                                     ["blockedBy"] = new OpenApiSchema
                                     {
@@ -300,6 +352,7 @@ public static class OpenApiExtensions
                     {
                         if (operation.OperationId is "deleteTaxRate" or "deleteProceedsAccount" or "setProceedsAccountActive" or "deleteCategory" or "deleteVendor"
                                 or "deleteStockLocation" or "setStockLocationActive" or "deleteMovementReason" or "setMovementReasonActive"
+                                or "deleteRegister" or "setRegisterActive"
                             && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
                         {
                             conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -439,6 +492,29 @@ public static class OpenApiExtensions
                     }
 
                     articleProperties["valueBasis"] = new OpenApiSchemaReference("ValueBasis", document);
+                }
+
+                // Accounts and registers (feature 010): the kind and the day status are named enums, the cash balance is money, and the
+                // open day is absent (not required) while no day is open.
+                schemas["AccountKind"] = EnumSchema(["asset", "proceeds"]);
+                schemas["DayStatus"] = EnumSchema(["none", "open", "closed", "closingMissing"]);
+                foreach (var accountSchemaName in new[] { "AccountRef", "ProceedsAccount", "ProceedsAccountDetails" })
+                {
+                    if (schemas.TryGetValue(accountSchemaName, out var accountSchema) && accountSchema is OpenApiSchema { Properties: { } accountProperties })
+                    {
+                        accountProperties["kind"] = new OpenApiSchemaReference("AccountKind", document);
+                    }
+                }
+
+                foreach (var registerSchemaName in new[] { "Register", "RegisterDetails" })
+                {
+                    if (schemas.TryGetValue(registerSchemaName, out var registerSchema) && registerSchema is OpenApiSchema { Properties: { } registerProperties })
+                    {
+                        registerProperties["balance"] = new OpenApiSchemaReference("Money", document);
+                        registerProperties["dayStatus"] = new OpenApiSchemaReference("DayStatus", document);
+                        registerSchema.Required?.Remove("openDayDate");
+                        registerSchema.Required?.Remove("openedAt");
+                    }
                 }
 
                 // The body of createInventoryEntry (contract: InventoryEntryInput, InventoryEntryCreate = Input + id and articleId).
@@ -635,6 +711,7 @@ public static class OpenApiExtensions
             {
                 ShapeStockSchemas(document);
                 ShapeLabelSchemas(document);
+                ShapePosSchemas(document);
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer(async (operation, context, cancellationToken) =>
@@ -651,6 +728,29 @@ public static class OpenApiExtensions
                         Content = new Dictionary<string, OpenApiMediaType>
                         {
                             ["application/json"] = new() { Schema = new OpenApiSchemaReference(name, context.Document) },
+                        },
+                    };
+                }
+
+                if (operation.OperationId == "cancelSale")
+                {
+                    operation.RequestBody = new OpenApiRequestBody
+                    {
+                        Required = true,
+                        Content = new Dictionary<string, OpenApiMediaType>
+                        {
+                            ["application/json"] = new()
+                            {
+                                Schema = new OpenApiSchema
+                                {
+                                    Type = JsonSchemaType.Object,
+                                    Required = new HashSet<string> { "id" },
+                                    Properties = new Dictionary<string, IOpenApiSchema>
+                                    {
+                                        ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid", Description = "Client-generated id of the cancellation" },
+                                    },
+                                },
+                            },
                         },
                     };
                 }
@@ -850,10 +950,255 @@ public static class OpenApiExtensions
     /// nullable references as <c>oneOf</c>, and requires every non-nullable property; the contract names <c>MovementType</c>,
     /// <c>MovementStatus</c> and <c>Quantity</c>, references optional objects directly and lists its own required properties.
     /// </summary>
+    /// <summary>
+    /// The point of sale (feature 010): the 409 refusal of a sale is a <c>PosRefusal</c> (contract). Its members follow the contract;
+    /// <c>overview</c> is added with the closing endpoints that return <c>RegisterOverview</c>.
+    /// </summary>
+    private static void ShapePosSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        // The sale request: the discount is optional (null = none) and so is the payment's given amount.
+        schemas["DiscountInput"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "kind", "value" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["kind"] = EnumSchema(["amount", "percent"]),
+                ["value"] = new OpenApiSchema { Type = JsonSchemaType.Number, Format = "double" },
+            },
+        };
+        if (schemas.TryGetValue("SaleInput", out var saleInput) && saleInput is OpenApiSchema sale)
+        {
+            sale.Required = new HashSet<string> { "id", "lines", "paymentMethod" };
+            sale.Properties ??= new Dictionary<string, IOpenApiSchema>();
+            sale.Properties["discount"] = new OpenApiSchema
+            {
+                OneOf = [new OpenApiSchemaReference("DiscountInput", document), new OpenApiSchema { Type = JsonSchemaType.Null }],
+            };
+        }
+
+        // The register transaction of a movement is null for every movement but a sale (contract: RegisterTransactionLink | null).
+        foreach (var name in new[] { "StockMovement", "StockMovementListItem" })
+        {
+            if (schemas.TryGetValue(name, out var movement) && movement is OpenApiSchema { Properties: not null } movementSchema
+                && movementSchema.Properties.ContainsKey("registerTransaction"))
+            {
+                movementSchema.Properties["registerTransaction"] = new OpenApiSchema
+                {
+                    OneOf = [new OpenApiSchemaReference("RegisterTransactionLink", document), new OpenApiSchema { Type = JsonSchemaType.Null }],
+                };
+            }
+        }
+
+        schemas["PosRefusal"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "code" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["code"] = EnumSchema([
+                    "registerInactive", "dayClosed", "dayNotClosed", "noOpenDay", "articleInactive", "articleDeleted", "insufficientCash",
+                    "alreadyCancelled", "isCancellation", "notASale", "locationInactive", "countMismatch", "lastNumberChanged", "notReopenable",
+                    "idConflict",
+                ]),
+                ["date"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date", Description = "dayNotClosed" },
+                ["article"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                        ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                    },
+                },
+                ["available"] = new OpenApiSchemaReference("Money", document),
+                ["expected"] = new OpenApiSchemaReference("Money", document),
+                ["counted"] = new OpenApiSchemaReference("Money", document),
+                ["difference"] = new OpenApiSchemaReference("Money", document),
+                ["cancellation"] = new OpenApiSchemaReference("TransactionRef", document),
+                ["location"] = new OpenApiSchema { Type = JsonSchemaType.String },
+            },
+        };
+
+        // The overview's refusal carries the current overview (contract: PosRefusal.overview) when a closing is refused (lastNumberChanged).
+        schemas["PosRefusal"].Properties!["overview"] = new OpenApiSchemaReference("RegisterOverview", document);
+
+        ShapeSaleAndDaySchemas(document, schemas);
+
+        foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
+        {
+            if (operation.OperationId is "recordSale" or "closeDay" or "reopenDay" or "cancelSale" or "recordCashMovement"
+                && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
+            {
+                conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/problem+json"] = new() { Schema = new OpenApiSchemaReference("PosRefusal", document) },
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// The sale input and output and the register's day schemas (contract: SaleLineInput, SaleCount, SaleLine, TaxTotal, TransactionKind,
+    /// RegisterTransaction, RegisterTransactionDetails, DayFigures, RegisterOverview). The generator emits plain strings and numbers, inlines
+    /// the basket lines and requires every property; the contract names the money and count types and lists its own required members.
+    /// </summary>
+    private static void ShapeSaleAndDaySchemas(OpenApiDocument document, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        OpenApiSchemaReference Ref(string name) => new(name, document);
+
+        schemas["SaleCount"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Number,
+            Description = "Not 0; negative = return line. One decimal, −999.9 to 999.9.",
+        };
+        schemas["TransactionKind"] = EnumSchema(["sale", "cancellation", "deposit", "withdrawal"]);
+
+        schemas["SaleLineInput"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "articleId", "count", "unitPrice" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["articleId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                ["count"] = Ref("SaleCount"),
+                ["unitPrice"] = Ref("Money"),
+                ["lineDiscount"] = Ref("Money"),
+                ["ean"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null, Pattern = "^[0-9]{13}$" },
+            },
+        };
+        if (schemas.TryGetValue("SaleInput", out var saleInput) && saleInput is OpenApiSchema { Properties: { } saleProperties })
+        {
+            saleProperties["lines"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Array,
+                MinItems = 1,
+                MaxItems = 200,
+                Items = Ref("SaleLineInput"),
+            };
+        }
+
+        if (schemas.TryGetValue("SaleLine", out var line) && line is OpenApiSchema { Properties: { } lineProperties } lineSchema)
+        {
+            lineSchema.Required = new HashSet<string>
+            {
+                "position", "articleId", "articleName", "count", "unitPrice", "lineDiscount", "distributedDiscount", "lineTotal", "taxRate", "account",
+            };
+            foreach (var money in new[] { "unitPrice", "lineDiscount", "distributedDiscount", "lineTotal" })
+            {
+                lineProperties[money] = Ref("Money");
+            }
+        }
+
+        if (schemas.TryGetValue("TaxTotal", out var taxTotal) && taxTotal is OpenApiSchema { Properties: { } taxProperties } taxSchema)
+        {
+            taxSchema.Required = new HashSet<string> { "taxRate", "gross", "net", "tax" };
+            foreach (var money in new[] { "gross", "net", "tax" })
+            {
+                taxProperties[money] = Ref("Money");
+            }
+        }
+
+        // The journal row and the details of a transaction: the kind is the named enum, the amounts are money.
+        if (schemas.TryGetValue("RegisterTransaction", out var row) && row is OpenApiSchema { Properties: { } rowProperties } rowSchema)
+        {
+            rowSchema.Required = new HashSet<string> { "id", "number", "kind", "recordedAt", "recordedBy", "amount", "balanceAfter" };
+            rowProperties["kind"] = Ref("TransactionKind");
+            rowProperties["amount"] = Ref("Money");
+            rowProperties["balanceAfter"] = Ref("Money");
+        }
+
+        if (schemas.TryGetValue("RegisterTransactionDetails", out var details) && details is OpenApiSchema { Properties: { } detailProperties } detailSchema)
+        {
+            detailSchema.Required = new HashSet<string>
+            {
+                "id", "number", "kind", "recordedAt", "recordedBy", "amount", "balanceAfter", "register", "businessDay",
+            };
+            detailProperties["kind"] = Ref("TransactionKind");
+            detailProperties["amount"] = Ref("Money");
+            detailProperties["balanceAfter"] = Ref("Money");
+        }
+
+        schemas["DayFigures"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string>
+            {
+                "openingBalance", "salesCount", "grossTurnover", "returnsTotal", "cancellationsCount", "cancellationsTotal", "discountsTotal",
+                "taxTotals", "deposits", "withdrawals", "expectedBalance", "lastNumber",
+            },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["openingBalance"] = Ref("Money"),
+                ["salesCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                ["grossTurnover"] = Ref("Money"),
+                ["returnsTotal"] = Ref("Money"),
+                ["cancellationsCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                ["cancellationsTotal"] = Ref("Money"),
+                ["discountsTotal"] = Ref("Money"),
+                ["taxTotals"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = Ref("TaxTotal") },
+                ["deposits"] = Ref("Money"),
+                ["withdrawals"] = Ref("Money"),
+                ["expectedBalance"] = Ref("Money"),
+                ["lastNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+            },
+        };
+
+        // The day is absent (null) while the register has no day to show; the contract does not require it.
+        schemas["RegisterOverview"] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.Object,
+            Required = new HashSet<string> { "register", "balance", "dayStatus", "transactions", "page", "totalCount" },
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["register"] = Ref("Register"),
+                ["balance"] = Ref("Money"),
+                ["dayStatus"] = Ref("DayStatus"),
+                ["day"] = new OpenApiSchema
+                {
+                    OneOf = [Ref("RegisterOverviewDay"), new OpenApiSchema { Type = JsonSchemaType.Null }],
+                },
+                ["transactions"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = Ref("RegisterTransaction") },
+                ["page"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                ["totalCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+            },
+        };
+        // The day closing (US2): the input has two required members; the closing references money and the figures snapshot.
+        if (schemas.TryGetValue("DayClosingInput", out var closingInput) && closingInput is OpenApiSchema { Properties: { } inputProperties } inputSchema)
+        {
+            inputSchema.Required = new HashSet<string> { "counted", "expectedLastNumber" };
+            inputProperties["counted"] = Ref("Money");
+            inputProperties["expectedLastNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0" };
+        }
+
+        if (schemas.TryGetValue("DayClosing", out var closing) && closing is OpenApiSchema { Properties: { } closingProperties } closingSchema)
+        {
+            closingSchema.Required = new HashSet<string> { "id", "date", "counted", "expected", "lastNumber", "figures", "closedAt", "closedBy", "canReopen" };
+            closingProperties["counted"] = Ref("Money");
+            closingProperties["expected"] = Ref("Money");
+            closingProperties["figures"] = Ref("DayFigures");
+            closingProperties["lastNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer };
+        }
+
+        if (schemas.TryGetValue("DayClosingPage", out var closingPage) && closingPage is OpenApiSchema { Properties: { } pageProperties } pageSchema)
+        {
+            pageSchema.Required = new HashSet<string> { "items", "page", "totalCount" };
+            pageProperties["page"] = new OpenApiSchema { Type = JsonSchemaType.Integer };
+            pageProperties["totalCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer };
+        }
+
+        if (schemas.TryGetValue("RegisterOverviewDay", out var overviewDay) && overviewDay is OpenApiSchema { Properties: { } dayProperties } daySchema)
+        {
+            daySchema.Required = new HashSet<string> { "date", "status", "figures" };
+            dayProperties["figures"] = Ref("DayFigures");
+        }
+    }
+
     private static void ShapeStockSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;
-        schemas["MovementType"] = EnumSchema(["delivery", "transfer", "correction"]);
+        schemas["MovementType"] = EnumSchema(["delivery", "transfer", "correction", "sale"]);
         schemas["MovementStatus"] = EnumSchema(["draft", "finalized"]);
         schemas["Quantity"] = new OpenApiSchema
         {
@@ -892,10 +1237,11 @@ public static class OpenApiExtensions
             ("available", "Quantity"));
         Shape(
             "StockMovement",
-            ["id", "type", "status", "reason", "lines", "created", "lastChanged", "effectiveAt", "inventoryRun", "etag"],
+            ["id", "type", "status", "reason", "lines", "created", "lastChanged", "effectiveAt", "inventoryRun", "registerTransaction", "etag"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),
+            ("registerTransaction", "RegisterTransactionLink"),
             ("sourceLocation", "LocationRef"),
             ("destinationLocation", "LocationRef"),
             ("reverts", "MovementRef"),
@@ -906,10 +1252,11 @@ public static class OpenApiExtensions
         // The list (research R11): a row and the two sections; the row's vendor, creator and revert are optional.
         Shape(
             "StockMovementListItem",
-            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity", "effectiveAt", "inventoryRun"],
+            ["id", "type", "status", "createdAt", "date", "reason", "sources", "destinations", "totalQuantity", "effectiveAt", "inventoryRun", "registerTransaction"],
             ("type", "MovementType"),
             ("status", "MovementStatus"),
             ("vendor", "VendorRef"),
+            ("registerTransaction", "RegisterTransactionLink"),
             ("totalQuantity", "Quantity"),
             ("revertedBy", "MovementRef"));
         Shape("StockMovementList", ["open", "finalized"]);
@@ -958,7 +1305,7 @@ public static class OpenApiExtensions
 
         Shape(
             "LookupArticle",
-            ["id", "name", "vendor", "isActive", "eans", "mainEan", "stockTotal"],
+            ["id", "name", "vendor", "isActive", "eans", "mainEan", "sellingPrice", "stockTotal"],
             ("stockTotal", "Quantity"),
             ("stockAtLocation", "Quantity"));
         // The movements of an article (feature 005, C8): every property is required, the change is a Quantity.
@@ -987,7 +1334,7 @@ public static class OpenApiExtensions
                     Required = new HashSet<string> { "code" },
                     Properties = new Dictionary<string, IOpenApiSchema>
                     {
-                        ["code"] = EnumSchema(["notDraft", "notFinalized", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock", "directionNotAllowed", "vendorMismatch", "headerLocked", "articleInactive"]),
+                        ["code"] = EnumSchema(["notDraft", "notFinalized", "notRevertable", "alreadyReverted", "noLines", "incomplete", "zeroQuantity", "articleDeleted", "locationInactive", "stockChanged", "insufficientStock", "directionNotAllowed", "vendorMismatch", "headerLocked", "articleInactive"]),
                         ["fields"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                         ["lineIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },
                         ["locationIds"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } },

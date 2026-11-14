@@ -613,6 +613,12 @@ public static class StockMovementEndpoints
                 return new RevertOutcome(Refusal: Preconditions.NotFound());
             }
 
+            // A sale or cancellation is recorded at a register; its correction is the register's, not a revert (feature 010, research R8).
+            if (original.Type == MovementType.Sale)
+            {
+                return new RevertOutcome(Refusal: Refusal("notRevertable"));
+            }
+
             if (original.Status != MovementStatus.Finalized)
             {
                 return new RevertOutcome(Refusal: Refusal("notFinalized"));

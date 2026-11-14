@@ -4,7 +4,9 @@ using Kilian.Api.History;
 using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
 using Kilian.Api.MovementReasons;
+using Kilian.Api.Pos;
 using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.Registers;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
 using Kilian.Api.TaxRates;
@@ -58,6 +60,20 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
 
     public DbSet<LabelPrintJob> LabelPrintJobs => Set<LabelPrintJob>();
 
+    public DbSet<Register> Registers => Set<Register>();
+
+    public DbSet<RegisterState> RegisterStates => Set<RegisterState>();
+
+    public DbSet<RegisterDay> RegisterDays => Set<RegisterDay>();
+
+    public DbSet<RegisterDayClosing> RegisterDayClosings => Set<RegisterDayClosing>();
+
+    public DbSet<RegisterTransaction> RegisterTransactions => Set<RegisterTransaction>();
+
+    public DbSet<RegisterSaleLine> RegisterSaleLines => Set<RegisterSaleLine>();
+
+    public DbSet<RegisterSaleTaxTotal> RegisterSaleTaxTotals => Set<RegisterSaleTaxTotal>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Vendor>(vendor =>
@@ -83,7 +99,9 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
 
         modelBuilder.Entity<ProceedsAccount>(account =>
         {
-            account.ToTable("ProceedsAccounts", table => table.HasCheckConstraint("CK_ProceedsAccounts_AccountNumber", "[AccountNumber] >= 4000 AND [AccountNumber] <= 4999"));
+            account.ToTable("ProceedsAccounts", table => table.HasCheckConstraint(
+                "CK_ProceedsAccounts_AccountNumber",
+                "([AccountNumber] BETWEEN 2000 AND 2999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 4000 AND 4999 AND [TaxRateId] IS NOT NULL)"));
             account.HasKey(a => a.Id);
             account.Property(a => a.Id).ValueGeneratedNever();
             account.Property(a => a.AccountNumber).HasColumnType("smallint");
@@ -398,6 +416,143 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             entry.Property(e => e.Changes).IsRequired();
             // Deliberately no foreign key: entries survive the item's deletion.
             entry.HasIndex(e => new { e.EntityType, e.EntityId, e.OccurredAt, e.Id });
+        });
+
+        // Point of sale (feature 010). Every foreign key is NO ACTION except Registers -> RegisterStates (data-model.md).
+        modelBuilder.Entity<Register>(register =>
+        {
+            register.ToTable("Registers");
+            register.HasKey(r => r.Id);
+            register.Property(r => r.Id).ValueGeneratedNever();
+            register.Property(r => r.Name).HasMaxLength(Register.NameMaxLength).UseCollation(NameCollation).IsRequired();
+            register.Property<string>("NameKey").HasMaxLength(Register.NameMaxLength).HasComputedColumnSql("UPPER([Name])", stored: true).IsRequired();
+            register.Property(r => r.RowVersion).IsRowVersion();
+            register.HasIndex("NameKey").IsUnique();
+            register.HasIndex(r => r.LocationId);
+            register.HasIndex(r => r.AccountId);
+            register.HasOne<StockLocation>().WithMany().HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.NoAction);
+            register.HasOne<ProceedsAccount>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RegisterState>(state =>
+        {
+            state.ToTable("RegisterStates", table => table.HasCheckConstraint("CK_RegisterStates_Balance", "[Balance] >= 0"));
+            state.HasKey(s => s.RegisterId);
+            state.Property(s => s.RegisterId).ValueGeneratedNever();
+            state.Property(s => s.Balance).HasPrecision(9, 2);
+            state.Property(s => s.TurnoverTotal).HasPrecision(11, 2);
+            state.HasOne<Register>().WithOne().HasForeignKey<RegisterState>(s => s.RegisterId).OnDelete(DeleteBehavior.Cascade);
+            state.HasOne<RegisterDay>().WithMany().HasForeignKey(s => s.OpenDayId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RegisterDay>(day =>
+        {
+            day.ToTable("RegisterDays");
+            day.HasKey(d => d.Id);
+            day.Property(d => d.Id).ValueGeneratedNever();
+            day.Property(d => d.Date).HasColumnType("date");
+            day.Property(d => d.OpeningBalance).HasPrecision(9, 2);
+            day.Property(d => d.Status).HasConversion<byte>();
+            day.HasIndex(d => new { d.RegisterId, d.Date }).IsUnique();
+            day.HasOne<Register>().WithMany().HasForeignKey(d => d.RegisterId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RegisterDayClosing>(closing =>
+        {
+            closing.ToTable("RegisterDayClosings");
+            closing.HasKey(c => c.Id);
+            closing.Property(c => c.Id).ValueGeneratedNever();
+            closing.Property(c => c.Counted).HasPrecision(9, 2);
+            closing.Property(c => c.Expected).HasPrecision(9, 2);
+            closing.Property(c => c.Figures).IsRequired();
+            closing.Property(c => c.ClosedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
+            closing.Property(c => c.ReopenedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
+            closing.HasIndex(c => new { c.RegisterId, c.ClosedAt }).IsDescending(false, true);
+            closing.HasIndex(c => c.DayId);
+            closing.HasOne<RegisterDay>().WithMany().HasForeignKey(c => c.DayId).OnDelete(DeleteBehavior.NoAction);
+            closing.HasOne<Register>().WithMany().HasForeignKey(c => c.RegisterId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RegisterTransaction>(transaction =>
+        {
+            transaction.ToTable("RegisterTransactions", table =>
+            {
+                table.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 4");
+                table.HasCheckConstraint("CK_RegisterTransactions_BalanceAfter", "[BalanceAfter] >= 0");
+                table.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND [Total] = 0)");
+                table.HasCheckConstraint("CK_RegisterTransactions_AmountSign", "([Kind] <> 3 OR [Amount] > 0) AND ([Kind] <> 4 OR [Amount] < 0)");
+                table.HasCheckConstraint(
+                    "CK_RegisterTransactions_SaleColumns",
+                    "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) " +
+                    "OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL " +
+                    "AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL " +
+                    "AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL)");
+                table.HasCheckConstraint(
+                    "CK_RegisterTransactions_Cancels",
+                    "([Kind] = 2 AND [CancelsTransactionId] IS NOT NULL) OR ([Kind] <> 2 AND [CancelsTransactionId] IS NULL)");
+                table.HasCheckConstraint(
+                    "CK_RegisterTransactions_PaymentOnlyOnSales",
+                    "[Kind] = 1 OR ([PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL)");
+            });
+            transaction.HasKey(t => t.Id);
+            transaction.Property(t => t.Id).ValueGeneratedNever();
+            transaction.Property(t => t.Kind).HasConversion<byte>();
+            transaction.Property(t => t.DiscountKind).HasConversion<byte?>().HasColumnType("tinyint");
+            transaction.Property(t => t.PaymentMethod).HasConversion<byte?>().HasColumnType("tinyint");
+            transaction.Property(t => t.RecordedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
+            transaction.Property(t => t.Reason).HasMaxLength(200);
+            transaction.Property(t => t.Amount).HasPrecision(9, 2);
+            transaction.Property(t => t.BalanceAfter).HasPrecision(9, 2);
+            transaction.Property(t => t.Subtotal).HasPrecision(9, 2);
+            transaction.Property(t => t.DiscountValue).HasPrecision(9, 2);
+            transaction.Property(t => t.DiscountAmount).HasPrecision(9, 2);
+            transaction.Property(t => t.Total).HasPrecision(9, 2);
+            transaction.Property(t => t.Given).HasPrecision(9, 2);
+            transaction.Property(t => t.Change).HasPrecision(9, 2);
+            transaction.Property(t => t.TurnoverAfter).HasPrecision(11, 2);
+            transaction.HasIndex(t => new { t.RegisterId, t.Number }).IsUnique();
+            transaction.HasIndex(t => new { t.DayId, t.Number }).IsDescending(false, true)
+                .IncludeProperties(t => new { t.Kind, t.Amount, t.RecordedAt });
+            transaction.HasIndex(t => t.CancelsTransactionId).IsUnique().HasFilter("[CancelsTransactionId] IS NOT NULL");
+            transaction.HasIndex(t => t.StockMovementId);
+            transaction.HasOne<Register>().WithMany().HasForeignKey(t => t.RegisterId).OnDelete(DeleteBehavior.NoAction);
+            transaction.HasOne<RegisterDay>().WithMany().HasForeignKey(t => t.DayId).OnDelete(DeleteBehavior.NoAction);
+            transaction.HasOne<RegisterTransaction>().WithMany().HasForeignKey(t => t.CancelsTransactionId).OnDelete(DeleteBehavior.NoAction);
+            transaction.HasOne<StockMovement>().WithMany().HasForeignKey(t => t.StockMovementId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RegisterSaleLine>(line =>
+        {
+            line.ToTable("RegisterSaleLines", table => table.HasCheckConstraint("CK_RegisterSaleLines_Count", "[Count] <> 0"));
+            line.HasKey(l => new { l.TransactionId, l.Position });
+            line.Property(l => l.ArticleName).HasMaxLength(200).IsRequired();
+            line.Property(l => l.Ean).HasColumnType("char(13)");
+            line.Property(l => l.Count).HasPrecision(5, 1);
+            line.Property(l => l.UnitPrice).HasPrecision(9, 2);
+            line.Property(l => l.LineDiscount).HasPrecision(9, 2);
+            line.Property(l => l.DistributedDiscount).HasPrecision(9, 2);
+            line.Property(l => l.LineTotal).HasPrecision(9, 2);
+            line.Property(l => l.TaxRate).HasPrecision(5, 2);
+            line.HasIndex(l => l.ArticleId);
+            line.HasIndex(l => l.TaxRateId);
+            line.HasIndex(l => l.AccountId);
+            line.HasOne<RegisterTransaction>().WithMany().HasForeignKey(l => l.TransactionId).OnDelete(DeleteBehavior.NoAction);
+            line.HasOne<Article>().WithMany().HasForeignKey(l => l.ArticleId).OnDelete(DeleteBehavior.NoAction);
+            line.HasOne<TaxRate>().WithMany().HasForeignKey(l => l.TaxRateId).OnDelete(DeleteBehavior.NoAction);
+            line.HasOne<ProceedsAccount>().WithMany().HasForeignKey(l => l.AccountId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<RegisterSaleTaxTotal>(total =>
+        {
+            total.ToTable("RegisterSaleTaxTotals");
+            total.HasKey(t => new { t.TransactionId, t.TaxRateId });
+            total.Property(t => t.TaxRate).HasPrecision(5, 2);
+            total.Property(t => t.Gross).HasPrecision(9, 2);
+            total.Property(t => t.Net).HasPrecision(9, 2);
+            total.Property(t => t.Tax).HasPrecision(9, 2);
+            total.HasIndex(t => t.TaxRateId);
+            total.HasOne<RegisterTransaction>().WithMany().HasForeignKey(t => t.TransactionId).OnDelete(DeleteBehavior.NoAction);
+            total.HasOne<TaxRate>().WithMany().HasForeignKey(t => t.TaxRateId).OnDelete(DeleteBehavior.NoAction);
         });
     }
 }

@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { hasPermission } from "../../src/session/hasPermission";
+import { hasPermission, type Permission } from "../../src/session/hasPermission";
 import type { CurrentUser } from "../../src/session/sessionContext";
 import { allPermissions, renderApp, setViewport } from "./shellTestUtils";
 
@@ -8,6 +8,16 @@ const base = { id: "00000000-0000-0000-0000-000000000001", displayName: "Erika M
 const admin: CurrentUser = { ...base, role: "Admin", permissions: allPermissions };
 const user: CurrentUser = { ...base, role: "User", permissions: ["sections.start.view"] };
 const noRole: CurrentUser = { ...base, role: null, permissions: [] };
+const cashier: CurrentUser = {
+  ...base,
+  role: "User",
+  permissions: [
+    "sections.start.view",
+    "sections.pos.view",
+    "pos.sell",
+    "registers.view",
+  ] as CurrentUser["permissions"],
+};
 
 describe("hasPermission", () => {
   it("mirrors the server rule using user.permissions", () => {
@@ -17,19 +27,46 @@ describe("hasPermission", () => {
     expect(hasPermission(user, "sections.admin.view")).toBe(false);
     expect(hasPermission(noRole, "sections.start.view")).toBe(false);
   });
+
+  it("grants a User the point of sale section, selling and reading registers", () => {
+    expect(hasPermission(cashier, "sections.pos.view")).toBe(true);
+    expect(hasPermission(cashier, "pos.sell")).toBe(true);
+    expect(hasPermission(cashier, "registers.view")).toBe(true);
+  });
+
+  it("keeps register management to the Admin", () => {
+    expect(hasPermission(admin, "registers.manage")).toBe(true);
+    expect(hasPermission(cashier, "registers.manage")).toBe(false);
+  });
+
+  it("denies a permission that is not known", () => {
+    expect(hasPermission(admin, "pos.refund" as Permission)).toBe(false);
+    expect(hasPermission(cashier, "pos.refund" as Permission)).toBe(false);
+    expect(hasPermission(noRole, "pos.sell")).toBe(false);
+  });
 });
 
 describe("role-based UI", () => {
   beforeEach(() => setViewport(false));
 
-  it("shows all three tabs to an Admin", () => {
+  it("shows all tabs to an Admin", () => {
     renderApp("/start", admin);
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Start", "Artikelverwaltung", "Admin"]);
+    ).toEqual(["Start", "Kassa", "Artikelverwaltung", "Admin"]);
+  });
+
+  it("shows Start and Kassa to a User who may sell", () => {
+    renderApp("/start", cashier);
+    const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["Start", "Kassa"]);
   });
 
   it("shows only Start to a User", () => {

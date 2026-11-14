@@ -1,3 +1,5 @@
+using Kilian.Api.Pos;
+using Kilian.Api.Registers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Data;
@@ -8,6 +10,10 @@ namespace Kilian.Api.Data;
 /// <para>
 /// <b>Lock order</b> (always acquire in this order, to rule out deadlocks): tax rate, then proceeds account, then
 /// parent category, then subcategory.
+/// </para>
+/// <para>
+/// <b>Lock order of the point of sale</b> (feature 010, research R6): register, then register state, then articles (by id, see
+/// <see cref="LockIdsAsync{TEntity}"/>), then locations. Taxes and accounts are not locked by sales.
 /// </para>
 /// Because the context uses a retrying execution strategy, a user transaction must run inside
 /// <c>db.Database.CreateExecutionStrategy().ExecuteAsync(...)</c>.
@@ -74,4 +80,19 @@ public static class RowLocks
             .ToListAsync(cancellationToken);
 #pragma warning restore EF1002
     }
+
+    /// <summary>
+    /// Locks the register row <c>WITH (UPDLOCK, ROWLOCK)</c> (first in the point-of-sale lock order) and returns it, or <c>null</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active on <paramref name="db"/>.</exception>
+    public static Task<Register?> LockRegisterAsync(this KilianDbContext db, Guid registerId, CancellationToken cancellationToken) =>
+        db.LockAsync<Register>(registerId, cancellationToken);
+
+    /// <summary>
+    /// Locks the cash state of a register <c>WITH (UPDLOCK, ROWLOCK)</c> (after the register row, before the articles) and returns it, or
+    /// <c>null</c>. The state is keyed by <c>RegisterId</c>; every sale, deposit, withdrawal, closing and reopening serialises on this row.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active on <paramref name="db"/>.</exception>
+    public static Task<RegisterState?> LockStateAsync(this KilianDbContext db, Guid registerId, CancellationToken cancellationToken) =>
+        db.LockAsync<RegisterState>(registerId, cancellationToken);
 }

@@ -33,6 +33,7 @@ function makeAccounts() {
   return Array.from({ length: TOTAL }, (_, i) => ({
     id: `id-${i}`,
     accountNumber: 4000 + i,
+    kind: "proceeds",
     name: `Erlöse ${String(i).padStart(3, "0")}`,
     taxRate: { id: "rate-1", percentage: 20, isActive: true },
     isActive: i >= INACTIVE,

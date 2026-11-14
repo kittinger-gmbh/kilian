@@ -7,7 +7,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Stock;
 
-/// <summary>The <c>LookupArticle</c> schema: an article as the movement editors list it, with its stock.</summary>
+/// <summary>
+/// The <c>LookupArticle</c> schema: an article as the movement editors list it, with its stock. <see cref="SellingPrice"/> is the VK
+/// brutto the register adds to a basket (feature 010, research R9); <c>null</c> when the article has none.
+/// </summary>
 public sealed record LookupArticle(
     Guid Id,
     string Name,
@@ -17,6 +20,7 @@ public sealed record LookupArticle(
     bool IsActive,
     IReadOnlyList<string> Eans,
     string? MainEan,
+    decimal? SellingPrice,
     decimal StockTotal,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation);
 
@@ -197,6 +201,7 @@ public static class ArticleLookup
             a.IsActive,
             a.Eans.Select(e => e.Ean).OrderBy(e => e, StringComparer.Ordinal).ToList(),
             a.Eans.FirstOrDefault(e => e.IsMain)?.Ean,
+            a.SellingPrice,
             totals.GetValueOrDefault(a.Id),
             atLocation is null ? null : atLocation.GetValueOrDefault(a.Id)))
             .ToList();

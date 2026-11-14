@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   BookIcon,
   BookmarkIcon,
+  CashRegisterIcon,
   MapPinIcon,
   PercentIcon,
   TagIcon,
@@ -30,9 +31,13 @@ const tiles: Record<string, TileConfig> = {
     icon: <PercentIcon size={32} />,
     api: "/api/tax-rates",
   },
-  "/admin/erloeskonten": {
+  "/admin/konten": {
     icon: <BookIcon size={32} />,
     api: "/api/proceeds-accounts",
+  },
+  "/admin/kassen": {
+    icon: <CashRegisterIcon size={32} />,
+    api: "/api/registers",
   },
   "/admin/kategorien": {
     icon: <TagIcon size={32} />,

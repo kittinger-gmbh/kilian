@@ -7,6 +7,7 @@ using Kilian.Api.Hosting;
 using Kilian.Api.TaxRates;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 
 namespace Kilian.Api.ProceedsAccounts;
 
@@ -25,15 +26,16 @@ public static class ProceedsAccountEndpoints
 
         group.MapGet("/", ListAccounts)
             .WithName("listProceedsAccounts")
-            .WithSummary("All proceeds accounts, active and deactivated, by account number")
+            .WithSummary("All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list")
             .Produces<ProceedsAccountResponse[]>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .WithMetadata(new QueryDocumentation([new QueryParameter("kind", JsonSchemaType.String, "`asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both")]))
             .RequireAuthorization(Permissions.ProceedsAccountsView);
 
         group.MapPost("/", CreateAccount)
             .WithName("createProceedsAccount")
-            .WithSummary("Add a proceeds account (active) with an active tax rate")
+            .WithSummary("Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without)")
             .Produces<ProceedsAccountResponse>(StatusCodes.Status201Created)
             .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -87,7 +89,7 @@ public static class ProceedsAccountEndpoints
 
         group.MapDelete("/{id:guid}", DeleteAccount)
             .WithName("deleteProceedsAccount")
-            .WithSummary("Permanently delete a proceeds account that no category uses")
+            .WithSummary("Permanently delete an account that no category, register or sale line uses")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -111,12 +113,19 @@ public static class ProceedsAccountEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ListAccounts(KilianDbContext db, CancellationToken cancellationToken)
+    private static async Task<IResult> ListAccounts(string? kind, KilianDbContext db, CancellationToken cancellationToken)
     {
-        // One query: tax rate by join, category count as a correlated subquery; sorted in the database.
-        var rows = await db.ProceedsAccounts.AsNoTracking()
+        // One query: tax rate by join (none for asset accounts), category count as a correlated subquery; sorted in the database.
+        var accounts = db.ProceedsAccounts.AsNoTracking();
+        accounts = kind switch
+        {
+            "asset" => accounts.Where(a => a.AccountNumber >= 2000 && a.AccountNumber <= 2999),
+            "proceeds" => accounts.Where(a => a.AccountNumber >= 4000 && a.AccountNumber <= 4999),
+            _ => accounts,
+        };
+        var rows = await accounts
             .OrderBy(a => a.AccountNumber)
-            .Select(a => new { Account = a, Rate = a.TaxRate!, Count = db.Categories.Count(c => c.ProceedsAccountId == a.Id) })
+            .Select(a => new { Account = a, Rate = a.TaxRate, Count = db.Categories.Count(c => c.ProceedsAccountId == a.Id) })
             .ToListAsync(cancellationToken);
         return Results.Ok(rows.Select(row =>
         {
@@ -178,7 +187,7 @@ public static class ProceedsAccountEndpoints
 
         var number = input.Number;
         var name = input.TrimmedName!;
-        var taxRateId = input.TaxRateId!.Value;
+        var taxRateId = input.TaxRateId;
         var logger = loggers.CreateLogger(LogCategory);
 
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -186,14 +195,14 @@ public static class ProceedsAccountEndpoints
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-            // The tax rate is read with an update lock, so it cannot be deleted or deactivated before this transaction ends.
-            var rate = await db.LockAsync<TaxRate>(taxRateId, cancellationToken);
+            // The tax rate (proceeds accounts only) is read with an update lock, so it cannot be deleted or deactivated before this transaction ends.
+            var rate = taxRateId is { } rateId ? await db.LockAsync<TaxRate>(rateId, cancellationToken) : null;
             var conflicts = new Dictionary<string, string[]>();
-            if (rate is null)
+            if (taxRateId is not null && rate is null)
             {
                 conflicts["taxRateId"] = ["notFound"];
             }
-            else if (!rate.IsActive)
+            else if (rate is { IsActive: false })
             {
                 conflicts["taxRateId"] = ["inactive"];
             }
@@ -366,6 +375,7 @@ public static class ProceedsAccountEndpoints
 
         var logger = loggers.CreateLogger(LogCategory);
         var accountEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
+        // Asset accounts (2000 to 2999) have no tax rate: nothing to lock or check for them.
         var taxRateId = current.TaxRateId;
 
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
@@ -374,7 +384,12 @@ public static class ProceedsAccountEndpoints
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // Lock order: tax rate, then account. Reactivation needs the rate to stay active until this transaction ends.
-            var rate = isActive ? await db.LockAsync<TaxRate>(taxRateId, cancellationToken) : await db.TaxRates.AsNoTracking().FirstOrDefaultAsync(r => r.Id == taxRateId, cancellationToken);
+            TaxRate? rate = null;
+            if (taxRateId is { } rateId)
+            {
+                rate = isActive ? await db.LockAsync<TaxRate>(rateId, cancellationToken) : await db.TaxRates.AsNoTracking().FirstOrDefaultAsync(r => r.Id == rateId, cancellationToken);
+            }
+
             var account = await db.ProceedsAccounts.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
             if (account is null)
             {
@@ -445,10 +460,10 @@ public static class ProceedsAccountEndpoints
         }
 
         var logger = loggers.CreateLogger(LogCategory);
-        var categories = await CountCategories(db, id, cancellationToken);
-        if (categories > 0)
+        var uses = await CountUses(db, id, cancellationToken);
+        if (uses > 0)
         {
-            return InUse(logger, id, categories);
+            return InUse(logger, id, uses);
         }
 
         db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ProceedsAccountHistory.Deleted(account)));
@@ -465,9 +480,9 @@ public static class ProceedsAccountEndpoints
         }
         catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
         {
-            // A category was created between the count and the delete.
+            // A category or register was created between the count and the delete.
             db.ChangeTracker.Clear();
-            var count = await CountCategories(db, id, cancellationToken);
+            var count = await CountUses(db, id, cancellationToken);
             if (count == 0)
             {
                 throw;
@@ -504,6 +519,12 @@ public static class ProceedsAccountEndpoints
             errors["name"] = ["duplicate"];
         }
     }
+
+    /// <summary>Categories, registers and sale lines that refer to the account (contract: <c>inUse</c> counts them all).</summary>
+    private static async Task<int> CountUses(KilianDbContext db, Guid accountId, CancellationToken cancellationToken) =>
+        await CountCategories(db, accountId, cancellationToken)
+        + await db.Registers.AsNoTracking().CountAsync(r => r.AccountId == accountId, cancellationToken)
+        + await db.RegisterSaleLines.AsNoTracking().CountAsync(l => l.AccountId == accountId, cancellationToken);
 
     private static Task<int> CountCategories(KilianDbContext db, Guid accountId, CancellationToken cancellationToken) =>
         db.Categories.AsNoTracking().CountAsync(c => c.ProceedsAccountId == accountId, cancellationToken);

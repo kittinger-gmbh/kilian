@@ -1,0 +1,436 @@
+import { useEffect, useId, useState } from "react";
+import { Link, useParams } from "react-router";
+import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { BackLink } from "../../components/BackLink";
+import tableStyles from "../../components/ListTable.module.css";
+import { formatDate, formatTime } from "../../components/formatStamp";
+import { t } from "../../i18n/de";
+import { formatEuro } from "../articles/formatEuro";
+import { formatQuantity } from "../stock/formatQuantity";
+import { formatRate, germanDate } from "./posFormat";
+import { newId } from "./newId";
+import { useCashApi } from "./useCashApi";
+import { usePosApi } from "./usePosApi";
+import type { RegisterTransactionDetails } from "./types";
+import styles from "./TransactionDetailsPage.module.css";
+
+type State =
+  | { status: "loading" }
+  | { status: "gone" }
+  | { status: "error"; network: boolean; traceId?: string }
+  | { status: "ready"; transaction: RegisterTransactionDetails };
+
+/** A signed amount with a true minus (U+2212) for a deduction; zero has no sign. */
+function deduction(value: number): string {
+  return value > 0 ? `−${formatEuro(value)}` : formatEuro(value);
+}
+
+/** The title per kind: "Verkauf 2", "Storno 4", "Einlage 1", "Entnahme 3". */
+function titleOf(transaction: RegisterTransactionDetails): string {
+  switch (transaction.kind) {
+    case "sale":
+      return t("pos.details.title.sale", { number: transaction.number });
+    case "cancellation":
+      return t("pos.details.title.cancellation", { number: transaction.number });
+    case "deposit":
+      return t("pos.details.title.deposit", { number: transaction.number });
+    case "withdrawal":
+      return t("pos.details.title.withdrawal", { number: transaction.number });
+  }
+}
+
+/** The German text of a refusal (409) of a cancellation. */
+function cancelRefusalText(error: ConflictError): string {
+  switch (error.code) {
+    case "alreadyCancelled":
+      return t("pos.refusal.alreadyCancelled");
+    case "notASale":
+      return t("pos.refusal.notASale");
+    case "isCancellation":
+      return t("pos.refusal.isCancellation");
+    case "locationInactive":
+      return t("pos.refusal.locationInactive", { location: error.location ?? "" });
+    case "insufficientCash":
+      return t("pos.refusal.insufficientCash", { amount: formatEuro(error.available ?? 0) });
+    case "dayClosed":
+      return t("pos.refusal.dayClosed");
+    case "dayNotClosed":
+      return t("pos.refusal.dayNotClosed", { date: error.date ? germanDate(error.date) : "" });
+    case "registerInactive":
+      return t("pos.refusal.registerInactive");
+    case "noOpenDay":
+      return t("pos.refusal.noOpenDay");
+    default:
+      return t("pos.refusal.other");
+  }
+}
+
+/**
+ * One transaction of a register (`/kassa/:id/buchungen/:transactionId`, feature 010): the sale's lines, totals and tax
+ * table, the cash handed over and the change, the time and the person, and the links to the cancellation or the sale and
+ * to the stock movement.
+ */
+export function TransactionDetailsPage() {
+  const { id = "", transactionId = "" } = useParams();
+  const api = usePosApi();
+  const headingId = useId();
+  const linesId = useId();
+  const taxId = useId();
+  const cashApi = useCashApi();
+  const [attempt, setAttempt] = useState(0);
+  // Cancellation: the dialog, the id of the cancellation (kept for retries) and the refusal text.
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; state: State } | null>(null);
+  // The request of this transaction and attempt; until its answer is in, the page is loading.
+  const requestKey = `${transactionId}|${attempt}`;
+  const state: State = answer?.key === requestKey ? answer.state : { status: "loading" };
+  const title = state.status === "ready" ? titleOf(state.transaction) : null;
+
+  useEffect(() => {
+    if (title !== null) document.title = `${title} – KILIAN`;
+  }, [title]);
+
+  useEffect(() => {
+    let current = true;
+    const key = `${transactionId}|${attempt}`;
+    api.getTransaction(id, transactionId).then(
+      (transaction) => {
+        if (current) setAnswer({ key, state: { status: "ready", transaction } });
+      },
+      (error: unknown) => {
+        if (!current || error instanceof SessionExpiredError) return;
+        if (error instanceof ApiError && error.status === 404) {
+          setAnswer({ key, state: { status: "gone" } });
+          return;
+        }
+        setAnswer({
+          key,
+          state: {
+            status: "error",
+            network: error instanceof NetworkError,
+            traceId: error instanceof ApiError ? (error.traceId ?? undefined) : undefined,
+          },
+        });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, id, transactionId, attempt]);
+
+  const overviewPath = `/kassa/${encodeURIComponent(id)}/uebersicht`;
+
+  if (state.status === "loading") {
+    return <p>{t("loading")}</p>;
+  }
+  if (state.status === "gone") {
+    return (
+      <section className={styles.page}>
+        <BackLink fallback={overviewPath} />
+        <p role="alert" className={styles.message}>
+          {t("pos.details.gone")}
+        </p>
+      </section>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <section className={styles.page}>
+        <BackLink fallback={overviewPath} />
+        <div className={styles.message}>
+          <p>
+            {state.network
+              ? t("error.network.body")
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
+          </p>
+          <button type="button" onClick={() => setAttempt((current) => current + 1)}>
+            {t("error.retry")}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const { transaction } = state;
+  const registerPath = `/kassa/${encodeURIComponent(id)}`;
+  const { lines, taxTotals, discount } = transaction;
+
+  return (
+    <section className={styles.page} aria-labelledby={headingId}>
+      <BackLink fallback={overviewPath} />
+      <h1 id={headingId} className={styles.title}>
+        {title}
+      </h1>
+
+      {transaction.kind === "sale" && transaction.cancelledBy === null && (
+        <button
+          type="button"
+          className={styles.cancelAction}
+          onClick={() => {
+            setCancelId(newId());
+            setCancelOpen(true);
+          }}
+        >
+          {t("pos.cancel.action")}
+        </button>
+      )}
+
+      {transaction.cancelledBy && (
+        <p className={styles.status}>
+          <span className={tableStyles.badge}>{t("pos.tx.cancelled")}</span>
+          <Link
+            className={styles.link}
+            to={`${registerPath}/buchungen/${encodeURIComponent(transaction.cancelledBy.id)}`}
+          >
+            {t("pos.details.cancelledLink", { number: transaction.cancelledBy.number })}
+          </Link>
+        </p>
+      )}
+      {transaction.cancels && (
+        <p className={styles.status}>
+          <Link
+            className={styles.link}
+            to={`${registerPath}/buchungen/${encodeURIComponent(transaction.cancels.id)}`}
+          >
+            {t("pos.details.cancelOfLink", { number: transaction.cancels.number })}
+          </Link>
+        </p>
+      )}
+
+      <dl className={styles.fields}>
+        <div>
+          <dt>{t("pos.tx.time")}</dt>
+          <dd>
+            {formatDate(transaction.recordedAt)} {formatTime(transaction.recordedAt)}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("pos.tx.person")}</dt>
+          <dd>{transaction.recordedBy}</dd>
+        </div>
+        <div>
+          <dt>{t("pos.details.businessDay")}</dt>
+          <dd>{germanDate(transaction.businessDay)}</dd>
+        </div>
+        <div>
+          <dt>{t("pos.tx.amount")}</dt>
+          <dd>{formatEuro(transaction.amount)}</dd>
+        </div>
+        {transaction.reason && (
+          <div>
+            <dt>{t("pos.cash.reason")}</dt>
+            <dd>{transaction.reason}</dd>
+          </div>
+        )}
+        {transaction.paymentMethod === "cash" && (
+          <div>
+            <dt>{t("pos.pay.method")}</dt>
+            <dd>{t("pos.pay.cash")}</dd>
+          </div>
+        )}
+        {transaction.stockMovementId && (
+          <div>
+            <dt>{t("pos.details.movement")}</dt>
+            <dd>
+              <Link
+                className={styles.link}
+                to={`/start/lagerbewegungen/${encodeURIComponent(transaction.stockMovementId)}`}
+              >
+                {t("pos.details.movementLink")}
+              </Link>
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {lines !== undefined && (
+        <section className={styles.block} aria-labelledby={linesId}>
+          <h2 id={linesId}>{t("pos.sale.basket")}</h2>
+          <table className={tableStyles.table} aria-labelledby={linesId}>
+            <thead>
+              <tr>
+                <th scope="col">{t("pos.line.col.article")}</th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.line.col.count")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.line.col.price")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.line.col.discount")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.line.col.txDiscount")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.line.col.amount")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.line.col.rate")}
+                </th>
+                <th scope="col">{t("pos.line.col.account")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((line) => (
+                <tr key={line.position}>
+                  <td className={tableStyles.labelled} data-label={t("pos.line.col.article")}>
+                    <span className={styles.wrap}>{line.articleName}</span>
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.line.col.count")}>
+                    {formatQuantity(Number(line.count))}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.line.col.price")}>
+                    {formatEuro(line.unitPrice)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.line.col.discount")}>
+                    {deduction(line.lineDiscount)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.line.col.txDiscount")}>
+                    {deduction(line.distributedDiscount)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.line.col.amount")}>
+                    {formatEuro(line.lineTotal)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.line.col.rate")}>
+                    {formatRate(Number(line.taxRate))}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.line.col.account")}>
+                    {`${line.account.accountNumber} ${line.account.name}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <dl className={styles.totals}>
+        {typeof transaction.subtotal === "number" && (
+          <div>
+            <dt>{t("pos.totals.subtotal")}</dt>
+            <dd>{formatEuro(transaction.subtotal)}</dd>
+          </div>
+        )}
+        {discount && (
+          <div>
+            <dt>
+              {t("pos.totals.discount", {
+                label:
+                  discount.kind === "percent"
+                    ? formatRate(Number(discount.value))
+                    : formatEuro(Number(discount.amount)),
+              })}
+            </dt>
+            <dd className={styles.discount}>{deduction(Number(discount.amount))}</dd>
+          </div>
+        )}
+        {typeof transaction.total === "number" && (
+          <div className={styles.sum}>
+            <dt>{t("pos.totals.total")}</dt>
+            <dd>{formatEuro(transaction.total)}</dd>
+          </div>
+        )}
+        {typeof transaction.given === "number" && (
+          <div>
+            <dt>{t("pos.details.given")}</dt>
+            <dd>{formatEuro(transaction.given)}</dd>
+          </div>
+        )}
+        {typeof transaction.change === "number" && (
+          <div>
+            <dt>{t("pos.details.change")}</dt>
+            <dd>{formatEuro(transaction.change)}</dd>
+          </div>
+        )}
+      </dl>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        title={t("pos.cancel.title", { number: transaction.number })}
+        body={<p>{t("pos.cancel.body", { amount: formatEuro(transaction.amount) })}</p>}
+        confirmLabel={t("pos.cancel.confirm")}
+        tone="danger"
+        onCancel={() => setCancelOpen(false)}
+        onConfirm={async () => {
+          if (cancelId === null) {
+            return false;
+          }
+          try {
+            await cashApi.cancelSale(id, transactionId, { id: cancelId });
+          } catch (error) {
+            if (error instanceof ConflictError) {
+              setCancelOpen(false);
+              setRefusal(cancelRefusalText(error));
+              return false;
+            }
+            if (error instanceof SessionExpiredError) {
+              return false;
+            }
+            // Network or server failure: the dialog stays open and the same id is sent again.
+            return true;
+          }
+          setCancelOpen(false);
+          // Reload the transaction: it now carries the cancellation.
+          setAttempt((current) => current + 1);
+          return false;
+        }}
+      />
+      <ConfirmDialog
+        open={refusal !== null}
+        title={t("pos.refusal.title")}
+        body={<p>{refusal}</p>}
+        confirmLabel={t("pos.refusal.close")}
+        tone="neutral"
+        onCancel={() => setRefusal(null)}
+        onConfirm={async () => {
+          setRefusal(null);
+          return false;
+        }}
+      />
+
+      {taxTotals !== undefined && taxTotals.length > 0 && (
+        <section className={styles.block} aria-labelledby={taxId}>
+          <h2 id={taxId}>{t("pos.details.taxTable")}</h2>
+          <table className={tableStyles.table} aria-labelledby={taxId}>
+            <thead>
+              <tr>
+                <th scope="col">{t("pos.tax.rate")}</th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.tax.gross")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.tax.net")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.tax.tax")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {taxTotals.map((total) => (
+                <tr key={total.taxRate}>
+                  <td className={tableStyles.labelled} data-label={t("pos.tax.rate")}>
+                    {formatRate(Number(total.taxRate))}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.tax.gross")}>
+                    {formatEuro(total.gross)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.tax.net")}>
+                    {formatEuro(total.net)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.tax.tax")}>
+                    {formatEuro(total.tax)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </section>
+  );
+}

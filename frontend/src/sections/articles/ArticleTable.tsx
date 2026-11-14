@@ -36,6 +36,8 @@ interface ArticleTableProps {
 export interface ArticleTablePick {
   label: string;
   onPick: (article: Article) => void;
+  /** Point of sale: deactivated rows keep their status but cannot be picked (no enabled button, no Enter). */
+  activeOnly?: boolean;
 }
 
 /** A vendor or category name; a deactivated one is followed by the muted text "(deaktiviert)". */
@@ -144,7 +146,11 @@ export function ArticleTable({
               pick
                 ? (event) => {
                     // Only the row itself: Enter on its button is the button's click.
-                    if (event.key === "Enter" && event.target === event.currentTarget) {
+                    if (
+                      event.key === "Enter" &&
+                      event.target === event.currentTarget &&
+                      (!pick.activeOnly || article.isActive)
+                    ) {
                       pick.onPick(article);
                     }
                   }
@@ -209,7 +215,12 @@ export function ArticleTable({
             )}
             {!list && pick && (
               <td className={tableStyles.labelled} data-label={t("common.column.actions")}>
-                <button type="button" className={styles.pick} onClick={() => pick.onPick(article)}>
+                <button
+                  type="button"
+                  className={styles.pick}
+                  disabled={pick.activeOnly === true && !article.isActive}
+                  onClick={() => pick.onPick(article)}
+                >
                   {pick.label}
                 </button>
               </td>

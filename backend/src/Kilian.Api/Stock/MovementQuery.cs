@@ -55,6 +55,9 @@ public sealed record MovementQuery(MovementCriteria Criteria, IReadOnlyDictionar
             case "correction":
                 type = MovementType.Correction;
                 break;
+            case "sale":
+                type = MovementType.Sale;
+                break;
             default:
                 errors["type"] = ["invalidValue"];
                 break;

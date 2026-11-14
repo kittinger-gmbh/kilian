@@ -33,6 +33,7 @@ describe("Admin index page", () => {
       "/api/vendors": items(12, 3),
       "/api/tax-rates": items(1, 2),
       "/api/proceeds-accounts": items(0, 1),
+      "/api/registers": items(2, 1),
       "/api/categories": items(7),
       "/api/stock-locations": items(2, 1),
       "/api/movement-reasons": items(4),
@@ -47,14 +48,16 @@ describe("Admin index page", () => {
     ).toEqual([
       "/admin/lieferanten",
       "/admin/steuersaetze",
-      "/admin/erloeskonten",
+      "/admin/konten",
+      "/admin/kassen",
       "/admin/kategorien",
       "/admin/lagerorte",
       "/admin/bewegungsgruende",
     ]);
     expect(await within(main).findByRole("link", { name: /Lieferanten.*12 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Steuersätze.*1 aktiv/ })).toBeTruthy();
-    expect(await within(main).findByRole("link", { name: /Erlöskonten.*0 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Konten.*0 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Kassen.*2 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Kategorien.*7 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Lagerorte.*2 aktiv/ })).toBeTruthy();
     expect(

@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { useResourceApi } from "../../api/useResourceApi";
 import { IndexTile } from "../../components/IndexTile";
-import { ArrowsLeftRightIcon, ListIcon, PackageIcon, SlidersIcon } from "../../components/Icons";
+import {
+  ArrowsLeftRightIcon,
+  CashRegisterIcon,
+  ListIcon,
+  PackageIcon,
+  SlidersIcon,
+} from "../../components/Icons";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import styles from "./StartPage.module.css";
@@ -56,6 +62,7 @@ function useHasActiveLocation(enabled: boolean): boolean | null {
  */
 export function StartPage() {
   const { user, hasPermission } = useSession();
+  const canSell = hasPermission("sections.pos.view");
   const canEnter = hasPermission("stockMovements.edit");
   const canList = hasPermission("stockMovements.view");
   const openCount = useOpenCount(canList);
@@ -75,6 +82,14 @@ export function StartPage() {
     <>
       <h1>{t("start.welcome", { name: user.displayName })}</h1>
       <div className={styles.grid}>
+        {canSell && (
+          <IndexTile
+            to="/kassa"
+            icon={<CashRegisterIcon size={32} />}
+            title={t("nav.pos")}
+            countText={t("pos.start.tile")}
+          />
+        )}
         {canEnter && (
           <IndexTile
             to="/start/lieferung"

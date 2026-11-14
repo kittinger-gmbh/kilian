@@ -164,7 +164,7 @@ export default function CategoriesPage() {
         text: (
           <>
             {t("categories.reactivationBlocked.before")}
-            <Link to={`/admin/erloeskonten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
+            <Link to={`/admin/konten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
             {t("categories.reactivationBlocked.after")}
           </>
         ),
@@ -258,8 +258,7 @@ export default function CategoriesPage() {
       />
       {noAccount && (
         <p className={styles.hint}>
-          {t("categories.needAccount")}{" "}
-          <Link to="/admin/erloeskonten">{t("categories.toAccounts")}</Link>
+          {t("categories.needAccount")} <Link to="/admin/konten">{t("categories.toAccounts")}</Link>
         </p>
       )}
       <div aria-live="polite" className={styles.visuallyHidden}>

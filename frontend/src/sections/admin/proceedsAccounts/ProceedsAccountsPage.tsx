@@ -5,9 +5,10 @@ import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../
 import { ListToolbar } from "../../../components/ListToolbar";
 import styles from "../../../components/ListPage.module.css";
 import { RowActionButton } from "../../../components/RowActionButton";
+import { SegmentedControl } from "../../../components/SegmentedControl";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { t } from "../../../i18n/de";
-import { formatAccountLabel } from "./accountNumber";
+import { formatAccountLabel, type AccountKind } from "./accountNumber";
 import { closedTexts, confirmTexts, type ProceedsAccountConfirmKind } from "./confirmTexts";
 import {
   ProceedsAccountFormDialog,
@@ -21,17 +22,8 @@ const searchable = (account: ProceedsAccountListItem) =>
   `${account.accountNumber} ${account.name}`.toLocaleLowerCase("de");
 
 export default function ProceedsAccountsPage() {
-  const {
-    state,
-    reload,
-    create,
-    update,
-    setActive,
-    remove,
-    loadTaxRates,
-    loadAccount,
-    hasActiveTaxRate,
-  } = useProceedsAccounts();
+  const { state, reload, create, update, setActive, remove, loadTaxRates, loadAccount } =
+    useProceedsAccounts();
   const [dialog, setDialog] = useState<{ open: boolean; edit?: string }>({ open: false });
   const [pending, setPending] = useState<{
     kind: ProceedsAccountConfirmKind;
@@ -55,6 +47,8 @@ export default function ProceedsAccountsPage() {
   const addButton = useRef<HTMLButtonElement>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [search, setSearch] = useState("");
+  /** "all" or one kind: asset accounts (2000 to 2999) and proceeds accounts (4000 to 4999). */
+  const [kindFilter, setKindFilter] = useState<AccountKind | "all">("all");
   const firstActions = useRef(new Map<string, HTMLButtonElement>());
   // Where focus goes once the list has refreshed after a row disappeared (null = add button).
   const focusTarget = useRef<{ id: string | null } | null>(null);
@@ -74,10 +68,12 @@ export default function ProceedsAccountsPage() {
   const visible: ProceedsAccountListItem[] =
     state.status === "ready"
       ? state.accounts.filter(
-          (a) => (showInactive || a.isActive) && (term === "" || searchable(a).includes(term)),
+          (a) =>
+            (showInactive || a.isActive) &&
+            (kindFilter === "all" || a.kind === kindFilter) &&
+            (term === "" || searchable(a).includes(term)),
         )
       : [];
-  const noTaxRate = hasActiveTaxRate === false;
 
   /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
   const confirmPending = async (): Promise<boolean> => {
@@ -153,7 +149,7 @@ export default function ProceedsAccountsPage() {
     const result = await create({
       accountNumber: values.accountNumber ?? 0,
       name: values.name,
-      taxRateId: values.taxRateId ?? "",
+      taxRateId: values.taxRateId,
     });
     if (result.kind === "saved") {
       success(
@@ -175,18 +171,22 @@ export default function ProceedsAccountsPage() {
         onSearchChange={setSearch}
         showInactive={showInactive}
         onShowInactiveChange={setShowInactive}
+        filters={
+          <SegmentedControl<AccountKind | "all">
+            label={t("accounts.col.type")}
+            value={kindFilter}
+            onChange={setKindFilter}
+            options={[
+              { value: "all", label: t("accounts.filter.all") },
+              { value: "asset", label: t("accounts.filter.asset") },
+              { value: "proceeds", label: t("accounts.filter.proceeds") },
+            ]}
+          />
+        }
         addLabel={t("proceedsAccounts.add")}
-        addDisabled={noTaxRate}
-        addDisabledReason={t("proceedsAccounts.needTaxRate")}
         onAdd={() => setDialog({ open: true })}
         addButtonRef={addButton}
       />
-      {noTaxRate && (
-        <p className={styles.hint}>
-          {t("proceedsAccounts.needTaxRate")}{" "}
-          <Link to="/admin/steuersaetze">{t("proceedsAccounts.toTaxRates")}</Link>
-        </p>
-      )}
       <div aria-live="polite" className={styles.visuallyHidden}>
         {state.status === "ready" && term !== "" && visible.length > 0
           ? visible.length === 1

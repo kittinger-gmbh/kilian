@@ -21,6 +21,41 @@ function problem(status: number, body: Record<string, unknown>): Response {
   });
 }
 
+describe("api client: 409 refusal members of the point of sale", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/kassa");
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the location name of a locationInactive refusal", async () => {
+    fetchMock.mockResolvedValue(problem(409, { code: "locationInactive", location: "Lager Nord" }));
+    const error = (await setup()
+      .send("POST", "/api/pos/registers/r1/transactions/t1/cancel", { body: { id: "c1" } })
+      .catch((e: unknown) => e)) as ConflictError;
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error.code).toBe("locationInactive");
+    expect(error.location).toBe("Lager Nord");
+  });
+
+  it("keeps the cancellation id and number of an alreadyCancelled refusal", async () => {
+    fetchMock.mockResolvedValue(
+      problem(409, { code: "alreadyCancelled", cancellation: { id: "c9", number: 4 } }),
+    );
+    const error = (await setup()
+      .send("POST", "/api/pos/registers/r1/transactions/t1/cancel", { body: { id: "c1" } })
+      .catch((e: unknown) => e)) as ConflictError;
+    expect(error.code).toBe("alreadyCancelled");
+    expect(error.cancellation).toEqual({ id: "c9", number: 4 });
+    expect(error.location).toBeUndefined();
+  });
+});
+
 describe("api client: 409 and 405", () => {
   const fetchMock = vi.fn();
 

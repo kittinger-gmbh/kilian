@@ -43,6 +43,9 @@
 /* Visible only while focused, so keyboard users can jump past the header. */
 .skip {
   position: absolute;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   left: 0.5rem;
   top: -4rem;
   z-index: 20;

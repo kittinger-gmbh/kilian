@@ -192,9 +192,12 @@ public sealed class PermissionTests
                 "inventory.view",
                 "labels.print",
                 "movementReasons.view",
+                "pos.sell",
                 "proceedsAccounts.view",
+                "registers.view",
                 "sections.articles.view",
                 "sections.inventory.view",
+                "sections.pos.view",
                 "sections.start.view",
                 "stockLocations.view",
                 "stockMovements.edit",
@@ -216,11 +219,15 @@ public sealed class PermissionTests
                 "labels.print",
                 "movementReasons.manage",
                 "movementReasons.view",
+                "pos.sell",
                 "proceedsAccounts.manage",
                 "proceedsAccounts.view",
+                "registers.manage",
+                "registers.view",
                 "sections.admin.view",
                 "sections.articles.view",
                 "sections.inventory.view",
+                "sections.pos.view",
                 "sections.start.view",
                 "stockLocations.manage",
                 "stockLocations.view",
@@ -290,5 +297,60 @@ public sealed class PermissionTests
         Assert.Contains(Permissions.InventoryView, Permissions.All);
         Assert.Contains(Permissions.InventoryCount, Permissions.All);
         Assert.Contains(Permissions.InventoryManage, Permissions.All);
+    }
+
+    [Theory]
+    [InlineData("sections.pos.view")]
+    [InlineData("pos.sell")]
+    [InlineData("registers.view")]
+    [InlineData("registers.manage")]
+    public void Admin_HasPointOfSalePermissions(string permission) =>
+        Assert.True(Permissions.Has(Roles.Admin, permission));
+
+    [Theory]
+    [InlineData("sections.pos.view")]
+    [InlineData("pos.sell")]
+    [InlineData("registers.view")]
+    public void User_CanSellAndViewRegisters(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Fact]
+    public void User_CannotManageRegisters()
+    {
+        Assert.False(Permissions.Has(Roles.User, Permissions.RegistersManage));
+        Assert.True(Permissions.Has(Roles.Admin, Permissions.RegistersManage));
+    }
+
+    [Theory]
+    [InlineData("sections.pos.view")]
+    [InlineData("pos.sell")]
+    [InlineData("registers.view")]
+    [InlineData("registers.manage")]
+    public void NoRole_HasNoPointOfSalePermissions(string permission) =>
+        Assert.False(Permissions.Has(null, permission));
+
+    [Fact]
+    public void UnknownPermission_IsDeniedForEveryRole()
+    {
+        Assert.False(Permissions.Has(Roles.User, "pos.refund"));
+        Assert.False(Permissions.Has(null, "pos.refund"));
+    }
+
+    [Fact]
+    public void PointOfSalePermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("sections.pos.view", Permissions.PosSectionView);
+        Assert.Equal("pos.sell", Permissions.PosSell);
+        Assert.Equal("registers.view", Permissions.RegistersView);
+        Assert.Equal("registers.manage", Permissions.RegistersManage);
+    }
+
+    [Fact]
+    public void PointOfSalePermissions_AreInAll()
+    {
+        Assert.Contains(Permissions.PosSectionView, Permissions.All);
+        Assert.Contains(Permissions.PosSell, Permissions.All);
+        Assert.Contains(Permissions.RegistersView, Permissions.All);
+        Assert.Contains(Permissions.RegistersManage, Permissions.All);
     }
 }

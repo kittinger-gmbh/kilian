@@ -34,7 +34,7 @@ export type ListLoad =
   | { status: "ready"; data: StockMovementList }
   | { status: "error"; network: boolean; traceId?: string };
 
-const TYPES: readonly MovementType[] = ["delivery", "transfer", "correction"];
+const TYPES: readonly MovementType[] = ["delivery", "transfer", "correction", "sale"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The typed criteria of an address; unknown or malformed values fall back to "no filter" (the server answers the same). */

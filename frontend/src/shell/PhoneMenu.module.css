@@ -13,6 +13,9 @@
 .burger {
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0.375rem;
 }
 

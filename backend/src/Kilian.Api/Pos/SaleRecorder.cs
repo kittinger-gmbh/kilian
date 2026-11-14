@@ -1,0 +1,485 @@
+using System.Globalization;
+using Kilian.Api.Articles;
+using Kilian.Api.Auth;
+using Kilian.Api.Data;
+using Kilian.Api.Hosting;
+using Kilian.Api.MovementReasons;
+using Kilian.Api.Stock;
+using Kilian.Api.StockLocations;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kilian.Api.Pos;
+
+/// <summary>The result of <see cref="SaleRecorder.RecordAsync"/>: a refusal, or the id of the stored sale and whether this call created it.</summary>
+internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0);
+
+/// <summary>
+/// Finalizes a basket as a sale (research R6 to R8): one transaction inside the execution strategy (a deadlock runs it again), idempotent by
+/// the client's transaction id, in the lock order register, state, articles (by id), location. The server recomputes every amount with
+/// <see cref="PosMath"/> and ignores totals of the client; it stores the transaction, its lines (with name, EAN, tax rate and account copied),
+/// the tax totals, one finalized <see cref="MovementType.Sale"/> movement with its ledger rows, and moves balance, turnover and number.
+/// No call to another system happens inside the transaction (research R15, constraint 1).
+/// </summary>
+internal static class SaleRecorder
+{
+    private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, Guid AccountId, Guid TaxRateId, decimal TaxPercentage);
+
+    /// <summary>
+    /// The validation of <c>given</c> against the discounted total (data-model "Validation codes": <c>belowTotal</c>, <c>notAllowed</c>). The
+    /// discount itself is checked by <see cref="SaleDocument.Validate"/> (T119). Pure; call it with a request that passed that validation.
+    /// Empty when there is no discount or no given amount.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string[]> ValidateDiscount(SaleInput input)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (input.Discount is not { } discount || input.Lines is not { Count: > 0 } lines)
+        {
+            return errors;
+        }
+
+        var subtotal = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+        if (input.Given is { } given)
+        {
+            var total = subtotal - DiscountAmount(discount, subtotal);
+            if (total <= 0m)
+            {
+                errors["given"] = ["notAllowed"];
+            }
+            else if (given < total)
+            {
+                errors["given"] = ["belowTotal"];
+            }
+        }
+
+        return errors;
+    }
+
+    /// <summary>The discount in euros of a valid discount input for the subtotal.</summary>
+    private static decimal DiscountAmount(DiscountInput discount, decimal subtotal) =>
+        discount.Kind == "percent" ? PosMath.PercentDiscount(subtotal, discount.Value!.Value) : discount.Value!.Value;
+
+    /// <summary>Records the sale; the request passed validation (<see cref="SaleDocument.Validate"/>, <see cref="ValidateDiscount"/>).</summary>
+    public static async Task<SaleOutcome> RecordAsync(
+        Guid registerId,
+        SaleInput input,
+        CurrentUser actor,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            // 1. Register, then its state: everything below is serialised per register (research R3).
+            if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
+            {
+                return new SaleOutcome(Preconditions.NotFound(), null, false);
+            }
+
+            var (register, state) = (locked.Register, locked.State);
+
+            // 2. A repeat (same id) is answered with the stored sale, also when the register was deactivated since; another register's id is a conflict.
+            var existing = await db.RegisterTransactions.AsNoTracking()
+                .Where(t => t.Id == input.Id).Select(t => new { t.RegisterId, t.Kind }).FirstOrDefaultAsync(cancellationToken);
+            if (existing is not null)
+            {
+                return existing.RegisterId == registerId && existing.Kind == TransactionKind.Sale
+                    ? new SaleOutcome(null, input.Id, false)
+                    : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+            }
+
+            if (!register.IsActive)
+            {
+                return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+            }
+
+            var now = time.GetUtcNow();
+            var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
+            if (day.Refusal is { } dayRefusal)
+            {
+                return new SaleOutcome(dayRefusal, null, false);
+            }
+
+            // 3. Articles in id order (one statement), then the location: a deleted article is gone, a deactivated one is refused.
+            var lines = input.Lines!;
+            var articleIds = lines.Select(l => l.ArticleId).Distinct().ToList();
+            var lockedArticles = (await db.LockIdsAsync<Article>(articleIds, cancellationToken)).ToHashSet();
+            var deleted = lines.FirstOrDefault(l => !lockedArticles.Contains(l.ArticleId));
+            if (deleted is not null)
+            {
+                return new SaleOutcome(
+                    PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
+                    null,
+                    false);
+            }
+
+            var facts = await db.Articles.AsNoTracking()
+                .Where(a => articleIds.Contains(a.Id))
+                .Select(a => new ArticleFacts(
+                    a.Id,
+                    a.Name,
+                    a.IsActive,
+                    a.Category!.ProceedsAccountId,
+                    a.Category!.ProceedsAccount!.TaxRateId!.Value,
+                    a.Category!.ProceedsAccount!.TaxRate!.Percentage))
+                .ToDictionaryAsync(a => a.Id, cancellationToken);
+            var inactive = lines.Select(l => facts[l.ArticleId]).FirstOrDefault(a => !a.IsActive);
+            if (inactive is not null)
+            {
+                return new SaleOutcome(
+                    PosRefusal.Of(
+                        PosRefusal.ArticleInactive,
+                        new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
+                    null,
+                    false);
+            }
+
+            await db.LockIdsAsync<StockLocation>([register.LocationId], cancellationToken);
+
+            // 4. Recompute everything (research R7): line totals, the discount and its distribution, the total, the tax per rate.
+            var lineTotals = lines.Select(l => PosMath.LineTotal(l.Count!.Value, l.UnitPrice!.Value, l.LineDiscount ?? 0m)).ToList();
+            var subtotal = lineTotals.Sum();
+            var discountAmount = input.Discount is { } discount ? DiscountAmount(discount, subtotal) : 0m;
+            var shares = PosMath.Distribute(lineTotals, discountAmount);
+            var total = subtotal - discountAmount;
+            if (input.Given is { } given && (total <= 0m || given < total))
+            {
+                // Only reachable when the total differs from the one the request validation saw; the endpoint answers the same 400.
+                return new SaleOutcome(
+                    Results.ValidationProblem(new Dictionary<string, string[]> { ["given"] = [total <= 0m ? "notAllowed" : "belowTotal"] }),
+                    null,
+                    false);
+            }
+
+            // 5. The next number and the new balance; below 0,00 is refused.
+            var booking = RegisterLedger.Book(state, total, total);
+            if (booking.Refusal is { } cashRefusal)
+            {
+                return new SaleOutcome(cashRefusal, null, false);
+            }
+
+            var movement = NewMovement(register.LocationId, actor, now);
+            var saleLines = new List<RegisterSaleLine>();
+            for (var index = 0; index < lines.Count; index++)
+            {
+                var line = lines[index];
+                var article = facts[line.ArticleId];
+                var count = line.Count!.Value;
+                saleLines.Add(new RegisterSaleLine
+                {
+                    Position = (short)index,
+                    ArticleId = article.Id,
+                    ArticleName = article.Name,
+                    Ean = line.Ean,
+                    Count = count,
+                    UnitPrice = line.UnitPrice!.Value,
+                    LineDiscount = line.LineDiscount ?? 0m,
+                    DistributedDiscount = shares[index],
+                    LineTotal = lineTotals[index] - Math.Sign(count) * shares[index],
+                    TaxRate = article.TaxPercentage,
+                    TaxRateId = article.TaxRateId,
+                    AccountId = article.AccountId,
+                });
+                movement.Lines.Add(new StockMovementLine
+                {
+                    Id = Guid.CreateVersion7(),
+                    Position = (short)index,
+                    ArticleId = article.Id,
+                    ArticleName = article.Name,
+                    Quantity = count,
+                });
+            }
+
+            var transactionRow = new RegisterTransaction
+            {
+                Id = input.Id,
+                RegisterId = registerId,
+                Number = booking.Number,
+                Kind = TransactionKind.Sale,
+                DayId = day.Day!.Id,
+                RecordedAt = now,
+                RecordedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
+                RecordedByName = actor.DisplayName,
+                Amount = total,
+                BalanceAfter = booking.BalanceAfter,
+                Subtotal = subtotal,
+                DiscountKind = input.Discount is null ? null : (input.Discount.Kind == "percent" ? DiscountKind.Percent : DiscountKind.Amount),
+                DiscountValue = input.Discount?.Value,
+                DiscountAmount = input.Discount is null ? null : discountAmount,
+                Total = total,
+                PaymentMethod = PaymentMethod.Cash,
+                Given = input.Given,
+                Change = input.Given is { } handedOver ? handedOver - total : null,
+                TurnoverAfter = booking.TurnoverAfter,
+                StockMovementId = movement.Id,
+            };
+            foreach (var saleLine in saleLines)
+            {
+                saleLine.TransactionId = transactionRow.Id;
+            }
+
+            var taxTotals = saleLines
+                .GroupBy(l => (l.TaxRateId, l.TaxRate))
+                .Select(group =>
+                {
+                    var gross = group.Sum(l => l.LineTotal);
+                    var split = PosMath.TaxFromGross(gross, group.Key.TaxRate);
+                    return new RegisterSaleTaxTotal
+                    {
+                        TransactionId = transactionRow.Id,
+                        TaxRateId = group.Key.TaxRateId,
+                        TaxRate = group.Key.TaxRate,
+                        Gross = gross,
+                        Net = split.Net,
+                        Tax = split.Tax,
+                    };
+                })
+                .ToList();
+
+            db.StockMovements.Add(movement);
+            db.StockEntries.AddRange(MovementLedger.ForSale(movement));
+            db.RegisterTransactions.Add(transactionRow);
+            db.RegisterSaleLines.AddRange(saleLines);
+            db.RegisterSaleTaxTotals.AddRange(taxTotals);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new SaleOutcome(null, transactionRow.Id, true, booking.Number, saleLines.Count);
+        });
+
+        if (outcome.Refusal is { } refusal)
+        {
+            if (PosRefusal.CodeOf(refusal) is { } code)
+            {
+                PosLog.Refused(logger, registerId, code);
+            }
+        }
+        else if (outcome.Created)
+        {
+            // Logged after the commit, once: a deadlock retry above runs the transaction again but not this.
+            PosLog.Transaction(logger, registerId, outcome.Number, TransactionKind.Sale);
+            PosLog.LineCount(logger, outcome.TransactionId!.Value, outcome.LineCount);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>
+    /// Cancels a whole sale (Storno; research R4/R8, FR-030a to FR-030f): one transaction in the lock order register, state, articles, location.
+    /// A repeat of the cancellation id is answered with the stored cancellation. The cancellation is a new transaction on today's business day
+    /// with the next number and the link <see cref="RegisterTransaction.CancelsTransactionId"/>; count, distributed discount and line total of
+    /// every line and the tax totals are the original's negated (the line discount stays positive and applies with the sign of the count), and
+    /// a <see cref="MovementType.Sale"/> movement with the reason "Storno" brings the stock back at the original's location. Deactivated
+    /// articles do not block; an inactive location does. The unique filtered index on <c>CancelsTransactionId</c> is the last guard.
+    /// </summary>
+    public static async Task<SaleOutcome> CancelAsync(
+        Guid registerId,
+        Guid transactionId,
+        Guid cancellationId,
+        CurrentUser actor,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            // 1. Register, then its state: everything below is serialised per register (research R3). Rows of the journal are immutable.
+            if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
+            {
+                return new SaleOutcome(Preconditions.NotFound(), null, false);
+            }
+
+            var (register, state) = (locked.Register, locked.State);
+
+            // 2. A repeat (same id) is answered with the stored cancellation of this sale; any other use of the id is a conflict.
+            var existing = await db.RegisterTransactions.AsNoTracking()
+                .Where(t => t.Id == cancellationId).Select(t => new { t.RegisterId, t.Kind, t.CancelsTransactionId }).FirstOrDefaultAsync(cancellationToken);
+            if (existing is not null)
+            {
+                return existing.RegisterId == registerId && existing.Kind == TransactionKind.Cancellation && existing.CancelsTransactionId == transactionId
+                    ? new SaleOutcome(null, cancellationId, false)
+                    : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+            }
+
+            // 3. The sale to cancel.
+            var original = await db.RegisterTransactions.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == transactionId && t.RegisterId == registerId, cancellationToken);
+            if (original is null)
+            {
+                return new SaleOutcome(Preconditions.NotFound(), null, false);
+            }
+
+            if (original.Kind == TransactionKind.Cancellation)
+            {
+                return new SaleOutcome(PosRefusal.Of(PosRefusal.IsCancellation), null, false);
+            }
+
+            if (original.Kind != TransactionKind.Sale)
+            {
+                return new SaleOutcome(PosRefusal.Of(PosRefusal.NotASale), null, false);
+            }
+
+            var cancelledBy = await db.RegisterTransactions.AsNoTracking().Where(t => t.CancelsTransactionId == transactionId)
+                .Select(t => new { t.Id, t.Number }).FirstOrDefaultAsync(cancellationToken);
+            if (cancelledBy is not null)
+            {
+                return new SaleOutcome(
+                    PosRefusal.Of(
+                        PosRefusal.AlreadyCancelled,
+                        new Dictionary<string, object?> { ["cancellation"] = new Dictionary<string, object?> { ["id"] = cancelledBy.Id, ["number"] = cancelledBy.Number } }),
+                    null,
+                    false);
+            }
+
+            if (!register.IsActive)
+            {
+                return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+            }
+
+            // 4. The cancellation is recorded on today's day, whatever day the sale was on.
+            var now = time.GetUtcNow();
+            var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
+            if (day.Refusal is { } dayRefusal)
+            {
+                return new SaleOutcome(dayRefusal, null, false);
+            }
+
+            // 5. Articles in id order (they are kept even when deactivated), then the location of the original sale's movement.
+            var originalLines = await db.RegisterSaleLines.AsNoTracking().Where(l => l.TransactionId == transactionId)
+                .OrderBy(l => l.Position).ToListAsync(cancellationToken);
+            await db.LockIdsAsync<Article>(originalLines.Select(l => l.ArticleId).Distinct().ToList(), cancellationToken);
+            var locationId = await db.StockMovements.AsNoTracking().Where(m => m.Id == original.StockMovementId)
+                .Select(m => m.SourceLocationId).FirstAsync(cancellationToken) ?? register.LocationId;
+            var location = await db.LockAsync<StockLocation>(locationId, cancellationToken);
+            if (location is null || !location.IsActive)
+            {
+                return new SaleOutcome(
+                    PosRefusal.Of(PosRefusal.LocationInactive, new Dictionary<string, object?> { ["location"] = location?.Name }),
+                    null,
+                    false);
+            }
+
+            // 6. The next number and the balance after paying the total back; below 0,00 is refused.
+            var amount = -original.Amount;
+            var booking = RegisterLedger.Book(state, amount, amount);
+            if (booking.Refusal is { } cashRefusal)
+            {
+                return new SaleOutcome(cashRefusal, null, false);
+            }
+
+            var movement = NewMovement(locationId, actor, now, MovementReason.ReversalId);
+            var lines = new List<RegisterSaleLine>();
+            foreach (var line in originalLines)
+            {
+                lines.Add(new RegisterSaleLine
+                {
+                    TransactionId = cancellationId,
+                    Position = line.Position,
+                    ArticleId = line.ArticleId,
+                    ArticleName = line.ArticleName,
+                    Ean = line.Ean,
+                    Count = -line.Count,
+                    UnitPrice = line.UnitPrice,
+                    LineDiscount = line.LineDiscount,
+                    DistributedDiscount = -line.DistributedDiscount,
+                    LineTotal = -line.LineTotal,
+                    TaxRate = line.TaxRate,
+                    TaxRateId = line.TaxRateId,
+                    AccountId = line.AccountId,
+                });
+                movement.Lines.Add(new StockMovementLine
+                {
+                    Id = Guid.CreateVersion7(),
+                    Position = line.Position,
+                    ArticleId = line.ArticleId,
+                    ArticleName = line.ArticleName,
+                    Quantity = -line.Count,
+                });
+            }
+
+            var taxTotals = (await db.RegisterSaleTaxTotals.AsNoTracking().Where(t => t.TransactionId == transactionId).ToListAsync(cancellationToken))
+                .Select(t => new RegisterSaleTaxTotal
+                {
+                    TransactionId = cancellationId,
+                    TaxRateId = t.TaxRateId,
+                    TaxRate = t.TaxRate,
+                    Gross = -t.Gross,
+                    Net = -t.Net,
+                    Tax = -t.Tax,
+                })
+                .ToList();
+
+            var cancellation = new RegisterTransaction
+            {
+                Id = cancellationId,
+                RegisterId = registerId,
+                Number = booking.Number,
+                Kind = TransactionKind.Cancellation,
+                DayId = day.Day!.Id,
+                RecordedAt = now,
+                RecordedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
+                RecordedByName = actor.DisplayName,
+                Amount = amount,
+                BalanceAfter = booking.BalanceAfter,
+                Subtotal = -original.Subtotal,
+                DiscountKind = original.DiscountKind,
+                DiscountValue = original.DiscountValue,
+                DiscountAmount = original.DiscountAmount,
+                Total = amount,
+                TurnoverAfter = booking.TurnoverAfter,
+                CancelsTransactionId = transactionId,
+                StockMovementId = movement.Id,
+            };
+
+            db.StockMovements.Add(movement);
+            db.StockEntries.AddRange(MovementLedger.ForSale(movement));
+            db.RegisterTransactions.Add(cancellation);
+            db.RegisterSaleLines.AddRange(lines);
+            db.RegisterSaleTaxTotals.AddRange(taxTotals);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new SaleOutcome(null, cancellationId, true, booking.Number, lines.Count);
+        });
+
+        if (outcome.Refusal is { } refusal)
+        {
+            if (PosRefusal.CodeOf(refusal) is { } code)
+            {
+                PosLog.Refused(logger, registerId, code);
+            }
+        }
+        else if (outcome.Created)
+        {
+            PosLog.Transaction(logger, registerId, outcome.Number, TransactionKind.Cancellation);
+            PosLog.LineCount(logger, outcome.TransactionId!.Value, outcome.LineCount);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>The finalized sale movement of the register's location (data-model "Changed: StockMovements"); stamps are the person who finalized.</summary>
+    private static StockMovement NewMovement(Guid locationId, CurrentUser actor, DateTimeOffset now, Guid? reasonId = null) => new()
+    {
+        Type = MovementType.Sale,
+        Status = MovementStatus.Finalized,
+        ReasonId = reasonId ?? MovementReason.SaleId,
+        SourceLocationId = locationId,
+        CreatedAt = now,
+        CreatedById = actor.Id,
+        CreatedByName = actor.DisplayName,
+        LastChangedAt = now,
+        LastChangedById = actor.Id,
+        LastChangedByName = actor.DisplayName,
+        FinalizedAt = now,
+        FinalizedByName = actor.DisplayName,
+        EffectiveAt = now,
+    };
+}

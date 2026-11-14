@@ -16,6 +16,13 @@ public static class TestDataCleaner
     /// <summary>Every table this cleaner deletes from: the login needs SELECT and DELETE on each (checked by <see cref="TargetPreconditions"/>).</summary>
     public static readonly IReadOnlyList<string> Tables =
     [
+        "RegisterSaleTaxTotals",
+        "RegisterSaleLines",
+        "RegisterTransactions",
+        "RegisterStates",
+        "RegisterDayClosings",
+        "RegisterDays",
+        "Registers",
         "InventoryBookingLineValuations",
         "InventoryBookingLines",
         "InventoryEntries",
@@ -46,6 +53,8 @@ public static class TestDataCleaner
         ("Kategorien", "SELECT COUNT(*) AS [Value] FROM [Categories]"),
         ("Steuersätze", "SELECT COUNT(*) AS [Value] FROM [TaxRates]"),
         ("Erlöskonten", "SELECT COUNT(*) AS [Value] FROM [ProceedsAccounts]"),
+        ("Kassen", "SELECT COUNT(*) AS [Value] FROM [Registers]"),
+        ("Kassabuchungen", "SELECT COUNT(*) AS [Value] FROM [RegisterTransactions]"),
         ("Lagerorte", "SELECT COUNT(*) AS [Value] FROM [StockLocations]"),
         ("Lagerbewegungen", "SELECT COUNT(*) AS [Value] FROM [StockMovements]"),
         ("Bestände", "SELECT COUNT(*) AS [Value] FROM [StockEntries]"),
@@ -58,6 +67,13 @@ public static class TestDataCleaner
     /// <summary>The deletes, children before parents. Self references (categories, reverted movements) go in one statement each.</summary>
     private static readonly string[] Statements =
     [
+        "DELETE FROM [RegisterSaleTaxTotals]",
+        "DELETE FROM [RegisterSaleLines]",
+        "DELETE FROM [RegisterTransactions]",
+        "DELETE FROM [RegisterStates]",
+        "DELETE FROM [RegisterDayClosings]",
+        "DELETE FROM [RegisterDays]",
+        "DELETE FROM [Registers]",
         "DELETE FROM [InventoryBookingLineValuations]",
         "DELETE FROM [InventoryBookingLines]",
         "DELETE FROM [InventoryEntries]",
