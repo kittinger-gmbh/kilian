@@ -228,6 +228,11 @@
   font-size: 1rem;
 }
 
+/* "Rabatt auf Verkauf" is a primary target of section 3p: 56 px high, the rest of `.secondary` stays. */
+.saleDiscount {
+  min-height: 3.5rem;
+}
+
 .discard {
   border-color: var(--color-danger);
   color: var(--color-danger);

@@ -284,6 +284,7 @@ export function DayClosingPage() {
         <button
           type="button"
           className={styles.submit}
+          data-touch="primary"
           disabled={!equal || busy}
           onClick={() => void close()}
         >

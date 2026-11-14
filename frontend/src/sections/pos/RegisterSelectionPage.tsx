@@ -206,6 +206,7 @@ export function RegisterSelectionPage() {
           <button
             type="button"
             className={styles.primary}
+            data-touch="primary"
             disabled={selected === null}
             onClick={() => selected && open(selected)}
           >

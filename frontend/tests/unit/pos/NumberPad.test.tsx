@@ -24,6 +24,15 @@ function Harness({
 const display = () => screen.getByTestId("number-pad-value");
 
 describe("NumberPad keys", () => {
+  it("marks every key as a primary touch target (56 px, FR-045)", () => {
+    render(<Harness allowNegative />);
+    const keys = within(screen.getByRole("group", { name: "Anzahl" })).getAllByRole("button");
+    expect(keys).toHaveLength(14);
+    for (const key of keys) {
+      expect(key.getAttribute("data-touch"), key.textContent ?? "").toBe("primary");
+    }
+  });
+
   it("offers the digits 0 to 9, the decimal comma, backspace and OK", () => {
     render(<Harness />);
     for (const digit of "0123456789") {

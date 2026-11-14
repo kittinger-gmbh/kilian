@@ -113,6 +113,13 @@ describe("preselection", () => {
 });
 
 describe("opening a register", () => {
+  it("marks Kassa öffnen as a primary touch target (56 px, FR-045)", async () => {
+    open([REGISTER_1, REGISTER_2]);
+    expect(
+      (await screen.findByRole("button", { name: "Kassa öffnen" })).getAttribute("data-touch"),
+    ).toBe("primary");
+  });
+
   it("Kassa öffnen opens the selected register", async () => {
     const user = userEvent.setup();
     const router = open([REGISTER_1, REGISTER_2]);

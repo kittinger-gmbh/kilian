@@ -225,3 +225,20 @@ describe("accessibility", () => {
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });
+
+describe("touch targets", () => {
+  it("marks the quick selects, Zurück and Verkauf abschließen as primary (56 px, FR-045)", () => {
+    renderStep();
+    for (const name of [
+      "Passend",
+      "10 €",
+      "20 €",
+      "50 €",
+      "100 €",
+      "Zurück",
+      "Verkauf abschließen",
+    ]) {
+      expect(screen.getByRole("button", { name }).getAttribute("data-touch"), name).toBe("primary");
+    }
+  });
+});

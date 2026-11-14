@@ -1,10 +1,11 @@
 // Red until T099 (frontend/src/sections/pos/DenominationCount.tsx) exists: the grid is a stub that renders nothing.
 // Contract: ui-routes.md "Day closing" (denomination rows, integers, running total), design-guidelines 3p "Denomination grid".
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { axe } from "vitest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "../../../src/i18n/de";
 import { DenominationCount } from "../../../src/sections/pos/DenominationCount";
 import type { DenominationCounts } from "../../../src/sections/pos/denominations";
 import { eur, setLayout } from "./posTestUtils";
@@ -103,5 +104,21 @@ describe("DenominationCount rows", () => {
     render(<Harness />);
     expect(screen.getAllByRole("textbox")).toHaveLength(LABELS.length);
     expect((await axe(document.body)).violations).toEqual([]);
+  });
+});
+
+describe("DenominationCount touch targets", () => {
+  it("marks the count fields and the +/- steps as primary touch targets (56 px, FR-045)", () => {
+    render(<Harness />);
+    for (const label of LABELS) {
+      expect(countField(label).getAttribute("data-touch"), label).toBe("primary");
+    }
+    const steps = within(
+      screen.getByRole("group", { name: t("pos.closing.denomination") }),
+    ).getAllByRole("button");
+    expect(steps).toHaveLength(LABELS.length * 2);
+    for (const step of steps) {
+      expect(step.getAttribute("data-touch")).toBe("primary");
+    }
   });
 });

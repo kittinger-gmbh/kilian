@@ -181,6 +181,7 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
                 key={cents}
                 type="button"
                 className={styles.quickButton}
+                data-touch="primary"
                 aria-pressed={givenCents === cents}
                 onClick={() => setGivenCents(cents)}
               >
@@ -204,12 +205,13 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
         </p>
       )}
       <div className={styles.actions}>
-        <button type="button" className={styles.back} onClick={onBack}>
+        <button type="button" className={styles.back} data-touch="primary" onClick={onBack}>
           {t("pos.pay.back")}
         </button>
         <button
           type="button"
           className={styles.finalize}
+          data-touch="primary"
           disabled={!canFinalize}
           onClick={() => void finalize()}
         >

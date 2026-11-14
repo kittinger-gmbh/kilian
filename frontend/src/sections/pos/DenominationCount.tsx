@@ -69,6 +69,7 @@ export function DenominationCount({ counts, onChange }: DenominationCountProps) 
             <button
               type="button"
               className={styles.step}
+              data-touch="primary"
               aria-label={t("pos.closing.less", { denomination: label })}
               disabled={count === 0}
               onClick={() => setCount(row.id, count - 1)}
@@ -79,6 +80,7 @@ export function DenominationCount({ counts, onChange }: DenominationCountProps) 
               id={inputId}
               type="text"
               className={styles.count}
+              data-touch="primary"
               inputMode={coarse ? "none" : "numeric"}
               autoComplete="off"
               readOnly={coarse}
@@ -99,6 +101,7 @@ export function DenominationCount({ counts, onChange }: DenominationCountProps) 
             <button
               type="button"
               className={styles.step}
+              data-touch="primary"
               aria-label={t("pos.closing.more", { denomination: label })}
               onClick={() => setCount(row.id, count + 1)}
             >

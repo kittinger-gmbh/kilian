@@ -177,24 +177,41 @@ export function NumberPad({
           )}
           <div role="group" aria-label={title} className={styles.keys}>
             {DIGITS.map((digit) => (
-              <button key={digit} type="button" className={styles.key} onClick={() => press(digit)}>
+              <button
+                key={digit}
+                type="button"
+                className={styles.key}
+                data-touch="primary"
+                onClick={() => press(digit)}
+              >
                 {digit}
               </button>
             ))}
             {integerOnly || maxDecimals <= 0 ? (
               <span aria-hidden="true" />
             ) : (
-              <button type="button" className={styles.key} onClick={() => press(",")}>
+              <button
+                type="button"
+                className={styles.key}
+                data-touch="primary"
+                onClick={() => press(",")}
+              >
                 ,
               </button>
             )}
-            <button type="button" className={styles.key} onClick={() => press("0")}>
+            <button
+              type="button"
+              className={styles.key}
+              data-touch="primary"
+              onClick={() => press("0")}
+            >
               0
             </button>
             <button
               type="button"
               className={styles.key}
               aria-label={t("numberPad.delete")}
+              data-touch="primary"
               onClick={() => press("Backspace")}
             >
               <span aria-hidden="true">⌫</span>
@@ -204,6 +221,7 @@ export function NumberPad({
                 type="button"
                 className={`${styles.key} ${styles.wide}`}
                 aria-label={t("numberPad.minus")}
+                data-touch="primary"
                 onClick={() => press("-")}
               >
                 <span aria-hidden="true">−</span>
@@ -213,6 +231,7 @@ export function NumberPad({
               ref={okRef}
               type="button"
               className={`${styles.key} ${styles.ok} ${styles.wide}`}
+              data-touch="primary"
               onClick={onClose}
             >
               {t("numberPad.ok")}

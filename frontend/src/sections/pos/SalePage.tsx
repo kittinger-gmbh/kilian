@@ -325,6 +325,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                     ref={inputRef}
                     type="text"
                     className={styles.scanInput}
+                    data-touch="primary"
                     value={text}
                     inputMode={coarse && !keyboard ? "none" : "text"}
                     autoComplete="off"
@@ -423,6 +424,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               <button
                 type="button"
                 className={styles.pay}
+                data-touch="primary"
                 disabled={!canSell || lineCount === 0}
                 onClick={() => setStep("pay")}
               >
@@ -440,7 +442,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
             <div className={styles.panelActions}>
               <button
                 type="button"
-                className={styles.secondary}
+                className={`${styles.secondary} ${styles.saleDiscount}`}
+                data-touch="primary"
                 disabled={!canSell || lineCount === 0}
                 onClick={() => setDiscountOpen(true)}
               >

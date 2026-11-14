@@ -281,3 +281,73 @@ describe("accessibility", () => {
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });
+
+/** Reports `(pointer: coarse)` as `coarse` on top of the layout mock of `setLayout`. */
+function setPointer(coarse: boolean) {
+  setLayout(false);
+  const layout = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    ...layout(query),
+    matches: query === "(pointer: coarse)" ? coarse : layout(query).matches,
+  })) as unknown as typeof window.matchMedia;
+}
+
+describe("touch targets", () => {
+  it("marks the scan field, Bezahlen, Rabatt auf Verkauf and the line controls as primary (56 px, FR-045)", async () => {
+    const user = userEvent.setup();
+    openSale();
+    await ready();
+    expect(scanField().getAttribute("data-touch")).toBe("primary");
+
+    await scan(user, EAN_KERZE);
+    await screen.findByText("Stumpenkerze rot");
+    expect(pay().getAttribute("data-touch")).toBe("primary");
+    expect(
+      screen.getByRole("button", { name: "Rabatt auf Verkauf" }).getAttribute("data-touch"),
+    ).toBe("primary");
+
+    // Every control of the basket line except the remove button (it carries a title, the others do not).
+    const controls = within(basketLines()[0]!)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("title") === null);
+    expect(controls).toHaveLength(4);
+    for (const control of controls) {
+      expect(control.getAttribute("data-touch"), control.getAttribute("aria-label") ?? "").toBe(
+        "primary",
+      );
+    }
+  });
+
+  it("leaves the remove button of a line at 44 px (not primary)", async () => {
+    const user = userEvent.setup();
+    openSale();
+    await ready();
+    await scan(user, EAN_KERZE);
+    await screen.findByText("Stumpenkerze rot");
+    const remove = within(basketLines()[0]!).getByRole("button", { name: /entfernen/ });
+    expect(remove.hasAttribute("data-touch")).toBe(false);
+  });
+});
+
+describe("scan field input mode", () => {
+  it("suppresses the on-screen keyboard on a coarse pointer, and the Tastatur toggle brings it back", async () => {
+    const user = userEvent.setup();
+    setPointer(true);
+    servePos();
+    renderRoutes(saleRoutes, `/kassa/${REGISTER_ID}`);
+    await ready();
+    expect(scanField().getAttribute("inputmode")).toBe("none");
+
+    await user.click(screen.getByRole("button", { name: "Tastatur" }));
+    expect(scanField().getAttribute("inputmode")).toBe("text");
+  });
+
+  it("keeps the normal text keyboard on a fine pointer", async () => {
+    setPointer(false);
+    servePos();
+    renderRoutes(saleRoutes, `/kassa/${REGISTER_ID}`);
+    await ready();
+    expect(scanField().getAttribute("inputmode")).toBe("text");
+    expect(screen.queryByRole("button", { name: "Tastatur" })).toBeNull();
+  });
+});

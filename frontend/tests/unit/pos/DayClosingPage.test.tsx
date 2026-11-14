@@ -191,3 +191,11 @@ describe("DayClosingPage", () => {
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });
+
+describe("touch targets", () => {
+  it("marks Tag abschließen as a primary touch target (56 px, FR-045)", async () => {
+    openClosing();
+    await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    expect(submit().getAttribute("data-touch")).toBe("primary");
+  });
+});
