@@ -88,10 +88,25 @@ public static class OverviewEndpoints
             return Results.ValidationProblem(errors);
         }
 
+        return await BuildAsync(db, id, requested, page ?? 1, clock, time, cancellationToken) is { } overview
+            ? Results.Ok(overview)
+            : Preconditions.NotFound();
+    }
+
+    /// <summary>The overview of a register (the open day, the latest one, or the one of <paramref name="requested"/>); <c>null</c> when the register does not exist.</summary>
+    internal static async Task<RegisterOverviewResponse?> BuildAsync(
+        KilianDbContext db,
+        Guid id,
+        DateOnly? requested,
+        int page,
+        ShopClock clock,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
         var register = await db.Registers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (register is null)
         {
-            return Preconditions.NotFound();
+            return null;
         }
 
         var location = await db.StockLocations.AsNoTracking().Where(l => l.Id == register.LocationId)
@@ -129,19 +144,19 @@ public static class OverviewEndpoints
             totalCount = await db.RegisterTransactions.AsNoTracking().CountAsync(t => t.DayId == day.Id, cancellationToken);
             var rows = await db.RegisterTransactions.AsNoTracking().Where(t => t.DayId == day.Id)
                 .OrderByDescending(t => t.Number)
-                .Skip(((page ?? 1) - 1) * PageSize)
+                .Skip((page - 1) * PageSize)
                 .Take(PageSize)
                 .ToListAsync(cancellationToken);
             transactions = await RegisterTransactionSummary.ForRowsAsync(db, rows, cancellationToken);
         }
 
-        return Results.Ok(new RegisterOverviewResponse(
+        return new RegisterOverviewResponse(
             registerResponse,
             state.Balance,
             registerResponse.DayStatus,
             dayBody,
             transactions,
-            page ?? 1,
-            totalCount));
+            page,
+            totalCount);
     }
 }

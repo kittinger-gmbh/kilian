@@ -1,0 +1,37 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+}
+
+.page > table {
+  max-width: 72rem;
+}
+
+.title {
+  margin: 0;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.colDate {
+  width: 12rem;
+}
+
+.colAmount {
+  width: 8rem;
+}
+
+/* Touch target of 44 px (guideline 3p: other targets) inside the table. */
+.reopen {
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0.5rem 1rem;
+}

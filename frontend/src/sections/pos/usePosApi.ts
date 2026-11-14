@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { createApiClient } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import type {
+  DayClosing,
+  DayClosingInput,
   LookupResult,
   Register,
   RegisterOverview,
@@ -20,6 +22,8 @@ export interface PosApi {
   getTransaction(registerId: string, transactionId: string): Promise<RegisterTransactionDetails>;
   lookup(input: string): Promise<LookupResult>;
   recordSale(registerId: string, sale: SaleInput): Promise<RegisterTransactionDetails>;
+  /** Closes the open day; refusals (`lastNumberChanged`, `noOpenDay`, `countMismatch`) are a `ConflictError`. */
+  closeDay(registerId: string, input: DayClosingInput): Promise<DayClosing>;
 }
 
 /** The point-of-sale API client, built from the signed-in session like `useResourceApi`. */
@@ -55,6 +59,14 @@ export function usePosApi(): PosApi {
           { body: sale },
         );
         return data as RegisterTransactionDetails;
+      },
+      closeDay: async (registerId, input) => {
+        const { data } = await api.send<DayClosing>(
+          "POST",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/closings`,
+          { body: input },
+        );
+        return data as DayClosing;
       },
     }),
     [api],

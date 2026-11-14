@@ -154,6 +154,16 @@ public static class OpenApiExtensions
                     return "RegisterOverview";
                 }
 
+                if (type.Type == typeof(Pos.DayClosingResponse))
+                {
+                    return "DayClosing";
+                }
+
+                if (type.Type == typeof(Pos.DayClosingPageResponse))
+                {
+                    return "DayClosingPage";
+                }
+
                 // The API names differ from the entity and helper types behind them.
                 if (type.Type == typeof(History.HistoryEntryResponse))
                 {
@@ -995,7 +1005,7 @@ public static class OpenApiExtensions
 
         foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
         {
-            if (operation.OperationId == "recordSale"
+            if (operation.OperationId is "recordSale" or "closeDay" or "reopenDay"
                 && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
             {
                 conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -1131,6 +1141,27 @@ public static class OpenApiExtensions
                 ["totalCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
             },
         };
+        // The day closing (US2): the input has two required members; the closing references money and the figures snapshot.
+        if (schemas.TryGetValue("DayClosingInput", out var closingInput) && closingInput is OpenApiSchema { Properties: { } inputProperties } inputSchema)
+        {
+            inputSchema.Required = new HashSet<string> { "counted", "expectedLastNumber" };
+            inputProperties["counted"] = Ref("Money");
+            inputProperties["expectedLastNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Minimum = "0" };
+        }
+
+        if (schemas.TryGetValue("DayClosing", out var closing) && closing is OpenApiSchema { Properties: { } closingProperties } closingSchema)
+        {
+            closingSchema.Required = new HashSet<string> { "id", "date", "counted", "expected", "lastNumber", "figures", "closedAt", "closedBy" };
+            closingProperties["counted"] = Ref("Money");
+            closingProperties["expected"] = Ref("Money");
+            closingProperties["figures"] = Ref("DayFigures");
+        }
+
+        if (schemas.TryGetValue("DayClosingPage", out var closingPage) && closingPage is OpenApiSchema pageSchema)
+        {
+            pageSchema.Required = new HashSet<string> { "items", "page", "totalCount" };
+        }
+
         if (schemas.TryGetValue("RegisterOverviewDay", out var overviewDay) && overviewDay is OpenApiSchema { Properties: { } dayProperties } daySchema)
         {
             daySchema.Required = new HashSet<string> { "date", "status", "figures" };

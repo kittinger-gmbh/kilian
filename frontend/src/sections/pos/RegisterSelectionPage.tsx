@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
 import { AlertTriangleIcon, CashRegisterIcon, CheckCircleIcon } from "../../components/Icons";
 import { formatTime } from "../../components/formatStamp";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/useSession";
+import { handedOver } from "../articles/handedOver";
 import { formatEuro } from "../articles/formatEuro";
 import { readLastRegister, writeLastRegister } from "./lastRegister";
 import { usePosApi } from "./usePosApi";
@@ -81,7 +83,16 @@ export function RegisterSelectionPage() {
   const api = usePosApi();
   const navigate = useNavigate();
   const { hasPermission } = useSession();
+  const location = useLocation();
   const headingId = useId();
+  // A message handed over by another page (after a day closing) is shown once: the address is replaced without it.
+  const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
+  const dismissMessage = useCallback(() => setMessage(null), []);
+  useEffect(() => {
+    if (handedOver(location.state)) {
+      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location, navigate]);
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   // The tile the person tapped; until then the preselection applies.
@@ -211,6 +222,7 @@ export function RegisterSelectionPage() {
         {t("pos.select.title")}
       </h1>
       {body}
+      <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );
 }

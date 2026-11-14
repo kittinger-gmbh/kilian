@@ -55,3 +55,35 @@ export type DayFigures = Schemas["DayFigures"];
 
 /** `GET /api/pos/registers/{id}/overview` (contract `RegisterOverview`). */
 export type RegisterOverview = Schemas["RegisterOverview"];
+
+// ---------------------------------------------------------------- day closing (US2)
+// Narrow local types until T104 regenerates `api/schema.d.ts` with the closing schemas (contract `DayClosingInput`,
+// `DayClosing`, `DayClosingPage` in `specs/010-pos-checkout/contracts/openapi.yaml`). Replace them with `Schemas[...]`
+// aliases then.
+
+/** `POST /api/pos/registers/{id}/closings` body: only the counted total and the last number the count was made for. */
+export interface DayClosingInput {
+  counted: number;
+  expectedLastNumber: number;
+}
+
+/** A closed business day (contract `DayClosing`); `reopenedAt` is set once the closing was reopened. */
+export interface DayClosing {
+  id: string;
+  date: string;
+  counted: number;
+  expected: number;
+  lastNumber: number;
+  figures: DayFigures;
+  closedAt: string;
+  closedBy: string;
+  reopenedAt: string | null;
+  reopenedBy: string | null;
+}
+
+/** `GET /api/pos/registers/{id}/closings` (newest first, 50 per page). */
+export interface DayClosingPage {
+  items: DayClosing[];
+  page: number;
+  totalCount: number;
+}

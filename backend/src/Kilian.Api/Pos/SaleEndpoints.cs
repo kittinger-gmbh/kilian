@@ -48,6 +48,7 @@ public static partial class SaleEndpoints
             .RequireAuthorization(Permissions.RegistersView);
 
         OverviewEndpoints.Map(group);
+        DayClosingEndpoints.Map(group);
 
         return endpoints;
     }

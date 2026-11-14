@@ -151,3 +151,16 @@ describe("accessibility", () => {
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });
+
+describe("message handed over from the closing screen", () => {
+  it("shows the success message of the router state once", async () => {
+    setLayout(true);
+    servePos({ registers: [REGISTER_1] });
+    const router = renderRoutes(selectionRoutes, `/kassa/${REGISTER_2_ID}/tagesabschluss`, cashier);
+    await router.navigate("/kassa", {
+      state: { statusMessage: { tone: "success", text: "Tag 13.11.2026 abgeschlossen." } },
+    });
+    expect(await screen.findByText("Tag 13.11.2026 abgeschlossen.")).toBeTruthy();
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+  });
+});

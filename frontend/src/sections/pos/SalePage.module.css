@@ -117,6 +117,29 @@
   font-weight: 600;
 }
 
+.bannerText {
+  margin: 0;
+}
+
+/* "Tag wieder öffnen" (primary, 56 px, guideline 3p). */
+.bannerAction {
+  min-height: 3.5rem;
+  margin-top: 0.75rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--color-brand);
+  border-radius: 0.25rem;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font: inherit;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.bannerAction:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 .empty {
   margin: 0;
   color: var(--color-text-muted);

@@ -629,7 +629,7 @@ components:
         expectedLastNumber: { type: integer, minimum: 0 }
     DayClosing:
       type: object
-      required: [id, date, counted, expected, lastNumber, figures, closedAt, closedBy]
+      required: [id, date, counted, expected, lastNumber, figures, closedAt, closedBy, canReopen]
       properties:
         id: { type: string, format: uuid }
         date: { type: string, format: date }
@@ -641,6 +641,9 @@ components:
         closedBy: { type: string }
         reopenedAt: { type: [string, "null"], format: date-time }
         reopenedBy: { type: [string, "null"] }
+        canReopen:
+          type: boolean
+          description: "True only for the latest, not yet reopened closing of a day whose date is today (server date, not the client clock). Decides whether Tag wieder öffnen is offered."
     DayClosingPage:
       type: object
       required: [items, page, totalCount]

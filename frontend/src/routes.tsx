@@ -25,6 +25,8 @@ import StockLocationDetailsPage from "./sections/admin/stockLocations/StockLocat
 import StockLocationsPage from "./sections/admin/stockLocations/StockLocationsPage";
 import { MovementEditorPage } from "./sections/stock/MovementEditorPage";
 import { MovementListPage } from "./sections/stock/MovementListPage";
+import { DayClosingPage } from "./sections/pos/DayClosingPage";
+import { DayClosingsPage } from "./sections/pos/DayClosingsPage";
 import { RegisterOverviewPage } from "./sections/pos/RegisterOverviewPage";
 import { RegisterSelectionPage } from "./sections/pos/RegisterSelectionPage";
 import { SalePage } from "./sections/pos/SalePage";
@@ -92,6 +94,26 @@ export const routes: RouteObject[] = [
         ),
         // The page sets "Verkauf {Nr} – KILIAN" (or Storno, Einlage, Entnahme) once the transaction is loaded.
         handle: { title: t("pos.select.title") },
+      },
+      {
+        path: "/kassa/:id/tagesabschluesse",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <DayClosingsPage />
+          </RequirePermission>
+        ),
+        // The page sets "Tagesabschlüsse {Kassa} – KILIAN" once the register is known.
+        handle: { title: t("nav.pos.closings") },
+      },
+      {
+        path: "/kassa/:id/tagesabschluss",
+        element: (
+          <RequirePermission permission="pos.sell">
+            <DayClosingPage />
+          </RequirePermission>
+        ),
+        // The page sets "Tagesabschluss {Kassa} – KILIAN" once the register is known.
+        handle: { title: t("nav.pos.closing") },
       },
       {
         path: "/artikelverwaltung",
