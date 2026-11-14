@@ -234,6 +234,8 @@ export class ConflictError extends ApiError {
   readonly location?: string;
   /** For `alreadyCancelled`: the cancellation that exists (its id and number). */
   readonly cancellation?: { id: string; number: number };
+  /** For `usedByRegisters` (stock location deactivation): the names of the active registers on the location. */
+  readonly names?: string[];
 
   constructor(
     detail: {
@@ -261,6 +263,7 @@ export class ConflictError extends ApiError {
       available?: number;
       location?: string;
       cancellation?: { id: string; number: number };
+      names?: string[];
     },
     traceId?: string,
   ) {
@@ -288,6 +291,7 @@ export class ConflictError extends ApiError {
     this.available = detail.available;
     this.location = detail.location;
     this.cancellation = detail.cancellation;
+    this.names = detail.names;
   }
 }
 
@@ -473,6 +477,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         available?: unknown;
         location?: unknown;
         cancellation?: unknown;
+        names?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -516,6 +521,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             available: typeof problem.available === "number" ? problem.available : undefined,
             location: typeof problem.location === "string" ? problem.location : undefined,
             cancellation: toTransactionRef(problem.cancellation),
+            names: toStringArray(problem.names),
           },
           traceId,
         );

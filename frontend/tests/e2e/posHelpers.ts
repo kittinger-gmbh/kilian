@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { adminHeaders, createTaxRate, freeAccountNumber } from "./support/accounts";
+import { adminHeaders, freeAccountNumber } from "./support/accounts";
 
 /**
  * Helpers of the point of sale E2E specs (feature 010, T011). Set-up goes through the API as Admin; the UI checks run in
@@ -57,6 +57,27 @@ async function create<T>(
   return (await response.json()) as T;
 }
 
+/**
+ * The tax rate with exactly this percentage: created, or the one an earlier run or a parallel worker created (percentages
+ * are unique, a 409 means it exists). The 10 % and 20 % rates are never changed by other specs (see `freeMasterData.ts`).
+ */
+async function taxRate(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  percentage: number,
+): Promise<{ id: string }> {
+  const response = await request.post("/api/tax-rates", { headers, data: { percentage } });
+  if (response.status() === 201) return (await response.json()) as { id: string };
+  expect(response.status(), "/api/tax-rates").toBe(409);
+  const rates = (await (await request.get("/api/tax-rates", { headers })).json()) as {
+    id: string;
+    percentage: number;
+  }[];
+  const existing = rates.find((rate) => Number(rate.percentage) === percentage);
+  if (!existing) throw new Error(`tax rate ${percentage} exists but is not listed`);
+  return existing;
+}
+
 /** A proceeds account number 4000–4999 that nothing uses yet; a clash draws again (see `support/accounts.ts`). */
 async function proceedsAccount(
   request: APIRequestContext,
@@ -109,9 +130,15 @@ async function assetAccount(
  */
 export async function seedPosData(request: APIRequestContext, tag: string): Promise<PosSeed> {
   const headers = await adminHeaders(request);
-  const rate = await createTaxRate(request, headers);
-  const reduced = await createTaxRate(request, headers);
+  const rate = await taxRate(request, headers, 20);
+  const reduced = await taxRate(request, headers, 10);
   const proceedsAccountId = await proceedsAccount(request, headers, rate.id, `E2E Kassa ${tag}`);
+  const reducedAccountId = await proceedsAccount(
+    request,
+    headers,
+    reduced.id,
+    `E2E Kassa ermäßigt ${tag}`,
+  );
   const assetAccountId = await assetAccount(request, headers, `E2E Kasse ${tag}`);
   const location = await create<{ id: string }>(request, headers, "/api/stock-locations", {
     name: `E2E Kassenlager ${tag}`,
@@ -131,18 +158,24 @@ export async function seedPosData(request: APIRequestContext, tag: string): Prom
     proceedsAccountId,
   });
 
+  // The tax rate of an article comes from the proceeds account of its category: the second article is in a 10 % category.
+  const reducedCategory = await create<{ id: string }>(request, headers, "/api/categories", {
+    name: `E2E Duftkerzen ${tag}`,
+    proceedsAccountId: reducedAccountId,
+  });
+
   const block = (parseInt(tag, 36) % 400000) * 10;
   const articles: PosSeed["articles"] = [];
   const specs = [
-    { name: `Kerze ${tag} rot`, sellingPrice: 4.99, rate: rate.id },
-    { name: `Duftkerze ${tag} blau`, sellingPrice: 9.9, rate: reduced.id },
+    { name: `Kerze ${tag} rot`, sellingPrice: 4.99, categoryId: category.id },
+    { name: `Duftkerze ${tag} blau`, sellingPrice: 9.9, categoryId: reducedCategory.id },
   ];
   for (const [index, spec] of specs.entries()) {
     const ean = ean13(`4006${String(block + index).padStart(8, "0")}`);
     const article = await create<{ id: string }>(request, headers, "/api/articles", {
       name: spec.name,
       vendorId: vendor.id,
-      categoryId: category.id,
+      categoryId: spec.categoryId,
       buyingPrice: 2.5,
       sellingPrice: spec.sellingPrice,
       eans: [ean],
@@ -199,6 +232,8 @@ export async function expectNoHorizontalOverflow(page: Page) {
 
 /** Runs axe on the page and fails on any violation. */
 export async function expectNoAxeViolations(page: Page) {
+  // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 }

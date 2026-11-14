@@ -148,12 +148,14 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
       result.kind === "inUse" ||
       result.kind === "hasStock" ||
       result.kind === "fixedReason" ||
-      result.kind === "hasInventoryRuns"
+      result.kind === "hasInventoryRuns" ||
+      result.kind === "usedByRegisters"
     ) {
       const count = "count" in result ? result.count : undefined;
+      const names = "names" in result ? result.names : undefined;
       setMessage({
         tone: "error",
-        text: refusalText(config, result.kind, item.name, count) ?? t("common.saveFailed"),
+        text: refusalText(config, result.kind, item.name, count, names) ?? t("common.saveFailed"),
       });
     } else {
       setMessage({ tone: "error", text: t("common.saveFailed") });

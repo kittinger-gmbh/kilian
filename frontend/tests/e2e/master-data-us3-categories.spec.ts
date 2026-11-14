@@ -369,7 +369,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     await expectNoAxeViolations(page);
 
     await page.getByRole("link", { name: t("categories.toAccounts") }).click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/erloeskonten");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/konten");
   });
 
   test("a User gets Kein Zugriff on /admin/kategorien and no category request is sent", async ({

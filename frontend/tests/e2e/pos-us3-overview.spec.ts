@@ -73,7 +73,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // The tax table shows the sale at the rate of the article (20 %).
       const taxTable = page.getByRole("table", { name: t("pos.overview.taxTable") });
       await expect(taxTable.getByRole("row", { name: /20/ })).toContainText(
-        money(candle.sellingPrice),
+        new RegExp(money(candle.sellingPrice)),
       );
 
       // The transaction table lists the sale; its number opens the details with the lines and the tax table.
@@ -84,7 +84,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(page.getByRole("heading", { level: 1, name: /^Verkauf \d+$/ })).toBeVisible();
       await expect(page.getByRole("table", { name: t("pos.sale.basket") })).toBeVisible();
       await expect(page.getByRole("table", { name: t("pos.details.taxTable") })).toContainText(
-        money(candle.sellingPrice),
+        new RegExp(money(candle.sellingPrice)),
       );
 
       // Layout and accessibility on the details page, then on the overview.

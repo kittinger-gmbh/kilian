@@ -10,6 +10,8 @@
   grid-template-columns: minmax(4.5rem, 1fr) 3.5rem 5rem 3.5rem minmax(5.5rem, 1fr);
   align-items: center;
   gap: 0.5rem;
+  /* A focused or tapped row is not hidden behind the sticky action bar of the closing, which grows by the hint (section 3h, 3p). */
+  scroll-margin-bottom: 14rem;
 }
 
 .label {
@@ -56,4 +58,35 @@
 .subtotal {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* On a phone the five columns need more than the 328 px between the gutters: label and row total share the first line, the
+   steps and the count the second (children in DOM order: label, less, count, more, subtotal). */
+@media (max-width: 29.99rem) {
+  .row {
+    grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem;
+    grid-template-areas:
+      "label label subtotal"
+      "less count more";
+  }
+
+  .row > :nth-child(1) {
+    grid-area: label;
+  }
+
+  .row > :nth-child(2) {
+    grid-area: less;
+  }
+
+  .row > :nth-child(3) {
+    grid-area: count;
+  }
+
+  .row > :nth-child(4) {
+    grid-area: more;
+  }
+
+  .row > :nth-child(5) {
+    grid-area: subtotal;
+  }
 }

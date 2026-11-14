@@ -102,10 +102,15 @@ export function directionText(direction: string): string {
 /** Text for a refused change: the refusal code of the config, or nothing when the config has no text for it. */
 export function refusalText(
   config: NamedItemConfig,
-  code: "inUse" | "hasStock" | "fixedReason" | "hasInventoryRuns",
+  code: "inUse" | "hasStock" | "fixedReason" | "hasInventoryRuns" | "usedByRegisters",
   name: string,
   count?: number,
+  names?: string[],
 ): string | null {
+  if (code === "usedByRegisters") {
+    if (config.prefix !== "stockLocations") return null;
+    return text(config, "refusal.usedByRegisters", { names: (names ?? []).join(", ") });
+  }
   if (code === "fixedReason" && config.prefix !== "movementReasons") return null;
   if (code === "hasStock" && config.prefix !== "stockLocations") return null;
   if (code === "hasInventoryRuns") {

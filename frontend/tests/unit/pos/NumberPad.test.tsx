@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { axe } from "vitest-axe";
@@ -158,5 +158,32 @@ describe("NumberPad dialog behaviour", () => {
     const { container } = render(<Harness initial="12,5" allowNegative />);
     const results = await axe(container);
     expect(results.violations).toEqual([]);
+  });
+});
+
+describe("NumberPad inside another dialog", () => {
+  it("closing the pad does not close the surrounding dialog (the close event bubbles through React)", async () => {
+    const user = userEvent.setup();
+    const outerClosed = vi.fn();
+    function Outer() {
+      const [open, setOpen] = useState(true);
+      const [value, setValue] = useState("");
+      return (
+        <dialog open onClose={outerClosed}>
+          <NumberPad
+            open={open}
+            title="Anzahl"
+            value={value}
+            onChange={setValue}
+            onClose={() => setOpen(false)}
+          />
+        </dialog>
+      );
+    }
+    render(<Outer />);
+    await user.click(screen.getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "OK" })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(outerClosed).not.toHaveBeenCalled();
   });
 });

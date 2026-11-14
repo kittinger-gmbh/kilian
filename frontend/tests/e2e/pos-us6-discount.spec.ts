@@ -54,15 +54,19 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
 
       // 10 % discount: 2,48 € (largest remainder: candle 0,50 €, scented 1,98 €), total 22,31 €.
       await page.getByRole("button", { name: t("pos.action.transactionDiscount") }).click();
-      const dialog = page.getByRole("alertdialog", { name: t("pos.discount.title") });
+      const dialog = page.getByRole("dialog", { name: t("pos.discount.title") });
       await dialog.getByRole("radio", { name: t("pos.discount.percent") }).click();
       await dialog.getByRole("button", { name: /^Prozent/ }).click();
       await page.getByRole("button", { name: "1", exact: true }).click();
       await page.getByRole("button", { name: "0", exact: true }).click();
       await page.getByRole("button", { name: t("numberPad.ok") }).click();
       await dialog.getByRole("button", { name: "Übernehmen" }).click();
-      await expect(page.getByText(new RegExp(`Rabatt 10 %\\s−${money(2.48)}`))).toBeVisible();
-      await expect(page.getByText(new RegExp(`Summe\\s${money(22.31)}`))).toBeVisible();
+      // The totals are a description list: the term and its definition are separate elements.
+      const totals = page.getByRole("region", { name: t("pos.sale.sticky") });
+      const figure = (term: RegExp) =>
+        totals.locator("dt", { hasText: term }).locator("xpath=following-sibling::dd[1]");
+      await expect(figure(/^Rabatt 10 %$/)).toHaveText(new RegExp(`^−${money(2.48)}`));
+      await expect(figure(/^Summe$/)).toHaveText(new RegExp(`^${money(22.31)}$`));
 
       // Payment: exact, the sale is recorded with the discount.
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
@@ -74,18 +78,21 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
 
       // Details: the distributed shares per line and the tax totals of the discounted gross (20 %: 3,74 / 0,75 net and tax
       // of 4,49 €; 10 %: 16,20 / 1,62 of 17,82 €).
+      await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);
       await page.locator('a[href*="/buchungen/"]').first().click();
-      await expect(page.getByText(new RegExp(`−${money(0.5)}`))).toBeVisible();
-      await expect(page.getByText(new RegExp(`−${money(1.98)}`))).toBeVisible();
-      await expect(page.getByText(new RegExp(money(0.75)))).toBeVisible();
-      await expect(page.getByText(new RegExp(money(1.62)))).toBeVisible();
+      const lines = page.getByRole("table", { name: t("pos.sale.basket") });
+      await expect(lines).toContainText(new RegExp(`−${money(0.5)}`));
+      await expect(lines).toContainText(new RegExp(`−${money(1.98)}`));
+      const taxTable = page.getByRole("table", { name: t("pos.details.taxTable") });
+      await expect(taxTable).toContainText(new RegExp(money(0.75)));
+      await expect(taxTable).toContainText(new RegExp(money(1.62)));
 
       // With a return line the transaction discount is refused and the dialog says why.
       await signInAs(page, "user", `/kassa/${seed.registerId}`);
       await scan(page, candle.ean);
       await page.getByRole("button", { name: `${candle.name}: eine Einheit weniger` }).click();
       await page.getByRole("button", { name: t("pos.action.transactionDiscount") }).click();
-      const refused = page.getByRole("alertdialog", { name: t("pos.discount.title") });
+      const refused = page.getByRole("dialog", { name: t("pos.discount.title") });
       await expect(refused.getByText(t("pos.discount.withReturns"))).toBeVisible();
       await expect(refused.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
 

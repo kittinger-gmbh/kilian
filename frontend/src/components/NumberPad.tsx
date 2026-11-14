@@ -144,10 +144,15 @@ export function NumberPad({
       onKeyDown={onKeyDown}
       onCancel={(event) => {
         event.preventDefault();
+        // React lets `cancel` and `close` bubble through the component tree: a pad inside another dialog must not close it.
+        event.stopPropagation();
         onClose();
       }}
-      onClose={() => {
-        if (open) {
+      onClose={(event) => {
+        event.stopPropagation();
+        // The native `close` event arrives asynchronously: a pad that was closed and opened again at once (the next
+        // field of a list) is open again by then, and the late event of the first closing must not close it.
+        if (open && !event.currentTarget.open) {
           onClose();
         }
       }}

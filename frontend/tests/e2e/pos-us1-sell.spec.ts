@@ -95,13 +95,13 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       expect(await beforeUnloadPrevented(page)).toBe(true);
 
       await page.getByRole("button", { name: t("pos.action.discard") }).click();
-      const confirm = page.getByRole("dialog", { name: t("pos.leave.title") });
+      const confirm = page.getByRole("alertdialog", { name: t("pos.leave.title") });
       await confirm.getByRole("button", { name: t("common.cancel") }).click();
       await expect(basketLines(page)).toHaveCount(1);
 
       await page.getByRole("button", { name: t("pos.action.discard") }).click();
       await page
-        .getByRole("dialog", { name: t("pos.leave.title") })
+        .getByRole("alertdialog", { name: t("pos.leave.title") })
         .getByRole("button", { name: t("pos.leave.confirm") })
         .click();
       await expect(basketLines(page)).toHaveCount(0);

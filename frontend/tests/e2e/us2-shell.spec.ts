@@ -8,6 +8,8 @@ import { de, t } from "../../src/i18n/de";
 const ADMIN_NAME = "Test Admin";
 const SECTIONS = [
   { path: "/start", label: t("nav.start"), title: t("nav.start") },
+  // The Kassa section (feature 010) follows Start for both roles.
+  { path: "/kassa", label: t("nav.pos"), title: t("pos.select.title") },
   // The tab says "Artikelverwaltung"; the section opens on the article list, whose title the
   // document title and the phone header show (ui-routes "Routes").
   {
@@ -104,6 +106,10 @@ async function expectOnlyGermanTexts(page: Page) {
     body
       .querySelectorAll(`tbody, nav[aria-label="${paginationLabel}"]`)
       .forEach((data) => data.remove());
+    // The register tiles of the Kassa selection show data of earlier specs: the name and the location (the first two lines).
+    body
+      .querySelectorAll('[role="group"] > button > span:nth-child(-n+2)')
+      .forEach((data) => data.remove());
     document.body.after(body);
     const visible = body.innerText;
     body.remove();
@@ -130,7 +136,13 @@ async function expectOnlyGermanTexts(page: Page) {
     .map((key) => number(de[key as keyof typeof de]))
     .join("|")})(?: · ${number(de["articles.count.page"])})?`;
   const filterLabel = t("filter.label", { name: ".+" });
-  const countLine = new RegExp(`^(?:${[...countTexts, articleCount, filterLabel].join("|")})$`);
+  // The register tiles state the balance and the status of the day with an amount, a time or a date.
+  const registerTexts = (
+    ["pos.select.balance", "pos.status.open", "pos.status.closingMissing"] as const
+  ).map((key) => de[key].replace(/\{\w+\}/g, ".+"));
+  const countLine = new RegExp(
+    `^(?:${[...countTexts, ...registerTexts, articleCount, filterLabel].join("|")})$`,
+  );
   const unknown = lines.filter(
     (line) => !allowed.has(line) && !versionLine.test(line) && !countLine.test(line),
   );
@@ -138,7 +150,7 @@ async function expectOnlyGermanTexts(page: Page) {
 }
 
 test.describe("US2 shell", () => {
-  test("desktop shows the three section tabs with the active one marked", async ({ page }) => {
+  test("desktop shows the section tabs with the active one marked", async ({ page }) => {
     test.skip(isPhone(page), "desktop only");
     await signInAs(page, "/start");
 
