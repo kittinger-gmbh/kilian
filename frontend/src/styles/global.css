@@ -10,6 +10,18 @@ html {
   overflow-x: hidden;
 }
 
+/* Focus not obscured (WCAG 2.2, 2.4.11): a page with a sticky action bar marks it data-sticky-bar; the
+   scrolling container (the page on phones, <main> from 768 px, see AppShell.module.css) then keeps this
+   much room at its bottom when it scrolls a focused control into view. 14 rem is the tallest bar (the
+   editor's on a phone, with its hint and a wrapped action row). */
+html {
+  --sticky-clearance: 14rem;
+}
+
+html:has([data-sticky-bar]) {
+  scroll-padding-bottom: var(--sticky-clearance);
+}
+
 body {
   max-width: 100%;
   margin: 0;

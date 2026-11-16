@@ -963,7 +963,7 @@ function MovementEditor({
         onPrintMessage={setMessage}
       />
 
-      <div className={styles.actionBar}>
+      <div className={styles.actionBar} data-sticky-bar="">
         <div role="status" className={styles.autosave} data-status={status}>
           {status === "saving" && t("stock.autosave.saving")}
           {status === "saved" && t("stock.autosave.saved")}

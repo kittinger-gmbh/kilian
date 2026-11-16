@@ -14,11 +14,13 @@
   text-decoration: none;
 }
 
+/* Hover is the tint alone; the current link is the same tint as a pill with accent text and weight 600. */
 .link:hover {
-  color: var(--color-brand);
+  background: var(--color-brand-bg);
 }
 
 .active {
+  background: var(--color-brand-bg);
   color: var(--color-brand);
   font-weight: var(--weight-semibold);
 }

@@ -260,6 +260,7 @@ export function DayClosingPage() {
 
       <div
         className={styles.bar}
+        data-sticky-bar=""
         role="group"
         aria-label={t("pos.closing.title", { date: germanDate(day.date) })}
       >

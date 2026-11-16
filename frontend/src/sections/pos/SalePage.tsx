@@ -389,7 +389,11 @@ function SaleScreen({ registerId }: { registerId: string }) {
             )}
           </section>
 
-          <section className={styles.panel} aria-label={t("pos.sale.sticky")}>
+          <section
+            className={styles.panel}
+            data-sticky-bar={wide ? undefined : ""}
+            aria-label={t("pos.sale.sticky")}
+          >
             <dl className={styles.totals}>
               <div className={styles.totalRow}>
                 <dt>{t("pos.totals.subtotal")}</dt>

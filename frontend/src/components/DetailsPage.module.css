@@ -11,7 +11,9 @@
   max-width: 100%;
 }
 
-.page h1 {
+/* The page is a flex column with a gap, so the title needs no margin of its own. */
+.page h1,
+.title {
   margin: 0;
 }
 
@@ -48,14 +50,13 @@
   gap: var(--space-2);
 }
 
-/* Created/last-changed stamps: one horizontal line above and below, no heading. */
+/* Created/last-changed stamps: a card with the two lines, no heading. */
 .stamps {
   width: 100%;
   max-width: 48rem;
-  border-block: 1px solid var(--color-border);
 }
 
-/* Two columns on desktop, stacked on phones; each term sits above its value. */
+/* The data block is a card (kittinger.md 7.5): two columns on desktop, stacked on phones; each term sits above its value. */
 .details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -63,7 +64,10 @@
   width: 100%;
   max-width: 48rem;
   margin: 0;
-  padding: var(--space-4) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
 .details dt {

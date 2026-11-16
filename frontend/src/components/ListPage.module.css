@@ -4,6 +4,11 @@
   gap: var(--space-4);
 }
 
+/* The page is a flex column with a gap of --space-4, which is the distance from the title to what follows. */
+.page > h1 {
+  margin: 0;
+}
+
 /* Room for the fixed status bar so it never hides the last rows, but only while a message is shown;
    otherwise the reserved strip would let the page scroll into empty space. */
 .page:has([data-status-active]) {

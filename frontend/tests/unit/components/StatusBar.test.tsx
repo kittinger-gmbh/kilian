@@ -109,6 +109,71 @@ describe("StatusBar", () => {
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
+  it("waits while the pointer is over a success and restarts the timer when it leaves", async () => {
+    render(<Harness initial={{ tone: "success", text: "Gespeichert" }} />);
+    const text = screen.getByText("Gespeichert");
+
+    act(() => {
+      vi.advanceTimersByTime(STATUS_AUTO_DISMISS_MS - 1000);
+    });
+    await userEvent.hover(text);
+    act(() => {
+      vi.advanceTimersByTime(STATUS_AUTO_DISMISS_MS * 3);
+    });
+    expect(screen.getByRole("status").textContent).toContain("Gespeichert");
+
+    await userEvent.unhover(text);
+    act(() => {
+      vi.advanceTimersByTime(STATUS_AUTO_DISMISS_MS - 500);
+    });
+    expect(screen.getByRole("status").textContent).toContain("Gespeichert");
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("waits while the focus is inside a success and restarts when it has left", async () => {
+    render(<Harness initial={{ tone: "success", text: "Gespeichert" }} />);
+    const close = screen.getByRole("button", { name: t("common.statusBar.close") });
+
+    act(() => {
+      close.focus();
+    });
+    act(() => {
+      vi.advanceTimersByTime(STATUS_AUTO_DISMISS_MS * 3);
+    });
+    expect(screen.getByRole("status").textContent).toContain("Gespeichert");
+
+    act(() => {
+      close.blur();
+    });
+    act(() => {
+      vi.advanceTimersByTime(STATUS_AUTO_DISMISS_MS - 1);
+    });
+    expect(screen.getByRole("status").textContent).toContain("Gespeichert");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("keeps waiting while only one of pointer and focus has left", async () => {
+    render(<Harness initial={{ tone: "success", text: "Gespeichert" }} />);
+    const text = screen.getByText("Gespeichert");
+    const close = screen.getByRole("button", { name: t("common.statusBar.close") });
+
+    await userEvent.hover(text);
+    act(() => {
+      close.focus();
+    });
+    await userEvent.unhover(text);
+    act(() => {
+      vi.advanceTimersByTime(STATUS_AUTO_DISMISS_MS * 3);
+    });
+    expect(screen.getByRole("status").textContent).toContain("Gespeichert");
+  });
+
   it("has no axe violations in any state", async () => {
     const { container, rerender } = render(
       <StatusBar message={{ tone: "success", text: "Gespeichert" }} onDismiss={() => {}} />,

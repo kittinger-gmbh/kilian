@@ -57,10 +57,17 @@
 
 /* Grouped valuations: the article row keeps its figures, one subordinate row per valuation follows in the same
    tbody. The article row loses its bottom line, so the group reads as one block; the sub-rows have a lighter
-   background than the zebra rows and muted text. The doubled class beats the zebra rule of ListTable. */
+   background than the zebra rows and muted text. The doubled class beats the zebra rule of ListTable, which
+   sets the same --row-bg. */
 tbody tr.subRow.subRow:nth-child(n) {
-  background: var(--color-bg);
+  --row-bg: var(--color-bg);
   color: var(--color-text-muted);
+}
+
+@media (min-width: 768px) and (hover: hover) {
+  tbody tr.subRow.subRow:nth-child(n):hover {
+    --row-bg: var(--color-brand-bg);
+  }
 }
 
 .subName {
@@ -141,8 +148,8 @@ tbody tr.groupHead td.total {
   tbody tr.lastSubRow {
     margin-bottom: var(--space-3);
     padding-bottom: var(--space-1);
-    border-bottom-left-radius: 6px;
-    border-bottom-right-radius: 6px;
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
   }
 
   /* The hidden text is the only content of the first cell; it takes no room and no flex gap, so wrapped lines keep the

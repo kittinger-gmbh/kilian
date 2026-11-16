@@ -3,10 +3,15 @@
   overflow-x: auto;
 }
 
+/* A table in a card (kittinger.md 7.6): surface, 1 px border, --radius-lg on the corner cells. */
 .table {
   width: 100%;
   min-width: 40rem;
-  border-collapse: collapse;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--color-surface);
   table-layout: fixed;
 }
 
@@ -22,6 +27,23 @@
 .table th {
   font-weight: var(--weight-semibold);
   color: var(--color-text-muted);
+}
+
+.table thead th {
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.table tbody :is(th, td) {
+  background: var(--row-bg, transparent);
+}
+
+.table > thead > tr:first-child > :first-child {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+}
+
+.table > thead > tr:first-child > :last-child {
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
 }
 
 .table th:first-child,
@@ -51,11 +73,28 @@
 }
 
 .table tbody tr:nth-child(even) {
-  background: var(--color-row-alt);
+  --row-bg: var(--color-row-alt);
+}
+
+@media (hover: hover) {
+  .table tbody tr:hover {
+    --row-bg: var(--color-brand-bg);
+  }
+}
+
+.table > :last-child > tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+.table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+}
+
+.table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
 }
 
 .table tfoot td {
-  border-bottom: 0;
   font-weight: var(--weight-semibold);
 }
 
@@ -86,8 +125,6 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  /* A focused count is not hidden behind the sticky action bar, which grows by the hint on phones (section 3h). */
-  scroll-margin-bottom: 12rem;
   min-height: var(--control-height);
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border-control);
@@ -168,6 +205,11 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.cards > :nth-child(even) {
+  background: var(--color-row-alt);
 }
 
 .cardHead {

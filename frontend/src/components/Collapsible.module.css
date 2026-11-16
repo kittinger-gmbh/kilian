@@ -4,7 +4,6 @@
 
 .heading {
   margin: 0;
-  font-size: var(--text-xl);
 }
 
 /* The whole heading is the button: 44 px high, no border, the standard focus ring. */
