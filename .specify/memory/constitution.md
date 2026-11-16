@@ -1,13 +1,15 @@
 <!--
 Sync Impact Report
-- Version change: 1.1.0 → 1.2.0 (MINOR: new section, UI Design Guidelines)
-- Modified sections: Governance (Compliance mentions the guidelines)
-- Added sections: UI Design Guidelines (points to .specify/memory/design-guidelines.md)
+- Version change: 1.2.0 → 1.3.0 (MINOR: the UI Design Guidelines section now names the design system)
+- Modified sections: UI Design Guidelines (design system layers and their precedence; WCAG 2.2 AA)
+- Added sections: none
 - Removed sections: none
-- Templates: .specify/templates/plan-template.md ✅ updated (Constitution Check asks for design
-  guideline compliance); spec-template.md, tasks-template.md ✅ no change needed
-- Migration: none; the vendor management UI (feature 002) is the reference implementation
-- Earlier: 1.0.0 → 1.1.0 (MINOR: API concurrency constraint, "Concurrency" bullet)
+- Templates: .specify/templates/plan-template.md ✅ updated (Constitution Check names the design
+  system); spec-template.md, tasks-template.md ✅ no change needed
+- Migration: the gaps between the code and the design system are listed in
+  .specify/memory/design-system/kilian.md, section 9, and closed by a follow-up pull request
+- Earlier: 1.1.0 → 1.2.0 (MINOR: new section, UI Design Guidelines); 1.0.0 → 1.1.0 (MINOR: API
+  concurrency constraint, "Concurrency" bullet)
 - Follow-up TODOs: none
 -->
 
@@ -117,12 +119,17 @@ design for cost than to retrofit it.
 
 ## UI Design Guidelines
 
-- All user interface work MUST follow `.specify/memory/design-guidelines.md` (colour palette and
-  semantics, typography and spacing, list-page layout, feedback, dialogs, icons, German texts,
-  accessibility). The vendor management page is the reference implementation.
-- A deviation MUST be justified in the plan's Complexity Tracking; a lasting change to the
-  guidelines is made by amending that file in the same pull request as the code it changes.
-- The guidelines MUST NOT relax Principle II; they add the accessibility baseline (WCAG 2.1 AA,
+- All user interface work MUST follow the design system in `.specify/memory/design-system/`:
+  `kittinger.md` (the company layer: brand, tokens, typography, spacing, motion, states, components,
+  language, accessibility) and `kilian.md` (the product layer: context, shell, colour mapping, page
+  patterns, glossary, named exceptions). `.specify/memory/design-guidelines.md` is the pattern
+  reference that describes every implemented page and component in detail. Order of precedence:
+  `kittinger.md`, `kilian.md`, `design-guidelines.md`. The vendor management page is the reference
+  implementation.
+- A deviation MUST be justified in the plan's Complexity Tracking; a lasting change is made by
+  amending the affected file in the same pull request as the code it changes. A lasting exception
+  to the company layer is named in `kilian.md` (section 8).
+- The design system MUST NOT relax Principle II; it adds the accessibility baseline (WCAG 2.2 AA,
   colour never the only cue) for every screen.
 
 ## Development Workflow & Quality Gates
@@ -179,4 +186,4 @@ branch protection.
   any violation (including a deviation from the UI design guidelines) MUST be recorded in
   Complexity Tracking with justification. Every PR review MUST confirm compliance. The constitution SHOULD be reviewed for relevance at least every six months.
 
-**Version**: 1.2.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-10-28
+**Version**: 1.3.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-11-16
