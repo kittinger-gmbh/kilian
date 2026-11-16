@@ -6,10 +6,17 @@ const read = (rel: string) =>
   readFileSync(resolve(import.meta.dirname, "../../../src", rel), "utf8");
 const tokens = read("styles/tokens.css");
 
-function colour(name: string): [number, number, number] {
-  const m = new RegExp(`--${name}:\\s*rgb\\((\\d+),\\s*(\\d+),\\s*(\\d+)\\)`).exec(tokens);
-  if (!m) throw new Error(`token ${name} missing`);
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+type Rgb = [number, number, number];
+
+function colour(name: string, depth = 0): Rgb {
+  const m = new RegExp(`--${name}:\\s*([^;]+);`).exec(tokens);
+  if (!m || depth > 5) throw new Error(`token ${name} missing`);
+  const value = m[1]!.trim();
+  const ref = /^var\(--([\w-]+)\)/.exec(value);
+  if (ref) return colour(ref[1]!, depth + 1);
+  const rgb = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(value);
+  if (!rgb) throw new Error(`token ${name} is not an opaque rgb colour: ${value}`);
+  return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
 }
 
 function luminance([r, g, b]: [number, number, number]) {
@@ -49,4 +56,59 @@ describe("vendor page colours", () => {
       /\.addButton\s*\{[^}]*background: var\(--color-success\);/,
     );
   });
+});
+
+describe("design system colour pairs", () => {
+  const surfaces = ["color-bg", "color-surface", "color-row-alt"];
+  const tones = [
+    "color-text",
+    "color-text-muted",
+    "color-brand",
+    "color-info",
+    "color-success",
+    "color-warning",
+    "color-danger",
+  ];
+
+  for (const tone of tones) {
+    for (const surface of surfaces) {
+      it(`${tone} on ${surface} >= 4.5`, () => {
+        expect(contrast(colour(tone), colour(surface))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  for (const tone of ["color-text", "color-text-muted"]) {
+    it(`${tone} on color-surface-sunken >= 4.5`, () => {
+      expect(contrast(colour(tone), colour("color-surface-sunken"))).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  for (const tone of ["brand", "info", "success", "warning", "danger"]) {
+    it(`color-${tone} on color-${tone}-bg >= 4.5`, () => {
+      expect(contrast(colour(`color-${tone}`), colour(`color-${tone}-bg`))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    });
+  }
+
+  for (const fill of [
+    "color-brand",
+    "color-brand-hover",
+    "color-brand-active",
+    "color-success",
+    "color-success-hover",
+    "color-danger",
+    "color-danger-hover",
+  ]) {
+    it(`color-on-brand on ${fill} >= 4.5`, () => {
+      expect(contrast(colour("color-on-brand"), colour(fill))).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  for (const surface of ["color-bg", "color-surface", "color-surface-sunken"]) {
+    it(`color-border-control on ${surface} >= 3`, () => {
+      expect(contrast(colour("color-border-control"), colour(surface))).toBeGreaterThanOrEqual(3);
+    });
+  }
 });
