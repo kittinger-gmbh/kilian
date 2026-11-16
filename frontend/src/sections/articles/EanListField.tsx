@@ -6,6 +6,7 @@ import { TrashIcon } from "../../components/Icons";
 import { t, type MessageKey } from "../../i18n/de";
 import { formatForDisplay, isCustom, normalise, validate, type EanValidation } from "./ean";
 import styles from "./EanListField.module.css";
+import { Badge } from "../../components/Badge";
 
 /** The most EANs one article carries (the server refuses more). */
 const MAX_EANS = 20;
@@ -210,10 +211,8 @@ export function EanListField({
                   />
                 )}
                 <span className={styles.code}>{formatForDisplay(ean)}</span>
-                {ean === main && (
-                  <span className={styles.badge}>{t("articles.ean.main.badge")}</span>
-                )}
-                {isCustom(ean) && <span className={styles.badge}>{t("articles.ean.custom")}</span>}
+                {ean === main && <Badge>{t("articles.ean.main.badge")}</Badge>}
+                {isCustom(ean) && <Badge>{t("articles.ean.custom")}</Badge>}
                 <RowActionButton
                   label={t("articles.ean.remove", { ean })}
                   tone="danger"
@@ -225,9 +224,7 @@ export function EanListField({
             {generateCustomEan && (
               <li className={styles.item}>
                 <span className={styles.pending}>{t("articles.ean.pending")}</span>
-                {main === null && (
-                  <span className={styles.badge}>{t("articles.ean.main.pending")}</span>
-                )}
+                {main === null && <Badge>{t("articles.ean.main.pending")}</Badge>}
                 <RowActionButton
                   label={t("articles.ean.removePending")}
                   tone="danger"

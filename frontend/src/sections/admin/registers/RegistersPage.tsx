@@ -3,7 +3,14 @@ import { useLocation, useNavigate } from "react-router";
 import styles from "../../../components/ListPage.module.css";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ListToolbar } from "../../../components/ListToolbar";
-import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import {
+  CashRegisterIcon,
+  PauseCircleIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  TrashIcon,
+} from "../../../components/Icons";
 import { RowActionButton } from "../../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { t } from "../../../i18n/de";
@@ -17,6 +24,7 @@ import { RegisterFormDialog, type RegisterFormValues } from "./RegisterFormDialo
 import { RegisterList } from "./RegisterList";
 import { useRegisters, type RegisterWriteResult } from "./useRegisters";
 import type { RegisterDto } from "./types";
+import { ViewState } from "../../../components/ViewState";
 
 const searchable = (register: RegisterDto) => register.name.toLocaleLowerCase("de");
 
@@ -150,24 +158,27 @@ export default function RegistersPage() {
             : t("registers.resultCount.other", { count: visible.length })
           : ""}
       </div>
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (state.registers.length === 0 ? (
-          <p>{t("registers.empty")}</p>
+          <ViewState kind="empty" icon={CashRegisterIcon} text={t("registers.empty")} />
         ) : visible.length === 0 ? (
-          <p>{term !== "" ? t("registers.noResults") : t("registers.onlyInactive")}</p>
+          <ViewState
+            kind="noMatch"
+            icon={SearchIcon}
+            text={term !== "" ? t("registers.noResults") : t("registers.onlyInactive")}
+          />
         ) : (
           <RegisterList
             registers={visible}

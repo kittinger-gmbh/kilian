@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { PencilIcon, TrashIcon } from "../../components/Icons";
+import { PencilIcon, SlidersIcon, TrashIcon } from "../../components/Icons";
 import { RowActionButton } from "../../components/RowActionButton";
 import type { CameraSessionHandle } from "../../components/camera/CameraScanButton";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
@@ -40,6 +40,7 @@ import type {
   InventoryEntrySaved,
 } from "./types";
 import styles from "./InventoryCapturePage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 /**
  * The manual mode's dialog: none, the count of a found article, the no-match dialog, the advanced search, the count of
@@ -415,16 +416,15 @@ export function InventoryCapturePage() {
     return (
       <section className={listStyles.page}>
         <h1>{t("inventory.capture.title")}</h1>
-        <div className={listStyles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={reloadRun}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={reloadRun}
+        />
       </section>
     );
   }
@@ -498,18 +498,17 @@ export function InventoryCapturePage() {
       <div className={styles.entries}>
         <h2>{t("inventory.capture.entries.title")}</h2>
         {entries.error ? (
-          <div className={listStyles.error}>
-            <p>
-              {entries.error.network
+          <ViewState
+            kind="error"
+            text={
+              entries.error.network
                 ? t("error.network.body")
-                : t("error.unexpected.body", { traceId: entries.error.traceId ?? "-" })}
-            </p>
-            <button type="button" onClick={entries.reload}>
-              {t("error.retry")}
-            </button>
-          </div>
+                : t("error.unexpected.body", { traceId: entries.error.traceId ?? "-" })
+            }
+            onRetry={entries.reload}
+          />
         ) : !data ? (
-          <p>{t("loading")}</p>
+          <ViewState kind="loading" />
         ) : (
           <>
             <p ref={countRef} tabIndex={-1} className={styles.count}>
@@ -521,7 +520,11 @@ export function InventoryCapturePage() {
               )}
             </p>
             {data.items.length === 0 ? (
-              <p>{t("inventory.capture.entries.empty")}</p>
+              <ViewState
+                kind="empty"
+                icon={SlidersIcon}
+                text={t("inventory.capture.entries.empty")}
+              />
             ) : (
               <EntryTable
                 entries={data.items}

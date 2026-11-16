@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef } from "react";
 import { t } from "../../i18n/de";
-import listStyles from "../../components/ListPage.module.css";
 import { ArticleTable, type ArticleTablePick } from "./ArticleTable";
 import { Pagination } from "./Pagination";
 import type { LocationOption } from "./ArticleSearchForm";
 import type { ArticleSearch } from "./useArticleSearch";
 import styles from "./ArticleSearchPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 /** "3 Artikel gefunden", "1 Artikel gefunden", "Kein Artikel gefunden.", with the page when there are several. */
 function countText(match: number, page: number, pageCount: number): string {
@@ -73,20 +73,19 @@ export function ArticleSearchResults({ search, locations, pick }: ArticleSearchR
         {t("articles.search.result")}
       </h2>
       {error ? (
-        <div className={listStyles.error}>
-          <p>
-            {error.network
+        <ViewState
+          kind="error"
+          text={
+            error.network
               ? t("error.network.body")
               : t("error.unexpected.body", {
                   traceId: error.traceId ?? "-",
-                })}
-          </p>
-          <button type="button" onClick={search.retry}>
-            {t("error.retry")}
-          </button>
-        </div>
+                })
+          }
+          onRetry={search.retry}
+        />
       ) : data === null ? (
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       ) : (
         <>
           <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>

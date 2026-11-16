@@ -20,6 +20,7 @@ import {
 } from "./accountNumber";
 import { formatPercentage } from "../taxRates/formatPercentage";
 import { SearchableSelect } from "../../../components/SearchableSelect";
+import { ViewState } from "../../../components/ViewState";
 
 /** What the form submits: add sends number, name and (proceeds accounts only) tax rate; edit only the name. */
 export interface ProceedsAccountFormValues {
@@ -327,11 +328,9 @@ function EditAccount({
           {t("proceedsAccounts.form.editTitle")}
         </h2>
         {loadFailed ? (
-          <p role="alert" className={styles.error}>
-            {t("error.network.body")}
-          </p>
+          <ViewState kind="error" alert text={t("error.network.body")} />
         ) : (
-          <p>{t("loading")}</p>
+          <ViewState kind="loading" />
         )}
         <div className={styles.actions}>
           <button type="button" onClick={onClose}>

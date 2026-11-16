@@ -33,6 +33,7 @@ import { useClosingsApi } from "./useClosingsApi";
 import { useScan } from "./useScan";
 import { usePosApi } from "./usePosApi";
 import styles from "./SalePage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 const WIDE_QUERY = "(min-width: 1024px)";
 const COARSE_QUERY = "(pointer: coarse)";
@@ -254,10 +255,10 @@ function SaleScreen({ registerId }: { registerId: string }) {
   }, [scan.clearMessage]);
 
   if (registerState.status === "loading") {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   if (register === null) {
-    return <p role="alert">{t("pos.sale.loadFailed")}</p>;
+    return <ViewState kind="error" alert text={t("pos.sale.loadFailed")} />;
   }
 
   const totals = basketTotals(state);
@@ -611,7 +612,7 @@ function ClosedBanner({
   }, [api, registerId]);
 
   if (day === null) {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   const closingId = day === "failed" ? null : day.closingId;
   const reopenable = day !== "failed" && day.canReopen && closingId !== null;

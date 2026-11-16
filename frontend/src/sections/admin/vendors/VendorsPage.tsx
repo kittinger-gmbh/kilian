@@ -4,13 +4,21 @@ import { t } from "../../../i18n/de";
 import styles from "../../../components/ListPage.module.css";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ListToolbar } from "../../../components/ListToolbar";
-import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import {
+  PauseCircleIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  TrashIcon,
+  TruckIcon,
+} from "../../../components/Icons";
 import { RowActionButton } from "../../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { VendorFormDialog, type VendorInput } from "./VendorFormDialog";
 import { closedTexts, confirmTexts, type VendorConfirmKind } from "./confirmTexts";
 import { VendorList, type VendorListItem } from "./VendorList";
 import { useVendors, type UpdateResult } from "./useVendors";
+import { ViewState } from "../../../components/ViewState";
 
 export default function VendorsPage() {
   const { state, reload, create, get, update, setActive, remove } = useVendors();
@@ -152,24 +160,27 @@ export default function VendorsPage() {
             : t("vendors.resultCount.other", { count: visible.length })
           : ""}
       </div>
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (state.vendors.length === 0 ? (
-          <p>{t("vendors.empty")}</p>
+          <ViewState kind="empty" icon={TruckIcon} text={t("vendors.empty")} />
         ) : visible.length === 0 ? (
-          <p>{term !== "" ? t("vendors.noResults") : t("vendors.onlyInactive")}</p>
+          <ViewState
+            kind="noMatch"
+            icon={SearchIcon}
+            text={term !== "" ? t("vendors.noResults") : t("vendors.onlyInactive")}
+          />
         ) : (
           <VendorList
             vendors={visible}

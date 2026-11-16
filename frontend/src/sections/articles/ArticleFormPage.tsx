@@ -26,6 +26,7 @@ import { readArticle } from "./readArticle";
 import { suggest } from "./priceSuggestion";
 import type { ArticleDetails, ArticleInput } from "./types";
 import styles from "./ArticleFormPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 const LIST = "/artikelverwaltung/artikel";
 /** Where a delivery returns to after an article was created from it (research R10). */
@@ -354,9 +355,7 @@ function CreateArticle() {
     <section className={styles.page}>
       <h1>{t("articles.new.title")}</h1>
       {lists.status === "error" ? (
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       ) : (
         <ArticleForm
           vendors={lists.status === "ready" ? lists.vendors : []}
@@ -459,9 +458,7 @@ function EditArticle({ id }: { id: string }) {
       <BackLink fallback={detailsPath} />
       <h1>{t("articles.edit.title", { name: article.name })}</h1>
       {lists.status === "error" ? (
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       ) : (
         <ArticleForm
           key={state.status === "ready" ? state.details.etag : ""}

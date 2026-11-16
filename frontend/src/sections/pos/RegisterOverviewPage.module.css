@@ -36,13 +36,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.message {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
 /* Definition list of the day's figures: term above value, two columns from 768 px. */
 .figures {
   display: grid;

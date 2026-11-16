@@ -12,6 +12,7 @@ import { t, type MessageKey } from "../../../i18n/de";
 import { formatCalculationFactor, parseCalculationFactor } from "./calculationFactor";
 import type { VendorDetails } from "./useVendors";
 import styles from "../../../components/FormDialog.module.css";
+import { ViewState } from "../../../components/ViewState";
 
 export interface VendorInput {
   name: string;
@@ -254,11 +255,9 @@ function EditVendor({ vendorId, titleId, onClose, onSubmit, loadVendor, onGone }
           {t("vendors.form.editTitle")}
         </h2>
         {loadFailed ? (
-          <p role="alert" className={styles.error}>
-            {t("error.network.body")}
-          </p>
+          <ViewState kind="error" alert text={t("error.network.body")} />
         ) : (
-          <p>{t("loading")}</p>
+          <ViewState kind="loading" />
         )}
         <div className={styles.actions}>
           <button type="button" onClick={onClose}>

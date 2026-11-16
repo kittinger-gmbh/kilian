@@ -8,6 +8,7 @@ import { ariaSortOf as ariaSort, type SortState } from "../../components/sortSta
 import type { ArticleSortKey } from "./articleQuery";
 import type { Article } from "./types";
 import styles from "./ArticleTable.module.css";
+import { Badge } from "../../components/Badge";
 
 interface ArticleTableProps {
   articles: readonly Article[];
@@ -166,9 +167,7 @@ export function ArticleTable({
                   {article.name}
                 </Link>
               </span>
-              {list && !article.isActive && (
-                <span className={tableStyles.badge}>{t("common.status.inactive")}</span>
-              )}
+              {list && !article.isActive && <Badge>{t("common.status.inactive")}</Badge>}
             </td>
             <td className={tableStyles.labelled} data-label={t("articles.column.vendor")}>
               <Reference name={article.vendor.name} isActive={article.vendor.isActive} />

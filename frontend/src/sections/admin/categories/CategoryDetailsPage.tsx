@@ -29,6 +29,7 @@ import {
   type EditableCategory,
 } from "./CategoryFormDialog";
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
+import { Badge } from "../../../components/Badge";
 
 type Dto = components["schemas"]["CategoryDetails"];
 type AccountDto = components["schemas"]["AccountRef"];
@@ -227,7 +228,7 @@ export default function CategoryDetailsPage() {
   const badge = (
     <>
       {" "}
-      <span className={styles.badge}>{t("common.status.inactive")}</span>
+      <Badge>{t("common.status.inactive")}</Badge>
     </>
   );
   const extra: (readonly [string, ReactNode])[] = [

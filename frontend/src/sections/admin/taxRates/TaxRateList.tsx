@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { t } from "../../../i18n/de";
 import styles from "../../../components/ListTable.module.css";
 import { formatPercentage } from "./formatPercentage";
+import { Badge } from "../../../components/Badge";
 
 /** Minimal tax rate shape the list needs (compatible with the generated API type). */
 export interface TaxRateListItem {
@@ -43,9 +44,7 @@ export function TaxRateList({ rates, renderActions }: TaxRateListProps) {
                   {formatPercentage(rate.percentage)}
                 </Link>
               </span>
-              {!rate.isActive && (
-                <span className={styles.badge}>{t("common.status.inactive")}</span>
-              )}
+              {!rate.isActive && <Badge>{t("common.status.inactive")}</Badge>}
             </th>
             <td className={styles.numeric} data-label={t("taxRates.column.accounts")}>
               {rate.proceedsAccountCount}

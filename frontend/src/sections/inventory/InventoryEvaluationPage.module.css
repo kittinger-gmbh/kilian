@@ -44,8 +44,7 @@
   text-underline-offset: 0.2em;
 }
 
-.resetRow,
-.errorActions {
+.resetRow {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);

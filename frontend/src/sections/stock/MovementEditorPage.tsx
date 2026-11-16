@@ -27,7 +27,6 @@ import {
 import { useAuth } from "../../auth/authContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { PrinterIcon } from "../../components/Icons";
-import detailsStyles from "../../components/DetailsPage.module.css";
 import { formatDate } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
@@ -79,6 +78,8 @@ import { useAutosave } from "./useAutosave";
 import { useDecimalConfirm } from "./useDecimalConfirm";
 import { useMovement } from "./useMovement";
 import styles from "./MovementEditorPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
 
 const LIST = "/start/lagerbewegungen";
 /** The status bar sits above the sticky action bar. */
@@ -193,9 +194,7 @@ export function MovementEditorPage() {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p role="alert" className={styles.error}>
-          {t("stock.gone")}
-        </p>
+        <ViewState kind="error" alert text={t("stock.gone")} />
       </>
     );
   } else if (state.status === "ready" && state.movement.status === "finalized") {
@@ -205,16 +204,14 @@ export function MovementEditorPage() {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       </>
     );
   } else if (state.status === "loading" || lists.status === "loading") {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       </>
     );
   } else {
@@ -903,7 +900,7 @@ function MovementEditor({
         {draftId !== null && stamps && (
           <>
             {" "}
-            <span className={detailsStyles.badge}>{t("stock.status.draft")}</span>
+            <Badge tone="info">{t("stock.status.draft")}</Badge>
           </>
         )}
       </h1>

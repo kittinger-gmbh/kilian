@@ -97,9 +97,6 @@
 
 .newBadge {
   margin-left: var(--space-2);
-  border-color: var(--color-brand);
-  color: var(--color-brand);
-  font-weight: var(--weight-semibold);
 }
 
 .note {

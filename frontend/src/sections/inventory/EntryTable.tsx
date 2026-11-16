@@ -7,6 +7,7 @@ import { EanCell } from "./EanCell";
 import { formatQuantity } from "../stock/formatQuantity";
 import type { InventoryEntry } from "./types";
 import styles from "./InventoryCapturePage.module.css";
+import { Badge } from "../../components/Badge";
 
 export interface EntryTableProps {
   entries: readonly InventoryEntry[];
@@ -63,13 +64,11 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
                   {entry.article.name}
                 </Link>
               </span>
-              {!entry.article.isActive && (
-                <span className={tableStyles.badge}>{t("common.status.inactive")}</span>
-              )}
+              {!entry.article.isActive && <Badge>{t("common.status.inactive")}</Badge>}
               {newIds.has(entry.id) && (
-                <span className={`${tableStyles.badge} ${styles.newBadge}`}>
+                <Badge tone="accent" className={styles.newBadge}>
                   {t("inventory.capture.new")}
-                </span>
+                </Badge>
               )}
             </td>
             <EanCell eans={entry.article.eans} label={t("inventory.capture.column.ean")} />
@@ -87,9 +86,7 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
               data-label={t("inventory.capture.column.valuation")}
             >
               <span className={tableStyles.amountCell}>
-                {entry.isValuationAdjusted && (
-                  <span className={tableStyles.badge}>{t("inventory.capture.adjusted")}</span>
-                )}
+                {entry.isValuationAdjusted && <Badge>{t("inventory.capture.adjusted")}</Badge>}
                 <span className={tableStyles.amount}>{formatEuro(entry.valuation)}</span>
               </span>
             </td>

@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import {
+  BookIcon,
+  PauseCircleIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  TrashIcon,
+} from "../../../components/Icons";
 import { ListToolbar } from "../../../components/ListToolbar";
 import styles from "../../../components/ListPage.module.css";
 import { RowActionButton } from "../../../components/RowActionButton";
@@ -17,6 +24,7 @@ import {
 } from "./ProceedsAccountFormDialog";
 import { ProceedsAccountList, type ProceedsAccountListItem } from "./ProceedsAccountList";
 import { useProceedsAccounts } from "./useProceedsAccounts";
+import { ViewState } from "../../../components/ViewState";
 
 const searchable = (account: ProceedsAccountListItem) =>
   `${account.accountNumber} ${account.name}`.toLocaleLowerCase("de");
@@ -194,26 +202,29 @@ export default function ProceedsAccountsPage() {
             : t("proceedsAccounts.resultCount.other", { count: visible.length })
           : ""}
       </div>
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (state.accounts.length === 0 ? (
-          <p>{t("proceedsAccounts.empty")}</p>
+          <ViewState kind="empty" icon={BookIcon} text={t("proceedsAccounts.empty")} />
         ) : visible.length === 0 ? (
-          <p>
-            {term !== "" ? t("proceedsAccounts.noResults") : t("proceedsAccounts.onlyInactive")}
-          </p>
+          <ViewState
+            kind="noMatch"
+            icon={SearchIcon}
+            text={
+              term !== "" ? t("proceedsAccounts.noResults") : t("proceedsAccounts.onlyInactive")
+            }
+          />
         ) : (
           <ProceedsAccountList
             accounts={visible}

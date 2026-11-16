@@ -68,10 +68,6 @@
   text-decoration-thickness: 2px;
 }
 
-.name .badge {
-  font-weight: var(--weight-regular);
-}
-
 .table th.numeric,
 .table td.numeric {
   text-align: right;
@@ -182,15 +178,6 @@
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.badge {
-  display: inline-block;
-  padding: 0.125rem var(--space-2);
-  border: 1px solid var(--color-border-control);
-  border-radius: var(--radius-full);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
 }
 
 .visuallyHidden {

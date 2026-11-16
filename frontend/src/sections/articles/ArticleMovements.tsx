@@ -10,6 +10,7 @@ import { t } from "../../i18n/de";
 import { formatSignedQuantity } from "../stock/formatQuantity";
 import { movementRefName } from "../stock/movementName";
 import styles from "./ArticleMovements.module.css";
+import { ViewState } from "../../components/ViewState";
 
 type ArticleMovementPage = components["schemas"]["ArticleMovementPage"];
 type ArticleMovementRow = components["schemas"]["ArticleMovementRow"];
@@ -94,22 +95,18 @@ export function ArticleMovements({
   // Nothing before the first expand: a hidden "Wird geladen …" would still be in the page.
   if (state.status === "idle") return null;
   if (state.status === "loading") {
-    return <p className={styles.status}>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   if (state.status === "error") {
     return (
-      <div className={styles.status}>
-        <p>{t("articles.details.movements.loadFailed")}</p>
-        <button
-          type="button"
-          onClick={() => {
-            requested.current = null;
-            setAttempt((n) => n + 1);
-          }}
-        >
-          {t("error.retry")}
-        </button>
-      </div>
+      <ViewState
+        kind="error"
+        text={t("articles.details.movements.loadFailed")}
+        onRetry={() => {
+          requested.current = null;
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
   if (state.rows.length === 0) {

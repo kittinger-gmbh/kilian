@@ -1,8 +1,3 @@
-.status {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-}
-
 .list {
   margin: var(--space-2) 0 0;
   padding: 0;

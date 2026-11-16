@@ -4,6 +4,7 @@ import styles from "../../../components/ListTable.module.css";
 import { t } from "../../../i18n/de";
 import { formatPercentage } from "../taxRates/formatPercentage";
 import { formatAccountLabel, kindLabel, type AccountKind } from "./accountNumber";
+import { Badge } from "../../../components/Badge";
 
 /** Minimal account shape the list needs (compatible with the API type of `./types`). */
 export interface ProceedsAccountListItem {
@@ -53,9 +54,7 @@ export function ProceedsAccountList({ accounts, renderActions }: ProceedsAccount
                   {formatAccountLabel(account.accountNumber, account.name)}
                 </Link>
               </span>
-              {!account.isActive && (
-                <span className={styles.badge}>{t("common.status.inactive")}</span>
-              )}
+              {!account.isActive && <Badge>{t("common.status.inactive")}</Badge>}
             </th>
             <td className={styles.labelled} data-label={t("accounts.col.type")}>
               <span className={styles.nameText}>{kindLabel(account.kind)}</span>
@@ -66,9 +65,7 @@ export function ProceedsAccountList({ accounts, renderActions }: ProceedsAccount
                   <span className={styles.nameText}>
                     {formatPercentage(account.taxRate.percentage)}
                   </span>
-                  {!account.taxRate.isActive && (
-                    <span className={styles.badge}>{t("common.status.inactive")}</span>
-                  )}
+                  {!account.taxRate.isActive && <Badge>{t("common.status.inactive")}</Badge>}
                 </>
               ) : (
                 <span>–</span>

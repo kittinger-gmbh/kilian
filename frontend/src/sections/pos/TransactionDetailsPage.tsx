@@ -14,6 +14,8 @@ import { useCashApi } from "./useCashApi";
 import { usePosApi } from "./usePosApi";
 import type { RegisterTransactionDetails } from "./types";
 import styles from "./TransactionDetailsPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
 
 type State =
   | { status: "loading" }
@@ -124,15 +126,13 @@ export function TransactionDetailsPage() {
   const overviewPath = `/kassa/${encodeURIComponent(id)}/uebersicht`;
 
   if (state.status === "loading") {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   if (state.status === "gone") {
     return (
       <section className={styles.page}>
         <BackLink fallback={overviewPath} />
-        <p role="alert" className={styles.message}>
-          {t("pos.details.gone")}
-        </p>
+        <ViewState kind="error" alert text={t("pos.details.gone")} />
       </section>
     );
   }
@@ -140,16 +140,15 @@ export function TransactionDetailsPage() {
     return (
       <section className={styles.page}>
         <BackLink fallback={overviewPath} />
-        <div className={styles.message}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => setAttempt((current) => current + 1)}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => setAttempt((current) => current + 1)}
+        />
       </section>
     );
   }
@@ -180,7 +179,7 @@ export function TransactionDetailsPage() {
 
       {transaction.cancelledBy && (
         <p className={styles.status}>
-          <span className={tableStyles.badge}>{t("pos.tx.cancelled")}</span>
+          <Badge tone="danger">{t("pos.tx.cancelled")}</Badge>
           <Link
             className={styles.link}
             to={`${registerPath}/buchungen/${encodeURIComponent(transaction.cancelledBy.id)}`}

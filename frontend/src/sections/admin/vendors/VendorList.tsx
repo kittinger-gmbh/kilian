@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { t } from "../../../i18n/de";
 import { formatCalculationFactor } from "./calculationFactor";
 import styles from "../../../components/ListTable.module.css";
+import { Badge } from "../../../components/Badge";
 
 /** Minimal vendor shape the list needs (compatible with the generated API type). */
 export interface VendorListItem {
@@ -56,9 +57,7 @@ export function VendorList({ vendors, renderActions }: VendorListProps) {
                   {vendor.name}
                 </Link>
               </span>
-              {!vendor.isActive && (
-                <span className={styles.badge}>{t("vendors.status.inactive")}</span>
-              )}
+              {!vendor.isActive && <Badge>{t("vendors.status.inactive")}</Badge>}
             </th>
             <td className={styles.numeric} data-label={t("vendors.column.factor")}>
               {formatCalculationFactor(vendor.calculationFactor)}

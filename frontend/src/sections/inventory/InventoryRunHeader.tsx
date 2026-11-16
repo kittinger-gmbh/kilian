@@ -15,7 +15,7 @@ import { formatDate, formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { InventoryRunDialog } from "./InventoryRunDialog";
-import { formatCalendarDate, runName, statusLabel } from "./inventoryTexts";
+import { formatCalendarDate, runName, statusLabel, statusTone } from "./inventoryTexts";
 import {
   isClosableToday,
   refusalText,
@@ -27,6 +27,7 @@ import {
 import type { InventoryRunDetails } from "./types";
 import { useStockLocations } from "./useInventoryRuns";
 import styles from "./InventoryRunHeader.module.css";
+import { Badge } from "../../components/Badge";
 
 type Action = "close" | "reopen" | "delete";
 
@@ -170,7 +171,7 @@ export function InventoryRunHeader({
       <div className={detailsStyles.titleRow}>
         <div className={styles.titleLine}>
           <h1 className={detailsStyles.title}>{name}</h1>
-          <span className={detailsStyles.badge}>{statusLabel(run.status)}</span>
+          <Badge tone={statusTone(run.status)}>{statusLabel(run.status)}</Badge>
         </div>
         {canManage && (
           <div className={styles.actions}>

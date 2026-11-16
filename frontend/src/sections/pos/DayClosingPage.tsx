@@ -12,6 +12,7 @@ import { germanDate } from "./posFormat";
 import type { RegisterOverview } from "./types";
 import { usePosApi } from "./usePosApi";
 import styles from "./DayClosingPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 type Mode = "total" | "denominations";
 
@@ -114,38 +115,29 @@ export function DayClosingPage() {
   }, [registerName]);
 
   if (answer === null) {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   if (answer.status === "gone") {
-    return (
-      <p role="alert" className={styles.message}>
-        {t("pos.overview.gone")}
-      </p>
-    );
+    return <ViewState kind="error" alert text={t("pos.overview.gone")} />;
   }
   if (answer.status === "error") {
     return (
-      <div className={styles.message}>
-        <p>
-          {answer.network
+      <ViewState
+        kind="error"
+        text={
+          answer.network
             ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: answer.traceId ?? "-" })}
-        </p>
-        <button type="button" onClick={() => setAttempt((current) => current + 1)}>
-          {t("error.retry")}
-        </button>
-      </div>
+            : t("error.unexpected.body", { traceId: answer.traceId ?? "-" })
+        }
+        onRetry={() => setAttempt((current) => current + 1)}
+      />
     );
   }
 
   const { overview } = answer;
   const day = overview.day;
   if (!day || day.status !== "open") {
-    return (
-      <p role="alert" className={styles.message}>
-        {t("pos.refusal.noOpenDay")}
-      </p>
-    );
+    return <ViewState kind="error" alert text={t("pos.refusal.noOpenDay")} />;
   }
   const figures = day.figures;
   const targetCents = Math.round(figures.expectedBalance * 100);

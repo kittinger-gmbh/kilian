@@ -8,6 +8,8 @@ import {
   PauseCircleIcon,
   PencilIcon,
   RotateCcwIcon,
+  SearchIcon,
+  TagIcon,
   TrashIcon,
 } from "../../../components/Icons";
 import styles from "../../../components/ListPage.module.css";
@@ -25,6 +27,7 @@ import { successText } from "./cascade";
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
 import { CategoryTree } from "./CategoryTree";
 import { useCategories } from "./useCategories";
+import { ViewState } from "../../../components/ViewState";
 
 type DialogState = { open: false } | { open: true; edit: string } | { open: true; parent?: string };
 
@@ -268,24 +271,27 @@ export default function CategoriesPage() {
             : t("categories.resultCount.other", { count: rowCount })
           : ""}
       </div>
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (categories.length === 0 ? (
-          <p>{t("categories.empty")}</p>
+          <ViewState kind="empty" icon={TagIcon} text={t("categories.empty")} />
         ) : groups.length === 0 ? (
-          <p>{term !== "" ? t("categories.noResults") : t("categories.onlyInactive")}</p>
+          <ViewState
+            kind="noMatch"
+            icon={SearchIcon}
+            text={term !== "" ? t("categories.noResults") : t("categories.onlyInactive")}
+          />
         ) : (
           <CategoryTree
             groups={groups}

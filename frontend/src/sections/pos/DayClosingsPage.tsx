@@ -11,6 +11,8 @@ import { germanDate } from "./posFormat";
 import { useClosingsApi, type ClosingListItem, type ClosingListPage } from "./useClosingsApi";
 import { usePosApi } from "./usePosApi";
 import styles from "./DayClosingsPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
 
 /** Closings per page (contract: paged 50, newest first). */
 const PAGE_SIZE = 50;
@@ -116,27 +118,22 @@ function Closings({
 
   const shown = answer;
   if (shown === null) {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   if (shown.status === "gone") {
-    return (
-      <p role="alert" className={styles.message}>
-        {t("registers.details.gone")}
-      </p>
-    );
+    return <ViewState kind="error" alert text={t("registers.details.gone")} />;
   }
   if (shown.status === "error") {
     return (
-      <div className={styles.message}>
-        <p>
-          {shown.network
+      <ViewState
+        kind="error"
+        text={
+          shown.network
             ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: shown.traceId ?? "-" })}
-        </p>
-        <button type="button" onClick={() => setAttempt((current) => current + 1)}>
-          {t("error.retry")}
-        </button>
-      </div>
+            : t("error.unexpected.body", { traceId: shown.traceId ?? "-" })
+        }
+        onRetry={() => setAttempt((current) => current + 1)}
+      />
     );
   }
 
@@ -234,7 +231,7 @@ function ClosingRow({
         {closing.reopenedAt !== null && (
           <>
             {" "}
-            <span className={tableStyles.badge}>{t("pos.closings.reopened")}</span>
+            <Badge>{t("pos.closings.reopened")}</Badge>
           </>
         )}
       </td>

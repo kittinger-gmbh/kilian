@@ -7,6 +7,7 @@ import {
   PencilIcon,
   PlusIcon,
   RotateCcwIcon,
+  SlidersIcon,
 } from "../../components/Icons";
 import listStyles from "../../components/ListPage.module.css";
 import rowStyles from "../../components/RowActionButton.module.css";
@@ -23,6 +24,7 @@ import { isClosableToday, refusalText, type RunInput, type RunWriteResult } from
 import type { InventoryRun } from "./types";
 import { useInventoryRuns, useStockLocations } from "./useInventoryRuns";
 import styles from "./InventoryRunListPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 type Pending = { kind: "close" | "reopen"; run: InventoryRun };
 
@@ -122,22 +124,25 @@ export function InventoryRunListPage() {
           </button>
         </div>
       )}
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={listStyles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (state.runs.length === 0 ? (
-          <p>{canManage ? t("inventory.list.empty") : t("inventory.list.emptyUser")}</p>
+          <ViewState
+            kind="empty"
+            icon={SlidersIcon}
+            text={canManage ? t("inventory.list.empty") : t("inventory.list.emptyUser")}
+          />
         ) : (
           <table className={tableStyles.table}>
             <caption className={tableStyles.visuallyHidden}>{t("inventory.list.title")}</caption>

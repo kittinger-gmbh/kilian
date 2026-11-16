@@ -29,6 +29,7 @@ import {
 } from "./movementDocument";
 import type { MovementType } from "./types";
 import styles from "./MovementLines.module.css";
+import { Badge } from "../../components/Badge";
 
 export interface MovementLinesProps {
   state: EditorState;
@@ -383,7 +384,7 @@ export function MovementLines(props: MovementLinesProps) {
     <>
       <span className={styles.name}>{line.articleName}</span>
       {line.article && !line.article.isActive && (
-        <span className={styles.badge}>{t("stock.badge.inactive")}</span>
+        <Badge className={styles.badgeGap}>{t("stock.badge.inactive")}</Badge>
       )}
     </>
   );
