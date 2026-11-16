@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .state p {
@@ -28,9 +28,9 @@
 /* Outline button in the rust accent, 44 px high. */
 .reset {
   min-height: 2.75rem;
-  padding: 0.5rem 1rem;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-brand);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-brand);
   font: inherit;

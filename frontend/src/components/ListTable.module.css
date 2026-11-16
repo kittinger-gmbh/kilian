@@ -6,7 +6,7 @@
 
 .table th,
 .table td {
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem var(--space-3);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: middle;
@@ -14,7 +14,7 @@
 }
 
 .table thead th {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--color-text-muted);
 }
 
@@ -42,21 +42,21 @@
 }
 
 .labelled .nameText {
-  margin-right: 0.5rem;
+  margin-right: var(--space-2);
 }
 
 .name {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .name .nameText {
-  margin-right: 0.5rem;
+  margin-right: var(--space-2);
 }
 
 /* Same bold look as plain text; rust accent (6.2 : 1) and underline mark it as a link. */
 .nameLink {
   color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
@@ -68,7 +68,7 @@
 }
 
 .name .badge {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .table th.numeric,
@@ -90,9 +90,9 @@
 
 /* The filter row under the column headers (desktop and tablet): every control has its column's width. */
 .table thead tr.filterRow td {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-  font-weight: 400;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  font-weight: var(--weight-regular);
   vertical-align: top;
 }
 
@@ -110,7 +110,7 @@
 }
 
 .actions > *:not(:first-child) {
-  margin-left: 0.5rem;
+  margin-left: var(--space-2);
 }
 
 /* An amount with a pill (the basis, "angepasst") in one numeric cell: the pill sits left, the amount right, so the amounts of a column line up. */
@@ -123,7 +123,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0 0.5rem;
+  gap: 0 var(--space-2);
 }
 
 .amountCell .amount {
@@ -134,11 +134,11 @@
 
 .badge {
   display: inline-block;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 999px;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-full);
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .visuallyHidden {
@@ -174,10 +174,10 @@
 
   /* Cards keep the zebra banding of the rows and are separated by a border and a gap. */
   .table tr {
-    margin-bottom: 0.75rem;
-    padding: 0.5rem 0.75rem;
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
-    border-radius: 6px;
+    border-radius: var(--radius-lg);
   }
 
   .table tbody tr:nth-child(odd) {
@@ -186,7 +186,7 @@
 
   .table th,
   .table td {
-    padding: 0.25rem 0;
+    padding: var(--space-1) 0;
     border-bottom: 0;
   }
 
@@ -216,7 +216,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 0.5rem;
+    gap: 0 var(--space-2);
   }
 
   .numeric.hasAmount::before {
@@ -236,8 +236,8 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.5rem;
-    padding-top: 0.5rem;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
     white-space: normal;
   }
 

@@ -10,13 +10,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--space-2);
   box-sizing: border-box;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 0.5rem;
+  padding: var(--space-2) 0.625rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
   background: var(--color-bg);
   color: var(--color-text);
   font: inherit;
@@ -30,7 +30,7 @@
 
 .button:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
 .button svg {
@@ -46,15 +46,15 @@
 
 .popup {
   position: fixed;
-  z-index: 50;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   max-width: calc(100vw - 1rem);
   border: 1px solid var(--color-text-muted);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   background: var(--color-bg);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
 }
 
@@ -63,7 +63,7 @@
   flex: none;
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg);
@@ -79,22 +79,22 @@
 }
 
 .groupHeader {
-  padding: 0.5rem 0.75rem 0.25rem;
+  padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .option {
   min-height: 2.75rem;
   box-sizing: border-box;
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem var(--space-3);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .option[aria-selected="true"] {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .active {
@@ -102,7 +102,7 @@
 }
 
 .noMatches {
-  padding: 0.75rem;
+  padding: var(--space-3);
   color: var(--color-text-muted);
 }
 

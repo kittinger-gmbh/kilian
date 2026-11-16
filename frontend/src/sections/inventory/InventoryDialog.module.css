@@ -4,23 +4,23 @@
 }
 
 .warning {
-  margin: 0.75rem 0 0;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
   background: var(--color-warning-bg);
   color: var(--color-warning);
 }
 
 .warning p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
 }
 
 .warning ul {
   margin: 0;
-  padding-left: 1.25rem;
+  padding-left: var(--space-5);
 }
 
 .note {
-  margin: 0.75rem 0 0;
-  font-weight: 600;
+  margin: var(--space-3) 0 0;
+  font-weight: var(--weight-semibold);
 }

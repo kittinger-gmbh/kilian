@@ -2,20 +2,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 1rem 2rem;
+  gap: var(--space-4) var(--space-8);
 }
 
 .scanField {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-1);
   flex: 1 1 18rem;
   max-width: 28rem;
 }
 
 .scanInputRow {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 /* Basis and width 0: the input never reports its built-in width as a minimum next to the camera button. */
@@ -26,14 +26,14 @@
 }
 
 .scanField label {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .scanField input {
   min-height: 2.75rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
+  padding: var(--space-2) 0.625rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
   font: inherit;
   color: inherit;
   background: transparent;
@@ -42,16 +42,16 @@
 .auto {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-1);
   padding-top: 1.75rem;
 }
 
 .autoLabel {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-height: 2.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .autoLabel input {
@@ -73,7 +73,7 @@
 .entries {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .entries h2 {
@@ -91,19 +91,19 @@
 
 .muted {
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .newBadge {
-  margin-left: 0.5rem;
+  margin-left: var(--space-2);
   border-color: var(--color-brand);
   color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .note {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .link {
@@ -115,7 +115,7 @@
 .errorActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 @media (min-width: 768px) {

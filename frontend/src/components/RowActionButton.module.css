@@ -7,7 +7,7 @@
   height: 2.75rem;
   padding: 0;
   border: 1px solid currentColor;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--tone);
   cursor: pointer;
@@ -50,7 +50,7 @@
 
 /* Unavailable but focusable; the reason is the tooltip. */
 .button[aria-disabled="true"] {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 

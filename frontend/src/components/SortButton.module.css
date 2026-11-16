@@ -7,7 +7,7 @@
   height: 2.75rem;
   padding: 0;
   border: 1px solid var(--color-text-muted);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
@@ -29,5 +29,5 @@
 .compact {
   width: 2rem;
   height: 2rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
 }

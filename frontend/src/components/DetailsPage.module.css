@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1rem;
+  gap: var(--space-4);
   /* Room for the fixed status bar. */
   padding-bottom: 6rem;
 }
@@ -19,7 +19,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem 1rem;
+  gap: var(--space-3) var(--space-4);
   flex-wrap: wrap;
   width: 100%;
 }
@@ -31,12 +31,12 @@
 
 .badge {
   display: inline-block;
-  padding: 0.125rem 0.5rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 999px;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-full);
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   vertical-align: middle;
 }
 
@@ -45,7 +45,7 @@
   flex: none;
   flex-wrap: wrap;
   max-width: 100%;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 /* Created/last-changed stamps: one horizontal line above and below, no heading. */
@@ -59,17 +59,17 @@
 .details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem 2rem;
+  gap: var(--space-5) var(--space-8);
   width: 100%;
   max-width: 48rem;
   margin: 0;
-  padding: 1rem 0;
+  padding: var(--space-4) 0;
 }
 
 .details dt {
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .details dd {
@@ -85,7 +85,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .page > section {
@@ -101,6 +101,6 @@
 @media (max-width: 767.98px) {
   .details {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
+    gap: var(--space-4);
   }
 }

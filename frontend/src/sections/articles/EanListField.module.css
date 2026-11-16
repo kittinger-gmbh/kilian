@@ -1,26 +1,26 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: 1rem;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
 }
 
 .field label {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .row input {
   flex: 1 1 12rem;
   min-width: 0;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
+  padding: var(--space-2) 0.625rem;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
   font: inherit;
   color: inherit;
   background: transparent;
@@ -32,9 +32,9 @@
 }
 
 .outline {
-  padding: 0.5rem 1rem;
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-brand);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-brand);
   font: inherit;
@@ -42,14 +42,14 @@
 }
 
 .outline:disabled {
-  opacity: 0.7;
+  opacity: 0.5;
   cursor: default;
 }
 
 .error,
 .hint {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .error {
@@ -63,7 +63,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -73,7 +73,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .code {
@@ -81,12 +81,12 @@
 }
 
 .badge {
-  padding: 0.125rem 0.5rem;
+  padding: 0.125rem var(--space-2);
   border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-full);
   background: var(--color-row-alt);
   color: var(--color-text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .pending {
@@ -98,8 +98,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.25rem;
-  margin-top: 0.25rem;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .group {

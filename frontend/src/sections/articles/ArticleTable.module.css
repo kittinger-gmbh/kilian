@@ -9,7 +9,7 @@
 .manufacturerNumber {
   display: block;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 @media (min-width: 768px) {
@@ -60,8 +60,8 @@
   }
 
   table td.actionsWrap[class] > * {
-    margin-top: 0.25rem;
-    margin-bottom: 0.25rem;
+    margin-top: var(--space-1);
+    margin-bottom: var(--space-1);
   }
 
   /* Without the delete action (Users) the column needs less room. */
@@ -111,9 +111,9 @@ th.actionsNarrow {
 /* The "Auswählen" button of a pick table (the search dialog): 44 px high, rust outline. */
 .pick {
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-brand);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-brand);
   font: inherit;

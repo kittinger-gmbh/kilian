@@ -30,7 +30,6 @@
   --color-bg: var(--kt-sand-50); /* canvas: the page behind everything */
   --color-surface: var(--kt-sand-0); /* tables, cards, tiles, dialogs, popovers, form fields */
   --color-surface-sunken: var(--kt-sand-200); /* sidebar, table header, read-only blocks */
-  --color-surface-sidebar: var(--color-surface-sunken); /* alias kept for existing modules */
   --color-row-alt: var(--kt-sand-100); /* banding of every second row */
   --color-border: var(--kt-sand-300); /* separators, outlines; decorative, 1.4 : 1 */
   --color-border-control: var(--kt-sand-500); /* control boundary; 3.5 / 3.7 : 1 */

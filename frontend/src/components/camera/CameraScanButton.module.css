@@ -7,7 +7,7 @@
   height: 2.75rem;
   padding: 0;
   border: 1px solid var(--color-brand);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-md);
   background: var(--color-bg);
   color: var(--color-brand);
   cursor: pointer;

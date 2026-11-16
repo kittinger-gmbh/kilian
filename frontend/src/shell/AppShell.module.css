@@ -13,7 +13,7 @@
 .main {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 1rem;
+  padding: var(--space-4);
 }
 
 .main:focus {
@@ -48,8 +48,8 @@
   min-height: 2.75rem;
   left: 0.5rem;
   top: -4rem;
-  z-index: 20;
-  padding: 0.5rem 1rem;
+  z-index: var(--z-header);
+  padding: var(--space-2) var(--space-4);
   background: var(--color-brand);
   color: var(--color-on-brand);
 }
