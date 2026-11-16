@@ -38,25 +38,25 @@
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  composes: field from "../../components/Field.module.css";
   min-width: 0;
+  margin-bottom: 0;
 }
 
 .field label,
 .fieldset legend {
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
+/* Element selectors cannot compose: the declarations of Field.module.css `.input`. */
 .field select {
   width: 100%;
   max-width: 100%;
-  min-height: 2.75rem;
-  padding: var(--space-2) 0.625rem;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
 }
@@ -110,9 +110,7 @@
 }
 
 .hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
+  composes: hint from "../../components/Field.module.css";
 }
 
 .field .error,
@@ -150,7 +148,7 @@
 }
 
 .retry {
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   padding: 0 var(--space-2);
   border: 0;
   background: transparent;
@@ -166,59 +164,18 @@
   gap: var(--space-2);
 }
 
-.actions button {
-  min-height: 2.75rem;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  font: inherit;
-  cursor: pointer;
-}
-
-/* Outline rust, like the same action on the details page. */
-.actions .printAll {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  border: 1px solid var(--color-brand);
-  background: transparent;
-  color: var(--color-brand);
-  font-weight: var(--weight-semibold);
-}
-
-.actions .printAll:hover:not(:disabled) {
-  background: var(--color-brand-bg);
-}
-
-.actions .printAll:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/* Print is secondary, discard danger, finalize primary (Button.module.css); the disabled finalize
+   button is greyed out and the hint below says what is missing (section 3h). */
+.printAll {
+  composes: button secondary from "../../components/Button.module.css";
 }
 
 .discard {
-  border: 1px solid var(--color-danger);
-  background: transparent;
-  color: var(--color-danger);
-}
-
-.discard:hover {
-  background: var(--color-danger-bg);
+  composes: button danger from "../../components/Button.module.css";
 }
 
 .finalize {
-  border: 1px solid var(--color-success);
-  background: var(--color-success);
-  color: var(--color-on-brand);
-}
-
-.finalize:hover:not(:disabled) {
-  border-color: var(--color-success-hover);
-  background: var(--color-success-hover);
-}
-
-/* Disabled while the draft is incomplete or invalid (section 3h): greyed out, the hint below says what is missing. */
-.finalize:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  composes: button primary from "../../components/Button.module.css";
 }
 
 /* The buttons and the hint under them: the hint sits below the buttons, right-aligned on desktop. */

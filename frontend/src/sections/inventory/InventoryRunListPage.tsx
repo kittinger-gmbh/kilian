@@ -118,6 +118,7 @@ export function InventoryRunListPage() {
             onClick={() => setAdding(true)}
           >
             <PlusIcon />
+            <span className={toolbarStyles.addLabel}>{t("inventory.list.add")}</span>
           </button>
         </div>
       )}

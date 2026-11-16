@@ -20,7 +20,7 @@ export function FinalizeDialog({ open, type, summary, onCancel, onConfirm }: Fin
       title={t(`stock.finalize.title.${type}`)}
       body={`${summary} ${t("stock.finalize.warning")}`}
       confirmLabel={t("stock.finalize.confirm")}
-      tone="success"
+      tone="accent"
       onCancel={onCancel}
       onConfirm={onConfirm}
     />

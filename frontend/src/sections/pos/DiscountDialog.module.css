@@ -54,8 +54,3 @@
   font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
 }
-
-button.danger:not(:disabled) {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-}

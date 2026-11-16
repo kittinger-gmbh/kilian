@@ -30,20 +30,17 @@
   margin-top: var(--space-5);
 }
 
-.actions button {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
+.actions button,
+.actions .accent {
   text-align: center;
   overflow-wrap: anywhere;
-  cursor: pointer;
 }
 
-.actions button.accent {
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+/* The suggested actions are primary, "Abbrechen" is secondary. */
+.accent {
+  composes: button primary from "../../components/Button.module.css";
+}
+
+.cancel {
+  composes: button secondary from "../../components/Button.module.css";
 }

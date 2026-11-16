@@ -59,16 +59,16 @@
 }
 
 .totalField label {
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
 .totalInput {
   box-sizing: border-box;
-  min-height: 3.5rem;
+  min-height: var(--control-lg);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-xl);
@@ -125,22 +125,11 @@
 }
 
 .submit {
-  box-sizing: border-box;
-  min-width: 3.5rem;
-  min-height: 3.5rem;
+  composes: button primary from "../../components/Button.module.css";
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
   padding: 0 var(--space-5);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-  font: inherit;
   font-size: var(--text-lg);
-  cursor: pointer;
-}
-
-.submit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .submit:focus-visible {

@@ -135,15 +135,7 @@
   }
 }
 
-/* The cancellation action of a sale: danger outline, touch height 44 px (guideline 3p, secondary action). */
+/* The cancellation action of a sale: a danger button (guideline 3p, secondary action). */
 .cancelAction {
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-danger);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
+  composes: button danger from "../../components/Button.module.css";
 }

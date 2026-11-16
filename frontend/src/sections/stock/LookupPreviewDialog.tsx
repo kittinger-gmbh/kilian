@@ -172,7 +172,7 @@ export function LookupPreviewDialog({
                 </button>
               </>
             )}
-            <button type="button" onClick={onCancel}>
+            <button type="button" className={styles.cancel} onClick={onCancel}>
               {t("common.cancel")}
             </button>
           </div>

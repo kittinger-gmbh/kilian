@@ -45,35 +45,37 @@
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-bottom: var(--space-4);
+  composes: field from "../../components/Field.module.css";
 }
 
 .field label {
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
-.field input {
-  box-sizing: border-box;
-  min-height: 2.75rem;
-  padding: var(--space-2) 0.625rem;
+/* Element selectors cannot compose: the declarations of Field.module.css `.input`. */
+.field input,
+.field select {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  font: inherit;
+  background: var(--color-surface);
   color: inherit;
-  background: transparent;
+  font: inherit;
 }
 
-.field input[aria-invalid="true"] {
+.field input:disabled,
+.field select:disabled {
+  opacity: 0.5;
+}
+
+.field input[aria-invalid="true"],
+.field select[aria-invalid="true"] {
   border-color: var(--color-danger);
 }
 
 .error {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-danger);
+  composes: error from "../../components/Field.module.css";
 }
 
 .actions {
@@ -83,15 +85,30 @@
   margin-top: var(--space-5);
 }
 
+/* Buttons through an element selector cannot compose Button.module.css: these are its declarations
+   (secondary, and primary for `.primary`). */
 .actions button {
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-brand);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-brand);
   font: inherit;
+  font-weight: var(--weight-medium);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--color-brand-bg);
 }
 
 .actions button.primary {
@@ -100,10 +117,16 @@
 }
 
 .actions button.primary:hover:not(:disabled) {
+  border-color: var(--color-brand-hover);
   background: var(--color-brand-hover);
+}
+
+.actions button.primary:active:not(:disabled) {
+  border-color: var(--color-brand-active);
+  background: var(--color-brand-active);
 }
 
 .actions button:disabled {
   opacity: 0.5;
-  cursor: default;
+  cursor: not-allowed;
 }

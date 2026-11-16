@@ -30,7 +30,7 @@ interface ListToolbarProps {
   onCode?: (digits: string) => void;
 }
 
-/** Search on the left; switch, extra buttons and the green add button on the right. */
+/** Search on the left; switch, extra buttons and the primary add button on the right. */
 export function ListToolbar({
   searchLabel,
   searchPlaceholder,
@@ -93,6 +93,7 @@ export function ListToolbar({
         (addHref !== undefined ? (
           <Link to={addHref} className={styles.addButton} aria-label={addLabel} title={addLabel}>
             <PlusIcon />
+            <span className={styles.addLabel}>{addLabel}</span>
           </Link>
         ) : (
           <button
@@ -106,6 +107,7 @@ export function ListToolbar({
             onClick={addDisabled ? undefined : onAdd}
           >
             <PlusIcon />
+            <span className={styles.addLabel}>{addLabel}</span>
           </button>
         ))}
       {reason && (

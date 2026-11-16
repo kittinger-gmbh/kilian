@@ -8,36 +8,28 @@
   padding-inline-end: var(--space-3);
 }
 
-/* Primary action: filled green (success tone), white icon (6.39 : 1), 44 x 44 px. */
+/* Primary action: a filled accent button, square with the plus icon alone on phones, with its label
+   from 768 px. The accessible name is the aria-label, so the visible text only repeats it. */
 .addButton {
-  display: inline-flex;
+  composes: button primary iconOnly from "./Button.module.css";
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 1px solid var(--color-success);
-  border-radius: var(--radius-md);
-  background: var(--color-success);
-  color: var(--color-on-brand);
-  cursor: pointer;
 }
 
-.addButton:hover,
-.addButton:active {
-  border-color: var(--color-success-hover);
-  background: var(--color-success-hover);
+.addLabel {
+  white-space: nowrap;
 }
 
-/* Unavailable but still focusable and explained (tooltip and description); never colour alone. */
-.addButton[aria-disabled="true"],
-.addButton[aria-disabled="true"]:hover,
-.addButton[aria-disabled="true"]:active {
-  border-color: var(--color-text-muted);
-  background: var(--color-bg);
-  color: var(--color-text-muted);
-  cursor: not-allowed;
+@media (min-width: 768px) {
+  .addButton {
+    width: auto;
+    padding: 0 var(--space-4);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .addLabel {
+    display: none;
+  }
 }
 
 /* Extra icon buttons (for example expand and collapse all) sit between the switch and the add button. */
@@ -55,11 +47,11 @@
 .search input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 2.75rem;
+  min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
 }
@@ -129,15 +121,7 @@
 }
 
 .visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+  composes: visually-hidden from global;
 }
 
 @media (max-width: 767.98px) {

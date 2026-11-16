@@ -23,11 +23,11 @@
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  min-height: 3.5rem;
+  min-height: var(--control-lg);
   padding: 0 var(--space-4);
-  border: 1px solid var(--color-text-muted);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-xl);
@@ -45,20 +45,13 @@
   gap: var(--space-2);
 }
 
-.quickButton,
-.back,
-.finalize {
-  box-sizing: border-box;
-  min-width: 3.5rem;
-  min-height: 3.5rem;
+/* Touch targets: 56 px (--control-lg) whatever the density of the page. */
+.quickButton {
+  composes: button secondary from "../../components/Button.module.css";
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
   padding: 0 var(--space-5);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
   font-size: var(--text-lg);
-  cursor: pointer;
 }
 
 .quickButton[aria-pressed="true"] {
@@ -66,14 +59,20 @@
   font-weight: var(--weight-semibold);
 }
 
-.finalize {
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+.back {
+  composes: button secondary from "../../components/Button.module.css";
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-5);
+  font-size: var(--text-lg);
 }
 
-.finalize:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.finalize {
+  composes: button primary from "../../components/Button.module.css";
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-5);
+  font-size: var(--text-lg);
 }
 
 .quickButton:focus-visible,

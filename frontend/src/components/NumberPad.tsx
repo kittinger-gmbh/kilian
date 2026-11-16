@@ -230,7 +230,7 @@ export function NumberPad({
             <button
               ref={okRef}
               type="button"
-              className={`${styles.key} ${styles.ok} ${styles.wide}`}
+              className={`${styles.ok} ${styles.wide}`}
               data-touch="primary"
               onClick={onClose}
             >

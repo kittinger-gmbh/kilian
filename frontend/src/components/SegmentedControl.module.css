@@ -8,7 +8,7 @@
 
 .caption {
   font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
 .group {
@@ -21,14 +21,17 @@
   box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 2.75rem;
-  padding: var(--space-2) 0.875rem;
-  border: 1px solid var(--color-text-muted);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
 }
 
 .segment:hover {
@@ -54,7 +57,7 @@
 }
 
 .segment:disabled:hover {
-  background: var(--color-bg);
+  background: var(--color-surface);
 }
 
 .segment[aria-checked="true"]:disabled:hover {

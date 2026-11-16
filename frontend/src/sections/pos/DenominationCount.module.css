@@ -18,41 +18,33 @@
   font-weight: var(--weight-semibold);
 }
 
-.step,
-.count {
-  box-sizing: border-box;
-  min-width: 3.5rem;
-  min-height: 3.5rem;
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
+.step {
+  composes: button secondary from "../../components/Button.module.css";
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
+  padding: 0;
   font-size: var(--text-xl);
 }
 
-.step {
-  cursor: pointer;
-}
-
-.step:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
+/* The count is a field: Field.module.css values at 56 px. */
 .count {
+  box-sizing: border-box;
   width: 100%;
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
   padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: var(--color-text);
-  border-color: var(--color-text-muted);
-  text-align: center;
+  font: inherit;
+  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
-.step:focus-visible,
-.count:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+.count:disabled {
+  opacity: 0.5;
 }
 
 .subtotal {

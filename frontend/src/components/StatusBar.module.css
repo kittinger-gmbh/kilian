@@ -64,23 +64,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A quiet icon button in the text colour. */
 .close {
-  display: inline-flex;
+  composes: button quiet iconOnly from "./Button.module.css";
+  --tone: var(--color-text);
+  --tone-bg: var(--color-overlay-hover);
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.close:hover {
-  background: var(--color-overlay-hover);
+  width: var(--control-md);
+  height: var(--control-md);
 }
 
 @keyframes slide-in {

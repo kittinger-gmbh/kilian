@@ -74,48 +74,36 @@
   align-items: center;
 }
 
-.step,
-.count,
-.discountButton,
-.remove {
-  box-sizing: border-box;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  cursor: pointer;
-}
-
+/* Touch targets: 56 px (--control-lg) whatever the density of the page; the remove button is 44 px. */
 .step,
 .count {
-  min-width: 3.5rem;
-  min-height: 3.5rem;
+  min-width: var(--control-lg);
+  min-height: var(--control-lg);
   font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
 }
 
+.step {
+  composes: button secondary from "../../components/Button.module.css";
+  padding: 0 var(--space-3);
+}
+
+.count {
+  composes: button secondary from "../../components/Button.module.css";
+  padding: 0 var(--space-3);
+}
+
 .discountButton {
-  min-height: 3.5rem;
+  composes: button secondary from "../../components/Button.module.css";
+  min-height: var(--control-lg);
+  padding: 0 var(--space-3);
 }
 
 .remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-}
-
-.step:focus-visible,
-.count:focus-visible,
-.discountButton:focus-visible,
-.remove:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+  composes: button danger iconOnly from "../../components/Button.module.css";
+  width: var(--control-md);
+  min-height: var(--control-md);
+  height: var(--control-md);
 }
 
 @media (prefers-reduced-motion: reduce) {

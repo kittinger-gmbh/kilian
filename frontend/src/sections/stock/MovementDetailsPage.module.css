@@ -1,21 +1,8 @@
-/* Rust accent button for "Stornieren", 44 px high. */
+/* "Stornieren": a primary button. */
 .storno {
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: var(--color-brand);
-  color: var(--color-on-brand, #fff);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
+  composes: button primary from "../../components/Button.module.css";
 }
 
-.storno:hover {
-  background: var(--color-brand-hover);
-}
-
-/* Outline rust button with the printer icon, 44 px high (design guidelines 3, header actions). */
 .printAll {
   display: flex;
   flex-direction: column;
@@ -23,28 +10,9 @@
   gap: var(--space-1);
 }
 
+/* The printer button of the header: secondary with its icon. */
 .outline {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.outline:hover:not(:disabled) {
-  background: var(--color-brand-bg);
-}
-
-.outline:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  composes: button secondary from "../../components/Button.module.css";
 }
 
 .hint {

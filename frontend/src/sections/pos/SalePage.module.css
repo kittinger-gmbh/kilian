@@ -42,7 +42,7 @@
 }
 
 .scanLabel {
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
 .scanControls {
@@ -54,11 +54,11 @@
 .scanInput {
   box-sizing: border-box;
   flex: 1 1 14rem;
-  min-height: 3.5rem;
+  min-height: var(--control-lg);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-xl);
@@ -70,33 +70,14 @@
 }
 
 .tool {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-height: 3.5rem;
+  composes: button secondary from "../../components/Button.module.css";
+  min-height: var(--control-lg);
   padding: 0 var(--space-5);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  cursor: pointer;
 }
 
 .tool[aria-pressed="true"] {
   background: var(--color-brand-bg);
   font-weight: var(--weight-semibold);
-}
-
-.tool:focus-visible,
-.secondary:focus-visible,
-.pay:focus-visible,
-.discard:focus-visible,
-.inlineAction:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }
 
 .inlineAction {
@@ -126,21 +107,11 @@
 
 /* "Tag wieder öffnen" (primary, 56 px, guideline 3p). */
 .bannerAction {
-  min-height: 3.5rem;
+  composes: button primary from "../../components/Button.module.css";
+  min-height: var(--control-lg);
   margin-top: var(--space-3);
   padding: 0 var(--space-5);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-  font: inherit;
   font-size: var(--text-lg);
-  cursor: pointer;
-}
-
-.bannerAction:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }
 
 .empty {
@@ -210,55 +181,32 @@
   gap: var(--space-2);
 }
 
-.pay,
-.discard,
-.secondary {
-  box-sizing: border-box;
-  min-height: 3.5rem;
-  padding: 0 var(--space-5);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  font-size: var(--text-lg);
-  cursor: pointer;
-}
-
+/* The panel buttons: 56 px, "Rabatt auf Verkauf" too. */
 .pay {
+  composes: button primary from "../../components/Button.module.css";
   flex: 1 1 8rem;
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+  min-height: var(--control-lg);
+  padding: 0 var(--space-5);
+  font-size: var(--text-lg);
 }
 
 .secondary {
+  composes: button secondary from "../../components/Button.module.css";
   flex: 1 1 6rem;
-  min-height: 2.75rem;
-  font-size: var(--text-md);
+  padding: 0 var(--space-5);
 }
 
-/* "Rabatt auf Verkauf" is a primary target of section 3p: 56 px high, the rest of `.secondary` stays. */
 .saleDiscount {
-  min-height: 3.5rem;
+  min-height: var(--control-lg);
 }
 
 .discard {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-}
-
-.pay:disabled,
-.discard:disabled,
-.secondary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  composes: button danger from "../../components/Button.module.css";
+  min-height: var(--control-lg);
+  padding: 0 var(--space-5);
+  font-size: var(--text-lg);
 }
 
 .hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: visually-hidden from global;
 }

@@ -31,7 +31,6 @@
 
 /* Touch target of 44 px (guideline 3p: other targets) inside the table. */
 .reopen {
-  min-height: 2.75rem;
+  composes: button secondary from "../../components/Button.module.css";
   margin-top: var(--space-1);
-  padding: var(--space-2) var(--space-4);
 }

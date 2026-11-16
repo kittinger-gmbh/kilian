@@ -33,7 +33,7 @@ function contrast(a: [number, number, number], b: [number, number, number]) {
 }
 
 describe("vendor page colours", () => {
-  it("white on the filled green add button (and its hover) meets AA text contrast", () => {
+  it("white on the filled green confirm button (and its hover) meets AA text contrast", () => {
     const white = colour("color-on-brand");
     expect(contrast(white, colour("color-success"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(white, colour("color-success-hover"))).toBeGreaterThanOrEqual(4.5);
@@ -45,16 +45,32 @@ describe("vendor page colours", () => {
     expect(contrast(rust, colour("color-bg"))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("deactivate uses exactly the accent rust token, add uses the success token", () => {
+  it("deactivate uses exactly the accent rust token, add is a primary (accent) button", () => {
     expect(read("components/RowActionButton.module.css")).toMatch(
       /data-tone="accent"\]\s*\{\s*--tone: var\(--color-brand\);/,
     );
-    expect(read("components/ConfirmDialog.module.css")).toMatch(
-      /button\.accent\s*\{\s*border-color: var\(--color-brand\);\s*background: var\(--color-brand\);/,
-    );
     expect(read("components/ListToolbar.module.css")).toMatch(
-      /\.addButton\s*\{[^}]*background: var\(--color-success\);/,
+      /\.addButton\s*\{[^}]*composes:\s*button primary(?: iconOnly)? from "\.\/Button\.module\.css";/,
     );
+    expect(read("components/ListToolbar.module.css")).not.toMatch(/color-success/);
+    expect(read("components/Button.module.css")).toMatch(
+      /\.primary\s*\{[^}]*background: var\(--color-brand\);/,
+    );
+  });
+
+  it("the confirm button of a dialog is primary, filled red or filled green by its tone", () => {
+    const css = read("components/ConfirmDialog.module.css");
+    expect(css).toMatch(/\.accent\s*\{[^}]*composes:\s*button primary from/);
+    expect(css).toMatch(/\.danger\s*\{[^}]*composes:\s*button dangerFilled from/);
+    expect(css).toMatch(/\.success\s*\{[^}]*composes:\s*button successFilled from/);
+    expect(css).toMatch(/\.cancel\s*\{[^}]*composes:\s*button secondary from/);
+    const button = read("components/Button.module.css");
+    expect(button).toMatch(/\.successFilled\s*\{[^}]*background: var\(--color-success\);/);
+    expect(button).toMatch(/\.dangerFilled\s*\{[^}]*background: var\(--color-danger\);/);
+  });
+
+  it("the movement editor's finalize button is primary, not green", () => {
+    expect(read("sections/stock/MovementEditorPage.module.css")).not.toMatch(/color-success/);
   });
 });
 

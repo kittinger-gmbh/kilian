@@ -82,29 +82,9 @@
 
 /* Primary action: 56 px high (touch target of the sales screens). */
 .primary {
-  min-height: 3.5rem;
+  composes: button primary from "../../components/Button.module.css";
+  min-height: var(--control-lg);
   padding: 0 var(--space-6);
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-md);
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--color-brand-hover);
-}
-
-.primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.primary:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
 }
 
 .empty {

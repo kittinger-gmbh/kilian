@@ -225,7 +225,7 @@ export function DiscountDialog({
                 {t("common.cancel")}
               </button>
               {discount !== null && (
-                <button type="button" className={styles.danger} onClick={() => onApply(null)}>
+                <button type="button" className={formStyles.danger} onClick={() => onApply(null)}>
                   {t("pos.line.remove")}
                 </button>
               )}
