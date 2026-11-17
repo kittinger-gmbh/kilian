@@ -57,7 +57,7 @@
 
 .totalInput {
   box-sizing: border-box;
-  min-height: var(--control-lg);
+  min-height: var(--control-height);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
@@ -120,8 +120,7 @@
 
 .submit {
   composes: button primary from "../../components/Button.module.css";
-  min-width: var(--control-lg);
-  min-height: var(--control-lg);
+  min-width: var(--control-height);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }

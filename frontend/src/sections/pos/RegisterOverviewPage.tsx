@@ -126,22 +126,32 @@ function Overview({
   }, [registerName]);
 
   if (shown === null) {
-    return <ViewState kind="loading" />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (shown.status === "gone") {
-    return <ViewState kind="error" alert text={t("pos.overview.gone")} />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.overview.gone")} />
+      </div>
+    );
   }
   if (shown.status === "error") {
     return (
-      <ViewState
-        kind="error"
-        text={
-          shown.network
-            ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: shown.traceId ?? "-" })
-        }
-        onRetry={() => setAttempt((current) => current + 1)}
-      />
+      <div data-density="touch">
+        <ViewState
+          kind="error"
+          text={
+            shown.network
+              ? t("error.network.body")
+              : t("error.unexpected.body", { traceId: shown.traceId ?? "-" })
+          }
+          onRetry={() => setAttempt((current) => current + 1)}
+        />
+      </div>
     );
   }
 
@@ -157,6 +167,7 @@ function Overview({
   return (
     <section
       className={styles.page}
+      data-density="touch"
       aria-labelledby={headingId}
       aria-busy={answer?.key !== requestKey}
     >

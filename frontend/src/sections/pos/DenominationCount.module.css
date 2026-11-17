@@ -18,18 +18,17 @@
 
 .step {
   composes: button secondary from "../../components/Button.module.css";
-  min-width: var(--control-lg);
-  min-height: var(--control-lg);
+  min-width: var(--control-height);
   padding: 0;
   font-size: var(--text-xl);
 }
 
-/* The count is a field: Field.module.css values at 56 px. */
+/* The count is a field: Field.module.css values at the control height of the touch density (56 px). */
 .count {
   box-sizing: border-box;
   width: 100%;
-  min-width: var(--control-lg);
-  min-height: var(--control-lg);
+  min-width: var(--control-height);
+  min-height: var(--control-height);
   padding: 0 var(--space-2);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);

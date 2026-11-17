@@ -255,10 +255,18 @@ function SaleScreen({ registerId }: { registerId: string }) {
   }, [scan.clearMessage]);
 
   if (registerState.status === "loading") {
-    return <ViewState kind="loading" />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (register === null) {
-    return <ViewState kind="error" alert text={t("pos.sale.loadFailed")} />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.sale.loadFailed")} />
+      </div>
+    );
   }
 
   const totals = basketTotals(state);
@@ -294,7 +302,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
   };
 
   return (
-    <div className={styles.page} data-layout={wide ? "split" : "stacked"}>
+    <div className={styles.page} data-layout={wide ? "split" : "stacked"} data-density="touch">
       <h1 className={styles.title}>
         <CashRegisterIcon size={28} /> {register.name}
       </h1>

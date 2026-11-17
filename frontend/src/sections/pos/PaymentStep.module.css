@@ -22,7 +22,7 @@
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  min-height: var(--control-lg);
+  min-height: var(--control-height);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
@@ -44,11 +44,10 @@
   gap: var(--space-2);
 }
 
-/* Touch targets: 56 px (--control-lg) whatever the density of the page. */
+/* Touch targets: --control-height, 56 px on the touch density of the Kassa. */
 .quickButton {
   composes: button secondary from "../../components/Button.module.css";
-  min-width: var(--control-lg);
-  min-height: var(--control-lg);
+  min-width: var(--control-height);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }
@@ -60,16 +59,14 @@
 
 .back {
   composes: button secondary from "../../components/Button.module.css";
-  min-width: var(--control-lg);
-  min-height: var(--control-lg);
+  min-width: var(--control-height);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }
 
 .finalize {
   composes: button primary from "../../components/Button.module.css";
-  min-width: var(--control-lg);
-  min-height: var(--control-lg);
+  min-width: var(--control-height);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }

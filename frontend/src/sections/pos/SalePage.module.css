@@ -53,7 +53,7 @@
 .scanInput {
   box-sizing: border-box;
   flex: 1 1 14rem;
-  min-height: var(--control-lg);
+  min-height: var(--control-height);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
@@ -70,7 +70,6 @@
 
 .tool {
   composes: button secondary from "../../components/Button.module.css";
-  min-height: var(--control-lg);
   padding: 0 var(--space-5);
 }
 
@@ -107,7 +106,6 @@
 /* "Tag wieder öffnen" (primary, 56 px, guideline 3p). */
 .bannerAction {
   composes: button primary from "../../components/Button.module.css";
-  min-height: var(--control-lg);
   margin-top: var(--space-3);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
@@ -185,7 +183,6 @@
 .pay {
   composes: button primary from "../../components/Button.module.css";
   flex: 1 1 8rem;
-  min-height: var(--control-lg);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }
@@ -197,12 +194,11 @@
 }
 
 .saleDiscount {
-  min-height: var(--control-lg);
+  min-height: var(--control-height);
 }
 
 .discard {
   composes: button danger from "../../components/Button.module.css";
-  min-height: var(--control-lg);
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }

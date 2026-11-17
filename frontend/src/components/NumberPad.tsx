@@ -140,6 +140,7 @@ export function NumberPad({
     <dialog
       ref={dialogRef}
       className={styles.dialog}
+      data-density="touch"
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onCancel={(event) => {

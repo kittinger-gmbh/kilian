@@ -222,7 +222,7 @@ export function RegisterSelectionPage() {
   }
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
+    <section className={styles.page} aria-labelledby={headingId} data-density="touch">
       <h1 id={headingId} className={styles.title}>
         {t("pos.select.title")}
       </h1>

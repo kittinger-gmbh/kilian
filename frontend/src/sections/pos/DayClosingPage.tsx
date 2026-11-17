@@ -115,29 +115,43 @@ export function DayClosingPage() {
   }, [registerName]);
 
   if (answer === null) {
-    return <ViewState kind="loading" />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (answer.status === "gone") {
-    return <ViewState kind="error" alert text={t("pos.overview.gone")} />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.overview.gone")} />
+      </div>
+    );
   }
   if (answer.status === "error") {
     return (
-      <ViewState
-        kind="error"
-        text={
-          answer.network
-            ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: answer.traceId ?? "-" })
-        }
-        onRetry={() => setAttempt((current) => current + 1)}
-      />
+      <div data-density="touch">
+        <ViewState
+          kind="error"
+          text={
+            answer.network
+              ? t("error.network.body")
+              : t("error.unexpected.body", { traceId: answer.traceId ?? "-" })
+          }
+          onRetry={() => setAttempt((current) => current + 1)}
+        />
+      </div>
     );
   }
 
   const { overview } = answer;
   const day = overview.day;
   if (!day || day.status !== "open") {
-    return <ViewState kind="error" alert text={t("pos.refusal.noOpenDay")} />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.refusal.noOpenDay")} />
+      </div>
+    );
   }
   const figures = day.figures;
   const targetCents = Math.round(figures.expectedBalance * 100);
@@ -190,7 +204,7 @@ export function DayClosingPage() {
   };
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
+    <section className={styles.page} aria-labelledby={headingId} data-density="touch">
       <h1 id={headingId} className={styles.title}>
         {t("pos.closing.title", { date: germanDate(day.date) })}
       </h1>

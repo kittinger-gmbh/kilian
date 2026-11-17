@@ -93,7 +93,6 @@
 /* Primary action: 56 px high (touch target of the sales screens). */
 .primary {
   composes: button primary from "../../components/Button.module.css";
-  min-height: var(--control-lg);
   padding: 0 var(--space-6);
 }
 

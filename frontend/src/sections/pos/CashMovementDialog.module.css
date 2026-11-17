@@ -6,7 +6,7 @@
   justify-content: space-between;
   gap: var(--space-4);
   width: 100%;
-  min-height: 3.5rem;
+  min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
@@ -53,6 +53,6 @@
 }
 
 .save {
-  min-height: 3.5rem;
+  min-height: var(--control-height);
   min-width: 8rem;
 }

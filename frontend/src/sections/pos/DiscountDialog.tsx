@@ -165,6 +165,7 @@ export function DiscountDialog({
       <dialog
         ref={dialogRef}
         className={formStyles.dialog}
+        data-density="touch"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onCancel={(event) => {

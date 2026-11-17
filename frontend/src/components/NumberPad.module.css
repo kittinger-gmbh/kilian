@@ -43,11 +43,10 @@
   gap: var(--space-2);
 }
 
-/* Touch keys: 56 px (--control-lg) whatever the density of the page. */
+/* Touch keys: --control-height, 56 px on the touch density; the pad sets it itself, wherever it is mounted. */
 .key,
 .ok {
-  min-height: var(--control-lg);
-  min-width: var(--control-lg);
+  min-width: var(--control-height);
   padding: 0;
   font-size: var(--text-xl);
 }

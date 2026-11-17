@@ -126,11 +126,15 @@ export function TransactionDetailsPage() {
   const overviewPath = `/kassa/${encodeURIComponent(id)}/uebersicht`;
 
   if (state.status === "loading") {
-    return <ViewState kind="loading" />;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (state.status === "gone") {
     return (
-      <section className={styles.page}>
+      <section className={styles.page} data-density="touch">
         <BackLink fallback={overviewPath} />
         <ViewState kind="error" alert text={t("pos.details.gone")} />
       </section>
@@ -138,7 +142,7 @@ export function TransactionDetailsPage() {
   }
   if (state.status === "error") {
     return (
-      <section className={styles.page}>
+      <section className={styles.page} data-density="touch">
         <BackLink fallback={overviewPath} />
         <ViewState
           kind="error"
@@ -158,7 +162,7 @@ export function TransactionDetailsPage() {
   const { lines, taxTotals, discount } = transaction;
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
+    <section className={styles.page} aria-labelledby={headingId} data-density="touch">
       <BackLink fallback={overviewPath} />
       <h1 id={headingId} className={styles.title}>
         {title}
