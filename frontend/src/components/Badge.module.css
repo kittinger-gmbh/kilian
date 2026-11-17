@@ -1,0 +1,49 @@
+/* The single definition of the badge looks (kittinger.md 7.4). Every tone has a 1 px border so
+   that all badges have the same size. */
+.badge {
+  display: inline-block;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.neutral {
+  border-color: var(--color-border-control);
+  color: var(--color-text-muted);
+}
+
+.info {
+  border-color: var(--color-info-bg);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.success {
+  border-color: var(--color-success-bg);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.warning {
+  border-color: var(--color-warning-bg);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.danger {
+  border-color: var(--color-danger-bg);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+/* "Neu" after a scan: outline in the accent, no fill. */
+.accent {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+}

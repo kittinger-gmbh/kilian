@@ -113,6 +113,7 @@ export function CashMovementDialog({
       ref={dialogRef}
       role="alertdialog"
       className={formStyles.dialog}
+      data-density="touch"
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onCancel={(event) => {
@@ -236,6 +237,7 @@ function CashMovementForm({ titleId, registerId, kind, onClose, onSaved }: CashM
       <div className={formStyles.field}>
         <button
           type="button"
+          tabIndex={0}
           className={styles.amount}
           aria-describedby={errors.amount ? amountErrorId : undefined}
           onClick={() => setPadOpen(true)}
@@ -257,6 +259,7 @@ function CashMovementForm({ titleId, registerId, kind, onClose, onSaved }: CashM
             <button
               key={suggestion}
               type="button"
+              tabIndex={0}
               className={styles.suggestion}
               onClick={() => setReason(t(suggestion))}
             >
@@ -294,10 +297,15 @@ function CashMovementForm({ titleId, registerId, kind, onClose, onSaved }: CashM
       )}
 
       <div className={formStyles.actions}>
-        <button type="submit" className={`${formStyles.primary} ${styles.save}`} disabled={saving}>
+        <button
+          type="submit"
+          tabIndex={0}
+          className={`${formStyles.primary} ${styles.save}`}
+          disabled={saving}
+        >
           {t("pos.cash.save")}
         </button>
-        <button type="button" onClick={onClose}>
+        <button type="button" tabIndex={0} onClick={onClose}>
           {t("common.cancel")}
         </button>
       </div>

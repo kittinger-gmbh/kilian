@@ -5,6 +5,8 @@ import { formatDate, formatTime } from "./formatStamp";
 import type { Stamp } from "./HistoryList";
 import type { DetailsState } from "./useDetails";
 import styles from "./DetailsPage.module.css";
+import { Badge } from "./Badge";
+import { ViewState } from "./ViewState";
 
 export { styles as detailsStyles };
 
@@ -33,19 +35,18 @@ export function DetailsPlaceholder({
     <section className={styles.page}>
       <BackLink fallback={fallback} />
       <h1>{title}</h1>
-      {state.status === "loading" && <p>{t("loading")}</p>}
-      {state.status === "gone" && <p role="alert">{goneText}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
+      {state.status === "gone" && <ViewState kind="error" alert text={goneText} />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={onRetry}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={onRetry}
+        />
       )}
     </section>
   );
@@ -66,8 +67,7 @@ export function DetailsHeader({
   return (
     <div className={styles.titleRow}>
       <h1 id={headingId} className={styles.title}>
-        <span>{title}</span>{" "}
-        {!isActive && <span className={styles.badge}>{t("common.status.inactive")}</span>}
+        <span>{title}</span> {!isActive && <Badge>{t("common.status.inactive")}</Badge>}
       </h1>
       <div className={styles.actions}>{children}</div>
     </div>

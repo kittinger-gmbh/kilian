@@ -10,6 +10,8 @@ import { formatRate, germanDate } from "./posFormat";
 import { usePosApi } from "./usePosApi";
 import type { RegisterOverview, RegisterTransaction, TransactionKind } from "./types";
 import styles from "./RegisterOverviewPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
 
 /** Transactions per page (contract: paged 50, newest first). */
 const PAGE_SIZE = 50;
@@ -124,26 +126,31 @@ function Overview({
   }, [registerName]);
 
   if (shown === null) {
-    return <p>{t("loading")}</p>;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (shown.status === "gone") {
     return (
-      <p role="alert" className={styles.message}>
-        {t("pos.overview.gone")}
-      </p>
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.overview.gone")} />
+      </div>
     );
   }
   if (shown.status === "error") {
     return (
-      <div className={styles.message}>
-        <p>
-          {shown.network
-            ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: shown.traceId ?? "-" })}
-        </p>
-        <button type="button" onClick={() => setAttempt((current) => current + 1)}>
-          {t("error.retry")}
-        </button>
+      <div data-density="touch">
+        <ViewState
+          kind="error"
+          text={
+            shown.network
+              ? t("error.network.body")
+              : t("error.unexpected.body", { traceId: shown.traceId ?? "-" })
+          }
+          onRetry={() => setAttempt((current) => current + 1)}
+        />
       </div>
     );
   }
@@ -160,6 +167,7 @@ function Overview({
   return (
     <section
       className={styles.page}
+      data-density="touch"
       aria-labelledby={headingId}
       aria-busy={answer?.key !== requestKey}
     >
@@ -319,7 +327,7 @@ function TransactionRow({
         {transaction.cancelledBy !== null && (
           <>
             {" "}
-            <span className={tableStyles.badge}>{t("pos.tx.cancelled")}</span>
+            <Badge tone="danger">{t("pos.tx.cancelled")}</Badge>
           </>
         )}
       </td>

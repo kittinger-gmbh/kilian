@@ -27,7 +27,6 @@ import {
 import { useAuth } from "../../auth/authContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { PrinterIcon } from "../../components/Icons";
-import detailsStyles from "../../components/DetailsPage.module.css";
 import { formatDate } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
@@ -79,6 +78,8 @@ import { useAutosave } from "./useAutosave";
 import { useDecimalConfirm } from "./useDecimalConfirm";
 import { useMovement } from "./useMovement";
 import styles from "./MovementEditorPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
 
 const LIST = "/start/lagerbewegungen";
 /** The status bar sits above the sticky action bar. */
@@ -193,9 +194,7 @@ export function MovementEditorPage() {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p role="alert" className={styles.error}>
-          {t("stock.gone")}
-        </p>
+        <ViewState kind="error" alert text={t("stock.gone")} />
       </>
     );
   } else if (state.status === "ready" && state.movement.status === "finalized") {
@@ -205,16 +204,14 @@ export function MovementEditorPage() {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       </>
     );
   } else if (state.status === "loading" || lists.status === "loading") {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       </>
     );
   } else {
@@ -903,7 +900,7 @@ function MovementEditor({
         {draftId !== null && stamps && (
           <>
             {" "}
-            <span className={detailsStyles.badge}>{t("stock.status.draft")}</span>
+            <Badge tone="info">{t("stock.status.draft")}</Badge>
           </>
         )}
       </h1>
@@ -963,14 +960,14 @@ function MovementEditor({
         onPrintMessage={setMessage}
       />
 
-      <div className={styles.actionBar}>
+      <div className={styles.actionBar} data-sticky-bar="">
         <div role="status" className={styles.autosave} data-status={status}>
           {status === "saving" && t("stock.autosave.saving")}
           {status === "saved" && t("stock.autosave.saved")}
           {status === "error" && (
             <>
               <span>{t("stock.autosave.error")}</span>
-              <button type="button" className={styles.retry} onClick={autosave.retry}>
+              <button type="button" tabIndex={0} className={styles.retry} onClick={autosave.retry}>
                 {t("stock.autosave.retry")}
               </button>
             </>
@@ -981,6 +978,7 @@ function MovementEditor({
             {canPrintAll && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.printAll}
                 disabled={!anyEan}
                 aria-describedby={anyEan ? undefined : printHintId}
@@ -991,12 +989,18 @@ function MovementEditor({
               </button>
             )}
             {draftId !== null && (
-              <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
+              <button
+                type="button"
+                tabIndex={0}
+                className={styles.discard}
+                onClick={() => setDiscardOpen(true)}
+              >
                 {t("stock.action.discard")}
               </button>
             )}
             <button
               type="button"
+              tabIndex={0}
               className={styles.finalize}
               disabled={blocking.length > 0}
               aria-describedby={finalizeHint !== null ? finalizeHintId : undefined}

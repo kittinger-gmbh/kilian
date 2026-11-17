@@ -25,6 +25,7 @@ import { movementHistoryFormat } from "./movementHistory";
 import { movementRefName, type MovementNameSource } from "./movementName";
 import type { LocationRef, StockMovement, StockMovementLine } from "./types";
 import styles from "./MovementDetailsPage.module.css";
+import { Badge } from "../../components/Badge";
 
 const LIST = "/start/lagerbewegungen";
 
@@ -217,19 +218,18 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
       <div className={detailsStyles.titleRow}>
         <h1 id={headingId} className={detailsStyles.title}>
           <span>{movementTitle(movement)}</span>{" "}
-          <span className={detailsStyles.badge}>
-            {t(
-              movement.revertedBy?.status === "finalized"
-                ? "stock.status.reverted"
-                : "stock.status.finalized",
-            )}
-          </span>
+          {movement.revertedBy?.status === "finalized" ? (
+            <Badge tone="danger">{t("stock.status.reverted")}</Badge>
+          ) : (
+            <Badge tone="success">{t("stock.status.finalized")}</Badge>
+          )}
         </h1>
         <div className={detailsStyles.actions}>
           {canPrintAll && (
             <div className={styles.printAll}>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.outline}
                 disabled={!anyEan}
                 aria-describedby={anyEan ? undefined : printHintId}
@@ -246,7 +246,12 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
             </div>
           )}
           {canRevert && (
-            <button type="button" className={styles.storno} onClick={() => setConfirming(true)}>
+            <button
+              type="button"
+              tabIndex={0}
+              className={styles.storno}
+              onClick={() => setConfirming(true)}
+            >
               {t("stock.details.storno")}
             </button>
           )}

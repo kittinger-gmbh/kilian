@@ -12,6 +12,7 @@ import { germanDate } from "./posFormat";
 import type { RegisterOverview } from "./types";
 import { usePosApi } from "./usePosApi";
 import styles from "./DayClosingPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 type Mode = "total" | "denominations";
 
@@ -114,26 +115,31 @@ export function DayClosingPage() {
   }, [registerName]);
 
   if (answer === null) {
-    return <p>{t("loading")}</p>;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (answer.status === "gone") {
     return (
-      <p role="alert" className={styles.message}>
-        {t("pos.overview.gone")}
-      </p>
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.overview.gone")} />
+      </div>
     );
   }
   if (answer.status === "error") {
     return (
-      <div className={styles.message}>
-        <p>
-          {answer.network
-            ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: answer.traceId ?? "-" })}
-        </p>
-        <button type="button" onClick={() => setAttempt((current) => current + 1)}>
-          {t("error.retry")}
-        </button>
+      <div data-density="touch">
+        <ViewState
+          kind="error"
+          text={
+            answer.network
+              ? t("error.network.body")
+              : t("error.unexpected.body", { traceId: answer.traceId ?? "-" })
+          }
+          onRetry={() => setAttempt((current) => current + 1)}
+        />
       </div>
     );
   }
@@ -142,9 +148,9 @@ export function DayClosingPage() {
   const day = overview.day;
   if (!day || day.status !== "open") {
     return (
-      <p role="alert" className={styles.message}>
-        {t("pos.refusal.noOpenDay")}
-      </p>
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.refusal.noOpenDay")} />
+      </div>
     );
   }
   const figures = day.figures;
@@ -198,7 +204,7 @@ export function DayClosingPage() {
   };
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
+    <section className={styles.page} aria-labelledby={headingId} data-density="touch">
       <h1 id={headingId} className={styles.title}>
         {t("pos.closing.title", { date: germanDate(day.date) })}
       </h1>
@@ -260,6 +266,7 @@ export function DayClosingPage() {
 
       <div
         className={styles.bar}
+        data-sticky-bar=""
         role="group"
         aria-label={t("pos.closing.title", { date: germanDate(day.date) })}
       >
@@ -283,6 +290,7 @@ export function DayClosingPage() {
         )}
         <button
           type="button"
+          tabIndex={0}
           className={styles.submit}
           data-touch="primary"
           disabled={!equal || busy}

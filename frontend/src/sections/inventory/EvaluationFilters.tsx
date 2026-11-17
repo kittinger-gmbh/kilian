@@ -179,6 +179,7 @@ export function EvaluationFilterDisclosure({
     <div className={styles.disclosure}>
       <button
         type="button"
+        tabIndex={0}
         className={styles.toggle}
         aria-expanded={open}
         aria-controls={panelId}

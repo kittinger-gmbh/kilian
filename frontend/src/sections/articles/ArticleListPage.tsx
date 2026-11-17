@@ -1,3 +1,4 @@
+import { PackageIcon } from "../../components/Icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useResourceApi } from "../../api/useResourceApi";
@@ -33,6 +34,7 @@ import { Pagination } from "./Pagination";
 import { useArticleList } from "./useArticleList";
 import type { Article } from "./types";
 import styles from "./ArticleListPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 const NEW_ARTICLE = "/artikelverwaltung/artikel/neu";
 
@@ -151,7 +153,7 @@ export function ArticleListPage() {
   const noMatchesText = noMatches && (criteria.inactive || list.onlyInactiveMatch === false);
 
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={list.reset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={list.reset}>
       {t("articles.filter.reset")}
     </button>
   );
@@ -206,29 +208,30 @@ export function ArticleListPage() {
         extraButtons={!phone && showReset ? resetButton : undefined}
       />
       {error ? (
-        <div className={listStyles.error}>
-          <p>
-            {error.network
+        <ViewState
+          kind="error"
+          text={
+            error.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={list.retry}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })
+          }
+          onRetry={list.retry}
+        />
       ) : !ready ? (
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       ) : noArticles ? (
-        <>
-          <p>{t("articles.empty")}</p>
-          {canEdit && (
-            <p>
+        <ViewState
+          kind="empty"
+          icon={PackageIcon}
+          text={t("articles.empty")}
+          action={
+            canEdit ? (
               <Link to={NEW_ARTICLE} className={styles.link}>
                 {t("articles.empty.add")}
               </Link>
-            </p>
-          )}
-        </>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           <p role="status" className={tableStyles.visuallyHidden}>
@@ -281,6 +284,7 @@ export function ArticleListPage() {
               <p>{t("articles.onlyInactive")}</p>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.reset}
                 onClick={() => list.apply({ inactive: true })}
               >

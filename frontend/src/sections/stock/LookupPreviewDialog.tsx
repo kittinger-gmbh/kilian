@@ -5,6 +5,7 @@ import { formatQuantity } from "./formatQuantity";
 import { shortenForButton } from "./CreateArticlePrompt";
 import type { LookupArticle } from "./types";
 import styles from "./LookupPreviewDialog.module.css";
+import { Badge } from "../../components/Badge";
 
 export interface LookupPreviewDialogProps {
   open: boolean;
@@ -135,9 +136,7 @@ export function LookupPreviewDialog({
                       </td>
                       <td role="gridcell">
                         {article.name}
-                        {!article.isActive && (
-                          <span className={styles.badge}> {t("stock.badge.inactive")}</span>
-                        )}
+                        {!article.isActive && <Badge> {t("stock.badge.inactive")}</Badge>}
                       </td>
                       <td role="gridcell">{article.categoryDisplayName}</td>
                       <td role="gridcell">{article.eans.map(formatForDisplay).join(", ")}</td>
@@ -158,6 +157,7 @@ export function LookupPreviewDialog({
               <>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.outline}
                   onClick={() => onCreate({ name: input })}
                 >
@@ -165,6 +165,7 @@ export function LookupPreviewDialog({
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.outline}
                   onClick={() => onCreate({ manufacturerNumber: input })}
                 >
@@ -172,7 +173,7 @@ export function LookupPreviewDialog({
                 </button>
               </>
             )}
-            <button type="button" onClick={onCancel}>
+            <button type="button" tabIndex={0} className={styles.cancel} onClick={onCancel}>
               {t("common.cancel")}
             </button>
           </div>

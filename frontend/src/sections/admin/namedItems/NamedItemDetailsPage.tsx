@@ -30,6 +30,7 @@ import {
 import { useResourceApi } from "../../../api/useResourceApi";
 import type { NamedItem } from "./useNamedItems";
 import notes from "./NamedItems.module.css";
+import { Badge } from "../../../components/Badge";
 
 /** A single item as the details endpoint returns it. */
 export interface NamedItemDetails extends NamedItem {
@@ -168,7 +169,7 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
       {back}
       <DetailsHeader headingId={headingId} title={item.name} isActive={item.isActive}>
         {fixed ? (
-          <span className={styles.badge}>{text(config, "fixed.badge")}</span>
+          <Badge>{text(config, "fixed.badge")}</Badge>
         ) : (
           <>
             <RowActionButton

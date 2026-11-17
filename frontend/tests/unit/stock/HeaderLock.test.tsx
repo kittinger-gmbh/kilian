@@ -182,7 +182,7 @@ const lookupField = () =>
   screen.getByRole("textbox", {
     name: "Artikel suchen (EAN, Herstellerartikelnummer oder Name)",
   }) as HTMLInputElement;
-const isDisabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
+const isDisabled = (element: HTMLElement) => element.getAttribute("aria-disabled") === "true";
 /** The hint a field points to with `aria-describedby`. */
 const hintsOf = (element: HTMLElement) =>
   (element.getAttribute("aria-describedby") ?? "")

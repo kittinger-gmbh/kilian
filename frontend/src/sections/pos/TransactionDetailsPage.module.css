@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1rem;
+  gap: var(--space-4);
   /* Room for the fixed status bar. */
   padding-bottom: 6rem;
 }
@@ -20,7 +20,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-1) var(--space-3);
   margin: 0;
 }
 
@@ -29,7 +29,7 @@
   align-items: center;
   min-height: 2.75rem;
   color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -39,21 +39,18 @@
   text-decoration-thickness: 2px;
 }
 
-.message {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
 /* Term above value; the header of the record block, max width 48 rem (guideline 3a). */
 .fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem 2rem;
+  gap: var(--space-4) var(--space-8);
   width: 100%;
   max-width: 48rem;
   margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
 .fields > div {
@@ -64,8 +61,8 @@
 
 .fields dt {
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .fields dd {
@@ -78,10 +75,14 @@
 .totals {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem 2rem;
+  gap: var(--space-3) var(--space-8);
   width: 100%;
   max-width: 48rem;
   margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
 .totals > div {
@@ -92,8 +93,8 @@
 
 .totals dt {
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .totals dd {
@@ -102,8 +103,8 @@
 }
 
 .totals .sum dd {
-  font-size: 2.5rem;
-  font-weight: 600;
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-semibold);
   line-height: 1.2;
 }
 
@@ -112,8 +113,7 @@
 }
 
 .block h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.125rem;
+  margin: 0 0 var(--space-2);
 }
 
 .block table {
@@ -135,15 +135,7 @@
   }
 }
 
-/* The cancellation action of a sale: danger outline, touch height 44 px (guideline 3p, secondary action). */
+/* The cancellation action of a sale: a danger button (guideline 3p, secondary action). */
 .cancelAction {
-  min-height: 2.75rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--color-danger);
-  border-radius: 0.25rem;
-  background: transparent;
-  color: var(--color-danger);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  composes: button danger from "../../components/Button.module.css";
 }

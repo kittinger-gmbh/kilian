@@ -33,6 +33,8 @@ import type { EvaluationRow, EvaluationSummary, InventoryEvaluation } from "./ty
 import { useEvaluation } from "./useEvaluation";
 import { useInventoryRun } from "./useInventoryRun";
 import styles from "./InventoryEvaluationPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
 
 const DEBOUNCE_MS = 300;
 const EMPTY_DRAFTS: EvaluationDrafts = {
@@ -209,22 +211,21 @@ export function InventoryEvaluationPage() {
     return (
       <section className={listStyles.page}>
         <h1>{t("inventory.evaluation.title")}</h1>
-        <div className={listStyles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={reloadRun}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={reloadRun}
+        />
       </section>
     );
   }
 
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={onReset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={onReset}>
       {t("inventory.evaluation.filter.reset")}
     </button>
   );
@@ -261,21 +262,20 @@ export function InventoryEvaluationPage() {
         />
       )}
       {error ? (
-        <div className={listStyles.error}>
-          <p>
-            {error.network
+        <ViewState
+          kind="error"
+          text={
+            error.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })}
-          </p>
-          <div className={styles.errorActions}>
-            <button type="button" onClick={evaluation.reload}>
-              {t("error.retry")}
-            </button>
-            {criteria.page > 1 || filterCount > 0 || criteria.view !== "all" ? resetButton : null}
-          </div>
-        </div>
+              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })
+          }
+          onRetry={evaluation.reload}
+          action={
+            criteria.page > 1 || filterCount > 0 || criteria.view !== "all" ? resetButton : null
+          }
+        />
       ) : !data || !run ? (
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       ) : (
         <>
           <Summary data={data} />
@@ -437,7 +437,7 @@ function ValueCell({ label, pill, unitValue }: { label: string; pill: string; un
   return (
     <td className={`${tableStyles.numeric} ${tableStyles.hasAmount}`} data-label={label}>
       <span className={tableStyles.amountCell}>
-        <span className={tableStyles.badge}>{pill}</span>
+        <Badge>{pill}</Badge>
         <span className={tableStyles.amount}>{formatEuro(unitValue)}</span>
       </span>
     </td>
@@ -476,9 +476,7 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
               {row.article.name}
             </Link>
           </span>
-          {!row.article.isActive && (
-            <span className={tableStyles.badge}>{t("common.status.inactive")}</span>
-          )}
+          {!row.article.isActive && <Badge>{t("common.status.inactive")}</Badge>}
           {row.article.manufacturerNumber && (
             <span className={styles.muted}>{row.article.manufacturerNumber}</span>
           )}

@@ -64,12 +64,13 @@ export function NoMatchDialog({ kind, input, onAdvancedSearch, onCancel }: NoMat
         <button
           ref={primaryRef}
           type="button"
+          tabIndex={0}
           className={styles.primary}
           onClick={onAdvancedSearch}
         >
           {t("inventory.noMatch.advanced")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {t("common.cancel")}
         </button>
       </div>

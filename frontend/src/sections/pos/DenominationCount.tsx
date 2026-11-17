@@ -68,6 +68,7 @@ export function DenominationCount({ counts, onChange }: DenominationCountProps) 
             </label>
             <button
               type="button"
+              tabIndex={0}
               className={styles.step}
               data-touch="primary"
               aria-label={t("pos.closing.less", { denomination: label })}
@@ -100,6 +101,7 @@ export function DenominationCount({ counts, onChange }: DenominationCountProps) 
             />
             <button
               type="button"
+              tabIndex={0}
               className={styles.step}
               data-touch="primary"
               aria-label={t("pos.closing.more", { denomination: label })}

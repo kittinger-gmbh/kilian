@@ -163,6 +163,7 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
           <div className={styles.given}>
             <button
               type="button"
+              tabIndex={0}
               className={styles.givenButton}
               onClick={() => {
                 setPadValue("");
@@ -180,6 +181,7 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
               <button
                 key={cents}
                 type="button"
+                tabIndex={0}
                 className={styles.quickButton}
                 data-touch="primary"
                 aria-pressed={givenCents === cents}
@@ -205,11 +207,18 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
         </p>
       )}
       <div className={styles.actions}>
-        <button type="button" className={styles.back} data-touch="primary" onClick={onBack}>
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.back}
+          data-touch="primary"
+          onClick={onBack}
+        >
           {t("pos.pay.back")}
         </button>
         <button
           type="button"
+          tabIndex={0}
           className={styles.finalize}
           data-touch="primary"
           disabled={!canFinalize}

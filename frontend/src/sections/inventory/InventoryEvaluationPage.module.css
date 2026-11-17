@@ -2,7 +2,7 @@
 .summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 2rem;
+  gap: var(--space-3) var(--space-8);
 }
 
 .figure {
@@ -13,12 +13,12 @@
 
 .figureLabel {
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .figureValue {
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -34,8 +34,8 @@
 .muted {
   display: block;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
 .link {
@@ -44,39 +44,33 @@
   text-underline-offset: 0.2em;
 }
 
-.resetRow,
-.errorActions {
+.resetRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
-/* Outline button in the rust accent, 44 px high. */
 .reset {
-  min-height: 2.75rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--color-brand);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  cursor: pointer;
-}
-
-.reset:hover {
-  background: var(--color-brand-bg);
+  composes: button secondary from "../../components/Button.module.css";
 }
 
 /* Grouped valuations: the article row keeps its figures, one subordinate row per valuation follows in the same
    tbody. The article row loses its bottom line, so the group reads as one block; the sub-rows have a lighter
-   background than the zebra rows and muted text. The doubled class beats the zebra rule of ListTable. */
+   background than the zebra rows and muted text. The doubled class beats the zebra rule of ListTable, which
+   sets the same --row-bg. */
 tbody tr.subRow.subRow:nth-child(n) {
-  background: var(--color-bg);
+  --row-bg: var(--color-bg);
   color: var(--color-text-muted);
 }
 
+@media (min-width: 768px) and (hover: hover) {
+  tbody tr.subRow.subRow:nth-child(n):hover {
+    --row-bg: var(--color-brand-bg);
+  }
+}
+
 .subName {
-  padding-left: 1.5rem;
+  padding-left: var(--space-6);
   border-left: 3px solid var(--color-border);
 }
 
@@ -84,7 +78,7 @@ tbody tr.subRow.subRow:nth-child(n) {
    semibold body text. The sub-rows below list the valuations. */
 tbody tr.groupHead td.total {
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 @media (min-width: 768px) {
@@ -115,8 +109,8 @@ tbody tr.groupHead td.total {
   }
 
   tbody tr.subRow td {
-    padding-top: 0.25rem;
-    padding-bottom: 0.25rem;
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-1);
   }
 }
 
@@ -133,7 +127,7 @@ tbody tr.groupHead td.total {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 1.5rem;
+    gap: 0 var(--space-6);
     margin-bottom: 0;
     padding-top: 0;
     padding-bottom: 0;
@@ -151,10 +145,10 @@ tbody tr.groupHead td.total {
   }
 
   tbody tr.lastSubRow {
-    margin-bottom: 0.75rem;
-    padding-bottom: 0.25rem;
-    border-bottom-left-radius: 6px;
-    border-bottom-right-radius: 6px;
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-1);
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
   }
 
   /* The hidden text is the only content of the first cell; it takes no room and no flex gap, so wrapped lines keep the

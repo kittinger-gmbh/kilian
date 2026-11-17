@@ -145,12 +145,19 @@ export function ConfirmDialog({
             </p>
           )}
           <div className={styles.actions}>
-            <button ref={cancelRef} type="button" onClick={cancel}>
+            <button
+              ref={cancelRef}
+              type="button"
+              tabIndex={0}
+              className={styles.cancel}
+              onClick={cancel}
+            >
               {cancelLabel ?? t("common.cancel")}
             </button>
             <button
               type="button"
-              className={tone === "neutral" ? undefined : styles[tone]}
+              tabIndex={0}
+              className={tone === "neutral" ? styles.cancel : styles[tone]}
               disabled={busy}
               onClick={() => void confirm()}
             >

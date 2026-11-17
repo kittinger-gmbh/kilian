@@ -35,6 +35,7 @@ import { formatEuro } from "./formatEuro";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
+import { Badge } from "../../components/Badge";
 
 const LIST = "/artikelverwaltung/artikel";
 
@@ -242,13 +243,13 @@ export function ArticleDetailsPage() {
                     {ean.isMain && (
                       <>
                         {" "}
-                        <span className={styles.badge}>{t("articles.ean.main.badge")}</span>
+                        <Badge>{t("articles.ean.main.badge")}</Badge>
                       </>
                     )}
                     {ean.isCustom && (
                       <>
                         {" "}
-                        <span className={styles.badge}>{t("articles.ean.custom")}</span>
+                        <Badge>{t("articles.ean.custom")}</Badge>
                       </>
                     )}
                   </li>

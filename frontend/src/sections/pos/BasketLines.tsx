@@ -112,6 +112,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
               <div className={styles.controls}>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.step}
                   data-touch="primary"
                   aria-label={t("pos.line.lessLabel", { name: line.name })}
@@ -121,6 +122,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.count}
                   data-touch="primary"
                   aria-label={t("pos.line.countButton", {
@@ -133,6 +135,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.step}
                   data-touch="primary"
                   aria-label={t("pos.line.moreLabel", { name: line.name })}
@@ -142,6 +145,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.discountButton}
                   data-touch="primary"
                   aria-label={t("pos.line.discountLabel", { name: line.name })}
@@ -151,6 +155,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.remove}
                   aria-label={t("pos.line.removeLabel", { name: line.name })}
                   title={t("pos.line.remove")}

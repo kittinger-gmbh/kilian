@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1.5rem;
+  gap: var(--space-6);
   /* Room for the fixed status bar. */
   padding-bottom: 6rem;
 }
@@ -22,7 +22,7 @@
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 @media (min-width: 768px) {
@@ -36,24 +36,24 @@
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  composes: field from "../../components/Field.module.css";
+  margin-bottom: 0;
 }
 
 .field label,
 .label {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
+/* Element selectors cannot compose: the declarations of Field.module.css `.input`. */
 .field input,
 .field select {
   box-sizing: border-box;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
-  background: transparent;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
 }
@@ -66,7 +66,7 @@
 .inputRow {
   display: flex;
   align-items: stretch;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -77,30 +77,24 @@
   width: 0;
 }
 
-.hint,
-.error {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
 .hint {
-  color: var(--color-text-muted);
+  composes: hint from "../../components/Field.module.css";
 }
 
 .error {
-  color: var(--color-danger);
+  composes: error from "../../components/Field.module.css";
 }
 
 .radios {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: var(--space-2) var(--space-5);
 }
 
 .radio {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-height: 2.75rem;
   cursor: pointer;
 }
@@ -108,50 +102,30 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-}
-
-.submit,
-.reset {
-  min-height: 2.75rem;
-  padding: 0.5rem 1.25rem;
-  border-radius: 0.5rem;
-  font: inherit;
-  cursor: pointer;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
 }
 
 .submit {
-  border: 1px solid var(--color-brand);
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+  composes: button primary from "../../components/Button.module.css";
+  padding: 0 var(--space-5);
 }
 
-.submit:hover {
-  background: var(--color-brand-hover);
-}
-
-/* Outline button in the rust accent. */
 .reset {
-  border: 1px solid var(--color-brand);
-  background: transparent;
-  color: var(--color-brand);
-}
-
-.reset:hover {
-  background: var(--color-brand-bg);
+  composes: button secondary from "../../components/Button.module.css";
+  padding: 0 var(--space-5);
 }
 
 .result {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
   width: 100%;
 }
 
 .resultHeading {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
 }
 
 .resultHeading:focus {

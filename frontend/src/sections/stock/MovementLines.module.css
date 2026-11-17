@@ -3,16 +3,21 @@
   overflow-x: auto;
 }
 
+/* A table in a card (kittinger.md 7.6): surface, 1 px border, --radius-lg on the corner cells. */
 .table {
   width: 100%;
   min-width: 40rem;
-  border-collapse: collapse;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--color-surface);
   table-layout: fixed;
 }
 
 .table th,
 .table td {
-  padding: 0.625rem 0.75rem;
+  padding: 0.625rem var(--space-3);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
@@ -20,8 +25,25 @@
 }
 
 .table th {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--color-text-muted);
+}
+
+.table thead th {
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.table tbody :is(th, td) {
+  background: var(--row-bg, transparent);
+}
+
+.table > thead > tr:first-child > :first-child {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+}
+
+.table > thead > tr:first-child > :last-child {
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
 }
 
 .table th:first-child,
@@ -41,22 +63,39 @@
 .table th.actionsPrint,
 .table td.actionsPrint {
   width: 10.25rem;
-  padding-inline: 0.5rem;
+  padding-inline: var(--space-2);
 }
 
 .table th.actions,
 .table td.actions {
   width: 4.25rem;
-  padding-inline: 0.5rem;
+  padding-inline: var(--space-2);
 }
 
 .table tbody tr:nth-child(even) {
-  background: var(--color-row-alt);
+  --row-bg: var(--color-row-alt);
+}
+
+@media (hover: hover) {
+  .table tbody tr:hover {
+    --row-bg: var(--color-brand-bg);
+  }
+}
+
+.table > :last-child > tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+.table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+}
+
+.table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
 }
 
 .table tfoot td {
-  border-bottom: 0;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .numeric {
@@ -64,41 +103,26 @@
 }
 
 .hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: visually-hidden from global;
 }
 
 .name {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
-.badge {
-  display: inline-block;
-  margin-left: 0.5rem;
-  padding: 0 0.5rem;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 999px;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
+.badgeGap {
+  margin-left: var(--space-2);
 }
 
 .count {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  /* A focused count is not hidden behind the sticky action bar, which grows by the hint on phones (section 3h). */
-  scroll-margin-bottom: 12rem;
-  min-height: 2.75rem;
-  padding: 0 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
-  background: var(--color-bg);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -106,47 +130,37 @@
 }
 
 .count:disabled {
-  opacity: 0.7;
+  opacity: 0.5;
 }
 
 .count[aria-invalid="true"] {
   border-color: var(--color-danger);
 }
 
+/* A danger icon button; 44 px square even on touch-density pages. */
 .remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 1px solid var(--color-danger);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-danger);
-  cursor: pointer;
-}
-
-.remove:hover {
-  background: var(--color-danger-bg);
+  composes: button danger iconOnly from "../../components/Button.module.css";
+  width: var(--control-md);
+  min-height: var(--control-md);
+  height: var(--control-md);
 }
 
 .messages {
-  margin-top: 0.25rem;
+  margin-top: var(--space-1);
 }
 
 /** The visible hint of a delivery line without a main EAN (section 3h): muted, 0.875 rem. */
 .noEanHint {
-  margin: 0.25rem 0 0;
-  font-size: 0.875rem;
-  font-weight: 400;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   color: var(--color-text-muted);
 }
 
 .messages p,
 .empty p {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 .hint {
@@ -158,73 +172,78 @@
 }
 
 .empty {
-  padding: 1.5rem 0;
+  padding: var(--space-6) 0;
   color: var(--color-text-muted);
 }
 
 .empty .error {
-  margin-top: 0.5rem;
+  margin-top: var(--space-2);
 }
 
 .footer {
-  margin: 0.75rem 0 0;
-  font-weight: 600;
+  margin: var(--space-3) 0 0;
+  font-weight: var(--weight-semibold);
 }
 
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .card {
-  padding: 0.75rem;
+  padding: var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.cards > :nth-child(even) {
+  background: var(--color-row-alt);
 }
 
 .cardHead {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .cardTitle {
   min-width: 0;
-  padding-top: 0.5rem;
+  padding-top: var(--space-2);
   overflow-wrap: anywhere;
 }
 
 .cardCounts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .cardCount {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.875rem;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 
 .cardTotal {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   text-align: right;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 /* The marker of the field a correction line was entered in ("eingegeben"). */
 .entered {
   display: block;
   margin-top: 0.125rem;
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 
@@ -234,5 +253,5 @@
   flex: none;
   align-items: flex-start;
   justify-content: flex-end;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }

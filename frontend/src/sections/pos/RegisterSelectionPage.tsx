@@ -12,6 +12,7 @@ import { readLastRegister, writeLastRegister } from "./lastRegister";
 import { usePosApi } from "./usePosApi";
 import type { Register } from "./types";
 import styles from "./RegisterSelectionPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 /** `yyyy-MM-dd` as `dd.MM.yyyy`, read from the string so no time zone shifts the day. */
 function germanDay(isoDay: string): string {
@@ -148,30 +149,33 @@ export function RegisterSelectionPage() {
 
   let body;
   if (load === null) {
-    body = <p>{t("loading")}</p>;
+    body = <ViewState kind="loading" />;
   } else if (load.status === "error") {
     body = (
-      <div className={styles.error}>
-        <p>
-          {load.network
+      <ViewState
+        kind="error"
+        text={
+          load.network
             ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: load.traceId ?? "-" })}
-        </p>
-        <button type="button" onClick={() => setAttempt((current) => current + 1)}>
-          {t("error.retry")}
-        </button>
-      </div>
+            : t("error.unexpected.body", { traceId: load.traceId ?? "-" })
+        }
+        onRetry={() => setAttempt((current) => current + 1)}
+      />
     );
   } else if (active.length === 0) {
     body = (
-      <div className={styles.empty}>
-        <p>{t("pos.select.none")}</p>
-        {hasPermission("registers.manage") && (
-          <Link to="/admin/kassen" className={styles.link}>
-            {t("pos.select.manage")}
-          </Link>
-        )}
-      </div>
+      <ViewState
+        kind="empty"
+        icon={CashRegisterIcon}
+        text={t("pos.select.none")}
+        action={
+          hasPermission("registers.manage") ? (
+            <Link to="/admin/kassen" className={styles.link}>
+              {t("pos.select.manage")}
+            </Link>
+          ) : undefined
+        }
+      />
     );
   } else {
     body = (
@@ -183,6 +187,7 @@ export function RegisterSelectionPage() {
               <button
                 key={register.id}
                 type="button"
+                tabIndex={0}
                 ref={(element) => {
                   if (element) tiles.current.set(register.id, element);
                   else tiles.current.delete(register.id);
@@ -205,6 +210,7 @@ export function RegisterSelectionPage() {
         <div className={styles.actions}>
           <button
             type="button"
+            tabIndex={0}
             className={styles.primary}
             data-touch="primary"
             disabled={selected === null}
@@ -218,7 +224,7 @@ export function RegisterSelectionPage() {
   }
 
   return (
-    <section className={styles.page} aria-labelledby={headingId}>
+    <section className={styles.page} aria-labelledby={headingId} data-density="touch">
       <h1 id={headingId} className={styles.title}>
         {t("pos.select.title")}
       </h1>

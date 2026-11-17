@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 import { SessionExpiredError } from "../../api/client";
 import { useResourceApi } from "../../api/useResourceApi";
 import { FilterSelect } from "../../components/FilterControls";
-import { EyeIcon, PencilIcon } from "../../components/Icons";
+import { ArrowsLeftRightIcon, EyeIcon, PencilIcon, SearchIcon } from "../../components/Icons";
 import tableStyles from "../../components/ListTable.module.css";
 import rowStyles from "../../components/RowActionButton.module.css";
 import listStyles from "../../components/ListPage.module.css";
@@ -24,6 +24,7 @@ import {
 } from "./useMovementList";
 import type { LocationRef, MovementReason, StockMovementListItem, VendorRef } from "./types";
 import styles from "./MovementListPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 type Option = { id: string; name: string; isActive: boolean };
 
@@ -208,6 +209,7 @@ function PhoneFilters({
     <div className={styles.disclosure}>
       <button
         type="button"
+        tabIndex={0}
         className={styles.toggle}
         aria-expanded={open}
         aria-controls={panelId}
@@ -354,7 +356,7 @@ export function MovementListPage() {
 
   const filtered = hasFilters(criteria);
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={reset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={reset}>
       {t("stock.list.filter.reset")}
     </button>
   );
@@ -362,19 +364,18 @@ export function MovementListPage() {
   let body: ReactNode;
   if (load.status === "error") {
     body = (
-      <div className={styles.error}>
-        <p>
-          {load.network
+      <ViewState
+        kind="error"
+        text={
+          load.network
             ? t("error.network.body")
-            : t("error.unexpected.body", { traceId: load.traceId ?? "-" })}
-        </p>
-        <button type="button" onClick={retry}>
-          {t("error.retry")}
-        </button>
-      </div>
+            : t("error.unexpected.body", { traceId: load.traceId ?? "-" })
+        }
+        onRetry={retry}
+      />
     );
   } else if (load.status === "loading") {
-    body = <p>{t("loading")}</p>;
+    body = <ViewState kind="loading" />;
   } else {
     const { data } = load;
     const { finalized } = data;
@@ -388,16 +389,20 @@ export function MovementListPage() {
       <>
         {nothing ? (
           filtered ? (
-            <p>{t("stock.list.noMatches")}</p>
+            <ViewState kind="noMatch" icon={SearchIcon} text={t("stock.list.noMatches")} />
           ) : (
-            <div className={styles.state}>
-              <p>{t("stock.list.empty")}</p>
-              <p className={styles.links}>
-                <Link to="/start/lieferung">{t("nav.start.delivery")}</Link>
-                <Link to="/start/umlagern">{t("nav.start.transfer")}</Link>
-                <Link to="/start/korrektur">{t("nav.start.correction")}</Link>
-              </p>
-            </div>
+            <ViewState
+              kind="empty"
+              icon={ArrowsLeftRightIcon}
+              text={t("stock.list.empty")}
+              action={
+                <span className={styles.links}>
+                  <Link to="/start/lieferung">{t("nav.start.delivery")}</Link>
+                  <Link to="/start/umlagern">{t("nav.start.transfer")}</Link>
+                  <Link to="/start/korrektur">{t("nav.start.correction")}</Link>
+                </span>
+              }
+            />
           )
         ) : null}
         {data.open.length > 0 && (

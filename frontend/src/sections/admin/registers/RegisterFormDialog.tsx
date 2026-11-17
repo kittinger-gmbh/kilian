@@ -5,6 +5,7 @@ import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel, type AccountKind } from "../proceedsAccounts/accountNumber";
 import type { RegisterWriteResult } from "./useRegisters";
+import { ViewState } from "../../../components/ViewState";
 
 /** The values the form submits (names trimmed by the form). */
 export interface RegisterFormValues {
@@ -297,14 +298,12 @@ function EditRegister({
           {t("registers.form.editTitle")}
         </h2>
         {loadFailed ? (
-          <p role="alert" className={styles.error}>
-            {t("error.network.body")}
-          </p>
+          <ViewState kind="error" alert text={t("error.network.body")} />
         ) : (
-          <p>{t("loading")}</p>
+          <ViewState kind="loading" />
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={onClose}>
+          <button type="button" tabIndex={0} onClick={onClose}>
             {t("common.cancel")}
           </button>
         </div>
@@ -578,10 +577,10 @@ function RegisterForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "registers.form.saving" : "registers.form.save")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {t("common.cancel")}
         </button>
       </div>

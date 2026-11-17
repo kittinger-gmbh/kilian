@@ -292,10 +292,10 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
         </div>
       </div>
       <div className={styles.actions}>
-        <button type="submit" className={styles.submit}>
+        <button type="submit" tabIndex={0} className={styles.submit}>
           {t("articles.search.submit")}
         </button>
-        <button type="button" className={styles.reset} onClick={search.reset}>
+        <button type="button" tabIndex={0} className={styles.reset} onClick={search.reset}>
           {t("articles.search.reset")}
         </button>
       </div>

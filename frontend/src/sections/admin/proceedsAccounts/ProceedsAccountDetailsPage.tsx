@@ -27,6 +27,7 @@ import {
 } from "./ProceedsAccountFormDialog";
 import { proceedsAccountHistoryFormat } from "./proceedsAccountHistory";
 import type { AccountDetailsDto } from "./types";
+import { Badge } from "../../../components/Badge";
 
 type Dto = AccountDetailsDto;
 
@@ -196,7 +197,7 @@ export default function ProceedsAccountDetailsPage() {
                 {!rate.isActive && (
                   <>
                     {" "}
-                    <span className={styles.badge}>{t("common.status.inactive")}</span>
+                    <Badge>{t("common.status.inactive")}</Badge>
                   </>
                 )}
               </>

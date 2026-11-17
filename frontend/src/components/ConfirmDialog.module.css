@@ -1,20 +1,20 @@
 .dialog {
   box-sizing: border-box;
   width: min(28rem, calc(100vw - 2rem));
-  padding: 1.25rem;
+  padding: var(--space-5);
   border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  background: var(--color-bg);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   color: var(--color-text);
+  box-shadow: var(--shadow-3);
 }
 
 .dialog::backdrop {
-  background: rgb(46 29 20 / 0.4);
+  background: var(--color-overlay);
 }
 
 .title {
-  margin: 0 0 1rem;
-  font-size: 1.25rem;
+  margin: 0 0 var(--space-4);
 }
 
 .body {
@@ -22,42 +22,31 @@
 }
 
 .error {
-  margin: 1rem 0 0;
-  font-size: 0.875rem;
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
   color: var(--color-danger);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
-.actions button {
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--color-brand);
-  border-radius: 0.25rem;
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  cursor: pointer;
+.cancel {
+  composes: button secondary from "./Button.module.css";
 }
 
-.actions button.danger {
-  border-color: var(--color-danger);
-  background: var(--color-danger);
-  color: var(--color-on-brand);
+/* The confirm button: accent is primary, delete and discard are filled red, reactivate filled green. */
+.accent {
+  composes: button primary from "./Button.module.css";
 }
 
-.actions button.accent {
-  border-color: var(--color-brand);
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+.danger {
+  composes: button dangerFilled from "./Button.module.css";
 }
 
-.actions button.success {
-  border-color: var(--color-success);
-  background: var(--color-success);
-  color: var(--color-on-brand);
+.success {
+  composes: button successFilled from "./Button.module.css";
 }

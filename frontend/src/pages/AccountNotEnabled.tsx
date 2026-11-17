@@ -13,6 +13,7 @@ export function AccountNotEnabled() {
       <ErrorVersion />
       <button
         type="button"
+        tabIndex={0}
         className={`${styles.link} ${styles.button}`}
         onClick={() => void client.logoutRedirect({ account })}
       >

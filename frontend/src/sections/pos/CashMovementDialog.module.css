@@ -4,13 +4,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-4);
   width: 100%;
-  min-height: 3.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
-  background: transparent;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -18,36 +18,41 @@
 }
 
 .amountValue {
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
 .suggestions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .suggestion {
-  min-height: 2.75rem;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
-  background: transparent;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
   cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.suggestion:hover:not(:disabled) {
+  background: var(--color-row-alt);
 }
 
 .reason {
-  min-height: 3rem;
+  min-height: var(--control-height);
   box-sizing: border-box;
   width: 100%;
 }
 
 .save {
-  min-height: 3.5rem;
+  min-height: var(--control-height);
   min-width: 8rem;
 }

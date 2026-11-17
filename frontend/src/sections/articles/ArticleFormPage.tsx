@@ -26,6 +26,7 @@ import { readArticle } from "./readArticle";
 import { suggest } from "./priceSuggestion";
 import type { ArticleDetails, ArticleInput } from "./types";
 import styles from "./ArticleFormPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 const LIST = "/artikelverwaltung/artikel";
 /** Where a delivery returns to after an article was created from it (research R10). */
@@ -354,9 +355,7 @@ function CreateArticle() {
     <section className={styles.page}>
       <h1>{t("articles.new.title")}</h1>
       {lists.status === "error" ? (
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       ) : (
         <ArticleForm
           vendors={lists.status === "ready" ? lists.vendors : []}
@@ -459,9 +458,7 @@ function EditArticle({ id }: { id: string }) {
       <BackLink fallback={detailsPath} />
       <h1>{t("articles.edit.title", { name: article.name })}</h1>
       {lists.status === "error" ? (
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       ) : (
         <ArticleForm
           key={state.status === "ready" ? state.details.etag : ""}
@@ -856,6 +853,7 @@ function ArticleForm({
             {sellingText !== suggestedText && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.textButton}
                 onClick={() => update({ sellingTouched: true, sellingText: suggestedText ?? "" })}
               >
@@ -912,10 +910,10 @@ function ArticleForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "articles.form.saving" : "articles.form.save")}
         </button>
-        <button type="button" onClick={cancel}>
+        <button type="button" tabIndex={0} onClick={cancel}>
           {t("articles.form.cancel")}
         </button>
       </div>

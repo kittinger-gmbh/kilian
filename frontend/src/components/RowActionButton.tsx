@@ -37,6 +37,7 @@ export function RowActionButton({
       <button
         ref={buttonRef}
         type="button"
+        tabIndex={0}
         className={styles.button}
         data-tone={tone}
         aria-label={label}

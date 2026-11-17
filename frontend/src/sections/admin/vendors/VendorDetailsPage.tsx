@@ -15,6 +15,8 @@ import { vendorHistoryFormat } from "./vendorHistory";
 import { useVendorApi, type UpdateResult, type VendorDetails } from "./useVendors";
 import { formatCalculationFactor } from "./calculationFactor";
 import styles from "../../../components/DetailsPage.module.css";
+import { ViewState } from "../../../components/ViewState";
+import { Badge } from "../../../components/Badge";
 
 type State =
   | { status: "loading" }
@@ -138,7 +140,7 @@ export default function VendorDetailsPage() {
       <section className={styles.page}>
         {back}
         <h1>{t("vendors.details.title")}</h1>
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       </section>
     );
   }
@@ -148,7 +150,7 @@ export default function VendorDetailsPage() {
       <section className={styles.page}>
         {back}
         <h1>{t("vendors.details.title")}</h1>
-        <p role="alert">{t("vendors.details.gone")}</p>
+        <ViewState kind="error" alert text={t("vendors.details.gone")} />
       </section>
     );
   }
@@ -158,16 +160,15 @@ export default function VendorDetailsPage() {
       <section className={styles.page}>
         {back}
         <h1>{t("vendors.details.title")}</h1>
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       </section>
     );
   }
@@ -179,7 +180,7 @@ export default function VendorDetailsPage() {
       <div className={styles.titleRow}>
         <h1 id={headingId} className={styles.title}>
           <span>{vendor.name}</span>{" "}
-          {!vendor.isActive && <span className={styles.badge}>{t("vendors.status.inactive")}</span>}
+          {!vendor.isActive && <Badge>{t("vendors.status.inactive")}</Badge>}
         </h1>
         <div className={styles.actions}>
           <RowActionButton

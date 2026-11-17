@@ -25,6 +25,7 @@ export function SortButton({ column, state, onChange, compact = false }: SortBut
   return (
     <button
       type="button"
+      tabIndex={0}
       className={compact ? `${styles.button} ${styles.compact}` : styles.button}
       data-state={state}
       aria-label={label}

@@ -5,6 +5,7 @@ import { t } from "../../../i18n/de";
 import { formatEuro } from "../../articles/formatEuro";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import type { RegisterDto } from "./types";
+import { Badge } from "../../../components/Badge";
 
 /**
  * One semantic table; below 768 px the same markup is laid out as stacked cards via CSS.
@@ -47,9 +48,7 @@ export function RegisterList({
                   {register.name}
                 </Link>
               </span>
-              {!register.isActive && (
-                <span className={styles.badge}>{t("registers.status.inactive")}</span>
-              )}
+              {!register.isActive && <Badge>{t("registers.status.inactive")}</Badge>}
             </th>
             <td className={styles.labelled} data-label={t("registers.col.location")}>
               <span className={styles.nameText}>{register.location.name}</span>

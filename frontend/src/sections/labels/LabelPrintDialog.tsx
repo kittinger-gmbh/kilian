@@ -8,6 +8,7 @@ import { formatLabelPrice } from "./formatLabelPrice";
 import { labelFailureText, labelNetworkErrorText, labelUnknownText } from "./labelTexts";
 import { useLabelPrint } from "./useLabelPrint";
 import styles from "./LabelPrintDialog.module.css";
+import { ViewState } from "../../components/ViewState";
 
 /** The most labels one print request may carry (FR-015, contract "Quantity dialog"). */
 const MAX_LABELS = 50;
@@ -178,12 +179,8 @@ export function LabelPrintDialog({
       </h2>
       <form noValidate onSubmit={(event) => void confirm(event)}>
         <div className={styles.body}>
-          {!article && !loadFailed && <p className={styles.muted}>{t("loading")}</p>}
-          {loadFailed && (
-            <p role="alert" className={styles.error}>
-              {t("labels.dialog.loadFailed")}
-            </p>
-          )}
+          {!article && !loadFailed && <ViewState kind="loading" />}
+          {loadFailed && <ViewState kind="error" alert text={t("labels.dialog.loadFailed")} />}
           {article && (
             <>
               <p className={styles.name}>
@@ -237,10 +234,10 @@ export function LabelPrintDialog({
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={cancel}>
+          <button type="button" tabIndex={0} onClick={cancel}>
             {t("labels.cancel")}
           </button>
-          <button type="submit" className={styles.primary} disabled={!canPrint}>
+          <button type="submit" tabIndex={0} className={styles.primary} disabled={!canPrint}>
             {busy ? t("labels.printing") : t("labels.print")}
           </button>
         </div>

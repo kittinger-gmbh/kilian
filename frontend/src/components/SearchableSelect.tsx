@@ -27,14 +27,14 @@ export interface SelectGroup {
 }
 
 export interface SearchableSelectProps {
-  /** Id of the button (a visible `<label htmlFor>` can point to it). */
+  /** Id of the combobox element (a visible `<label htmlFor>` can point to it). */
   id?: string;
   /** Plain-text name of the control; it is the accessible name unless `labelledBy` names a visible label. */
   label: string;
-  /** Id of a visible label element; the button is named by it plus the current choice. */
+  /** Id of a visible label element; the combobox is named by it plus the current choice. */
   labelledBy?: string;
   describedBy?: string;
-  /** Marks the button `aria-invalid` (a red border); forms set it for a field with an error. */
+  /** Marks the combobox `aria-invalid` (a red border); forms set it for a field with an error. */
   invalid?: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -72,9 +72,11 @@ const labelOf = (option: SelectOption) =>
 
 /**
  * A drop-down with a search box at the top that filters the options (case-insensitive substring).
- * A select-only combobox button (`aria-haspopup="listbox"`) opens a popup with a text field and a listbox
- * (WAI-ARIA APG: arrows, Home/End with an empty search, Enter, Escape returns focus to the button,
- * typing on the button starts a search). The popup is positioned fixed and kept inside the viewport.
+ * A select-only combobox (`aria-haspopup="listbox"`) opens a popup with a text field and a listbox
+ * (WAI-ARIA APG: arrows, Home/End with an empty search, Enter, Escape returns focus to the combobox,
+ * typing on it starts a search). The trigger is a `div` with `tabindex="0"`, not a `<button>`: Safari
+ * leaves native buttons out of the Tab order by default. Because a `<label for>` cannot focus a `div`,
+ * a click on the label named by `labelledBy` is forwarded to the trigger. The popup is positioned fixed and kept inside the viewport.
  */
 export function SearchableSelect({
   id,
@@ -98,7 +100,7 @@ export function SearchableSelect({
   const hiddenLabelId = `${uid}-label`;
   const valueId = `${uid}-value`;
   const rootRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -232,7 +234,18 @@ export function SearchableSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, active]);
 
-  const onButtonKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+  // `<label for>` only focuses labelable elements; forward a click on the visible label to the combobox.
+  useEffect(() => {
+    if (labelledBy === undefined || disabled) return;
+    const labelElement = document.getElementById(labelledBy);
+    if (!labelElement) return;
+    const onLabelClick = () => buttonRef.current?.focus();
+    labelElement.addEventListener("click", onLabelClick);
+    return () => labelElement.removeEventListener("click", onLabelClick);
+  }, [labelledBy, disabled]);
+
+  const onButtonKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
     if (
       event.key === "ArrowDown" ||
       event.key === "ArrowUp" ||
@@ -338,11 +351,13 @@ export function SearchableSelect({
           {label}
         </span>
       )}
-      <button
+      {/* A disabled combobox is left out of the Tab order on purpose (no tabindex, aria-disabled). */}
+      {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+      <div
         ref={buttonRef}
         id={buttonId}
-        type="button"
         role="combobox"
+        tabIndex={disabled ? undefined : 0}
         className={styles.button}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -350,15 +365,19 @@ export function SearchableSelect({
         aria-labelledby={`${labelId} ${valueId}`}
         aria-describedby={describedBy}
         aria-invalid={invalid ? true : undefined}
-        disabled={disabled}
-        onClick={() => (open ? close(false) : openPopup(""))}
+        aria-disabled={disabled ? true : undefined}
+        onClick={() => {
+          if (disabled) return;
+          if (open) close(false);
+          else openPopup("");
+        }}
         onKeyDown={onButtonKeyDown}
       >
         <span id={valueId} className={styles.value}>
           {selectedText}
         </span>
         <ChevronDownIcon size={18} />
-      </button>
+      </div>
       {open && (
         <div ref={popupRef} className={styles.popup} style={placement?.style}>
           <input

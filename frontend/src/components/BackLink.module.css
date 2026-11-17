@@ -6,7 +6,7 @@
   gap: 0.375rem;
   min-height: 2.75rem;
   color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

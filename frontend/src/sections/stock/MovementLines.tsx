@@ -29,6 +29,7 @@ import {
 } from "./movementDocument";
 import type { MovementType } from "./types";
 import styles from "./MovementLines.module.css";
+import { Badge } from "../../components/Badge";
 
 export interface MovementLinesProps {
   state: EditorState;
@@ -370,6 +371,7 @@ export function MovementLines(props: MovementLinesProps) {
   const removeButton = (line: EditorLine) => (
     <button
       type="button"
+      tabIndex={0}
       className={styles.remove}
       aria-label={t("stock.lines.remove", { name: line.articleName })}
       title={t("stock.lines.remove", { name: line.articleName })}
@@ -383,7 +385,7 @@ export function MovementLines(props: MovementLinesProps) {
     <>
       <span className={styles.name}>{line.articleName}</span>
       {line.article && !line.article.isActive && (
-        <span className={styles.badge}>{t("stock.badge.inactive")}</span>
+        <Badge className={styles.badgeGap}>{t("stock.badge.inactive")}</Badge>
       )}
     </>
   );

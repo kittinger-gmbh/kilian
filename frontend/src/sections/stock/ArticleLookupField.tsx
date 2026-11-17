@@ -222,6 +222,7 @@ export function ArticleLookupField({
         )}
         <button
           type="button"
+          tabIndex={0}
           className={styles.button}
           disabled={disabled || busy}
           aria-busy={busy || undefined}

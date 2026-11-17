@@ -6,6 +6,7 @@ import { formatCalendarDate } from "./inventoryTexts";
 import { refusalText, todayIso, type RunInput, type RunWriteResult } from "./runApi";
 import type { InventoryRunDetails } from "./types";
 import type { LocationOption } from "./useInventoryRuns";
+import { ViewState } from "../../components/ViewState";
 
 export interface InventoryRunDialogProps {
   open: boolean;
@@ -183,10 +184,10 @@ function EditRun({ runId, loadRun, locations, onClose, onSubmit }: EditRunProps)
   }, [loadRun, runId, loaded.version]);
 
   if (failed) {
-    return <p className={styles.error}>{t("inventory.loadFailed")}</p>;
+    return <ViewState kind="error" text={t("inventory.loadFailed")} />;
   }
   if (!loaded.run) {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   const run = loaded.run;
   return (
@@ -366,7 +367,7 @@ function RunForm({
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={onClose}>
+          <button type="button" tabIndex={0} onClick={onClose}>
             {t("common.cancel")}
           </button>
         </div>
@@ -419,12 +420,12 @@ function RunForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {saving
             ? t("inventory.dialog.saving")
             : t(mode === "add" ? "inventory.dialog.add" : "inventory.dialog.save")}
         </button>
-        <button type="button" onClick={onClose}>
+        <button type="button" tabIndex={0} onClick={onClose}>
           {t("common.cancel")}
         </button>
       </div>

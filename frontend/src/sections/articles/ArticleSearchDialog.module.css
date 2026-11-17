@@ -4,34 +4,70 @@
   width: min(64rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   overflow: auto;
-  padding: 1.25rem;
+  padding: var(--space-5);
   border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  background: var(--color-bg);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   color: var(--color-text);
+  box-shadow: var(--shadow-3);
 }
 
 .dialog::backdrop {
-  background: rgb(46 29 20 / 0.4);
+  background: var(--color-overlay);
 }
 
 .title {
-  margin: 0 0 1rem;
-  font-size: 1.25rem;
+  margin: 0 0 var(--space-4);
 }
 
 .actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 1.25rem;
+  margin-top: var(--space-5);
 }
 
+/* Buttons through an element selector cannot compose Button.module.css: these are its declarations
+   (secondary, and primary for `.primary`). */
 .actions button {
-  padding: 0.5rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-brand);
-  border-radius: 0.25rem;
-  background: transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: var(--color-brand);
   font: inherit;
+  font-weight: var(--weight-medium);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--color-brand-bg);
+}
+
+.actions button.primary {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.actions button.primary:hover:not(:disabled) {
+  border-color: var(--color-brand-hover);
+  background: var(--color-brand-hover);
+}
+
+.actions button.primary:active:not(:disabled) {
+  border-color: var(--color-brand-active);
+  background: var(--color-brand-active);
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

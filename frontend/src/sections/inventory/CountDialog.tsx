@@ -8,6 +8,7 @@ import { useDecimalConfirm } from "../stock/useDecimalConfirm";
 import { playError, playSuccess } from "./feedbackTones";
 import countStyles from "./CountDialog.module.css";
 import type { InventoryArticle } from "./types";
+import { Badge } from "../../components/Badge";
 
 /** What the count dialog saves: the quantity, the valuation of the entry and "Bewertung merken". */
 export interface CountInput {
@@ -248,7 +249,7 @@ export function CountDialog({
           {!article.isActive && (
             <>
               {" "}
-              <span className={countStyles.badge}>{t("inventory.count.deactivated")}</span>
+              <Badge>{t("inventory.count.deactivated")}</Badge>
             </>
           )}
         </h2>
@@ -339,10 +340,10 @@ export function CountDialog({
             </p>
           )}
           <div className={styles.actions}>
-            <button type="submit" className={styles.primary} disabled={saving}>
+            <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
               {saving ? t("inventory.dialog.saving") : t("inventory.count.save")}
             </button>
-            <button type="button" onClick={onCancel}>
+            <button type="button" tabIndex={0} onClick={onCancel}>
               {t("common.cancel")}
             </button>
           </div>

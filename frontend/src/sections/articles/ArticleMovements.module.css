@@ -1,5 +1,5 @@
 .status {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--color-text-muted);
 }
 
@@ -24,18 +24,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
-  margin-top: 0.5rem;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
 }
 
 .moreButton {
-  min-height: 2.75rem;
-  padding: 0.5rem 0;
+  min-height: var(--control-height);
+  padding: var(--space-2) 0;
   border: 0;
   background: transparent;
   color: var(--color-brand);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-underline-offset: 0.2em;
   cursor: pointer;
@@ -48,5 +48,5 @@
 
 .moreButton:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.5;
 }

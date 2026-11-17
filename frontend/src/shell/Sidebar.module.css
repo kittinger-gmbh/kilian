@@ -5,8 +5,8 @@
   box-sizing: border-box;
   flex: none;
   width: 16rem;
-  padding: 1rem;
-  background: var(--color-surface-sidebar);
+  padding: var(--space-4);
+  background: var(--color-surface-sunken);
   border-right: 1px solid var(--color-border);
   color: var(--color-text);
 }

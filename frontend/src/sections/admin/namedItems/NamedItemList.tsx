@@ -5,6 +5,7 @@ import styles from "../../../components/ListTable.module.css";
 import notes from "./NamedItems.module.css";
 import { directionText, fixedNote, text, type NamedItemConfig } from "./namedItemConfig";
 import type { NamedItem } from "./useNamedItems";
+import { Badge } from "../../../components/Badge";
 
 interface NamedItemListProps {
   config: NamedItemConfig;
@@ -46,10 +47,8 @@ export function NamedItemList({ config, items, renderActions }: NamedItemListPro
                     {item.name}
                   </Link>
                 </span>
-                {!item.isActive && (
-                  <span className={styles.badge}>{t("common.status.inactive")}</span>
-                )}
-                {fixed && <span className={styles.badge}>{text(config, "fixed.badge")}</span>}
+                {!item.isActive && <Badge>{t("common.status.inactive")}</Badge>}
+                {fixed && <Badge>{text(config, "fixed.badge")}</Badge>}
                 {fixed && <span className={notes.note}>{fixedNote()}</span>}
               </th>
               {config.correctionDirection && (

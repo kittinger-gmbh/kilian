@@ -1,20 +1,31 @@
+/* A neutral outline icon button: its own square shape; radius, border colour, hover and disabled
+   follow Button.module.css. The sorted column takes the accent border and tint. */
 .button {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--control-md);
+  height: var(--control-md);
   padding: 0;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 0.5rem;
-  background: transparent;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: var(--color-text-muted);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background: var(--color-row-alt);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* The active column: accent colour plus the arrow shape; colour is never the only cue. */
@@ -29,5 +40,5 @@
 .compact {
   width: 2rem;
   height: 2rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md);
 }

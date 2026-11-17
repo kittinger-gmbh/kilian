@@ -6,6 +6,7 @@ import { t } from "../../../i18n/de";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import type { CategoryListItem, TreeGroup } from "./buildTree";
 import tree from "./CategoryTree.module.css";
+import { Badge } from "../../../components/Badge";
 
 interface CategoryTreeProps {
   groups: readonly TreeGroup[];
@@ -22,9 +23,7 @@ function AccountCell({ category }: { category: CategoryListItem }) {
       <span className={styles.nameText}>
         {formatAccountLabel(category.proceedsAccount.accountNumber, category.proceedsAccount.name)}
       </span>
-      {!category.proceedsAccount.isActive && (
-        <span className={styles.badge}>{t("common.status.inactive")}</span>
-      )}
+      {!category.proceedsAccount.isActive && <Badge>{t("common.status.inactive")}</Badge>}
     </td>
   );
 }
@@ -89,6 +88,7 @@ function GroupRows({
             {hasChildren ? (
               <button
                 type="button"
+                tabIndex={0}
                 className={tree.toggle}
                 aria-expanded={expanded}
                 aria-controls={subs.map((c) => rowId(c.id)).join(" ")}
@@ -108,12 +108,8 @@ function GroupRows({
             <Link className={styles.nameLink} to={`/admin/kategorien/${category.id}`}>
               {category.name}
             </Link>
-            {!category.isActive && (
-              <span className={styles.badge}>{t("common.status.inactive")}</span>
-            )}
-            {!category.isLeaf && (
-              <span className={styles.badge}>{t("categories.notSelectable")}</span>
-            )}
+            {!category.isActive && <Badge>{t("common.status.inactive")}</Badge>}
+            {!category.isLeaf && <Badge>{t("categories.notSelectable")}</Badge>}
             {hiddenChildren > 0 && (
               <span className={tree.collapsedCount}>
                 {hiddenChildren === 1
@@ -138,9 +134,7 @@ function GroupRows({
                     {t("categories.subcategoryOf", { name: "", parent: category.name })}
                   </span>
                 </Link>
-                {!child.isActive && (
-                  <span className={styles.badge}>{t("common.status.inactive")}</span>
-                )}
+                {!child.isActive && <Badge>{t("common.status.inactive")}</Badge>}
               </span>
             </th>
             <AccountCell category={child} />

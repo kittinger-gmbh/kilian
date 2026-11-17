@@ -1,10 +1,5 @@
-.status {
-  margin: 0.5rem 0 0;
-  color: var(--color-text-muted);
-}
-
 .list {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -20,18 +15,18 @@
 }
 
 .event {
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
 }
 
 /* One line per changed field; the arrow is text, the old value is muted and struck through. */
 .line {
-  margin-top: 0.25rem;
-  padding-inline-start: 0.75rem;
+  margin-top: var(--space-1);
+  padding-inline-start: var(--space-3);
 }
 
 .field {
   color: var(--color-text-muted);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .old {
@@ -44,14 +39,13 @@
 }
 
 .new {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .section {
-  margin-top: 1.5rem;
+  margin-top: var(--space-6);
 }
 
 .sectionTitle {
   margin: 0;
-  font-size: 1.25rem;
 }

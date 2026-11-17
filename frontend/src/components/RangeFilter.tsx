@@ -148,6 +148,7 @@ export function RangeFilter({
         <button
           ref={buttonRef}
           type="button"
+          tabIndex={0}
           className={styles.field}
           data-empty={summary === "" ? "true" : undefined}
           aria-haspopup="dialog"

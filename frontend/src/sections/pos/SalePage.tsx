@@ -33,6 +33,7 @@ import { useClosingsApi } from "./useClosingsApi";
 import { useScan } from "./useScan";
 import { usePosApi } from "./usePosApi";
 import styles from "./SalePage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 const WIDE_QUERY = "(min-width: 1024px)";
 const COARSE_QUERY = "(pointer: coarse)";
@@ -228,6 +229,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                     {" "}
                     <button
                       type="button"
+                      tabIndex={0}
                       className={styles.inlineAction}
                       onClick={() => {
                         scan.clearMessage();
@@ -254,10 +256,18 @@ function SaleScreen({ registerId }: { registerId: string }) {
   }, [scan.clearMessage]);
 
   if (registerState.status === "loading") {
-    return <p>{t("loading")}</p>;
+    return (
+      <div data-density="touch">
+        <ViewState kind="loading" />
+      </div>
+    );
   }
   if (register === null) {
-    return <p role="alert">{t("pos.sale.loadFailed")}</p>;
+    return (
+      <div data-density="touch">
+        <ViewState kind="error" alert text={t("pos.sale.loadFailed")} />
+      </div>
+    );
   }
 
   const totals = basketTotals(state);
@@ -293,7 +303,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
   };
 
   return (
-    <div className={styles.page} data-layout={wide ? "split" : "stacked"}>
+    <div className={styles.page} data-layout={wide ? "split" : "stacked"} data-density="touch">
       <h1 className={styles.title}>
         <CashRegisterIcon size={28} /> {register.name}
       </h1>
@@ -342,6 +352,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   {coarse && (
                     <button
                       type="button"
+                      tabIndex={0}
                       className={styles.tool}
                       aria-pressed={keyboard}
                       onClick={() => {
@@ -354,6 +365,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   )}
                   <button
                     type="button"
+                    tabIndex={0}
                     className={styles.tool}
                     onClick={() => setSearch({ q: "" })}
                   >
@@ -389,7 +401,11 @@ function SaleScreen({ registerId }: { registerId: string }) {
             )}
           </section>
 
-          <section className={styles.panel} aria-label={t("pos.sale.sticky")}>
+          <section
+            className={styles.panel}
+            data-sticky-bar={wide ? undefined : ""}
+            aria-label={t("pos.sale.sticky")}
+          >
             <dl className={styles.totals}>
               <div className={styles.totalRow}>
                 <dt>{t("pos.totals.subtotal")}</dt>
@@ -404,6 +420,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                     })}{" "}
                     <button
                       type="button"
+                      tabIndex={0}
                       className={styles.inlineAction}
                       onClick={() => dispatch({ type: "setDiscount", discount: null })}
                     >
@@ -423,6 +440,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
             <div className={styles.panelActions}>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.pay}
                 data-touch="primary"
                 disabled={!canSell || lineCount === 0}
@@ -432,6 +450,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.discard}
                 disabled={lineCount === 0}
                 onClick={() => setDiscardOpen(true)}
@@ -442,6 +461,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
             <div className={styles.panelActions}>
               <button
                 type="button"
+                tabIndex={0}
                 className={`${styles.secondary} ${styles.saleDiscount}`}
                 data-touch="primary"
                 disabled={!canSell || lineCount === 0}
@@ -451,6 +471,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.secondary}
                 disabled={!register.isActive}
                 onClick={() => setCashKind("deposit")}
@@ -459,6 +480,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.secondary}
                 disabled={!register.isActive}
                 onClick={() => setCashKind("withdrawal")}
@@ -607,7 +629,7 @@ function ClosedBanner({
   }, [api, registerId]);
 
   if (day === null) {
-    return <p>{t("loading")}</p>;
+    return <ViewState kind="loading" />;
   }
   const closingId = day === "failed" ? null : day.closingId;
   const reopenable = day !== "failed" && day.canReopen && closingId !== null;
@@ -629,7 +651,12 @@ function ClosedBanner({
     <div className={styles.banner}>
       <p className={styles.bannerText}>{t("pos.banner.closed")}</p>
       {reopenable && (
-        <button type="button" className={styles.bannerAction} onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.bannerAction}
+          onClick={() => setConfirming(true)}
+        >
           {t("pos.banner.reopen")}
         </button>
       )}
