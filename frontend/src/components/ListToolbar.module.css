@@ -19,8 +19,9 @@
   white-space: nowrap;
 }
 
+/* Doubled class: the composed `.iconOnly` (width, padding) may come later in the bundle. */
 @media (min-width: 768px) {
-  .addButton {
+  .addButton.addButton {
     width: auto;
     padding: 0 var(--space-4);
   }

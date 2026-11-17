@@ -39,10 +39,11 @@
   gap: var(--space-2);
 }
 
-/* Created/last-changed stamps: a card with the two lines, no heading. */
+/* Created/last-changed stamps: one 1 px line above and below, no heading and no card. */
 .stamps {
   width: 100%;
   max-width: 48rem;
+  border-block: 1px solid var(--color-border);
 }
 
 /* The data block is a card (kittinger.md 7.5): two columns on desktop, stacked on phones; each term sits above its value. */
@@ -89,4 +90,12 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
+}
+
+/* Inside the stamps group the data block is flat: the group draws the two lines. */
+.stamps .details {
+  padding: var(--space-4) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }

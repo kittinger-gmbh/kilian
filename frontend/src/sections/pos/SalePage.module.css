@@ -53,6 +53,8 @@
 .scanInput {
   box-sizing: border-box;
   flex: 1 1 14rem;
+  /* The input's built-in width (20 characters of --text-xl) is no minimum: it shrinks to the page at 360 px. */
+  min-width: 0;
   min-height: var(--control-height);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border-control);

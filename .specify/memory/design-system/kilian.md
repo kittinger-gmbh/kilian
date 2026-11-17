@@ -62,8 +62,8 @@ Consequences:
   The current tab is accent-coloured, semibold and has a 3 px accent line below it.
 - **Sidebar** (sunken surface, from 768 px, 16 rem): the links of the current section. The current
   link has the accent tint as a pill, accent text and weight 600; hover is the tint alone.
-- **Main**: the only scrolling container from 768 px. Padding `--space-4` on phones, `--space-6` from
-  768 px. Content is at most 96 rem wide. Sticky action bars and the toast sit inside it;
+- **Main**: the only scrolling container from 768 px. Padding `--space-4` on phones and up to 1439 px, `--space-6` from
+  1440 px (the article list needs the room at 1280 px). Content is at most 96 rem wide. Sticky action bars and the toast sit inside it;
   `scroll-padding-bottom` keeps a focused control above them.
 - **Phone** (below 768 px): the header keeps the logo icon, the section title and the menu button; the
   menu lists the sections with the current section's links indented below it. Kilian keeps the menu

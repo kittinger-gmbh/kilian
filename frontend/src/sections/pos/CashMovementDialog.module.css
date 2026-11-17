@@ -47,7 +47,7 @@
 }
 
 .reason {
-  min-height: 3rem;
+  min-height: var(--control-height);
   box-sizing: border-box;
   width: 100%;
 }

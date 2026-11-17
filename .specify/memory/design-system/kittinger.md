@@ -201,7 +201,7 @@ works; `dynamic-type`):
 | `--space-3`  | 0.75 rem | Cell padding, between a control and its neighbour  |
 | `--space-4`  | 1 rem    | Page padding on phones, between fields, card padding |
 | `--space-5`  | 1.25 rem | Dialog padding                                     |
-| `--space-6`  | 1.5 rem  | Page padding from 768 px, between blocks of a page |
+| `--space-6`  | 1.5 rem  | Page padding from 1440 px, between blocks of a page |
 | `--space-8`  | 2 rem    | Between sections                                   |
 | `--space-12` | 3 rem    | Empty-state padding                                |
 | `--space-16` | 4 rem    | Largest gap                                        |
