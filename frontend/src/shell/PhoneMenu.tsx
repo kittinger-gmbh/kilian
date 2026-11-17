@@ -68,6 +68,7 @@ export function PhoneMenu({ displayName, onSignOut }: PhoneMenuProps) {
       <button
         ref={buttonRef}
         type="button"
+        tabIndex={0}
         className={styles.burger}
         aria-label={t("menu.open")}
         aria-expanded={open}
@@ -90,7 +91,7 @@ export function PhoneMenu({ displayName, onSignOut }: PhoneMenuProps) {
         }}
         onClose={() => setOpen(false)}
       >
-        <button type="button" className={styles.close} onClick={close}>
+        <button type="button" tabIndex={0} className={styles.close} onClick={close}>
           {t("menu.close")}
         </button>
         {open && (

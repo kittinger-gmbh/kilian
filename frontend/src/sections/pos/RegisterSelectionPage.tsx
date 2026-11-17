@@ -187,6 +187,7 @@ export function RegisterSelectionPage() {
               <button
                 key={register.id}
                 type="button"
+                tabIndex={0}
                 ref={(element) => {
                   if (element) tiles.current.set(register.id, element);
                   else tiles.current.delete(register.id);
@@ -209,6 +210,7 @@ export function RegisterSelectionPage() {
         <div className={styles.actions}>
           <button
             type="button"
+            tabIndex={0}
             className={styles.primary}
             data-touch="primary"
             disabled={selected === null}

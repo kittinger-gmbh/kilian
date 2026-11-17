@@ -229,6 +229,7 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
             <div className={styles.printAll}>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.outline}
                 disabled={!anyEan}
                 aria-describedby={anyEan ? undefined : printHintId}
@@ -245,7 +246,12 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
             </div>
           )}
           {canRevert && (
-            <button type="button" className={styles.storno} onClick={() => setConfirming(true)}>
+            <button
+              type="button"
+              tabIndex={0}
+              className={styles.storno}
+              onClick={() => setConfirming(true)}
+            >
               {t("stock.details.storno")}
             </button>
           )}

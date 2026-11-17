@@ -114,6 +114,7 @@ export function InventoryRunListPage() {
         <div className={styles.toolbar}>
           <button
             type="button"
+            tabIndex={0}
             className={toolbarStyles.addButton}
             aria-label={t("inventory.list.add")}
             title={t("inventory.list.add")}

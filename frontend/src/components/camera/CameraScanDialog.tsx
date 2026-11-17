@@ -224,6 +224,7 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
           {camera.torchSupported && (
             <button
               type="button"
+              tabIndex={0}
               className={styles.button}
               aria-pressed={camera.torchOn}
               onClick={camera.toggleTorch}
@@ -235,6 +236,7 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
           <button
             ref={closeRef}
             type="button"
+            tabIndex={0}
             className={styles.button}
             onClick={() => close("user")}
           >

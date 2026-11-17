@@ -99,6 +99,7 @@ export function ListToolbar({
           <button
             ref={addButtonRef}
             type="button"
+            tabIndex={0}
             className={styles.addButton}
             aria-label={addLabel}
             title={reason ?? addLabel}

@@ -1,4 +1,4 @@
-/* The searchable drop-down: a button that looks like a select, a fixed popup with a search box. */
+/* The searchable drop-down: a div (tabindex 0, so Safari tabs to it) that looks like a select, a fixed popup with a search box. */
 .root {
   position: relative;
   display: block;
@@ -17,9 +17,10 @@
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
+  user-select: none;
 }
 
-.button:disabled {
+.button[aria-disabled="true"] {
   cursor: not-allowed;
 }
 

@@ -234,10 +234,10 @@ export function LabelPrintDialog({
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={cancel}>
+          <button type="button" tabIndex={0} onClick={cancel}>
             {t("labels.cancel")}
           </button>
-          <button type="submit" className={styles.primary} disabled={!canPrint}>
+          <button type="submit" tabIndex={0} className={styles.primary} disabled={!canPrint}>
             {busy ? t("labels.printing") : t("labels.print")}
           </button>
         </div>

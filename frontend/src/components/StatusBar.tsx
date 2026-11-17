@@ -67,6 +67,7 @@ function MessageView({ message, onDismiss }: MessageViewProps) {
       <span className={styles.text}>{message.text}</span>
       <button
         type="button"
+        tabIndex={0}
         className={styles.close}
         aria-label={t("common.statusBar.close")}
         title={t("common.statusBar.close")}

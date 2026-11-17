@@ -176,7 +176,12 @@ export function InventoryRunHeader({
         {canManage && (
           <div className={styles.actions}>
             {run.status !== "booked" && (
-              <button type="button" className={styles.action} onClick={() => setEditing(true)}>
+              <button
+                type="button"
+                tabIndex={0}
+                className={styles.action}
+                onClick={() => setEditing(true)}
+              >
                 <PencilIcon size={20} />
                 <span>{t("inventory.header.edit")}</span>
               </button>
@@ -184,6 +189,7 @@ export function InventoryRunHeader({
             {onCapture && run.status === "open" && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.action}
                 data-tone="accent"
                 aria-disabled={closable ? undefined : "true"}
@@ -197,6 +203,7 @@ export function InventoryRunHeader({
             {onCapture && run.status === "closed" && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.action}
                 data-tone="success"
                 onClick={() => setPending("reopen")}
@@ -208,6 +215,7 @@ export function InventoryRunHeader({
             {!run.hasEntries && run.status !== "booked" && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.action}
                 data-tone="danger"
                 onClick={() => setPending("delete")}

@@ -148,6 +148,7 @@ export function ArticleMovements({
         <div className={styles.more}>
           <button
             type="button"
+            tabIndex={0}
             className={styles.moreButton}
             onClick={loadMore}
             disabled={state.more === "loading"}

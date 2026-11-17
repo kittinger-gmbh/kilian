@@ -310,7 +310,7 @@ function EditCategory({
           <ViewState kind="loading" />
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={onClose}>
+          <button type="button" tabIndex={0} onClick={onClose}>
             {t("common.cancel")}
           </button>
         </div>
@@ -632,10 +632,10 @@ function CategoryForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "categories.form.saving" : "categories.form.save")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {t("common.cancel")}
         </button>
       </div>

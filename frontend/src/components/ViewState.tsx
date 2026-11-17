@@ -86,7 +86,7 @@ export function ViewState(props: ViewStateProps) {
           {(props.onRetry || props.action) && (
             <div className={styles.actions}>
               {props.onRetry && (
-                <button type="button" className={styles.retry} onClick={props.onRetry}>
+                <button type="button" tabIndex={0} className={styles.retry} onClick={props.onRetry}>
                   {props.retryLabel ?? t("error.retry")}
                 </button>
               )}

@@ -88,6 +88,7 @@ function GroupRows({
             {hasChildren ? (
               <button
                 type="button"
+                tabIndex={0}
                 className={tree.toggle}
                 aria-expanded={expanded}
                 aria-controls={subs.map((c) => rowId(c.id)).join(" ")}

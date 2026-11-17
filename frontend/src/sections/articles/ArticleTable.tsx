@@ -216,6 +216,7 @@ export function ArticleTable({
               <td className={tableStyles.labelled} data-label={t("common.column.actions")}>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.pick}
                   disabled={pick.activeOnly === true && !article.isActive}
                   onClick={() => pick.onPick(article)}

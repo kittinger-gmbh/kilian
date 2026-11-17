@@ -260,7 +260,7 @@ function EditVendor({ vendorId, titleId, onClose, onSubmit, loadVendor, onGone }
           <ViewState kind="loading" />
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={onClose}>
+          <button type="button" tabIndex={0} onClick={onClose}>
             {t("vendors.form.cancel")}
           </button>
         </div>
@@ -478,10 +478,10 @@ function VendorForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "vendors.form.saving" : "vendors.form.save")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {t("vendors.form.cancel")}
         </button>
       </div>

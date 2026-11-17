@@ -340,10 +340,10 @@ export function CountDialog({
             </p>
           )}
           <div className={styles.actions}>
-            <button type="submit" className={styles.primary} disabled={saving}>
+            <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
               {saving ? t("inventory.dialog.saving") : t("inventory.count.save")}
             </button>
-            <button type="button" onClick={onCancel}>
+            <button type="button" tabIndex={0} onClick={onCancel}>
               {t("common.cancel")}
             </button>
           </div>

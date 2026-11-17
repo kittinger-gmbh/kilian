@@ -151,6 +151,7 @@ export function EvaluationActions({
       {canManage && run.status === "open" && (
         <button
           type="button"
+          tabIndex={0}
           className={styles.action}
           data-tone="accent"
           aria-disabled={closable ? undefined : "true"}
@@ -163,6 +164,7 @@ export function EvaluationActions({
       {canManage && run.status === "closed" && (
         <button
           type="button"
+          tabIndex={0}
           className={styles.action}
           data-tone="success"
           onClick={() => void openReopen()}
@@ -171,7 +173,12 @@ export function EvaluationActions({
         </button>
       )}
       {canManage && run.status === "closed" && (
-        <button type="button" className={styles.action} onClick={() => void openBooking()}>
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.action}
+          onClick={() => void openBooking()}
+        >
           {t("inventory.evaluation.action.book")}
         </button>
       )}

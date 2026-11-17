@@ -67,6 +67,7 @@ export function CameraScanButton({ mode, onCode, onClose, sessionRef }: CameraSc
     <>
       <button
         type="button"
+        tabIndex={0}
         className={styles.button}
         aria-label={t("camera.button")}
         title={t("camera.button")}

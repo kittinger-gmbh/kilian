@@ -853,6 +853,7 @@ function ArticleForm({
             {sellingText !== suggestedText && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.textButton}
                 onClick={() => update({ sellingTouched: true, sellingText: suggestedText ?? "" })}
               >
@@ -909,10 +910,10 @@ function ArticleForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "articles.form.saving" : "articles.form.save")}
         </button>
-        <button type="button" onClick={cancel}>
+        <button type="button" tabIndex={0} onClick={cancel}>
           {t("articles.form.cancel")}
         </button>
       </div>

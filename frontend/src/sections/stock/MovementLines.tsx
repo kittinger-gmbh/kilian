@@ -371,6 +371,7 @@ export function MovementLines(props: MovementLinesProps) {
   const removeButton = (line: EditorLine) => (
     <button
       type="button"
+      tabIndex={0}
       className={styles.remove}
       aria-label={t("stock.lines.remove", { name: line.articleName })}
       title={t("stock.lines.remove", { name: line.articleName })}

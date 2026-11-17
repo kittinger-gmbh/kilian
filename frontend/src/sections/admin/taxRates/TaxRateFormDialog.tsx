@@ -207,10 +207,10 @@ function TaxRateForm({ titleId, onCancel, onSubmit }: TaxRateFormProps) {
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "taxRates.form.saving" : "taxRates.form.save")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {t("common.cancel")}
         </button>
       </div>

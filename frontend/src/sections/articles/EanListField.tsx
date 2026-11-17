@@ -175,6 +175,7 @@ export function EanListField({
         />
         <button
           type="button"
+          tabIndex={0}
           className={styles.outline}
           onClick={() => {
             add();
@@ -244,6 +245,7 @@ export function EanListField({
       <div className={styles.generate}>
         <button
           type="button"
+          tabIndex={0}
           className={styles.outline}
           disabled={hasCustom}
           aria-describedby={hasCustom ? hintId : undefined}

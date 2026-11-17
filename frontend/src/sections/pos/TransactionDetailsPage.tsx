@@ -171,6 +171,7 @@ export function TransactionDetailsPage() {
       {transaction.kind === "sale" && transaction.cancelledBy === null && (
         <button
           type="button"
+          tabIndex={0}
           className={styles.cancelAction}
           onClick={() => {
             setCancelId(newId());

@@ -12,7 +12,7 @@
   font-weight: var(--weight-medium);
 }
 
-/* For input, select and textarea. */
+/* For input, select and textarea (and the `div` combobox of SearchableSelect, which uses aria-disabled). */
 .input {
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
@@ -27,7 +27,8 @@
   border-color: var(--color-danger);
 }
 
-.input:disabled {
+.input:disabled,
+.input[aria-disabled="true"] {
   opacity: 0.5;
 }
 

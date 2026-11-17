@@ -209,6 +209,7 @@ function PhoneFilters({
     <div className={styles.disclosure}>
       <button
         type="button"
+        tabIndex={0}
         className={styles.toggle}
         aria-expanded={open}
         aria-controls={panelId}
@@ -355,7 +356,7 @@ export function MovementListPage() {
 
   const filtered = hasFilters(criteria);
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={reset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={reset}>
       {t("stock.list.filter.reset")}
     </button>
   );

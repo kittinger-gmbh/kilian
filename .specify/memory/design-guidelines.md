@@ -483,11 +483,11 @@ bis` as accessible names); the first input takes the focus. The popover has `rol
 
 The one dropdown for master-data choices (vendor, category, location, reason, Von/Nach) and for the short
 lists next to them in filters. It replaces the native `<select>` there; new forms use it for master data too
-(article form, movement headers, category and proceeds account dialogs; `invalid` marks the button `aria-invalid`,
+(article form, movement headers, category and proceeds account dialogs; `invalid` marks the combobox `aria-invalid`,
 a locked choice is `disabled`, the other side of a transfer is left out of its list).
 Code: `frontend/src/components/SearchableSelect.tsx` / `.module.css`; filter wrappers in `FilterControls.tsx`.
 
-- **Look.** A button with the look of a text field (`Field.module.css` `input`: `--control-height`, `--radius-md`, surface, 1 px control border, chevron right, text cut
+- **Look.** A `div` (not a `<button>`: reachable with Tab in Safari, which skips native buttons by default) with the look of a text field (`Field.module.css` `input`: `--control-height`, `--radius-md`, surface, 1 px control border, chevron right, text cut
   with an ellipsis). The popup (surface, 1 px `--color-border`, `--radius-lg`, `--shadow-2`, `--z-popover`) opens under the button (above it when there is no room), is at least 16 rem
   wide, never wider than the viewport minus 1 rem, and scrolls inside (max. 24 rem high). It is `position:
 fixed` and follows scrolling and resizing, so a scrolling table or a dialog does not clip it. Options are
@@ -497,15 +497,15 @@ fixed` and follows scrolling and resizing, so a scrolling table or a dialog does
   option "Keine Treffer.". The "Alle ..." entry (`allLabel`, value `allValue`) is first and only shown while
   the search is empty. Groups (`groups`, like `<optgroup>`) have a muted bold header and are hidden when
   none of their options match. A deactivated entry (`isActive: false`) reads "{name} (deaktiviert)".
-- **Keyboard (WAI-ARIA APG select-only combobox).** The button is `role="combobox"` with
+- **Keyboard (WAI-ARIA APG select-only combobox).** The trigger is a `div role="combobox"` with `tabindex="0"` (a disabled one has `aria-disabled="true"` and no `tabindex`) and
   `aria-haspopup="listbox"`, `aria-expanded`, `aria-controls`. Arrow down/up, Enter or Space open it; a
-  letter typed on the closed button opens it and starts the search. In the popup the search field keeps
+  letter typed on the closed combobox opens it and starts the search. In the popup the search field keeps
   focus and points at the active option with `aria-activedescendant`: Arrow down/up move, Page up/down move
   by 10, Home/End jump to the first/last option while the search is empty, Enter chooses, Escape closes and
-  returns focus to the button, Tab closes. Clicking elsewhere or moving focus away closes it.
+  returns focus to the combobox, Tab closes. Clicking elsewhere or moving focus away closes it.
 - **Names.** `label` is required plain text (accessible name; the popup's search field is "{label}
-  durchsuchen"). With a visible `<label>` (stacked layouts, forms) pass `labelledBy` and `id`; the button's
-  name is then "{label} {current choice}". In a filter row the name is "Filter {Spalte}".
+  durchsuchen"). With a visible `<label>` (stacked layouts, forms) pass `labelledBy` and `id`; the combobox's
+  name is then "{label} {current choice}". A click on that label focuses the combobox (a `div` is not labelable, so the component forwards the click). In a filter row the name is "Filter {Spalte}".
 
 ## 3e. Form page (reference: "Neuer Artikel", `ArticleFormPage`)
 

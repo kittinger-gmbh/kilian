@@ -268,7 +268,7 @@ function ClosingRow({
         <span>{`${closing.closedBy}, ${formatTime(closing.closedAt)}`}</span>
         {closing.canReopen && (
           <div>
-            <button type="button" className={styles.reopen} onClick={onReopen}>
+            <button type="button" tabIndex={0} className={styles.reopen} onClick={onReopen}>
               {t("pos.banner.reopen")}
             </button>
           </div>

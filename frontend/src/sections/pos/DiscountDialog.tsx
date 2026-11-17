@@ -194,6 +194,7 @@ export function DiscountDialog({
             <button
               ref={valueRef}
               type="button"
+              tabIndex={0}
               className={styles.value}
               disabled={hasReturns}
               onClick={() => setPadOpen(true)}
@@ -222,16 +223,22 @@ export function DiscountDialog({
               </div>
             </dl>
             <div className={formStyles.actions}>
-              <button type="button" onClick={onClose}>
+              <button type="button" tabIndex={0} onClick={onClose}>
                 {t("common.cancel")}
               </button>
               {discount !== null && (
-                <button type="button" className={formStyles.danger} onClick={() => onApply(null)}>
+                <button
+                  type="button"
+                  tabIndex={0}
+                  className={formStyles.danger}
+                  onClick={() => onApply(null)}
+                >
                   {t("pos.line.remove")}
                 </button>
               )}
               <button
                 type="button"
+                tabIndex={0}
                 className={formStyles.primary}
                 disabled={!valid || hasReturns}
                 onClick={apply}

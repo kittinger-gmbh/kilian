@@ -26,7 +26,7 @@ export function ErrorFallback({ variant, traceId, onAction }: ErrorFallbackProps
       <p>{body}</p>
       <ErrorVersion />
       {onAction && (
-        <button type="button" className={styles.button} onClick={onAction}>
+        <button type="button" tabIndex={0} className={styles.button} onClick={onAction}>
           {actionLabel}
         </button>
       )}

@@ -267,10 +267,10 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={cancel}>
+          <button type="button" tabIndex={0} onClick={cancel}>
             {t("labels.cancel")}
           </button>
-          <button type="submit" className={styles.primary} disabled={busy}>
+          <button type="submit" tabIndex={0} className={styles.primary} disabled={busy}>
             {busy ? t("labels.printing") : t("labels.print")}
           </button>
         </div>

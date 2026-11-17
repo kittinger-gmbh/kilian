@@ -44,6 +44,7 @@ export function Collapsible({
       <Heading id={headingId} className={styles.heading}>
         <button
           type="button"
+          tabIndex={0}
           className={styles.toggle}
           aria-expanded={open}
           aria-controls={panelId}

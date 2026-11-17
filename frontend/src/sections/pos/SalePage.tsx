@@ -229,6 +229,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                     {" "}
                     <button
                       type="button"
+                      tabIndex={0}
                       className={styles.inlineAction}
                       onClick={() => {
                         scan.clearMessage();
@@ -351,6 +352,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   {coarse && (
                     <button
                       type="button"
+                      tabIndex={0}
                       className={styles.tool}
                       aria-pressed={keyboard}
                       onClick={() => {
@@ -363,6 +365,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   )}
                   <button
                     type="button"
+                    tabIndex={0}
                     className={styles.tool}
                     onClick={() => setSearch({ q: "" })}
                   >
@@ -417,6 +420,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                     })}{" "}
                     <button
                       type="button"
+                      tabIndex={0}
                       className={styles.inlineAction}
                       onClick={() => dispatch({ type: "setDiscount", discount: null })}
                     >
@@ -436,6 +440,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
             <div className={styles.panelActions}>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.pay}
                 data-touch="primary"
                 disabled={!canSell || lineCount === 0}
@@ -445,6 +450,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.discard}
                 disabled={lineCount === 0}
                 onClick={() => setDiscardOpen(true)}
@@ -455,6 +461,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
             <div className={styles.panelActions}>
               <button
                 type="button"
+                tabIndex={0}
                 className={`${styles.secondary} ${styles.saleDiscount}`}
                 data-touch="primary"
                 disabled={!canSell || lineCount === 0}
@@ -464,6 +471,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.secondary}
                 disabled={!register.isActive}
                 onClick={() => setCashKind("deposit")}
@@ -472,6 +480,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
               </button>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.secondary}
                 disabled={!register.isActive}
                 onClick={() => setCashKind("withdrawal")}
@@ -642,7 +651,12 @@ function ClosedBanner({
     <div className={styles.banner}>
       <p className={styles.bannerText}>{t("pos.banner.closed")}</p>
       {reopenable && (
-        <button type="button" className={styles.bannerAction} onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.bannerAction}
+          onClick={() => setConfirming(true)}
+        >
           {t("pos.banner.reopen")}
         </button>
       )}

@@ -290,6 +290,7 @@ export function DayClosingPage() {
         )}
         <button
           type="button"
+          tabIndex={0}
           className={styles.submit}
           data-touch="primary"
           disabled={!equal || busy}

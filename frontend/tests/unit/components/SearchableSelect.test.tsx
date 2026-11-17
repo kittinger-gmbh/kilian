@@ -231,4 +231,52 @@ describe("SearchableSelect", () => {
     await user.type(screen.getByRole("textbox", { name: "Lieferant durchsuchen" }), "xyz");
     expect((await axe(container)).violations).toEqual([]);
   });
+
+  it("is a focusable div, not a native button (Safari skips buttons with Tab)", () => {
+    render(<Harness />);
+    expect(trigger().tagName).not.toBe("BUTTON");
+    expect(trigger().getAttribute("tabindex")).toBe("0");
+  });
+
+  it("when disabled: aria-disabled, no tabindex, and neither click nor keys open it", async () => {
+    const user = userEvent.setup();
+    render(
+      <SearchableSelect
+        label="Lieferant"
+        value=""
+        onChange={() => undefined}
+        options={VENDORS}
+        disabled
+      />,
+    );
+    expect(trigger().getAttribute("aria-disabled")).toBe("true");
+    expect(trigger().hasAttribute("tabindex")).toBe(false);
+    await user.click(trigger());
+    expect(screen.queryByRole("listbox")).toBeNull();
+    trigger().focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("focuses the combobox when its visible label is clicked", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <label id="vendor-label" htmlFor="vendor">
+          Lieferant
+        </label>
+        <SearchableSelect
+          id="vendor"
+          label="Lieferant"
+          labelledBy="vendor-label"
+          value=""
+          onChange={() => undefined}
+          options={VENDORS}
+        />
+      </>,
+    );
+    await user.click(screen.getByText("Lieferant", { selector: "label" }));
+    expect(document.activeElement).toBe(trigger());
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
 });

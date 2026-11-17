@@ -225,7 +225,7 @@ export function InventoryEvaluationPage() {
   }
 
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={onReset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={onReset}>
       {t("inventory.evaluation.filter.reset")}
     </button>
   );

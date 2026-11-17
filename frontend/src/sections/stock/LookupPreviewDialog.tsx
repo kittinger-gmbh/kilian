@@ -157,6 +157,7 @@ export function LookupPreviewDialog({
               <>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.outline}
                   onClick={() => onCreate({ name: input })}
                 >
@@ -164,6 +165,7 @@ export function LookupPreviewDialog({
                 </button>
                 <button
                   type="button"
+                  tabIndex={0}
                   className={styles.outline}
                   onClick={() => onCreate({ manufacturerNumber: input })}
                 >
@@ -171,7 +173,7 @@ export function LookupPreviewDialog({
                 </button>
               </>
             )}
-            <button type="button" className={styles.cancel} onClick={onCancel}>
+            <button type="button" tabIndex={0} className={styles.cancel} onClick={onCancel}>
               {t("common.cancel")}
             </button>
           </div>

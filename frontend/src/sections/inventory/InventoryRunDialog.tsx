@@ -367,7 +367,7 @@ function RunForm({
           </p>
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={onClose}>
+          <button type="button" tabIndex={0} onClick={onClose}>
             {t("common.cancel")}
           </button>
         </div>
@@ -420,12 +420,12 @@ function RunForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {saving
             ? t("inventory.dialog.saving")
             : t(mode === "add" ? "inventory.dialog.add" : "inventory.dialog.save")}
         </button>
-        <button type="button" onClick={onClose}>
+        <button type="button" tabIndex={0} onClick={onClose}>
           {t("common.cancel")}
         </button>
       </div>

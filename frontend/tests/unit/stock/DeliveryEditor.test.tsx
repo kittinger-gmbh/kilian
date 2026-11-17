@@ -292,7 +292,7 @@ describe("Delivery editor (US2)", () => {
   it("the action bar offers Verwerfen only once the draft is saved; Abschließen waits for a complete draft", async () => {
     serve();
     renderAt("/start/lieferung", user);
-    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(headerVendor().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect(finalizeButton().disabled).toBe(true);
     expect(finalizeHint()).toBe("Bitte Lieferant wählen.");
@@ -308,7 +308,7 @@ describe("Delivery editor (US2)", () => {
   it("Abschließen is disabled while the header is incomplete, and the hint names the first gap", async () => {
     serve();
     renderAt("/start/lieferung", user);
-    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(headerVendor().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect(finalizeButton().disabled).toBe(true);
     expect(finalizeHint()).toBe("Bitte Lieferant wählen.");
@@ -469,7 +469,7 @@ describe("Delivery editor (US2)", () => {
   it("has no accessibility violations on a new delivery", async () => {
     serve();
     renderAt("/start/lieferung", user);
-    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(headerVendor().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect((await axe(document.body)).violations).toEqual([]);
   });

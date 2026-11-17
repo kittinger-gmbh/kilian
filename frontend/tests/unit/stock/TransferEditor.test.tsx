@@ -366,7 +366,7 @@ describe("Transfer editor (US5)", () => {
   it("has no accessibility violations on a new transfer", async () => {
     serve();
     renderAt("/start/umlagern", user);
-    await waitFor(() => expect((from() as HTMLSelectElement).disabled).toBe(false));
+    await waitFor(() => expect(from().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect((await axe(document.body)).violations).toEqual([]);
   });

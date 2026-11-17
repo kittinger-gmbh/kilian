@@ -232,10 +232,10 @@ function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameF
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {text(config, saving ? "form.saving" : "form.save")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {text(config, "form.cancel")}
         </button>
       </div>

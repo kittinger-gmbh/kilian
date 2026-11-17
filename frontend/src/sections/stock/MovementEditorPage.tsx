@@ -967,7 +967,7 @@ function MovementEditor({
           {status === "error" && (
             <>
               <span>{t("stock.autosave.error")}</span>
-              <button type="button" className={styles.retry} onClick={autosave.retry}>
+              <button type="button" tabIndex={0} className={styles.retry} onClick={autosave.retry}>
                 {t("stock.autosave.retry")}
               </button>
             </>
@@ -978,6 +978,7 @@ function MovementEditor({
             {canPrintAll && (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.printAll}
                 disabled={!anyEan}
                 aria-describedby={anyEan ? undefined : printHintId}
@@ -988,12 +989,18 @@ function MovementEditor({
               </button>
             )}
             {draftId !== null && (
-              <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
+              <button
+                type="button"
+                tabIndex={0}
+                className={styles.discard}
+                onClick={() => setDiscardOpen(true)}
+              >
                 {t("stock.action.discard")}
               </button>
             )}
             <button
               type="button"
+              tabIndex={0}
               className={styles.finalize}
               disabled={blocking.length > 0}
               aria-describedby={finalizeHint !== null ? finalizeHintId : undefined}

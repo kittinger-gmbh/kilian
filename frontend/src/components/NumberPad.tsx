@@ -181,6 +181,7 @@ export function NumberPad({
               <button
                 key={digit}
                 type="button"
+                tabIndex={0}
                 className={styles.key}
                 data-touch="primary"
                 onClick={() => press(digit)}
@@ -193,6 +194,7 @@ export function NumberPad({
             ) : (
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.key}
                 data-touch="primary"
                 onClick={() => press(",")}
@@ -202,6 +204,7 @@ export function NumberPad({
             )}
             <button
               type="button"
+              tabIndex={0}
               className={styles.key}
               data-touch="primary"
               onClick={() => press("0")}
@@ -210,6 +213,7 @@ export function NumberPad({
             </button>
             <button
               type="button"
+              tabIndex={0}
               className={styles.key}
               aria-label={t("numberPad.delete")}
               data-touch="primary"
@@ -220,6 +224,7 @@ export function NumberPad({
             {allowNegative && (
               <button
                 type="button"
+                tabIndex={0}
                 className={`${styles.key} ${styles.wide}`}
                 aria-label={t("numberPad.minus")}
                 data-touch="primary"
@@ -231,6 +236,7 @@ export function NumberPad({
             <button
               ref={okRef}
               type="button"
+              tabIndex={0}
               className={`${styles.ok} ${styles.wide}`}
               data-touch="primary"
               onClick={onClose}

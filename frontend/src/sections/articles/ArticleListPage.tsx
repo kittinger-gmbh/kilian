@@ -153,7 +153,7 @@ export function ArticleListPage() {
   const noMatchesText = noMatches && (criteria.inactive || list.onlyInactiveMatch === false);
 
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={list.reset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={list.reset}>
       {t("articles.filter.reset")}
     </button>
   );
@@ -284,6 +284,7 @@ export function ArticleListPage() {
               <p>{t("articles.onlyInactive")}</p>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.reset}
                 onClick={() => list.apply({ inactive: true })}
               >

@@ -139,7 +139,7 @@ export function ArticleSearchDialog({
       </h2>
       <ArticleSearchBody initial={initial} onPick={onPick} pickActiveOnly={pickActiveOnly} />
       <div className={styles.actions}>
-        <button type="button" onClick={onClose}>
+        <button type="button" tabIndex={0} onClick={onClose}>
           {t("common.cancel")}
         </button>
       </div>

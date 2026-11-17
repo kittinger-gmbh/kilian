@@ -148,7 +148,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
     await waitForVendors();
 
     expect(vendorSelect().textContent).toBe("Dekowelt");
-    expect((vendorSelect() as HTMLButtonElement).disabled).toBe(true);
+    expect(vendorSelect().getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByText(t("articles.form.presetVendor.hint"))).toBeTruthy();
     expect(screen.getByText("4 006381 333931")).toBeTruthy();
     expect((nameField() as HTMLInputElement).value).toBe("");

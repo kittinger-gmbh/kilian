@@ -20,6 +20,22 @@ export default tseslint.config(
     },
   },
   {
+    // Safari leaves native buttons without an explicit tabindex out of the Tab order.
+    // Tests are exempt: they may keep plain buttons.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name='button']:not(:has(JSXAttribute[name.name='tabIndex']))",
+          message:
+            "Give every <button> an explicit tabIndex (usually {0}): Safari leaves buttons without one out of the Tab order.",
+        },
+      ],
+    },
+  },
+  {
     files: ["*.config.{js,ts}", "scripts/**"],
     languageOptions: { globals: globals.node },
   },
