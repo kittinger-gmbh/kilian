@@ -7,7 +7,7 @@ design-guidelines.md.
 
 # Kilian Design System
 
-**Version**: 1.0.0 | **Established**: 2026-11-16 | **Last Amended**: 2026-11-16
+**Version**: 1.1.0 | **Established**: 2026-11-16 | **Last Amended**: 2026-11-17
 
 **Builds on**: [Kittinger Design System](kittinger.md) 1.0.0. Everything there applies. This file
 says how Kilian uses it and where Kilian is allowed to differ.
@@ -52,8 +52,9 @@ Consequences:
 - **Density**: the Kassa pages set `data-density="touch"` on their root; all other pages use the
   default density. Components read `--control-height` and never hard-code 44 or 56 px.
 - **Tests**: `tests/unit/vendors/colourTokens.test.ts` measures the colour pairs that carry meaning
-  (text, muted, accent and every tone on canvas, surface and its tint; white on every filled colour;
-  the control border on canvas and surface).
+  (text, muted, accent and every tone on canvas, surface and banding colour; text and muted on the sunken
+  surface; every tone on its tint; white on every filled colour and its hover and pressed step; the control
+  border on canvas, surface and sunken surface).
 
 ## 3. Shell
 
@@ -91,16 +92,20 @@ Row actions keep their learned colours, but as quiet buttons: the colour is on t
 border, and the tint appears on hover and focus. A row of data stays calm and the eye finds the name
 first.
 
-Badges:
+Badges (the `Badge` component; every badge text in the code):
 
 | Text                                               | Tone    |
 | -------------------------------------------------- | ------- |
-| "Deaktiviert", "Nicht für Artikel wählbar", "Haupt-EAN", "Eigene EAN", "angepasst", "Bewertung", "EK netto", "Rücknahme", "Geschlossen" | neutral |
-| "Offen" (a draft movement, an open run, an open register) | info |
-| "Abgeschlossen", "Ausgebucht"                      | success |
-| "Tagesabschluss fehlt"                             | warning |
-| "Storniert"                                        | danger  |
+| "Deaktiviert", "Nicht für Artikel wählbar", "Haupt-EAN", "Eigene EAN", "wird Haupt-EAN", "Fest" (a fixed movement reason), "Wieder geöffnet" (a reopened day closing), "angepasst", "Bewertung", "EK netto", "Geschlossen" (an inventory run) | neutral |
+| "Offen" (a draft movement, an open inventory run)  | info    |
+| "Abgeschlossen" (a movement), "Ausgebucht" (an inventory run) | success |
+| "Storniert" (a reverted movement, a cancelled transaction) | danger  |
 | "Neu" (2 s after a scan)                           | accent outline, semibold |
+
+The warning tone exists but no badge uses it. "Rücknahme" (a return line in the basket) is an outline pill
+drawn by `BasketLines`, not a `Badge`. "Tagesabschluss für {Datum} fehlt" is an amber status line with an
+alert icon in the register tile (and a banner on the sales page), not a badge; the status of an open
+register is a text line with an icon too.
 
 ## 5. Page patterns
 
@@ -147,7 +152,7 @@ section until a second one needs it.
 | Selection (7.3)            | Switch in `ListToolbar`; `SegmentedControl`; native radios and checkboxes     |
 | Badge (7.4)                | `Badge` with `tone`                                                           |
 | Card and tile (7.5)        | `IndexTile`; register tiles                                                   |
-| Table (7.6)                | `ListTable.module.css`; `SortButton`; `FilterControls`; `RangeFilter`; `Pagination` |
+| Table (7.6)                | `ListTable.module.css`; `SortButton`; `FilterControls`; `RangeFilter`; `Pagination` (in `sections/articles/`, shared by the article list, the search and the inventory) |
 | View states (7.7)          | `ViewState` (loading, empty, no match, error)                                 |
 | Messages (7.8)             | `StatusBar`; inline alerts of dialogs and forms                               |
 | Dialog (7.9)               | `ConfirmDialog`; `FormDialog.module.css`; the camera layer                    |
@@ -184,31 +189,26 @@ These German terms are fixed. The API and the code use the English word.
 | The camera scanner is a full-screen layer, not a native dialog   | 7.9                        | The live image fills the page; it has the same focus trap and Escape handling, and the toast must stay above it |
 | The Kassa selects a register tile with a tap and opens it with a second | 7.5                 | The selected register is confirmed before money is involved            |
 | No bottom navigation on phones                                   | none (considered)          | Section 3                                                              |
-| Success toast stays 6 s instead of 3 to 5 s                      | 7.8 sets 6 s               | Messages name the record and are read while scanning                   |
 
 ## 9. Conformance
 
-State of the implementation against this document on 2026-11-16 (Kilian after feature 010). Each gap
-is closed by code and by the matching change of design-guidelines.md in one pull request; the row is
-removed then.
+State of the implementation against this document on 2026-11-17 (Kilian after the design system
+implementation). Each gap is closed by code and by the matching change of design-guidelines.md in one
+pull request; the row is removed then.
 
 | Gap                                                                                                   | Rule              |
 | ----------------------------------------------------------------------------------------------------- | ----------------- |
-| `tokens.css` has only colours; no primitives, no surface, control border, type, space, radius, shadow, layer or motion tokens | K 2.1, 3 to 5 |
-| System font stack; headings at browser defaults; twelve different font sizes in the modules            | K 3               |
-| Form fields and selects use the decorative border (1.4 : 1) as their boundary in about fifty places    | K 2.2, WCAG 1.4.11 |
-| Radii of 0.25 rem, 0.375 rem, 0.5 rem, 4 px and 6 px are mixed on the same kinds of element            | K 4               |
-| Disabled controls use opacity 0.5, 0.55, 0.6 and 0.7                                                   | K 6               |
-| Literal overlay and shadow colours in the modules; z-index values without a scale                     | K 2.1, 4          |
-| Buttons are drawn again in most modules; no shared button or field styles; `visuallyHidden` is copied into six modules | K 7.1, 7.2 |
-| Row actions are outlined in four colours; the add button is an icon-only green button; "Abschließen" is green | K 7.1, section 4 |
-| Everything sits on the canvas: tables, tiles and dialogs have no surface; the sidebar's current link is marked by colour and weight only | K 2.2, 7.5, 7.6, section 3 |
-| All badges are neutral                                                                                 | K 7.4, section 4  |
-| Loading, empty and error states are plain paragraphs                                                   | K 7.7             |
-| The toast does not wait while hovered or focused                                                       | K 7.8             |
-| The Kassa hard-codes its 56 px targets                                                                 | K 4, section 2    |
-| The contrast test covers the green and rust pairs only; the guidelines name WCAG 2.1                   | K 9, section 2    |
+| The buttons of the shell (menu button, close, "Abmelden") draw their own outline look and fill solid on hover instead of composing `Button.module.css`; `Pagination` draws its own neutral shape | K 7.1 |
+| Neutral outline controls (pagination, sort button, segmented control, camera button) are drawn by hand in the control border; kittinger.md has no neutral button variant | K 7.1 |
+| Five form modules (`FormDialog`, `ArticleFormPage`, `ArticleSearchDialog`, `LabelPrintDialog`, `BulkLabelPrintDialog`) repeat the declarations of `Button.module.css` through `.actions button`, and about eight modules repeat those of `Field.module.css` `.input` through element selectors; they are aligned by hand, not composed | K 7.1, 7.2 |
+| `CameraScanDialog` has literal overlay colours (the dim around the frame, the green and red tint, the white tint); the logo has its own type sizes and `BasketLines` a literal 0.4 s highlight transition | K 2.1, 3, 5 |
+| "Rücknahme" in the basket is an outline pill drawn by `BasketLines`, not a `Badge`                       | K 7.4             |
+| Some states are plain text, not `ViewState`: the no-match and "only deactivated" text under a table's filter row, "Keine." in details, basket and line lists, and "Keine Treffer." in a dropdown (the filters and the table must stay in view; a person has to decide whether kittinger.md 7.7 allows this) | K 7.7 |
 
 ("K" is kittinger.md.)
 
-**Changelog**: 1.0.0 (2026-11-16) first version.
+**Changelog**: 1.1.0 (2026-11-17) the implementation of the design system is in the code: section 9 lists
+the remaining gaps (the rows of the tokens, fonts, control border, radii, disabled opacity, row actions, surfaces,
+badges, toast, Kassa density and contrast test are closed); section 4 lists every badge text of the code and says
+what "Rücknahme" and "Tagesabschluss fehlt" are instead; section 8 drops the toast exception, because 6 s is the
+rule of kittinger.md 7.8; section 6 names `Pagination` in `sections/articles/`. 1.0.0 (2026-11-16) first version.
