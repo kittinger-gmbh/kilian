@@ -352,13 +352,13 @@ public sealed class LabelJobStateTests
     public async Task Negotiate_ReturnsAUrl_ForConnectorTokensOnly()
     {
         using var factory = LabelApi.NewRelayFactory();
-        using var connector = factory.CreateClientAs(Caller.LabelConnector);
+        using var connector = new LabelApi(factory).Connector();
         using var user = factory.CreateClientAs(Caller.User);
         using var anonymous = factory.CreateClientAs(Caller.Anonymous);
 
-        using var negotiate = await connector.GetAsync("/api/label-connector/negotiate");
-        using var asUser = await user.GetAsync("/api/label-connector/negotiate");
-        using var noToken = await anonymous.GetAsync("/api/label-connector/negotiate");
+        using var negotiate = await connector.GetAsync("/api/printer-connector/negotiate");
+        using var asUser = await user.GetAsync("/api/printer-connector/negotiate");
+        using var noToken = await anonymous.GetAsync("/api/printer-connector/negotiate");
 
         Assert.Equal(HttpStatusCode.OK, negotiate.StatusCode);
         var url = (await LabelApi.ReadJson(negotiate)).GetProperty("url").GetString();

@@ -8,6 +8,7 @@ using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Pos;
+using Kilian.Api.Printers;
 using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Registers;
 using Kilian.Api.Stock;
@@ -32,6 +33,7 @@ builder.Services.AddClientErrorReporting();
 var testAuthEnabled = TestAuthExtensions.AddTestAuth(builder.Services, builder.Configuration, builder.Environment.EnvironmentName);
 builder.Services.AddLabelPrintingOptions(testAuthEnabled);
 builder.Services.AddLabelPrinting();
+builder.Services.AddPrinters(testAuthEnabled);
 
 var app = builder.Build();
 
@@ -70,7 +72,8 @@ app.MapPos();
 app.MapMovementReasons();
 app.MapStockMovements();
 app.MapLabelPrinting();
-app.MapLabelConnector();
+app.MapPrinters();
+app.MapPrinterConnector();
 app.MapInventoryRuns();
 app.MapInventoryEntries();
 app.MapClientErrors();

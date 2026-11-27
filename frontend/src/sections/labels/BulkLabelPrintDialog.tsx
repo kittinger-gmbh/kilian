@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useLocation } from "react-router";
 import tableStyles from "../../components/ListTable.module.css";
 import { t } from "../../i18n/de";
 import { formatQuantity } from "../stock/formatQuantity";
-import { labelFailureText, labelNetworkErrorText, labelUnknownText } from "./labelTexts";
+import { labelFailureText, labelNetworkErrorText, labelPrinterOutcomeText } from "./labelTexts";
+import { PrinterField, PrinterStatusLink, usePrinterChoice } from "../printers/PrinterField";
+import { consumePrintDialog, readPrintDialog, rememberPrintDialog } from "./printDialogRestore";
 import { useLabelPrint } from "./useLabelPrint";
 import styles from "./BulkLabelPrintDialog.module.css";
 import type { LabelPrintItem } from "./types";
@@ -26,7 +29,9 @@ export interface BulkLabelPrintDialogProps {
   /** Cancel or Esc; the caller closes the dialog. Not called after a successful print. */
   onClose: () => void;
   /** The labels were sent in one job; the caller closes the dialog and reports in the status bar. */
-  onPrinted: (result: { labelCount: number; articleCount: number }) => void;
+  onPrinted: (result: { labelCount: number; articleCount: number; printerName: string }) => void;
+  /** The page returns from "Druckerstatus": the entries kept for this page are restored (printDialogRestore.ts). */
+  restoring?: boolean;
 }
 
 /** The line total as a number, with a decimal comma read as a point. */
@@ -51,18 +56,32 @@ function parseCount(value: string): number | null {
  * "Alle Etiketten drucken" of a finalized delivery (FR-021a, contract "Bulk dialog"): one field per line with a main EAN,
  * prefilled with the rounded-up total, and one print job for all lines with a count above 0.
  */
-export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPrintDialogProps) {
+export function BulkLabelPrintDialog({
+  lines,
+  onClose,
+  onPrinted,
+  restoring = false,
+}: BulkLabelPrintDialogProps) {
   const { print, busy } = useLabelPrint();
+  const location = useLocation();
+  const [restored] = useState(() =>
+    restoring ? readPrintDialog("bulk", location.pathname) : null,
+  );
+  const printerChoice = usePrinterChoice(restored?.printerId ?? null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputs = useRef(new Map<string, HTMLInputElement>());
   const titleId = useId();
   const totalId = useId();
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(lines.map((line) => [line.id, String(prefillOf(line.quantity))])),
-  );
+  const printerFieldId = useId();
+  const [printerError, setPrinterError] = useState<string | null>(null);
+  const [values, setValues] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(lines.map((line) => [line.id, String(prefillOf(line.quantity))])),
+    ...restored?.values,
+  }));
   const [invalidIds, setInvalidIds] = useState<string[]>([]);
   const [noneError, setNoneError] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
+  const [printErrorPrinterId, setPrintErrorPrinterId] = useState<string | null>(null);
 
   const withEan = lines.filter((line) => line.mainEan !== null);
   const counted = withEan.map((line) => ({
@@ -90,7 +109,23 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const cancel = () => onClose();
+  // A restored entry is taken once; a later opening starts from the prefill again.
+  useEffect(() => {
+    if (restored) consumePrintDialog();
+  }, [restored]);
+
+  const keepEntries = () =>
+    rememberPrintDialog({
+      kind: "bulk",
+      target: location.pathname,
+      values,
+      printerId: printerChoice.selected?.id,
+    });
+
+  const cancel = () => {
+    consumePrintDialog();
+    onClose();
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === "Escape") {
@@ -122,6 +157,14 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
   const confirm = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
+    const printer = printerChoice.selected;
+    if (!printer) {
+      setPrinterError(t("labels.printer.chooseFirst"));
+      setPrintError(null);
+      setPrintErrorPrinterId(null);
+      dialogRef.current?.querySelector<HTMLElement>(`[id="${printerFieldId}"]`)?.focus();
+      return;
+    }
     const invalid = counted.filter(({ count }) => count === null).map(({ line }) => line.id);
     if (invalid.length > 0) {
       setInvalidIds(invalid);
@@ -142,17 +185,28 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
     setInvalidIds([]);
     setNoneError(false);
     setPrintError(null);
-    const outcome = await print(items);
+    setPrintErrorPrinterId(null);
+    const outcome = await print(items, printer.id);
     if (!outcome) return;
+    const printerText = labelPrinterOutcomeText(outcome, printer.name);
+    if (printerText !== null) {
+      // The printer was deleted or cannot take a job: reload the field so the list shows what is there now.
+      if (outcome.status !== "unknown") void printerChoice.printers.refresh();
+      setPrintError(printerText);
+      setPrintErrorPrinterId(printer.id);
+      return;
+    }
     switch (outcome.status) {
       case "sent":
-        onPrinted({ labelCount: outcome.labelCount, articleCount: outcome.articleCount });
+        consumePrintDialog();
+        onPrinted({
+          labelCount: outcome.labelCount,
+          articleCount: outcome.articleCount,
+          printerName: printer.name,
+        });
         return;
       case "failed":
         setPrintError(labelFailureText(outcome.reason));
-        return;
-      case "unknown":
-        setPrintError(labelUnknownText());
         return;
       case "noEan":
         setPrintError(t("labels.dialog.noEan"));
@@ -180,6 +234,18 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
         {t("labels.bulk.title")}
       </h2>
       <form noValidate onSubmit={(event) => void confirm(event)}>
+        <PrinterField
+          id={printerFieldId}
+          onOpenStatus={keepEntries}
+          choice={{
+            ...printerChoice,
+            select: (id) => {
+              setPrinterError(null);
+              printerChoice.select(id);
+            },
+          }}
+          error={printerError}
+        />
         <div className={styles.scroll}>
           <table className={`${tableStyles.table} ${styles.table}`}>
             <thead>
@@ -263,7 +329,13 @@ export function BulkLabelPrintDialog({ lines, onClose, onPrinted }: BulkLabelPri
         )}
         {printError && (
           <p role="alert" className={styles.error}>
-            {printError}
+            <span>{printError}</span>
+            {printErrorPrinterId && (
+              <>
+                {" "}
+                <PrinterStatusLink printerId={printErrorPrinterId} onOpen={keepEntries} />
+              </>
+            )}
           </p>
         )}
         <div className={styles.actions}>

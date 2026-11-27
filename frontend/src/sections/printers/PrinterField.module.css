@@ -1,0 +1,4 @@
+.link {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+}

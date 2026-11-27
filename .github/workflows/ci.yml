@@ -119,21 +119,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          global-json-file: global.json
-      - name: Publish the connector (win-x64, self-contained, single file)
-        run: |
-          dotnet publish backend/src/Kilian.LabelConnector -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o "$RUNNER_TEMP/label-connector"
-      - name: Package the connector with its install scripts
-        run: |
-          cp backend/src/Kilian.LabelConnector/install.ps1 backend/src/Kilian.LabelConnector/uninstall.ps1 backend/src/Kilian.LabelConnector/appsettings.json "$RUNNER_TEMP/label-connector/"
-          (cd "$RUNNER_TEMP/label-connector" && zip -r "$GITHUB_WORKSPACE/kilian-label-connector-win-x64.zip" . -x packages.lock.json "*.pdb")
+      - name: Publish and package the connector
+        id: connector
+        uses: ./.github/actions/package-label-connector
       - name: Upload the connector artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kilian-label-connector-win-x64
-          path: kilian-label-connector-win-x64.zip
+          path: |
+            ${{ steps.connector.outputs.zip }}
+            ${{ steps.connector.outputs.checksum }}
           if-no-files-found: error
 
   frontend:
@@ -282,6 +277,7 @@ jobs:
             -e ASPNETCORE_ENVIRONMENT=E2E \
             -e Testing__EnableTestAuth=true \
             -e LabelPrinting__Relay=Test \
+            -e Printers__CredentialStore=Test \
             -e Auth__TenantId=00000000-0000-0000-0000-000000000000 \
             -e Auth__ClientId=00000000-0000-0000-0000-000000000001 \
             kilian:ci

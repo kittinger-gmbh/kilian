@@ -7,7 +7,12 @@ internal sealed class RecordingDoorbell : IJobDoorbell
 {
     public ConcurrentQueue<Guid> Rings { get; } = new();
 
+    /// <summary>The command ids the listener rang the worker with.</summary>
+    public ConcurrentQueue<Guid> Commands { get; } = new();
+
     public void Ring(Guid jobId) => Rings.Enqueue(jobId);
+
+    public void RingCommand(Guid commandId) => Commands.Enqueue(commandId);
 }
 
 /// <summary>Plays back frames, then closes (null), or throws <see cref="ThenThrow"/> when it is set.</summary>

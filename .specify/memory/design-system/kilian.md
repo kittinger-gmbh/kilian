@@ -7,7 +7,7 @@ design-guidelines.md.
 
 # Kilian Design System
 
-**Version**: 1.1.0 | **Established**: 2026-11-16 | **Last Amended**: 2026-11-17
+**Version**: 1.2.0 | **Established**: 2026-11-16 | **Last Amended**: 2026-11-27
 
 **Builds on**: [Kittinger Design System](kittinger.md) 1.0.0. Everything there applies. This file
 says how Kilian uses it and where Kilian is allowed to differ.
@@ -96,13 +96,15 @@ Badges (the `Badge` component; every badge text in the code):
 
 | Text                                               | Tone    |
 | -------------------------------------------------- | ------- |
-| "Deaktiviert", "Nicht für Artikel wählbar", "Haupt-EAN", "Eigene EAN", "wird Haupt-EAN", "Fest" (a fixed movement reason), "Wieder geöffnet" (a reopened day closing), "angepasst", "Bewertung", "EK netto", "Geschlossen" (an inventory run) | neutral |
+| "Deaktiviert", "Nicht für Artikel wählbar", "Haupt-EAN", "Eigene EAN", "wird Haupt-EAN", "Fest" (a fixed movement reason), "Wieder geöffnet" (a reopened day closing), "angepasst", "Bewertung", "EK netto", "Geschlossen" (an inventory run), "Nicht verbunden", "Noch nicht eingerichtet", "Standarddrucker" (printers) | neutral |
 | "Offen" (a draft movement, an open inventory run)  | info    |
-| "Abgeschlossen" (a movement), "Ausgebucht" (an inventory run) | success |
-| "Storniert" (a reverted movement, a cancelled transaction) | danger  |
+| "Abgeschlossen" (a movement), "Ausgebucht" (an inventory run), "Bereit" (a printer) | success |
+| "Pausiert", "Keine Etiketten" (printer statuses)   | warning |
+| "Storniert" (a reverted movement, a cancelled transaction), "Ausgeschaltet", "Fehler – {Meldung}" (printer statuses) | danger  |
 | "Neu" (2 s after a scan)                           | accent outline, semibold |
 
-The warning tone exists but no badge uses it. "Rücknahme" (a return line in the basket) is an outline pill
+The warning tone is used by the printer statuses "Pausiert" and "Keine Etiketten" and by the amber certificate
+line of a printer ("Zertifikat läuft am {Datum} ab."). "Rücknahme" (a return line in the basket) is an outline pill
 drawn by `BasketLines`, not a `Badge`. "Tagesabschluss für {Datum} fehlt" is an amber status line with an
 alert icon in the register tile (and a banner on the sales page), not a badge; the status of an open
 register is a text line with an icon too.
@@ -125,6 +127,8 @@ design-guidelines.md.
 | Evaluation table            | `InventoryEvaluationPage`         | 3m      | Grouped figures with a view switch and a summary    |
 | Section index               | `AdminPage`, `StartPage`          | 3c      | Tiles to the pages of a section                     |
 | Touch screen                | `SalePage`                        | 3p      | The Kassa: 56 px targets, two columns from 1024 px  |
+| Read-only status page       | `PrinterPage`                     | 3q      | One printer's status and queue for every user, no setup |
+| Start card                  | `PrinterCard` (bottom of `StartPage`) | 3q, 3c | A short list of rows with status, on the sunken surface |
 
 Rules that hold for all of them:
 
@@ -158,6 +162,7 @@ section until a second one needs it.
 | Dialog (7.9)               | `ConfirmDialog`; `FormDialog.module.css`; the camera layer                    |
 | Navigation (7.10)          | `shell/` (`Header`, `MainNav`, `Sidebar`, `SectionLinks`, `PhoneMenu`); `BackLink`; `Collapsible` |
 | Icons (7.11)               | `Icons.tsx`                                                                   |
+| Copy box (monospace, read-only) | `InstallCommand` (sections/admin/printers): the install command of a printer with "Kopieren" (3q) |
 
 ## 7. Glossary
 
@@ -179,6 +184,11 @@ These German terms are fixed. The API and the code use the English word.
 | Kalkulation         | calculation factor |                                                |
 | Etikett             | label            |                                                  |
 | Deaktivieren, Reaktivieren | deactivate, reactivate | Reversible; "Löschen" is final         |
+| Drucker             | printer          | Type "Etikettendrucker" (label), model LW450     |
+| Standarddrucker     | default printer  | One per type; the text badge of the default printer |
+| Warteschlange       | queue            | The jobs KILIAN handed to a printer: "Wartet", "Druckt", "Fehler" |
+| Zugang erneuern     | renew certificate | New certificate of a printer's installation ("Zertifikat hochladen") |
+| Zugang entziehen    | withdraw access  | The installation can no longer print; its certificate is removed |
 
 ## 8. Named exceptions
 
@@ -207,7 +217,10 @@ pull request; the row is removed then.
 
 ("K" is kittinger.md.)
 
-**Changelog**: 1.1.0 (2026-11-17) the implementation of the design system is in the code: section 9 lists
+**Changelog**: 1.2.0 (2026-11-27) adds the printers of feature 011: the printer status badges and their tones (section 4,
+where the warning tone now has uses); the printer page and the start card as page patterns (section 5, guideline 3q); the
+install command box as a component (section 6); the glossary terms Drucker, Standarddrucker, Warteschlange, Zugang erneuern
+and Zugang entziehen (section 7). 1.1.0 (2026-11-17) the implementation of the design system is in the code: section 9 lists
 the remaining gaps (the rows of the tokens, fonts, control border, radii, disabled opacity, row actions, surfaces,
 badges, toast, Kassa density and contrast test are closed); section 4 lists every badge text of the code and says
 what "Rücknahme" and "Tagesabschluss fehlt" are instead; section 8 drops the toast exception, because 6 s is the

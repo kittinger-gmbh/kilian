@@ -12,8 +12,10 @@ namespace Kilian.LabelConnector;
 public sealed class KilianClientTests
 {
     private const string BaseUrl = "https://kilian.test";
+    private static readonly Guid PrinterId = Guid.Parse("01930000-0000-7000-8000-000000000001");
     private static readonly Guid JobId = Guid.Parse("6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01");
 
+    private readonly System.Security.Cryptography.X509Certificates.X509Certificate2 _certificate = Kilian.TestSupport.TestCertificates.Create(PrinterId);
     private readonly FakeHttpHandler _handler = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
     private readonly FakeTokenCredential _credential;
@@ -30,8 +32,10 @@ public sealed class KilianClientTests
             KilianScope = "api://33333333-3333-3333-3333-333333333333/.default",
             CertificateThumbprint = new string('A', 40),
             PrinterName = "DYMO LabelWriter 450",
+            PrinterId = PrinterId.ToString("D"),
         };
-        _client = new KilianClient(new HttpClient(_handler), _credential, Options.Create(options), _time);
+        var signer = new PrinterAssertionSigner(_certificate, Options.Create(options), _time);
+        _client = new KilianClient(new HttpClient(_handler), _credential, Options.Create(options), _time, signer);
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
@@ -70,9 +74,22 @@ public sealed class KilianClientTests
         Assert.Equal(new Uri("wss://pubsub.example.test/client/hubs/labels?access_token=t"), url);
         var request = Assert.Single(_handler.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal(new Uri($"{BaseUrl}/api/label-connector/negotiate"), request.Url);
+        Assert.Equal(new Uri($"{BaseUrl}/api/printer-connector/negotiate"), request.Url);
         Assert.Equal("Bearer token-1", request.Authorization);
         Assert.Equal("api://33333333-3333-3333-3333-333333333333/.default", Assert.Single(_credential.Scopes));
+    }
+
+    [Fact]
+    public async Task Every_call_carries_a_fresh_printer_assertion_next_to_the_bearer_token()
+    {
+        _handler.Respond = _ => Json(HttpStatusCode.OK, """{"url":"wss://x/y"}""");
+
+        await _client.NegotiateAsync(CancellationToken.None);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await _client.NegotiateAsync(CancellationToken.None);
+
+        Assert.All(_handler.Requests, request => Assert.Equal(3, request.PrinterAssertion!.Split('.').Length));
+        Assert.NotEqual(_handler.Requests[0].PrinterAssertion, _handler.Requests[1].PrinterAssertion);
     }
 
     [Fact]
@@ -109,8 +126,9 @@ public sealed class KilianClientTests
         Assert.Equal(2, label.Copies);
         Assert.Equal(image, label.Image);
         var request = Assert.Single(_handler.Requests);
-        Assert.Equal(new Uri($"{BaseUrl}/api/label-connector/jobs/{JobId}"), request.Url);
+        Assert.Equal(new Uri($"{BaseUrl}/api/printer-connector/jobs/{JobId}"), request.Url);
         Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal(3, request.PrinterAssertion!.Split('.').Length);
     }
 
     [Fact]
@@ -152,7 +170,8 @@ public sealed class KilianClientTests
 
         var request = Assert.Single(_handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal(new Uri($"{BaseUrl}/api/label-connector/jobs/{JobId}/result"), request.Url);
+        Assert.Equal(new Uri($"{BaseUrl}/api/printer-connector/jobs/{JobId}/result"), request.Url);
+        Assert.Equal(3, request.PrinterAssertion!.Split('.').Length);
         Assert.Equal("""{"outcome":"sent"}""", request.Body);
     }
 
@@ -183,5 +202,116 @@ public sealed class KilianClientTests
         _handler.Respond = _ => Json(HttpStatusCode.OK, "{}");
 
         await Assert.ThrowsAsync<InvalidDataException>(() => _client.NegotiateAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PutState_sends_the_report_to_the_state_endpoint_with_assertion()
+    {
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NoContent);
+
+        await _client.PutStateAsync(StateReport.Of(ReportedStatus.NoLabels), CancellationToken.None);
+
+        var request = Assert.Single(_handler.Requests);
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal(new Uri($"{BaseUrl}/api/printer-connector/state"), request.Url);
+        Assert.Equal("Bearer token-1", request.Authorization);
+        Assert.Equal(3, request.PrinterAssertion!.Split('.').Length);
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal("noLabels", body.RootElement.GetProperty("status").GetString());
+        Assert.False(body.RootElement.TryGetProperty("message", out _));
+        Assert.Equal(JsonValueKind.Array, body.RootElement.GetProperty("queue").ValueKind);
+        Assert.Equal(0, body.RootElement.GetProperty("queueMore").GetInt32());
+    }
+
+    [Fact]
+    public async Task PutState_carries_the_error_message()
+    {
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NoContent);
+
+        await _client.PutStateAsync(StateReport.Of(ReportedStatus.Error, "Papierstau"), CancellationToken.None);
+
+        using var body = JsonDocument.Parse(Assert.Single(_handler.Requests).Body);
+        Assert.Equal("error", body.RootElement.GetProperty("status").GetString());
+        Assert.Equal("Papierstau", body.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task PutState_throws_with_the_status_code_on_a_refusal()
+    {
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.Forbidden);
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => _client.PutStateAsync(StateReport.Of(ReportedStatus.Ready), CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.Forbidden, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task PostCommandResult_sends_done_with_counts_to_the_command_endpoint()
+    {
+        var commandId = Guid.Parse("7a1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a02");
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NoContent);
+
+        await _client.PostCommandResultAsync(commandId, CommandResult.Done(2, 27), CancellationToken.None);
+
+        var request = Assert.Single(_handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(new Uri($"{BaseUrl}/api/printer-connector/commands/{commandId}/result"), request.Url);
+        Assert.Equal(3, request.PrinterAssertion!.Split('.').Length);
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal("done", body.RootElement.GetProperty("outcome").GetString());
+        Assert.Equal(2, body.RootElement.GetProperty("removedJobs").GetInt32());
+        Assert.Equal(27, body.RootElement.GetProperty("removedLabels").GetInt32());
+    }
+
+    [Fact]
+    public async Task PostCommandResult_sends_failed_without_counts_and_throws_with_the_status_on_a_409()
+    {
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.Conflict);
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(
+            () => _client.PostCommandResultAsync(Guid.NewGuid(), CommandResult.Failed, CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.Conflict, exception.StatusCode);
+        using var body = JsonDocument.Parse(Assert.Single(_handler.Requests).Body);
+        Assert.Equal("failed", body.RootElement.GetProperty("outcome").GetString());
+        Assert.False(body.RootElement.TryGetProperty("removedJobs", out _));
+    }
+
+    [Fact]
+    public async Task Two_clients_in_one_process_assert_their_own_printer_on_the_job_calls()
+    {
+        var otherId = Guid.Parse("01930000-0000-7000-8000-000000000002");
+        using var otherCertificate = Kilian.TestSupport.TestCertificates.Create(otherId);
+        var otherHandler = new FakeHttpHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.Gone) };
+        var otherOptions = new ConnectorOptions
+        {
+            KilianBaseUrl = BaseUrl,
+            TenantId = "11111111-1111-1111-1111-111111111111",
+            ClientId = "22222222-2222-2222-2222-222222222222",
+            KilianScope = "api://33333333-3333-3333-3333-333333333333/.default",
+            CertificateThumbprint = new string('B', 40),
+            PrinterName = "Zweiter Drucker",
+            PrinterId = otherId.ToString("D"),
+        };
+        var other = new KilianClient(
+            new HttpClient(otherHandler),
+            new FakeTokenCredential(_time, TimeSpan.FromHours(1)),
+            Options.Create(otherOptions),
+            _time,
+            new PrinterAssertionSigner(otherCertificate, Options.Create(otherOptions), _time));
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.Gone);
+
+        await _client.FetchJobAsync(JobId, CancellationToken.None);
+        await other.FetchJobAsync(JobId, CancellationToken.None);
+
+        Assert.Equal(PrinterId.ToString("D"), Subject(Assert.Single(_handler.Requests).PrinterAssertion!));
+        Assert.Equal(otherId.ToString("D"), Subject(Assert.Single(otherHandler.Requests).PrinterAssertion!));
+    }
+
+    private static string Subject(string jws)
+    {
+        var payload = jws.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        using var document = JsonDocument.Parse(Convert.FromBase64String(payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=')));
+        return document.RootElement.GetProperty("sub").GetString()!;
     }
 }

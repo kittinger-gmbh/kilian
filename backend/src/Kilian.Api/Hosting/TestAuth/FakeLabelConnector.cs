@@ -1,8 +1,10 @@
 using System.IO.Compression;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Threading.Channels;
 using Kilian.Api.Data;
 using Kilian.Api.Labels;
+using Kilian.Api.Printers;
 using Kilian.Api.UnitTests.Labels;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,11 +32,18 @@ public sealed record FakeRecordedLabel(string? Ean, decimal Price);
 /// <summary>The labels of one fetched job, one entry per copy, in print order.</summary>
 public sealed record FakeRecordedJob(Guid JobId, IReadOnlyList<FakeRecordedLabel> Labels);
 
+/// <summary>One KILIAN job of the fake's local queue, as the state report lists it (contract <c>QueueEntry</c>).</summary>
+public sealed record FakeQueueEntry(DateTimeOffset HandedOverAt, int LabelCount, string State);
+
+/// <summary>What the fake printer reports, as a state report would carry it (contract <c>ConnectorStateReport</c>).</summary>
+public sealed record FakeReport(PrinterReportedStatus Status, string? Message, IReadOnlyList<FakeQueueEntry> Queue, int ForeignJobs);
+
 /// <summary>
-/// The E2E fake label connector (research R12). The test relay rings it for every job; it then plays the connector: fetches the job
-/// document through <see cref="LabelPrintService"/> (the same transitions as the real connector), decodes every label image with
-/// <see cref="EanImageDecoder"/>, pairs each entry with its snapshot item for the price, and reports the result the printer state asks for.
-/// Jobs are served one at a time in ring order, so the recorded labels keep the print order.
+/// The E2E fake label connector (research R12). It plays one installation per printer: the test relay rings it for every job of a printer;
+/// it then plays the connector: fetches the job document through <see cref="LabelPrintService"/> (the same transitions as the real
+/// connector), decodes every label image with <see cref="EanImageDecoder"/>, pairs each entry with its snapshot item for the price, and
+/// reports the result the printer's job behaviour asks for. Jobs are served one at a time in ring order, so the recorded labels keep the
+/// print order. The state (job behaviour, last report, queue, foreign jobs) and the recorded jobs are kept per printer.
 /// </summary>
 /// <remarks>
 /// Active only with the test-auth switch and <c>LabelPrinting:Relay = Test</c>. <c>Testing:FakeLabelConnector=false</c> turns it off for
@@ -52,30 +61,22 @@ public sealed class FakeLabelConnector(
 
     private static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
 
-    private readonly Channel<Guid> _rings = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
+    // Jobs and commands share one channel and one consumer, as in the real connector (research R6): a clearing never interleaves with a job.
+    private readonly Channel<(Guid PrinterId, Guid Id, bool IsCommand)> _rings =
+        Channel.CreateUnbounded<(Guid PrinterId, Guid Id, bool IsCommand)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly object _lock = new();
-    private readonly List<FakeRecordedJob> _jobs = [];
-    private volatile FakePrinterState _printerState = FakePrinterState.Ok;
+    private readonly Dictionary<Guid, PrinterFake> _printers = [];
 
     /// <summary>Whether the fake serves the jobs of the test relay.</summary>
     public bool Active { get; } = IsEnabled(configuration);
 
-    public FakePrinterState PrinterState
+    /// <summary>The state of one printer as the fake keeps it.</summary>
+    private sealed class PrinterFake
     {
-        get => _printerState;
-        set => _printerState = value;
-    }
-
-    /// <summary>The recorded jobs in print order (at most the last 500).</summary>
-    public IReadOnlyList<FakeRecordedJob> Jobs
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _jobs.ToArray();
-            }
-        }
+        public FakePrinterState State = FakePrinterState.Ok;
+        public FakeReport? Report;
+        public X509Certificate2? Certificate;
+        public readonly List<FakeRecordedJob> Jobs = [];
     }
 
     public static bool IsEnabled(IConfiguration configuration) =>
@@ -83,13 +84,102 @@ public sealed class FakeLabelConnector(
         && relay == LabelRelay.Test
         && !string.Equals(configuration[SwitchKey], "false", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Called by the test relay: queues the job for the fake connector (no-op when inactive).</summary>
-    public void Ring(Guid jobId)
+    /// <summary>Called by the test relay: queues the job for the fake connector of the printer (no-op when inactive).</summary>
+    public void Ring(Guid printerId, Guid jobId)
     {
         if (Active)
         {
-            _rings.Writer.TryWrite(jobId);
+            _rings.Writer.TryWrite((printerId, jobId, false));
         }
+    }
+
+    /// <summary>Called by the test relay: queues a <c>clearQueue</c> command for the fake connector of the printer (no-op when inactive).</summary>
+    public void RingCommand(Guid printerId, Guid commandId)
+    {
+        if (Active)
+        {
+            _rings.Writer.TryWrite((printerId, commandId, true));
+        }
+    }
+
+    /// <summary>The job behaviour of a printer.</summary>
+    public FakePrinterState GetState(Guid printerId)
+    {
+        lock (_lock)
+        {
+            return FakeOf(printerId).State;
+        }
+    }
+
+    /// <summary>Sets the job behaviour of a printer.</summary>
+    public void SetState(Guid printerId, FakePrinterState state)
+    {
+        lock (_lock)
+        {
+            FakeOf(printerId).State = state;
+        }
+    }
+
+    /// <summary>The last report the fake set for a printer; <c>null</c> until it was set.</summary>
+    public FakeReport? GetReport(Guid printerId)
+    {
+        lock (_lock)
+        {
+            return FakeOf(printerId).Report;
+        }
+    }
+
+    /// <summary>Sets what a printer reports (status, message, queue, foreign jobs). The caller writes <c>PrinterStates</c> from it.</summary>
+    public void SetReport(Guid printerId, FakeReport report)
+    {
+        lock (_lock)
+        {
+            FakeOf(printerId).Report = report;
+        }
+    }
+
+    /// <summary>
+    /// Keeps the certificate with its private key that the test endpoint generated for a printer (T048), so the fake installation can sign
+    /// assertions for it. The certificate it replaces is disposed.
+    /// </summary>
+    public void SetCertificate(Guid printerId, X509Certificate2 certificate)
+    {
+        lock (_lock)
+        {
+            var fake = FakeOf(printerId);
+            fake.Certificate?.Dispose();
+            fake.Certificate = certificate;
+        }
+    }
+
+    /// <summary>The certificate with its private key the fake holds for a printer; <c>null</c> until the test endpoint created one.</summary>
+    public X509Certificate2? CertificateOf(Guid printerId)
+    {
+        lock (_lock)
+        {
+            return FakeOf(printerId).Certificate;
+        }
+    }
+
+    /// <summary>The recorded jobs of a printer in print order (at most the last 500).</summary>
+    public IReadOnlyList<FakeRecordedJob> JobsOf(Guid printerId)
+    {
+        lock (_lock)
+        {
+            return FakeOf(printerId).Jobs.ToArray();
+        }
+    }
+
+    /// <summary>Must be called under <see cref="_lock"/>.</summary>
+    private PrinterFake FakeOf(Guid printerId)
+    {
+        if (!_printers.TryGetValue(printerId, out var fake))
+        {
+            fake = new PrinterFake();
+            _printers[printerId] = fake;
+        }
+
+        return fake;
     }
 
     /// <summary>Parses the state of <c>POST /api/test/label-printer</c>; <c>false</c> for an unknown value.</summary>
@@ -122,11 +212,18 @@ public sealed class FakeLabelConnector(
             return;
         }
 
-        await foreach (var jobId in _rings.Reader.ReadAllAsync(stoppingToken))
+        await foreach (var (printerId, jobId, isCommand) in _rings.Reader.ReadAllAsync(stoppingToken))
         {
             try
             {
-                await ServeAsync(jobId, stoppingToken);
+                if (isCommand)
+                {
+                    await ServeCommandAsync(printerId, jobId, stoppingToken);
+                }
+                else
+                {
+                    await ServeAsync(printerId, jobId, stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -134,26 +231,67 @@ public sealed class FakeLabelConnector(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Fake label connector failed on job {JobId}", jobId);
+                logger.LogError(ex, "Fake label connector failed on {Id} of printer {PrinterId}", jobId, printerId);
             }
         }
     }
 
-    private async Task ServeAsync(Guid jobId, CancellationToken cancellationToken)
+    /// <summary>
+    /// <c>clearQueue</c>: removes the KILIAN entries of the fake queue (the foreign jobs stay), reports the counts like the connector, then
+    /// reports the new state (an empty KILIAN queue). With the job behaviour <see cref="FakePrinterState.NoResult"/> it stays silent.
+    /// </summary>
+    private async Task ServeCommandAsync(Guid printerId, Guid commandId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var commands = scope.ServiceProvider.GetRequiredService<PrinterCommandService>();
+        FakeQueueEntry[] removed;
+        lock (_lock)
+        {
+            var fake = FakeOf(printerId);
+            if (fake.State == FakePrinterState.NoResult)
+            {
+                logger.LogInformation("Fake label connector: command {CommandId} ignored (noResult)", commandId);
+                return;
+            }
+
+            var report = fake.Report ?? new FakeReport(PrinterReportedStatus.Ready, null, [], 0);
+            removed = report.Queue.ToArray();
+            fake.Report = report with { Queue = [] };
+        }
+
+        if (!await commands.ReportAsync(printerId, commandId, done: true, removed.Length, removed.Sum(entry => entry.LabelCount), cancellationToken))
+        {
+            logger.LogInformation("Fake label connector: command {CommandId} no longer pending", commandId);
+        }
+
+        var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+        var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
+        var now = time.GetUtcNow();
+        await db.PrinterStates
+            .Where(state => state.PrinterId == printerId && state.ReportedAt != null)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(state => state.Queue, "[]")
+                    .SetProperty(state => state.QueueMore, 0)
+                    .SetProperty(state => state.ReportedAt, now),
+                cancellationToken);
+    }
+
+    private async Task ServeAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var service = scope.ServiceProvider.GetRequiredService<LabelPrintService>();
-        var state = PrinterState;
+        var state = GetState(printerId);
 
         // The real connector checks the printer status before it fetches: a bad status refuses the job without a fetch.
         if (state is FakePrinterState.Offline or FakePrinterState.Paused)
         {
             var reason = state == FakePrinterState.Offline ? "printerOffline" : "printerPaused";
-            await service.ReportAsync(jobId, sent: false, reason, cancellationToken);
+            await service.ReportAsync(printerId, jobId, sent: false, reason, cancellationToken);
             return;
         }
 
-        if (await service.FetchAsync(jobId, cancellationToken) is not { } gzip)
+        if (await service.FetchAsync(printerId, jobId, cancellationToken) is not { } gzip)
         {
             logger.LogInformation("Fake label connector: job {JobId} gone before the fetch", jobId);
             return;
@@ -162,10 +300,11 @@ public sealed class FakeLabelConnector(
         var labels = await DecodeLabelsAsync(scope.ServiceProvider, jobId, gzip, cancellationToken);
         lock (_lock)
         {
-            _jobs.Add(new FakeRecordedJob(jobId, labels));
-            if (_jobs.Count > MaxRecordedJobs)
+            var jobs = FakeOf(printerId).Jobs;
+            jobs.Add(new FakeRecordedJob(jobId, labels));
+            if (jobs.Count > MaxRecordedJobs)
             {
-                _jobs.RemoveAt(0);
+                jobs.RemoveAt(0);
             }
         }
 
@@ -174,7 +313,7 @@ public sealed class FakeLabelConnector(
             return;
         }
 
-        await service.ReportAsync(jobId, sent: true, reason: null, cancellationToken);
+        await service.ReportAsync(printerId, jobId, sent: true, reason: null, cancellationToken);
     }
 
     /// <summary>Reads the gzip job document like the connector does, decodes each image and pairs it with the snapshot item for its price.</summary>

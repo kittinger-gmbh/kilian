@@ -12,13 +12,14 @@ public sealed class JobWorkerTests : IDisposable
     private readonly FakeKilianJobClient _client;
     private readonly FakeRawPrinter _printer;
     private readonly JobWorker _worker;
+    private readonly CapturingLogger<JobWorker> _logger = new();
     private readonly CancellationTokenSource _cts = new();
 
     public JobWorkerTests()
     {
         _client = new FakeKilianJobClient(_log, _time);
         _printer = new FakeRawPrinter(_log);
-        _worker = new JobWorker(_client, _printer, new PrinterProfile(), _time, NullLogger<JobWorker>.Instance);
+        _worker = new JobWorker(_client, _printer, new PrinterProfile(), _time, _logger);
     }
 
     public void Dispose() => _cts.Cancel();
@@ -42,8 +43,92 @@ public sealed class JobWorkerTests : IDisposable
         await RunJobAsync(jobId);
 
         Assert.Equal(new PostedResult(jobId, JobOutcome.Sent, null), Assert.Single(_client.Posted));
-        Assert.Equal($"KILIAN Etiketten {jobId}", Assert.Single(_printer.DocumentNames));
+        Assert.Equal($"KILIAN {jobId} 1", Assert.Single(_printer.DocumentNames));
         Assert.Equal(1, _printer.Ends);
+    }
+
+    [Fact]
+    public async Task The_spooler_document_name_carries_the_job_id_and_the_sum_of_the_copies()
+    {
+        var jobId = Guid.NewGuid();
+        _client.Fetch = _ => Task.FromResult<LabelJobDocument?>(TestDocuments.Of(
+            new LabelJobEntry { Copies = 3, Image = Golden.Read(Golden.Ean13) },
+            new LabelJobEntry { Copies = 4, Image = Golden.Read(Golden.Ean13) }));
+        Start();
+
+        await RunJobAsync(jobId);
+
+        Assert.Equal($"KILIAN {jobId} 7", Assert.Single(_printer.DocumentNames));
+    }
+
+    [Fact]
+    public async Task A_refused_assertion_on_the_fetch_logs_the_german_error_and_pauses_for_five_minutes()
+    {
+        var refused = Guid.NewGuid();
+        var during = Guid.NewGuid();
+        var after = Guid.NewGuid();
+        _client.Fetch = id => id == refused
+            ? Task.FromException<LabelJobDocument?>(new HttpRequestException("refused", null, HttpStatusCode.Forbidden))
+            : Task.FromResult<LabelJobDocument?>(TestDocuments.Single());
+        Start();
+
+        _worker.Ring(refused);
+        await Eventually.TrueAsync(() => _client.Fetches.Count == 1, "the refused fetch");
+        await Eventually.TrueAsync(() => _logger.Entries.Any(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error), "the error log");
+
+        Assert.Contains(_logger.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("Zertifikat ist in KILIAN nicht für diesen Drucker hinterlegt", StringComparison.Ordinal));
+        Assert.Empty(_client.Posted);
+
+        // Four minutes later the calls are still paused: the job is skipped without a fetch.
+        _time.Advance(TimeSpan.FromMinutes(4));
+        _worker.Ring(during);
+        await Task.Delay(200);
+        Assert.Single(_client.Fetches);
+
+        // After five minutes the worker calls KILIAN again.
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await RunJobAsync(after);
+        Assert.Equal(new PostedResult(after, JobOutcome.Sent, null), Assert.Single(_client.Posted));
+        Assert.DoesNotContain(_client.Fetches, id => id == during);
+    }
+
+    [Fact]
+    public async Task A_refused_assertion_on_the_result_logs_the_german_error_and_is_not_retried()
+    {
+        var jobId = Guid.NewGuid();
+        _client.PostFailure = _ => new HttpRequestException("refused", null, HttpStatusCode.Forbidden);
+        Start();
+
+        _worker.Ring(jobId);
+        await Eventually.TrueAsync(() => _client.Attempts == 1, "the result attempt");
+        await Eventually.TrueAsync(() => _logger.Entries.Any(e => e.Message.Contains("Zertifikat ist in KILIAN nicht für diesen Drucker hinterlegt", StringComparison.Ordinal)), "the error log");
+        await Task.Delay(200);
+
+        Assert.Equal(1, _client.Attempts);
+        Assert.Equal(0, _time.TimersCreated);
+    }
+
+    [Fact]
+    public async Task Two_workers_for_two_printers_in_one_process_never_cross_jobs()
+    {
+        var otherLog = new ConcurrentQueue<string>();
+        var otherClient = new FakeKilianJobClient(otherLog, _time);
+        var otherPrinter = new FakeRawPrinter(otherLog);
+        var other = new JobWorker(otherClient, otherPrinter, new PrinterProfile(), _time, NullLogger<JobWorker>.Instance);
+        _ = other.RunAsync(_cts.Token);
+        var forFirst = Guid.NewGuid();
+        var forSecond = Guid.NewGuid();
+        Start();
+
+        _worker.Ring(forFirst);
+        other.Ring(forSecond);
+        await Eventually.TrueAsync(() => _client.Posted.Count == 1 && otherClient.Posted.Count == 1, "both workers to report");
+
+        Assert.Equal(forFirst, Assert.Single(_client.Fetches));
+        Assert.Equal(forSecond, Assert.Single(otherClient.Fetches));
+        Assert.Equal($"KILIAN {forFirst} 1", Assert.Single(_printer.DocumentNames));
+        Assert.Equal($"KILIAN {forSecond} 1", Assert.Single(otherPrinter.DocumentNames));
     }
 
     [Fact]

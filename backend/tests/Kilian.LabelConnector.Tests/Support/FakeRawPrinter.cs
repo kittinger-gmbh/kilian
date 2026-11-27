@@ -9,6 +9,8 @@ internal sealed class FakeRawPrinter(ConcurrentQueue<string> log) : IRawPrinter
 
     public PrinterStatusFlags Status { get; set; } = PrinterStatusFlags.None;
 
+    public uint Attributes { get; set; }
+
     public int? FailWriteOnCall { get; set; }
 
     public int WriteCalls => Volatile.Read(ref _writeCalls);
@@ -26,6 +28,8 @@ internal sealed class FakeRawPrinter(ConcurrentQueue<string> log) : IRawPrinter
         log.Enqueue("status");
         return Status;
     }
+
+    public uint GetAttributes() => Attributes;
 
     public void StartDocument(string documentName)
     {
@@ -52,4 +56,8 @@ internal sealed class FakeRawPrinter(ConcurrentQueue<string> log) : IRawPrinter
     }
 
     public void AbortDocument() => Aborts++;
+
+    public IReadOnlyList<SpoolerJob> EnumJobs() => [];
+
+    public bool DeleteJob(int jobId) => false;
 }

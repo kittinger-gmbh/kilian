@@ -279,4 +279,127 @@ describe("SearchableSelect", () => {
     expect(document.activeElement).toBe(trigger());
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  describe("disabled options", () => {
+    const PRINTERS = [
+      { value: "p1", label: "Kasse" },
+      { value: "p2", label: "Lager Keller – Ausgeschaltet", disabled: true },
+      { value: "p3", label: "Büro" },
+      { value: "p4", label: "Lager Dach – Nicht verbunden", disabled: true },
+    ];
+
+    function PrinterHarness({
+      onChange = () => undefined,
+      initial = "",
+      options = PRINTERS,
+    }: {
+      onChange?: (value: string) => void;
+      initial?: string;
+      options?: typeof PRINTERS;
+    }) {
+      const [value, setValue] = useState(initial);
+      return (
+        <SearchableSelect
+          label="Drucker"
+          value={value}
+          onChange={(next) => {
+            setValue(next);
+            onChange(next);
+          }}
+          options={options}
+          placeholder="Drucker wählen"
+        />
+      );
+    }
+    const printerTrigger = () => screen.getByRole("combobox", { name: /Drucker/ });
+    const activeId = () =>
+      screen
+        .getByRole("textbox", { name: "Drucker durchsuchen" })
+        .getAttribute("aria-activedescendant");
+
+    it("lists them with aria-disabled, muted, and still finds them by search", async () => {
+      const user = userEvent.setup();
+      render(<PrinterHarness />);
+      await user.click(printerTrigger());
+      const disabled = screen.getByRole("option", { name: "Lager Keller – Ausgeschaltet" });
+      expect(disabled.getAttribute("aria-disabled")).toBe("true");
+      expect(screen.getByRole("option", { name: "Kasse" }).hasAttribute("aria-disabled")).toBe(
+        false,
+      );
+      await user.type(screen.getByRole("textbox", { name: "Drucker durchsuchen" }), "keller");
+      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "Lager Keller – Ausgeschaltet",
+      ]);
+    });
+
+    it("cannot be chosen by click", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(<PrinterHarness onChange={onChange} />);
+      await user.click(printerTrigger());
+      await user.click(screen.getByRole("option", { name: "Lager Keller – Ausgeschaltet" }));
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByRole("listbox")).toBeTruthy();
+    });
+
+    it("is skipped by arrows, Page keys, Home and End and cannot be chosen by Enter", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(<PrinterHarness onChange={onChange} />);
+      printerTrigger().focus();
+      await user.keyboard("{ArrowDown}");
+      const options = () => screen.getAllByRole("option");
+      expect(activeId()).toBe(options()[0]?.id);
+      await user.keyboard("{ArrowDown}");
+      expect(activeId()).toBe(options()[2]?.id);
+      await user.keyboard("{ArrowDown}");
+      expect(activeId()).toBe(options()[2]?.id);
+      await user.keyboard("{ArrowUp}");
+      expect(activeId()).toBe(options()[0]?.id);
+      await user.keyboard("{End}");
+      expect(activeId()).toBe(options()[2]?.id);
+      await user.keyboard("{Home}");
+      expect(activeId()).toBe(options()[0]?.id);
+      await user.keyboard("{PageDown}");
+      expect(activeId()).toBe(options()[2]?.id);
+      await user.keyboard("{PageUp}");
+      expect(activeId()).toBe(options()[0]?.id);
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(onChange).toHaveBeenCalledWith("p3");
+    });
+
+    it("does not choose anything on Enter when only disabled options remain", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(<PrinterHarness onChange={onChange} />);
+      await user.click(printerTrigger());
+      await user.type(screen.getByRole("textbox", { name: "Drucker durchsuchen" }), "lager");
+      await user.keyboard("{Enter}");
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByRole("listbox")).toBeTruthy();
+    });
+
+    it("starts on the first enabled option when the first ones are disabled", async () => {
+      const user = userEvent.setup();
+      render(
+        <PrinterHarness
+          options={[
+            { value: "p2", label: "Aus", disabled: true },
+            { value: "p1", label: "Kasse" },
+          ]}
+        />,
+      );
+      printerTrigger().focus();
+      await user.keyboard("{ArrowDown}");
+      expect(activeId()).toBe(screen.getAllByRole("option")[1]?.id);
+    });
+
+    it("shows a disabled option as the current value and has no axe violations", async () => {
+      const user = userEvent.setup();
+      const { container } = render(<PrinterHarness initial="p2" />);
+      expect(printerTrigger().textContent).toContain("Lager Keller");
+      await user.click(printerTrigger());
+      expect((await axe(container)).violations).toEqual([]);
+    });
+  });
 });

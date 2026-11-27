@@ -32,6 +32,7 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { ArticleLookupField } from "./ArticleLookupField";
 import type { ArticlePrefill } from "./CreateArticlePrompt";
 import { FinalizeDialog } from "./FinalizeDialog";
@@ -76,10 +77,12 @@ import type {
 } from "./types";
 import { useAutosave } from "./useAutosave";
 import { useDecimalConfirm } from "./useDecimalConfirm";
+import { labelBulkSentToText } from "../labels/labelTexts";
 import { useMovement } from "./useMovement";
 import styles from "./MovementEditorPage.module.css";
 import { ViewState } from "../../components/ViewState";
 import { Badge } from "../../components/Badge";
+import { readPrintDialog } from "../labels/printDialogRestore";
 
 const LIST = "/start/lagerbewegungen";
 /** The status bar sits above the sticky action bar. */
@@ -344,8 +347,12 @@ function MovementEditor({
   /** The hint under "Abschließen" that names what is still missing. */
   const finalizeHintId = useId();
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [printingAll, setPrintingAll] = useState(false);
+  // "Alle Etiketten drucken" left for the printer page is opened again on return (printDialogRestore.ts).
+  const location = useLocation();
+  const [restoringBulk] = useState(() => readPrintDialog("bulk", location.pathname) !== null);
+  const [printingAll, setPrintingAll] = useState(restoringBulk);
   const printHintId = useId();
+  const printAvailability = usePrintAvailability();
   const [refusal, setRefusal] = useState<StockRefusal | null>(null);
   /** Field errors of the last refused save or finalize; any change of the document clears them. */
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
@@ -886,6 +893,8 @@ function MovementEditor({
       : [],
   );
   const anyEan = printLines.some((line) => line.mainEan !== null);
+  // ui-routes "Print actions (changed)": no EAN or no printer that can print says why.
+  const printHint = !anyEan ? t("labels.bulk.noEan") : printAvailability.hint;
 
   return (
     <div ref={rootRef} className={styles.editor}>
@@ -980,8 +989,8 @@ function MovementEditor({
                 type="button"
                 tabIndex={0}
                 className={styles.printAll}
-                disabled={!anyEan}
-                aria-describedby={anyEan ? undefined : printHintId}
+                disabled={!anyEan || !printAvailability.anyAvailable}
+                aria-describedby={printHint ? printHintId : undefined}
                 onClick={() => setPrintingAll(true)}
               >
                 <PrinterIcon size={20} />
@@ -1009,9 +1018,9 @@ function MovementEditor({
               {t("stock.action.finalize")}
             </button>
           </div>
-          {canPrintAll && !anyEan && (
+          {canPrintAll && printHint && (
             <p id={printHintId} className={styles.finalizeHint}>
-              {t("labels.bulk.noEan")}
+              {printHint}
             </p>
           )}
           {finalizeHint !== null && (
@@ -1025,13 +1034,14 @@ function MovementEditor({
       {decimals.dialog}
       {printingAll && (
         <BulkLabelPrintDialog
+          restoring={restoringBulk}
           lines={printLines}
           onClose={() => setPrintingAll(false)}
-          onPrinted={({ labelCount, articleCount }) => {
+          onPrinted={({ labelCount, articleCount, printerName }) => {
             setPrintingAll(false);
             setMessage({
               tone: "success",
-              text: t("labels.bulk.sent", { labels: labelCount, articles: articleCount }),
+              text: labelBulkSentToText(labelCount, articleCount, printerName),
             });
           }}
         />

@@ -8,10 +8,12 @@ import { LabelPrintDialog } from "../labels/LabelPrintDialog";
 import {
   labelFailureText,
   labelNetworkErrorText,
+  labelSentToText,
   labelSuccessText,
   labelUnknownText,
 } from "../labels/labelTexts";
 import { useLabelPrint } from "../labels/useLabelPrint";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { formatQuantity } from "./formatQuantity";
 import {
@@ -30,6 +32,7 @@ import {
 import type { MovementType } from "./types";
 import styles from "./MovementLines.module.css";
 import { Badge } from "../../components/Badge";
+import { readAnyPrintDialog } from "../labels/printDialogRestore";
 
 export interface MovementLinesProps {
   state: EditorState;
@@ -76,7 +79,15 @@ export function MovementLines(props: MovementLinesProps) {
   const handled = useRef(0);
   const session = useSession();
   const { print } = useLabelPrint();
-  const [dialog, setDialog] = useState<PrintDialog | null>(null);
+  const availability = usePrintAvailability();
+  // A line's quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
+  const [restoredLine] = useState(() => {
+    const entry = readAnyPrintDialog("article");
+    return entry && state.lines.some((line) => line.article?.id === entry.target) ? entry : null;
+  });
+  const [dialog, setDialog] = useState<PrintDialog | null>(() =>
+    restoredLine ? { articleId: restoredLine.target, prefill: 1 } : null,
+  );
   const [printingLine, setPrintingLine] = useState<string | null>(null);
   const { onPrintMessage } = props;
   const canPrint =
@@ -287,6 +298,9 @@ export function MovementLines(props: MovementLinesProps) {
       });
       return;
     }
+    // The quick print goes to the default printer of the last poll (ui-routes "Print actions (changed)").
+    const printer = availability.defaultPrinter;
+    if (!printer) return;
     setPrintingLine(line.id);
     const name = line.articleName;
     const failed = (text: string): StatusMessage => ({
@@ -294,7 +308,7 @@ export function MovementLines(props: MovementLinesProps) {
       text: t("labels.line.failed", { name, text }),
     });
     try {
-      const outcome = await print([{ articleId: article.id, count }]);
+      const outcome = await print([{ articleId: article.id, count }], printer.id);
       if (!outcome) return;
       switch (outcome.status) {
         case "sent":
@@ -328,6 +342,7 @@ export function MovementLines(props: MovementLinesProps) {
     const rounded = Math.ceil(total);
     const noEan = !line.article?.mainEan;
     const running = printingLine === line.id;
+    const { hint, defaultHint, defaultPrinter, defaultAvailable, anyAvailable } = availability;
     const reason = noEan ? t("labels.line.noEan") : undefined;
     const describedBy = noEan ? eanHintId(line) : undefined;
     return (
@@ -336,8 +351,8 @@ export function MovementLines(props: MovementLinesProps) {
           label={t("labels.line.printLabel", { name })}
           tone="info"
           icon={<PrinterIcon />}
-          disabled={noEan || running}
-          disabledReason={reason}
+          disabled={noEan || running || !anyAvailable}
+          disabledReason={reason ?? hint ?? undefined}
           describedBy={describedBy}
           onClick={() =>
             line.article && setDialog({ articleId: line.article.id, prefill: Math.max(1, rounded) })
@@ -347,12 +362,14 @@ export function MovementLines(props: MovementLinesProps) {
           label={
             running
               ? t("labels.line.printing")
-              : t("labels.line.printTotalLabel", { count: rounded, name })
+              : defaultPrinter
+                ? t("labels.quick.title", { count: rounded, printer: defaultPrinter.name, name })
+                : t("labels.line.printTotalLabel", { count: rounded, name })
           }
           tone="info"
           icon={<PrinterStackIcon />}
-          disabled={noEan || running || total <= 0}
-          disabledReason={reason}
+          disabled={noEan || running || total <= 0 || !defaultAvailable}
+          disabledReason={reason ?? hint ?? defaultHint ?? undefined}
           describedBy={describedBy}
           onClick={() => void printTotal(line, total)}
         />
@@ -411,10 +428,14 @@ export function MovementLines(props: MovementLinesProps) {
   const printDialog = dialog && onPrintMessage && (
     <LabelPrintDialog
       {...dialog}
+      restoring={restoredLine !== null && dialog.articleId === restoredLine.target}
       onClose={() => setDialog(null)}
-      onPrinted={({ labelCount, articleName }) => {
+      onPrinted={({ labelCount, articleName, printerName }) => {
         setDialog(null);
-        onPrintMessage({ tone: "success", text: labelSuccessText(labelCount, articleName) });
+        onPrintMessage({
+          tone: "success",
+          text: labelSentToText(labelCount, articleName, printerName),
+        });
       }}
     />
   );

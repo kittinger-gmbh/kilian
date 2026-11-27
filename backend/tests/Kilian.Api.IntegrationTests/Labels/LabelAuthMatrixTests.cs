@@ -13,8 +13,8 @@ namespace Kilian.Api.IntegrationTests.Labels;
 /// </summary>
 public sealed class LabelAuthMatrixTests : IClassFixture<KilianFactory>
 {
-    private const string ConnectorJobUrl = "/api/label-connector/jobs/6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
-    private const string ConnectorResultUrl = "/api/label-connector/jobs/6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b/result";
+    private const string ConnectorJobUrl = "/api/printer-connector/jobs/6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
+    private const string ConnectorResultUrl = "/api/printer-connector/jobs/6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b/result";
 
     private readonly KilianFactory _factory;
 
@@ -26,7 +26,7 @@ public sealed class LabelAuthMatrixTests : IClassFixture<KilianFactory>
         var request = new HttpRequestMessage(new HttpMethod(method), url);
         if (url == LabelApi.PrintUrl)
         {
-            request.Content = ArticleApi.Json("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}");
+            request.Content = ArticleApi.Json("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}");
         }
         else if (url == ConnectorResultUrl)
         {
@@ -38,7 +38,7 @@ public sealed class LabelAuthMatrixTests : IClassFixture<KilianFactory>
 
     [Theory]
     [InlineData("POST", LabelApi.PrintUrl)]
-    [InlineData("GET", "/api/label-connector/negotiate")]
+    [InlineData("GET", "/api/printer-connector/negotiate")]
     [InlineData("GET", ConnectorJobUrl)]
     [InlineData("POST", ConnectorResultUrl)]
     public async Task NoToken_Returns401(string method, string url)
@@ -72,18 +72,18 @@ public sealed class LabelAuthMatrixTests : IClassFixture<KilianFactory>
         using var client = _factory.CreateClientAs(caller);
         var body = LabelApi.PrintBody(Guid.NewGuid(), (article.Id, 1));
 
-        // The default host has no relay, so the request is authorized and answers failed / printerOffline at once.
+        // The default host has no relay, so the request is authorized and refused at once: the printer is not connected.
         using var response = await client.PostAsync(LabelApi.PrintUrl, ArticleApi.Json(body.ToJsonString()));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("failed", (await LabelApi.ReadJson(response)).GetProperty("outcome").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("printerUnavailable", (await LabelApi.ReadJson(response)).GetProperty("code").GetString());
     }
 
     [Theory]
-    [InlineData(Caller.User, "GET", "/api/label-connector/negotiate")]
+    [InlineData(Caller.User, "GET", "/api/printer-connector/negotiate")]
     [InlineData(Caller.User, "GET", ConnectorJobUrl)]
     [InlineData(Caller.User, "POST", ConnectorResultUrl)]
-    [InlineData(Caller.Admin, "GET", "/api/label-connector/negotiate")]
+    [InlineData(Caller.Admin, "GET", "/api/printer-connector/negotiate")]
     [InlineData(Caller.Admin, "GET", ConnectorJobUrl)]
     [InlineData(Caller.Admin, "POST", ConnectorResultUrl)]
     public async Task UserToken_OnConnectorEndpoints_Returns403(Caller caller, string method, string url)
@@ -118,17 +118,33 @@ public sealed class LabelAuthMatrixTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task ConnectorToken_IsAcceptedByTheConnectorEndpoints()
+    public async Task ConnectorToken_WithoutPrinterAssertion_IsRefusedByTheConnectorEndpoints()
     {
         using var connector = _factory.CreateClientAs(Caller.LabelConnector);
 
-        // Negotiate without a relay answers 503 (contract); the job and result endpoints answer for the job, not for the token.
-        using var negotiate = await connector.GetAsync("/api/label-connector/negotiate");
+        using var negotiate = await connector.GetAsync("/api/printer-connector/negotiate");
         using var job = await connector.GetAsync(ConnectorJobUrl);
         using var result = await Send(connector, "POST", ConnectorResultUrl);
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, negotiate.StatusCode);
+        foreach (var response in new[] { negotiate, job, result })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal("printerAssertionInvalid", (await LabelApi.ReadJson(response)).GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task ConnectorToken_WithPrinterAssertion_IsAcceptedByTheConnectorEndpoints()
+    {
+        using var factory = LabelApi.NewRelayFactory();
+        using var connector = new LabelApi(factory).Connector();
+
+        using var negotiate = await connector.GetAsync("/api/printer-connector/negotiate");
+        using var job = await connector.GetAsync(ConnectorJobUrl);
+        using var result = await Send(connector, "POST", ConnectorResultUrl);
+
+        Assert.Equal(HttpStatusCode.OK, negotiate.StatusCode);
         Assert.Equal(HttpStatusCode.Gone, job.StatusCode);
-        Assert.False(result.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden, $"The connector token was refused: {(int)result.StatusCode}.");
+        Assert.Equal(HttpStatusCode.Conflict, result.StatusCode);
     }
 }

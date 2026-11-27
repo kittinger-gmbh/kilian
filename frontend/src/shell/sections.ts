@@ -139,6 +139,11 @@ export const sections: readonly Section[] = [
         label: "nav.admin.movementReasons",
         requiredPermission: "movementReasons.manage",
       },
+      {
+        path: "/admin/drucker",
+        label: "printers.title",
+        requiredPermission: "printers.manage",
+      },
     ],
   },
 ];

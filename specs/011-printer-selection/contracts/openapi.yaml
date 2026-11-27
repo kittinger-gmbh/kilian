@@ -1,0 +1,625 @@
+openapi: 3.1.0
+info:
+  title: kilian API – printers
+  version: 0.11.0
+  description: |
+    Endpoints added or changed by feature 011. Extends the contracts of 001–010; the contract test merges `paths` and
+    `components` of all features in folder order, and a later feature wins for a schema or path defined twice.
+
+    Redefined here: `Permission` (+ `printers.view`, `printers.queue.clear`, `printers.manage`), `LabelPrintRequest`
+    (+ `printerId`), `LabelPrintRefusal` (+ printer codes), `ConnectorNegotiation`, `ConnectorJobResult`.
+    Amended in their own contract files in the implementing PR: `HistoryEntityType` (+ `printer`).
+    Removed (deleted from the 006 contract file in the implementing PR): `/api/label-connector/negotiate`,
+    `/api/label-connector/jobs/{id}`, `/api/label-connector/jobs/{id}/result`; they move to `/api/printer-connector/…`
+    with the printer assertion. Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`,
+    `IfMatch`, `ETag`, `Location`, `PreconditionRequired`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
+    `ItemId`, `LabelPrintResult`, `LabelJobDocument`.
+
+    Permissions (research R11): `printers.view` (User, Admin) for reads, `printers.queue.clear` (User, Admin),
+    `printers.manage` (Admin) for every setup operation and for `setup`/`certificate` fields. No token → 401, missing
+    permission → 403. Connector operations: app-only token with role `LabelConnector` **and** a valid printer assertion
+    (header `Kilian-Printer-Assertion`, research R2); a user token gets 403 there, a connector token 403 everywhere else.
+
+    Concurrency (constitution): `GET /api/printers/{id}` returns `ETag`; `PUT`, `DELETE`, `…/default`, `…/certificate`
+    require `If-Match` (428/412). Status reports and queue clearing do not change the ETag (separate `PrinterStates`).
+
+    Bodies: `application/json` (else 415), at most 16 KB; the certificate upload is `application/json` with the file as
+    base64 (`certificate`), at most 32 KB. Validation errors are codes ([data-model.md](../data-model.md#validation-codes)).
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ------------------------------------------------------------------ printers (users and admins)
+  /api/printers:
+    get:
+      operationId: listPrinters
+      summary: All printers by name, with type, default mark and effective status
+      description: |
+        Permission `printers.view`. Polled by the frontend (research R8); presence is cached 5 s per printer.
+        Admins (`printers.manage`) also get `certificateNotAfter`.
+      responses:
+        "200":
+          description: The printers
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PrinterResponse" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createPrinter
+      summary: Add a printer and its device; the first label printer becomes the default
+      description: Permission `printers.manage`. No Graph call (a new printer has no certificate yet).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrinterInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrinterDetailsResponse" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ValidationFailed" }
+  /api/printers/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getPrinter
+      summary: One printer with status and queue; for Admins also setup data, certificate and refused attempts
+      description: Permission `printers.view`. `setup`, `certificate` and `refusedAttemptAt` only with `printers.manage`.
+      responses:
+        "200":
+          description: The printer
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrinterDetailsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updatePrinter
+      summary: Rename a printer (the model cannot change)
+      description: Permission `printers.manage`. Sending a different `model` answers 400 `model` `notChangeable`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrinterInput" }
+      responses:
+        "200":
+          description: Changed
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrinterDetailsResponse" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/ValidationFailed" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deletePrinter
+      summary: Delete a printer, remove its certificate from Entra and close its connections
+      description: Permission `printers.manage`. Refused for the default printer while another label printer exists.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: "`defaultPrinter`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/PrinterRefusal" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "503": { $ref: "#/components/responses/IdentityProviderUnavailable" }
+  /api/printers/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getPrinterHistory
+      description: Permission `printers.manage`. Setup changes only (FR-005a); `certificate` values are the expiry as ISO 8601 date-time, or `null` when removed.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+  /api/printers/{id}/default:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: setDefaultPrinter
+      summary: Make this label printer the default; the previous default loses the mark in the same transaction
+      description: Permission `printers.manage`. `If-Match` is the ETag of this printer. Idempotent when already default.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: The printer, now default
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrinterDetailsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/printers/{id}/certificate:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: uploadPrinterCertificate
+      summary: Set or replace the printer's certificate ("Zertifikat hochladen" / "Zugang erneuern")
+      description: |
+        Permission `printers.manage`. Checks (research R10), writes Entra `keyCredentials` (research R3), resets the
+        reported state, then closes the printer's Web PubSub connections (research R5).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CertificateUpload" }
+      responses:
+        "200":
+          description: Stored
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrinterDetailsResponse" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/ValidationFailed" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 32 KB }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "503": { $ref: "#/components/responses/IdentityProviderUnavailable" }
+    delete:
+      operationId: removePrinterCertificate
+      summary: Withdraw the printer's access ("Zugang entziehen")
+      description: Permission `printers.manage`. Same steps as upload, without a certificate. Idempotent.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Removed; status `notSetUp`
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrinterDetailsResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "503": { $ref: "#/components/responses/IdentityProviderUnavailable" }
+  /api/printers/{id}/queue/clear:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    post:
+      operationId: clearPrinterQueue
+      summary: Remove every KILIAN job from the printer's local queue and wait for the result (at most about 10 s)
+      description: Permission `printers.queue.clear`. A creation, not a change of the printer, so no `If-Match` (research R6).
+      responses:
+        "200":
+          description: The outcome
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QueueClearResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: "`printerUnavailable`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/PrinterRefusal" }
+
+  # ------------------------------------------------------------------ label printing (changed, 006)
+  /api/label-prints:
+    post:
+      operationId: createLabelPrint
+      summary: Print labels on the selected label printer as one job and wait for the outcome
+      description: |
+        Permission `labels.print`. Unchanged from 006 except: `printerId` is required and checked before the articles
+        (404 `printerNotFound`, 409 `notLabelPrinter`, 409 `printerUnavailable`); the job is rung only at that printer's
+        installation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabelPrintRequest" }
+      responses:
+        "200":
+          description: The outcome
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelPrintResult" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`articleNotFound`, `printerNotFound`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/LabelPrintRefusal" }
+        "409":
+          description: "`noEan`, `priceTooHigh`, `jobIdReused`, `notLabelPrinter`, `printerUnavailable`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/LabelPrintRefusal" }
+        "413": { description: Body larger than 64 KB }
+        "415": { description: Not JSON }
+
+  # ------------------------------------------------------------------ connector (replaces /api/label-connector)
+  /api/printer-connector/negotiate:
+    get:
+      operationId: negotiatePrinterConnector
+      summary: Web PubSub client URL for the asserted printer (user `printer-<id>`)
+      security:
+        - entraApp: []
+      parameters:
+        - $ref: "#/components/parameters/PrinterAssertion"
+      responses:
+        "200":
+          description: The URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectorNegotiation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ConnectorForbidden" }
+        "503": { description: No relay configured }
+  /api/printer-connector/state:
+    put:
+      operationId: reportPrinterState
+      summary: Report the printer's status and queue; sent on change and after every (re)connect
+      security:
+        - entraApp: []
+      parameters:
+        - $ref: "#/components/parameters/PrinterAssertion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectorStateReport" }
+      responses:
+        "204": { description: Stored }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ConnectorForbidden" }
+        "413": { description: Body larger than 16 KB }
+  /api/printer-connector/jobs/{id}:
+    get:
+      operationId: fetchLabelJob
+      summary: Take a pending job of the asserted printer and get its label images (single use)
+      description: 410 also for a job of another printer, so other printers' jobs are not revealed.
+      security:
+        - entraApp: []
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+        - $ref: "#/components/parameters/PrinterAssertion"
+      responses:
+        "200":
+          description: The job document, gzip
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelJobDocument" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ConnectorForbidden" }
+        "410": { description: Not pending, unknown, or another printer's job }
+  /api/printer-connector/jobs/{id}/result:
+    post:
+      operationId: reportLabelJobResult
+      summary: Report the outcome of a fetched job of the asserted printer
+      security:
+        - entraApp: []
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+        - $ref: "#/components/parameters/PrinterAssertion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectorJobResult" }
+      responses:
+        "204": { description: Stored }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ConnectorForbidden" }
+        "409": { description: Not fetched, already reported or timed out }
+        "413": { description: Body larger than 1 KB }
+  /api/printer-connector/commands/{id}/result:
+    post:
+      operationId: reportPrinterCommandResult
+      summary: Report the outcome of a command (clear queue) of the asserted printer
+      security:
+        - entraApp: []
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+        - $ref: "#/components/parameters/PrinterAssertion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectorCommandResult" }
+      responses:
+        "204": { description: Stored }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ConnectorForbidden" }
+        "409": { description: Not pending (done, failed or expired) or another printer's command }
+
+components:
+  securitySchemes:
+    entra:
+      type: oauth2
+      description: Delegated user token, scope `access_as_user`
+      flows:
+        authorizationCode:
+          authorizationUrl: https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/authorize
+          tokenUrl: https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token
+          scopes:
+            api://{clientId}/access_as_user: Access kilian as the signed-in user
+    entraApp:
+      type: oauth2
+      description: App-only token (client credentials, certificate) of the shared connector app registration, app role `LabelConnector`
+      flows:
+        clientCredentials:
+          tokenUrl: https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token
+          scopes:
+            api://{clientId}/.default: The app roles assigned to the connector
+
+  parameters:
+    PrinterAssertion:
+      name: Kilian-Printer-Assertion
+      in: header
+      required: true
+      description: |
+        Compact JWS, RS256, signed with the printer's certificate key (research R2). Header `x5t` = base64url SHA-1
+        thumbprint; claims `sub` = printer id, `aud` = `<KilianBaseUrl>/api/printer-connector`, `iat`, `exp` ≤ `iat` + 120 s.
+      schema: { type: string }
+
+  responses:
+    ValidationFailed:
+      description: Validation codes ([data-model.md](../data-model.md#validation-codes))
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    ConnectorForbidden:
+      description: Not a connector token (`ProblemDetails` without a code), or `printerAssertionInvalid` (`PrinterRefusal`)
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ProblemDetails"
+              - $ref: "#/components/schemas/PrinterRefusal"
+    IdentityProviderUnavailable:
+      description: "`identityProviderUnavailable`: Entra could not be updated; nothing was changed"
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/PrinterRefusal" }
+
+  schemas:
+    # ------------------------------------------------------------------ new
+    PrinterModel:
+      type: string
+      enum: [LW450]
+    PrinterType:
+      type: string
+      enum: [label]
+      description: Derived from the model (`LW450` → `label`)
+    PrinterStatus:
+      type: string
+      enum: [notSetUp, notConnected, switchedOff, ready, paused, noLabels, error]
+      description: Effective status ([data-model.md](../data-model.md#effective-status-computed-never-stored))
+    PrinterResponse:
+      type: object
+      required: [id, name, model, type, isDefault, status, available]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 60, example: Lager Keller }
+        model: { $ref: "#/components/schemas/PrinterModel" }
+        type: { $ref: "#/components/schemas/PrinterType" }
+        isDefault: { type: boolean }
+        status: { $ref: "#/components/schemas/PrinterStatus" }
+        statusMessage: { type: [string, "null"], maxLength: 200, description: "With `error`: the printer's message as far as known" }
+        statusReportedAt: { type: [string, "null"], format: date-time }
+        available: { type: boolean, description: "FR-020a: `ready`, `paused`, `noLabels` or `error`" }
+        certificateNotAfter:
+          type: [string, "null"]
+          format: date-time
+          description: Only for `printers.manage`; drives the expiry warning from 30 days before
+    PrinterQueueEntry:
+      type: object
+      required: [handedOverAt, labelCount, state]
+      properties:
+        handedOverAt: { type: string, format: date-time }
+        labelCount: { type: integer, minimum: 1 }
+        state: { type: string, enum: [waiting, printing, error] }
+    PrinterDetailsResponse:
+      allOf:
+        - $ref: "#/components/schemas/PrinterResponse"
+        - type: object
+          required: [queue, queueMore]
+          properties:
+            queue:
+              type: array
+              maxItems: 50
+              description: Oldest first; empty when not connected (the page then shows "nicht verfügbar")
+              items: { $ref: "#/components/schemas/PrinterQueueEntry" }
+            queueMore: { type: integer, minimum: 0, description: Entries beyond the 50 listed }
+            setup:
+              $ref: "#/components/schemas/PrinterSetup"
+            certificate:
+              oneOf:
+                - $ref: "#/components/schemas/PrinterCertificateResponse"
+                - type: "null"
+            refusedAttemptAt:
+              type: [string, "null"]
+              format: date-time
+              description: Only for `printers.manage`; last connector refused for this printer (FR-011)
+    PrinterSetup:
+      type: object
+      description: Only for `printers.manage`. No secret (research R9).
+      required: [printerId, tenantId, connectorClientId, kilianScope, kilianBaseUrl, installCommand]
+      properties:
+        printerId: { type: string, format: uuid }
+        tenantId: { type: string, format: uuid }
+        connectorClientId: { type: string, format: uuid }
+        kilianScope: { type: string, example: "api://<kilian client id>/.default" }
+        kilianBaseUrl: { type: string, format: uri }
+        installCommand:
+          type: string
+          description: Ready to copy; the queue name stays a placeholder
+          example: '.\install.ps1 -PrinterId 0193… -KilianBaseUrl https://… -TenantId … -KilianClientId … -ConnectorClientId … -PrinterName "<Druckerwarteschlange>"'
+    PrinterCertificateResponse:
+      type: object
+      required: [thumbprint, notAfter, uploadedAt]
+      properties:
+        thumbprint: { type: string, pattern: "^[0-9A-F]{40}$" }
+        notAfter: { type: string, format: date-time }
+        uploadedAt: { type: string, format: date-time }
+    PrinterInput:
+      type: object
+      required: [name, model]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, description: Trimmed; unique ignoring case }
+        model: { $ref: "#/components/schemas/PrinterModel" }
+    CertificateUpload:
+      type: object
+      required: [certificate]
+      properties:
+        certificate: { type: string, contentEncoding: base64, description: "The `.cer` file: DER, or PEM text, base64-encoded; at most 16 KB decoded" }
+    QueueClearResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [done, failed, unknown] }
+        removedJobs: { type: integer, minimum: 0, description: With `done` }
+        removedLabels: { type: integer, minimum: 0, description: With `done` }
+    PrinterRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [defaultPrinter, printerUnavailable, identityProviderUnavailable, printerAssertionInvalid] }
+            printerStatus: { $ref: "#/components/schemas/PrinterStatus", description: "With `printerUnavailable`; `status` stays the HTTP status of ProblemDetails" }
+    ConnectorStateReport:
+      type: object
+      required: [status, queue]
+      properties:
+        status: { type: string, enum: [ready, paused, noLabels, error, switchedOff] }
+        message: { type: [string, "null"], maxLength: 200 }
+        queue:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/PrinterQueueEntry" }
+        queueMore: { type: integer, minimum: 0, default: 0 }
+    ConnectorCommandResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [done, failed] }
+        removedJobs: { type: integer, minimum: 0, description: Required with `done` }
+        removedLabels: { type: integer, minimum: 0, description: Required with `done` }
+
+    # ------------------------------------------------------------------ redefined from 006
+    LabelPrintRequest:
+      type: object
+      required: [jobId, printerId, items]
+      properties:
+        jobId: { type: string, format: uuid, description: Made by the client per confirmed action; idempotency key }
+        printerId: { type: string, format: uuid, description: The selected label printer; quick print sends the default printer's id }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Printed in this order; each `articleId` at most once
+          items:
+            type: object
+            required: [articleId, count]
+            properties:
+              articleId: { type: string, format: uuid }
+              count: { type: integer, minimum: 1, maximum: 50 }
+    LabelPrintRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum: [articleNotFound, noEan, priceTooHigh, jobIdReused, printerNotFound, notLabelPrinter, printerUnavailable]
+            articleId: { type: string, format: uuid, description: "`articleNotFound`, `noEan`, `priceTooHigh`: the first such article in request order" }
+            printerStatus: { $ref: "#/components/schemas/PrinterStatus", description: "With `printerUnavailable`; `status` stays the HTTP status of ProblemDetails" }
+    ConnectorNegotiation:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, description: "wss://…/client/hubs/labels?access_token=… for user `printer-<id>`, valid 60 minutes" }
+    ConnectorJobResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, failed] }
+        reason: { type: string, enum: [printerOffline, printerPaused, paperOut, printerError], description: "Required with `failed`; `printerOffline` reads \"ausgeschaltet\"" }
+    Permission:
+      type: string
+      description: 001–010 values plus the three of research R11.
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print
+        - sections.inventory.view
+        - inventory.view
+        - inventory.count
+        - inventory.manage
+        - sections.pos.view
+        - pos.sell
+        - registers.view
+        - registers.manage
+        - printers.view
+        - printers.queue.clear
+        - printers.manage

@@ -13,6 +13,7 @@ public enum HistoryEntityType : byte
     StockMovement = 7,
     InventoryRun = 8,
     Register = 9,
+    Printer = 10,
 }
 
 /// <summary>The <c>HistoryEvent</c> schema.</summary>

@@ -3,10 +3,14 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kilian.Api.Data;
 using Kilian.Api.IntegrationTests.Articles;
+using Kilian.Api.IntegrationTests.Printers;
 using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.Labels;
+using Kilian.Api.Printers;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kilian.Api.IntegrationTests.Labels;
 
@@ -18,26 +22,62 @@ namespace Kilian.Api.IntegrationTests.Labels;
 internal sealed class LabelApi(KilianFactory factory)
 {
     public const string PrintUrl = "/api/label-prints";
-    public const string NegotiateUrl = "/api/label-connector/negotiate";
+    public const string NegotiateUrl = "/api/printer-connector/negotiate";
 
     /// <summary>How long a test waits for a background print request before it fails (real time, not the fake clock).</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The printer every print of these tests names (feature 011): a seeded default printer with a certificate, connected whenever the
+    /// relay is the test relay. Seeded once per host, so every test class may create its own <see cref="LabelApi"/> on a shared host.
+    /// </summary>
+    public static readonly Guid DefaultPrinterId = Guid.Parse("8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f");
+
+    // Field initializers run in the primary constructor, before the first call of the test.
+    private readonly bool _defaultPrinterSeeded = SeedDefaultPrinter(factory);
 
     public KilianFactory Factory => factory;
 
     public ArticleApi Articles { get; } = new(factory);
 
+    // The default printer (with its private key) per database: a second LabelApi on the same host, or on a derived host that shares the
+    // database, finds the printer in the database but needs the key of the first seeding to sign assertions.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SeededPrinter> Seeded = new();
+
+    private static bool SeedDefaultPrinter(KilianFactory factory)
+    {
+        var printers = new PrinterApi(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
+            if (!db.Printers.Any(printer => printer.Id == DefaultPrinterId))
+            {
+                var seeded = printers.SeedPrinter("Laden", isDefault: true, fixedId: DefaultPrinterId).GetAwaiter().GetResult();
+                printers.ReportState(seeded, PrinterReportedStatus.Ready).GetAwaiter().GetResult();
+                Seeded[factory.ConnectionString] = seeded;
+            }
+        }
+
+        // Presence lives in the host's relay, so every host (also one derived from a shared database) connects the printer itself.
+        if (factory.Services.GetRequiredService<ILabelRelay>() is TestLabelRelay)
+        {
+            printers.SetConnected(DefaultPrinterId, true);
+        }
+
+        return true;
+    }
+
+    /// <summary>The default printer as the connector of its installation sees it: the seeded printer with its certificate.</summary>
+    private SeededPrinter DefaultPrinter() =>
+        Seeded.TryGetValue(factory.ConnectionString, out var seeded)
+            ? seeded
+            : throw new InvalidOperationException("The default printer was not seeded by this test run.");
+
     /// <summary>
     /// The factory of the connector tests: E2E with the test-auth switch and the test relay. The in-process fake connector is off here
     /// (<c>Testing:FakeLabelConnector=false</c>), because these tests play the connector themselves.
     /// </summary>
-    public static KilianFactory NewRelayFactory() =>
-        new("E2E", new Dictionary<string, string?>
-        {
-            ["Testing:EnableTestAuth"] = "true",
-            ["LabelPrinting:Relay"] = "Test",
-            ["Testing:FakeLabelConnector"] = "false",
-        });
+    public static KilianFactory NewRelayFactory() => PrinterApi.NewFactory();
 
     /// <summary>E2E with the test-auth switch and the test relay, with the in-process fake connector on (research R12).</summary>
     public static KilianFactory NewFakeConnectorFactory() =>
@@ -45,21 +85,43 @@ internal sealed class LabelApi(KilianFactory factory)
         {
             ["Testing:EnableTestAuth"] = "true",
             ["LabelPrinting:Relay"] = "Test",
+            ["Printers:CredentialStore"] = "Test",
         });
 
     public HttpClient Admin() => factory.CreateClientAs(Caller.Admin);
 
-    public HttpClient Connector() => factory.CreateClientAs(Caller.LabelConnector);
+    /// <summary>The installation of <see cref="DefaultPrinterId"/>: the connector app token and a fresh printer assertion on every call.</summary>
+    public HttpClient Connector() => new PrinterApi(factory).ConnectorClient(DefaultPrinter());
 
-    public static string JobUrl(Guid jobId) => $"/api/label-connector/jobs/{jobId}";
+    /// <summary>The same installation, talking to a host derived from the factory (<c>WithWebHostBuilder</c>), e.g. to capture its logs.</summary>
+    public HttpClient ConnectorOn(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host) =>
+        new PrinterApi(factory).ConnectorClient(DefaultPrinter(), host);
 
-    public static string ResultUrl(Guid jobId) => $"/api/label-connector/jobs/{jobId}/result";
+    /// <summary>Connects the default printer on the relay of a derived host (presence lives in each host's relay).</summary>
+    public void ConnectDefaultPrinterOn(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host)
+    {
+        if (host.Services.GetRequiredService<ILabelRelay>() is TestLabelRelay relay)
+        {
+            relay.SetConnected(DefaultPrinterId, true);
+        }
+    }
+
+    public static string JobUrl(Guid jobId) => $"/api/printer-connector/jobs/{jobId}";
+
+    public static string ResultUrl(Guid jobId) => $"/api/printer-connector/jobs/{jobId}/result";
 
     /// <summary>An article as created through the API, with its main EAN (the first listed one; null without EANs).</summary>
     public sealed record Article(Guid Id, string ETag, string? MainEan);
 
     /// <summary>A snapshot-relevant row of <c>LabelPrintJobs</c>.</summary>
-    public sealed record JobRow(byte Status, string? Reason, string Items, DateTimeOffset CreatedAt, DateTimeOffset? FetchedAt, DateTimeOffset? CompletedAt);
+    public sealed record JobRow(
+        byte Status,
+        string? Reason,
+        string Items,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset? FetchedAt,
+        DateTimeOffset? CompletedAt,
+        Guid? PrinterId);
 
     public async Task<Article> CreateArticle(HttpClient admin, ArticleApi.Seed seed, string[]? eans = null, decimal sellingPrice = 9.90m)
     {
@@ -79,9 +141,14 @@ internal sealed class LabelApi(KilianFactory factory)
 
     public Task<ArticleApi.Seed> SeedMasterData(HttpClient admin) => Articles.SeedMasterData(admin);
 
-    public static JsonObject PrintBody(Guid jobId, params (Guid ArticleId, int Count)[] items) => new()
+    /// <summary>The body of a print to <see cref="DefaultPrinterId"/>.</summary>
+    public static JsonObject PrintBody(Guid jobId, params (Guid ArticleId, int Count)[] items) => PrintBodyFor(DefaultPrinterId, jobId, items);
+
+    /// <summary>The body of a print to the given printer (fields in contract order: <c>jobId</c>, <c>printerId</c>, <c>items</c>).</summary>
+    public static JsonObject PrintBodyFor(Guid printerId, Guid jobId, params (Guid ArticleId, int Count)[] items) => new()
     {
         ["jobId"] = jobId.ToString(),
+        ["printerId"] = printerId.ToString(),
         ["items"] = new JsonArray(items.Select(item => (JsonNode?)new JsonObject
         {
             ["articleId"] = item.ArticleId.ToString(),
@@ -89,9 +156,13 @@ internal sealed class LabelApi(KilianFactory factory)
         }).ToArray()),
     };
 
-    /// <summary>Sends <c>POST /api/label-prints</c> from the given client.</summary>
+    /// <summary>Sends <c>POST /api/label-prints</c> to <see cref="DefaultPrinterId"/> from the given client.</summary>
     public static Task<HttpResponseMessage> Print(HttpClient client, Guid jobId, params (Guid ArticleId, int Count)[] items) =>
-        client.PostAsync(PrintUrl, ArticleApi.Json(PrintBody(jobId, items).ToJsonString()));
+        PrintFor(client, DefaultPrinterId, jobId, items);
+
+    /// <summary>Sends <c>POST /api/label-prints</c> to the given printer from the given client.</summary>
+    public static Task<HttpResponseMessage> PrintFor(HttpClient client, Guid printerId, Guid jobId, params (Guid ArticleId, int Count)[] items) =>
+        client.PostAsync(PrintUrl, ArticleApi.Json(PrintBodyFor(printerId, jobId, items).ToJsonString()));
 
     public static Task<HttpResponseMessage> Fetch(HttpClient connector, Guid jobId) => connector.GetAsync(JobUrl(jobId));
 
@@ -116,7 +187,7 @@ internal sealed class LabelApi(KilianFactory factory)
         await using var connection = new SqlConnection(factory.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Status, Reason, Items, CreatedAt, FetchedAt, CompletedAt FROM LabelPrintJobs WHERE Id = @id";
+        command.CommandText = "SELECT Status, Reason, Items, CreatedAt, FetchedAt, CompletedAt, PrinterId FROM LabelPrintJobs WHERE Id = @id";
         command.Parameters.AddWithValue("@id", jobId);
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
@@ -130,7 +201,8 @@ internal sealed class LabelApi(KilianFactory factory)
             reader.GetString(2),
             reader.GetFieldValue<DateTimeOffset>(3),
             reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
-            reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5));
+            reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5),
+            reader.IsDBNull(6) ? null : reader.GetGuid(6));
     }
 
     public Task<int> JobRowCount(Guid jobId) =>

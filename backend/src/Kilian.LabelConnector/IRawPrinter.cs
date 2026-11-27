@@ -34,6 +34,13 @@ public enum PrinterStatusFlags : uint
     PowerSave = 0x01000000,
 }
 
+/// <summary>The <c>PRINTER_ATTRIBUTE_*</c> bits of <c>GetPrinter</c> level 2 that the connector reads.</summary>
+public static class PrinterAttributes
+{
+    /// <summary><c>PRINTER_ATTRIBUTE_WORK_OFFLINE</c>: the user (or the USB port being gone) put the queue to "use printer offline".</summary>
+    public const uint WorkOffline = 0x00000400;
+}
+
 /// <summary>
 /// The configured print queue, as the worker uses it. The Windows implementation (WinspoolRawPrinter, T049) writes one RAW
 /// spooler document per job. A queue that cannot be found reports <see cref="PrinterStatusFlags.Offline"/>.
@@ -42,6 +49,12 @@ public interface IRawPrinter
 {
     /// <summary>Status flags of the queue (<c>GetPrinter</c> level 2).</summary>
     PrinterStatusFlags GetStatus();
+
+    /// <summary>
+    /// The printer attributes (<c>GetPrinter</c> level 2, <c>Attributes</c>: <c>PRINTER_ATTRIBUTE_*</c> bits), for example
+    /// <see cref="PrinterAttributes.WorkOffline"/>. A queue that cannot be opened returns 0 (its status already says offline).
+    /// </summary>
+    uint GetAttributes();
 
     /// <summary>Starts a RAW document (<c>StartDocPrinter</c>, datatype RAW).</summary>
     void StartDocument(string documentName);
@@ -54,4 +67,13 @@ public interface IRawPrinter
 
     /// <summary>Ends a document that failed, after the spooler has already received bytes or was never written.</summary>
     void AbortDocument();
+
+    /// <summary>The jobs of the queue (<c>EnumJobs</c> level 1), in the order the spooler lists them. Throws when the queue cannot be opened.</summary>
+    IReadOnlyList<SpoolerJob> EnumJobs();
+
+    /// <summary>
+    /// Deletes one job (<c>SetJob</c> with <c>JOB_CONTROL_DELETE</c>). <c>false</c> when the job no longer exists (it printed or was deleted
+    /// meanwhile), which is not an error. Throws for any other failure.
+    /// </summary>
+    bool DeleteJob(int jobId);
 }

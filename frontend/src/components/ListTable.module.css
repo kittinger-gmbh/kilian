@@ -276,3 +276,10 @@
     margin-left: 0;
   }
 }
+
+.warning {
+  display: block;
+  margin: var(--space-1) 0 0;
+  color: var(--color-warning);
+  font-weight: var(--weight-medium);
+}

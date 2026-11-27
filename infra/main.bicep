@@ -57,6 +57,11 @@ param deployLabelRelay bool = false
 @allowed(['Free_F1', 'Standard_S1'])
 param labelRelaySku string = 'Free_F1'
 
+@description('Object id of the connector app registration (output labelConnectorObjectId of identity.bicep). Empty before identity.bicep ran: certificates are then kept in the database only and nothing is written to Entra.')
+param labelConnectorObjectId string = ''
+@description('Client id of the connector app registration (output labelConnectorClientId of identity.bicep); shown in the install command of the printer page.')
+param labelConnectorClientId string = ''
+
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName
   scope: resourceGroup(sharedResourceGroupName)
@@ -133,6 +138,10 @@ module app 'modules/containerapp.bicep' = {
     // Empty without the relay: the app then runs with Relay = None (006 research R2).
     labelRelayEndpoint: deployLabelRelay ? labelRelay!.outputs.endpoint : ''
     labelRelayHub: deployLabelRelay ? labelRelay!.outputs.hubName : 'labels'
+    // Printer management (011): written to Entra through Graph with the app's managed identity (research R3).
+    userAssignedIdentityClientId: identity.properties.clientId
+    connectorApplicationObjectId: labelConnectorObjectId
+    connectorClientId: labelConnectorClientId
   }
 }
 

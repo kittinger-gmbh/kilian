@@ -13,8 +13,11 @@ namespace Kilian.LabelConnector;
 /// KILIAN's label-connector API: the client-credentials token (certificate), the Web PubSub negotiation, the job fetch and the
 /// result. The token is cached until five minutes before it expires.
 /// </summary>
-public sealed class KilianClient : IKilianJobClient
+public sealed class KilianClient : IKilianJobClient, IKilianStateClient
 {
+    /// <summary>The header that carries the printer assertion on every call (research R2).</summary>
+    public const string PrinterAssertionHeader = "Kilian-Printer-Assertion";
+
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(5);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -28,22 +31,24 @@ public sealed class KilianClient : IKilianJobClient
     private readonly ConnectorOptions _options;
     private readonly Uri _baseUri;
     private readonly TimeProvider _time;
+    private readonly PrinterAssertionSigner _signer;
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
     private AccessToken? _token;
 
-    public KilianClient(HttpClient http, TokenCredential credential, IOptions<ConnectorOptions> options, TimeProvider time)
+    public KilianClient(HttpClient http, TokenCredential credential, IOptions<ConnectorOptions> options, TimeProvider time, PrinterAssertionSigner signer)
     {
         _http = http;
         _credential = credential;
         _options = options.Value;
         _baseUri = new Uri(_options.KilianBaseUrl, UriKind.Absolute);
         _time = time;
+        _signer = signer;
     }
 
-    /// <summary>Asks KILIAN for the Web PubSub client URL (<c>GET /api/label-connector/negotiate</c>).</summary>
+    /// <summary>Asks KILIAN for the Web PubSub client URL (<c>GET /api/printer-connector/negotiate</c>, for the asserted printer).</summary>
     public async Task<Uri> NegotiateAsync(CancellationToken cancellationToken)
     {
-        using var request = await CreateRequestAsync(HttpMethod.Get, "/api/label-connector/negotiate", cancellationToken);
+        using var request = await CreateRequestAsync(HttpMethod.Get, "/api/printer-connector/negotiate", cancellationToken);
         using var response = await _http.SendAsync(request, cancellationToken);
         EnsureSuccess(response);
 
@@ -60,7 +65,7 @@ public sealed class KilianClient : IKilianJobClient
     /// <inheritdoc />
     public async Task<LabelJobDocument?> FetchJobAsync(Guid jobId, CancellationToken cancellationToken)
     {
-        using var request = await CreateRequestAsync(HttpMethod.Get, $"/api/label-connector/jobs/{jobId}", cancellationToken);
+        using var request = await CreateRequestAsync(HttpMethod.Get, $"/api/printer-connector/jobs/{jobId}", cancellationToken);
         using var response = await _http.SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Gone)
         {
@@ -84,8 +89,26 @@ public sealed class KilianClient : IKilianJobClient
     /// <inheritdoc />
     public async Task PostResultAsync(Guid jobId, JobOutcome outcome, JobFailureReason? reason, CancellationToken cancellationToken)
     {
-        using var request = await CreateRequestAsync(HttpMethod.Post, $"/api/label-connector/jobs/{jobId}/result", cancellationToken);
+        using var request = await CreateRequestAsync(HttpMethod.Post, $"/api/printer-connector/jobs/{jobId}/result", cancellationToken);
         request.Content = JsonContent.Create(new JobResultBody(outcome, reason), options: JsonOptions);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        EnsureSuccess(response);
+    }
+
+    /// <inheritdoc />
+    public async Task PostCommandResultAsync(Guid commandId, CommandResult result, CancellationToken cancellationToken)
+    {
+        using var request = await CreateRequestAsync(HttpMethod.Post, $"/api/printer-connector/commands/{commandId}/result", cancellationToken);
+        request.Content = JsonContent.Create(result, options: JsonOptions);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        EnsureSuccess(response);
+    }
+
+    /// <inheritdoc />
+    public async Task PutStateAsync(StateReport report, CancellationToken cancellationToken)
+    {
+        using var request = await CreateRequestAsync(HttpMethod.Put, "/api/printer-connector/state", cancellationToken);
+        request.Content = JsonContent.Create(report, options: JsonOptions);
         using var response = await _http.SendAsync(request, cancellationToken);
         EnsureSuccess(response);
     }
@@ -95,6 +118,7 @@ public sealed class KilianClient : IKilianJobClient
         var token = await GetTokenAsync(cancellationToken);
         var request = new HttpRequestMessage(method, new Uri(_baseUri, path));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add(PrinterAssertionHeader, _signer.Create());
         return request;
     }
 

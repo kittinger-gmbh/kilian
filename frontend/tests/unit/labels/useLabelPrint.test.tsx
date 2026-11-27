@@ -14,6 +14,7 @@ import { AuthWrapper } from "./labelTestUtils";
 const ARTICLE_A = "0195f6a0-0000-7000-8000-000000000001";
 const ARTICLE_B = "0195f6a0-0000-7000-8000-000000000002";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PRINTER = "0195f6a0-0000-7000-8000-0000000000a1";
 const items = [
   { articleId: ARTICLE_A, count: 2 },
   { articleId: ARTICLE_B, count: 1 },
@@ -42,10 +43,10 @@ describe("useLabelPrint", () => {
     const { result } = renderPrint();
 
     await act(async () => {
-      await result.current.print(items);
+      await result.current.print(items, PRINTER);
     });
     await act(async () => {
-      await result.current.print(items);
+      await result.current.print(items, PRINTER);
     });
 
     const [first, second] = postCalls();
@@ -56,6 +57,7 @@ describe("useLabelPrint", () => {
     expect(secondBody.jobId).toMatch(UUID);
     expect(firstBody.jobId).not.toBe(secondBody.jobId);
     expect(firstBody.items).toEqual(items);
+    expect(firstBody.printerId).toBe(PRINTER);
     expect((first![1] as RequestInit).method).toBe("POST");
   });
 
@@ -65,8 +67,8 @@ describe("useLabelPrint", () => {
     const { result } = renderPrint();
 
     await act(async () => {
-      void result.current.print(items);
-      await result.current.print(items);
+      void result.current.print(items, PRINTER);
+      await result.current.print(items, PRINTER);
     });
 
     expect(postCalls()).toHaveLength(1);
@@ -122,6 +124,29 @@ describe("useLabelPrint", () => {
       { status: "noEan", articleId: ARTICLE_B },
     ],
     [
+      "404 printerNotFound",
+      () => fetchMock.mockResolvedValueOnce(json(404, { status: 404, code: "printerNotFound" })),
+      { status: "printerNotFound" },
+    ],
+    [
+      "404 articleNotFound",
+      () => fetchMock.mockResolvedValueOnce(json(404, { status: 404, code: "articleNotFound" })),
+      { status: "error" },
+    ],
+    [
+      "409 notLabelPrinter",
+      () => fetchMock.mockResolvedValueOnce(json(409, { status: 409, code: "notLabelPrinter" })),
+      { status: "notLabelPrinter" },
+    ],
+    [
+      "409 printerUnavailable with the printer status",
+      () =>
+        fetchMock.mockResolvedValueOnce(
+          json(409, { code: "printerUnavailable", printerStatus: "noLabels" }),
+        ),
+      { status: "printerUnavailable", printerStatus: "noLabels" },
+    ],
+    [
       "5xx",
       () => fetchMock.mockResolvedValueOnce(json(500, { status: 500, title: "Fehler" })),
       { status: "error" },
@@ -137,7 +162,7 @@ describe("useLabelPrint", () => {
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.print(items);
+      outcome = await result.current.print(items, PRINTER);
     });
 
     expect(outcome).toMatchObject(expected);
@@ -151,7 +176,7 @@ describe("useLabelPrint", () => {
     const { result } = renderPrint();
 
     await act(async () => {
-      await result.current.print(items);
+      await result.current.print(items, PRINTER);
     });
     expect(items).toEqual([
       { articleId: ARTICLE_A, count: 2 },
@@ -159,7 +184,7 @@ describe("useLabelPrint", () => {
     ]);
 
     await act(async () => {
-      await result.current.print(items);
+      await result.current.print(items, PRINTER);
     });
 
     const [, retry] = postCalls();

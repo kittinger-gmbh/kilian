@@ -95,4 +95,30 @@ public static class RowLocks
     /// <exception cref="InvalidOperationException">No transaction is active on <paramref name="db"/>.</exception>
     public static Task<RegisterState?> LockStateAsync(this KilianDbContext db, Guid registerId, CancellationToken cancellationToken) =>
         db.LockAsync<RegisterState>(registerId, cancellationToken);
+
+    /// <summary>
+    /// Takes the application lock <c>printers</c> (<c>sp_getapplock</c>, exclusive, transaction owner) that serialises every printer write, including
+    /// the Microsoft Graph call inside the transaction (feature 011, research R3). Released when the transaction ends; waits for
+    /// <paramref name="timeout"/> (default 30 s).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active, or the lock was not granted in time.</exception>
+    public static async Task LockPrintersAsync(this KilianDbContext db, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("The printers lock needs an active transaction; begin one before locking.");
+        }
+
+        var milliseconds = (int)(timeout ?? TimeSpan.FromSeconds(30)).TotalMilliseconds;
+        var result = new Microsoft.Data.SqlClient.SqlParameter("@result", System.Data.SqlDbType.Int) { Direction = System.Data.ParameterDirection.Output };
+        await db.Database.ExecuteSqlRawAsync(
+            "EXEC @result = sp_getapplock @Resource = 'printers', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = @timeout",
+            [result, new Microsoft.Data.SqlClient.SqlParameter("@timeout", milliseconds)],
+            cancellationToken);
+
+        if (result.Value is not int code || code < 0)
+        {
+            throw new InvalidOperationException("The printers lock could not be taken (sp_getapplock returned " + result.Value + ").");
+        }
+    }
 }

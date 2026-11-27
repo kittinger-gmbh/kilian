@@ -193,6 +193,8 @@ public sealed class PermissionTests
                 "labels.print",
                 "movementReasons.view",
                 "pos.sell",
+                "printers.queue.clear",
+                "printers.view",
                 "proceedsAccounts.view",
                 "registers.view",
                 "sections.articles.view",
@@ -220,6 +222,9 @@ public sealed class PermissionTests
                 "movementReasons.manage",
                 "movementReasons.view",
                 "pos.sell",
+                "printers.manage",
+                "printers.queue.clear",
+                "printers.view",
                 "proceedsAccounts.manage",
                 "proceedsAccounts.view",
                 "registers.manage",
@@ -352,5 +357,56 @@ public sealed class PermissionTests
         Assert.Contains(Permissions.PosSell, Permissions.All);
         Assert.Contains(Permissions.RegistersView, Permissions.All);
         Assert.Contains(Permissions.RegistersManage, Permissions.All);
+    }
+
+    [Theory]
+    [InlineData("printers.view")]
+    [InlineData("printers.queue.clear")]
+    public void User_CanViewPrintersAndClearTheirQueue(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Fact]
+    public void User_CannotManagePrinters()
+    {
+        Assert.False(Permissions.Has(Roles.User, "printers.manage"));
+        Assert.True(Permissions.Has(Roles.Admin, "printers.manage"));
+    }
+
+    [Theory]
+    [InlineData("printers.view")]
+    [InlineData("printers.queue.clear")]
+    [InlineData("printers.manage")]
+    public void NoRole_HasNoPrinterPermissions(string permission) =>
+        Assert.False(Permissions.Has(null, permission));
+
+    [Theory]
+    [InlineData("printers.view")]
+    [InlineData("printers.queue.clear")]
+    [InlineData("printers.manage")]
+    public void Admin_HasEveryPrinterPermission(string permission) =>
+        Assert.True(Permissions.Has(Roles.Admin, permission));
+
+    [Fact]
+    public void PrinterPermissions_AreInAll()
+    {
+        Assert.Contains("printers.view", Permissions.All);
+        Assert.Contains("printers.queue.clear", Permissions.All);
+        Assert.Contains("printers.manage", Permissions.All);
+    }
+
+    [Fact]
+    public void PrinterPermissions_AreGrantedToUserOnlyWhereSpecified()
+    {
+        Assert.Contains("printers.view", Permissions.UserGrants);
+        Assert.Contains("printers.queue.clear", Permissions.UserGrants);
+        Assert.DoesNotContain("printers.manage", Permissions.UserGrants);
+    }
+
+    [Fact]
+    public void PrinterPermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("printers.view", Permissions.PrintersView);
+        Assert.Equal("printers.queue.clear", Permissions.PrintersQueueClear);
+        Assert.Equal("printers.manage", Permissions.PrintersManage);
     }
 }

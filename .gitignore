@@ -31,3 +31,7 @@ artifacts/
 *.bak
 kilian-import-*.txt
 *.firewall.json
+
+# Connector certificates (public parts are uploaded in KILIAN, never committed)
+*.cer
+*.key

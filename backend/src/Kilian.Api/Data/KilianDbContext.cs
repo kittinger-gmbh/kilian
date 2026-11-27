@@ -5,6 +5,7 @@ using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Pos;
+using Kilian.Api.Printers;
 using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Registers;
 using Kilian.Api.Stock;
@@ -59,6 +60,12 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
     public DbSet<HistoryEntry> HistoryEntries => Set<HistoryEntry>();
 
     public DbSet<LabelPrintJob> LabelPrintJobs => Set<LabelPrintJob>();
+
+    public DbSet<Printer> Printers => Set<Printer>();
+
+    public DbSet<PrinterState> PrinterStates => Set<PrinterState>();
+
+    public DbSet<PrinterCommand> PrinterCommands => Set<PrinterCommand>();
 
     public DbSet<Register> Registers => Set<Register>();
 
@@ -328,6 +335,50 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             job.Property(j => j.Status).HasConversion<byte>();
             job.Property(j => j.Reason).HasMaxLength(32).IsUnicode(false);
             job.HasIndex(j => j.CreatedAt).HasDatabaseName("IX_LabelPrintJobs_CreatedAt");
+        });
+
+        // Selectable printers (feature 011, data-model.md). No foreign key from the operational tables to Printers.
+        modelBuilder.Entity<Printer>(printer =>
+        {
+            printer.ToTable("Printers");
+            printer.HasKey(p => p.Id);
+            printer.Property(p => p.Id).ValueGeneratedNever();
+            printer.Property(p => p.Name).HasMaxLength(Printer.NameMaxLength).UseCollation(NameCollation).IsRequired();
+            printer.Property<string>("NameKey").HasMaxLength(Printer.NameMaxLength).HasComputedColumnSql("UPPER([Name])", stored: true).IsRequired();
+            printer.Property(p => p.Model).HasConversion<byte>();
+            printer.Property(p => p.CertificateDer).HasColumnType("varbinary(4096)");
+            printer.Property(p => p.CertificateThumbprint).HasColumnType("char(40)");
+            printer.Property(p => p.RowVersion).IsRowVersion();
+            printer.HasIndex("NameKey").IsUnique().HasDatabaseName("UX_Printers_NameKey");
+            printer.HasIndex(p => p.IsDefault).IsUnique().HasFilter("[IsDefault] = 1").HasDatabaseName("UX_Printers_Default");
+            printer.HasIndex(p => p.CertificateThumbprint).IsUnique().HasFilter("[CertificateThumbprint] IS NOT NULL").HasDatabaseName("UX_Printers_CertificateThumbprint");
+        });
+
+        modelBuilder.Entity<PrinterState>(state =>
+        {
+            state.ToTable("PrinterStates", table => table.HasCheckConstraint("CK_PrinterStates_Status", "[Status] IS NULL OR [Status] BETWEEN 0 AND 4"));
+            state.HasKey(s => s.PrinterId);
+            state.Property(s => s.PrinterId).ValueGeneratedNever();
+            state.Property(s => s.Status).HasConversion<byte?>();
+            state.Property(s => s.Message).HasMaxLength(PrinterState.MessageMaxLength);
+            state.Property(s => s.Queue).HasDefaultValue("[]").IsRequired();
+            state.Property(s => s.QueueMore).HasDefaultValue(0);
+            state.HasOne<Printer>().WithOne().HasForeignKey<PrinterState>(s => s.PrinterId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PrinterCommand>(command =>
+        {
+            command.ToTable("PrinterCommands", table =>
+            {
+                table.HasCheckConstraint("CK_PrinterCommands_Command", "[Command] = 0");
+                table.HasCheckConstraint("CK_PrinterCommands_Status", "[Status] BETWEEN 0 AND 3");
+            });
+            command.HasKey(c => c.Id);
+            command.Property(c => c.Id).ValueGeneratedNever();
+            command.Property(c => c.Command).HasConversion<byte>();
+            command.Property(c => c.ActorId).HasMaxLength(HistoryEntry.ActorIdMaxLength).IsRequired();
+            command.Property(c => c.Status).HasConversion<byte>();
+            command.HasIndex(c => c.CreatedAt).HasDatabaseName("IX_PrinterCommands_CreatedAt");
         });
 
         modelBuilder.Entity<InventoryRun>(run =>
