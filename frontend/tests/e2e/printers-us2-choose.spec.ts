@@ -379,7 +379,10 @@ for (const [viewportName, config] of Object.entries(viewports)) {
         await expect(page.getByText(/wurde abgeschlossen\./)).toBeVisible();
 
         // "Alle Etiketten drucken": the default is Laden; the dialog switches to Lager Keller and sends the job there.
-        await activate(page, page.getByRole("button", { name: t("labels.bulk.action") }));
+        const printAll = page.getByRole("button", { name: t("labels.bulk.action") });
+        // The button stays disabled until the printer list has loaded and shows a connected printer.
+        await expect(printAll).toBeEnabled();
+        await activate(page, printAll);
         const dialog = page.getByRole("dialog", { name: t("labels.bulk.title") });
         await expect(dialog).toBeVisible();
         const combobox = dialog.getByRole("combobox", { name: PRINTER_LABEL });

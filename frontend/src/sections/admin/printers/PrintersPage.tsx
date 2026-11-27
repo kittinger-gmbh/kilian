@@ -44,15 +44,18 @@ export default function PrintersPage() {
     </button>
   );
 
+  // With no printers the empty state carries the one "Drucker anlegen" button; the toolbar does not repeat it.
+  const showEmpty = !loading && (!error || printers.length > 0) && printers.length === 0;
+
   return (
     <section className={styles.page} aria-labelledby={headingId}>
       <h1 id={headingId}>{t("printers.title")}</h1>
-      <div className={toolbarStyles.toolbar}>{addButtonElement}</div>
+      <div className={toolbarStyles.toolbar}>{showEmpty ? null : addButtonElement}</div>
       {loading && <ViewState kind="loading" />}
       {!loading && error && printers.length === 0 && (
         <ViewState kind="error" text={t("error.network.body")} onRetry={() => void refresh()} />
       )}
-      {!loading && (!error || printers.length > 0) && printers.length === 0 && (
+      {showEmpty && (
         <ViewState
           kind="empty"
           icon={PrinterIcon}
