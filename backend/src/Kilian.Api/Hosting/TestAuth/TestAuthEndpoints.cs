@@ -7,8 +7,8 @@ using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.Labels;
 using Kilian.Api.Printers;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
