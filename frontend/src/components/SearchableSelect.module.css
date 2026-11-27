@@ -88,6 +88,11 @@
   font-weight: var(--weight-semibold);
 }
 
+.optionDisabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
 .active {
   background: var(--color-brand-bg);
 }

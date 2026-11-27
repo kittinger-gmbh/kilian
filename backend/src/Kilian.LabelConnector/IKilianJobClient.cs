@@ -12,4 +12,10 @@ public interface IKilianJobClient
 
     /// <summary>Reports the outcome. Throws <see cref="HttpRequestException"/>; a 409 has status <c>Conflict</c>.</summary>
     Task PostResultAsync(Guid jobId, JobOutcome outcome, JobFailureReason? reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reports the outcome of a command (<c>POST /api/printer-connector/commands/{id}/result</c>). Throws <see cref="HttpRequestException"/>;
+    /// a 409 (the command is no longer pending: expired or already reported) has status <c>Conflict</c>.
+    /// </summary>
+    Task PostCommandResultAsync(Guid commandId, CommandResult result, CancellationToken cancellationToken);
 }

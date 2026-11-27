@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { createTaxRate } from "./support/accounts";
+import { ensureSharedDefaultPrinter, SHARED_PRINTER_NAME } from "./support/printers";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
@@ -31,7 +32,7 @@ const CANDLE = "Stumpenkerze rot";
 const PAPER = "Kerzenstummel weiß";
 const PRINT_LINE = (name: string) => t("labels.line.printLabel", { name });
 const PRINT_TOTAL = (count: number, name: string) =>
-  t("labels.line.printTotalLabel", { count, name });
+  t("labels.quick.title", { count, printer: SHARED_PRINTER_NAME, name });
 const NO_EAN = t("labels.line.noEan");
 const LIMIT = t("labels.dialog.error.limit");
 const ROUNDED = t("labels.dialog.rounded", { total: "2,5", count: 3 });
@@ -133,6 +134,8 @@ interface Seed {
 
 /** One vendor, two locations and a category per test: a delivery of a finalized vendor cannot be deleted. */
 async function seed(request: APIRequestContext): Promise<Seed> {
+  // Feature 011: the labels print through the shared connected default printer (its recorded labels are read per EAN).
+  await ensureSharedDefaultPrinter(request);
   const headers = await adminHeaders(request);
   const rate = await createTaxRate(request, headers);
   const run = Math.random().toString(36).slice(2, 6);
@@ -497,7 +500,10 @@ test.describe("Labels US3: print the labels of a delivery", () => {
 
       await activate(page, dialog.getByRole("button", { name: t("labels.print") }));
       await expect(
-        statusBar(page, t("labels.bulk.sent", { labels: 48, articles: 5 })),
+        statusBar(
+          page,
+          t("labels.bulk.sentTo", { labels: 48, articles: 5, printer: SHARED_PRINTER_NAME }),
+        ),
       ).toBeVisible();
 
       // One job holds the labels of this delivery, in line order; the skipped line has none.

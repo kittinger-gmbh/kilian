@@ -1,9 +1,10 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { admin, at, json, renderAt } from "../detailsTestUtils";
 import { setViewport } from "../shellTestUtils";
+import { KASSE } from "../labels/labelTestUtils";
 import { CANDLE, CANDLE_EAN, PAPER } from "./lookupFixtures";
 
 // Contract (specs/006-label-printing/contracts/ui-routes.md, "Finalized delivery (MovementDetailsPage)"; spec.md FR-021a and
@@ -101,6 +102,7 @@ function serve(movement: unknown | null) {
       return Promise.resolve(new Response(null, { status: 404 }));
     if (method === "GET" && path.startsWith("/api/stock-movements/") && !path.endsWith("/history"))
       return Promise.resolve(json(200, movement, { ETag: '"d1"' }));
+    if (method === "GET" && path === "/api/printers") return Promise.resolve(json(200, [KASSE]));
     if (method === "GET" && path.endsWith("/history")) return Promise.resolve(json(200, []));
     if (method === "POST" && path === "/api/label-prints")
       return Promise.resolve(json(200, { outcome: "sent", articleCount: 1, labelCount: 12 }));
@@ -242,9 +244,14 @@ describe("Finalized delivery: Alle Etiketten drucken (US3, T065)", () => {
 
     await userEvent.click(actionOf() as HTMLButtonElement);
     const dialog = await screen.findByRole("dialog", { name: ACTION });
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: /Drucker/ }).textContent).toContain(
+        "Kasse",
+      ),
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
 
-    const sentence = await screen.findByText("12 Etiketten für 1 Artikel gedruckt.");
+    const sentence = await screen.findByText("12 Etiketten für 1 Artikel auf „Kasse“ gedruckt.");
     expect(sentence.closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByRole("dialog", { name: ACTION })).toBeNull();
 

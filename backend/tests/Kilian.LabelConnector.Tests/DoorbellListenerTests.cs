@@ -51,6 +51,29 @@ public sealed class DoorbellListenerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_clearQueue_frame_rings_the_worker_with_the_command_id()
+    {
+        var commandId = Guid.NewGuid();
+        var jobId = Guid.NewGuid();
+        var frames = new[]
+        {
+            Text($"{{\"commandId\":\"{commandId}\",\"command\":\"clearQueue\"}}"),
+            Text($"{{\"commandId\":\"{Guid.NewGuid()}\",\"command\":\"reboot\"}}"),
+            Text("{\"commandId\":\"not-a-guid\",\"command\":\"clearQueue\"}"),
+            Text($"{{\"commandId\":\"{Guid.NewGuid()}\"}}"),
+            Doorbell(jobId),
+        };
+        var transport = new FakeDoorbellTransport(_ => new ScriptedConnection(frames));
+        var listener = new DoorbellListener(transport, _doorbell, _time, NullLogger<DoorbellListener>.Instance);
+
+        _ = listener.RunAsync(_cts.Token);
+
+        await Eventually.TrueAsync(() => _doorbell.Rings.Count == 1, "the job doorbell to ring");
+        Assert.Equal(commandId, Assert.Single(_doorbell.Commands));
+        Assert.Equal(jobId, Assert.Single(_doorbell.Rings));
+    }
+
+    [Fact]
     public void Back_off_is_1_2_4_and_so_on_up_to_60_seconds()
     {
         var delays = Enumerable.Range(0, 9).Select(i => (int)DoorbellListener.BackoffFor(i).TotalSeconds).ToArray();
@@ -93,5 +116,46 @@ public sealed class DoorbellListenerTests : IDisposable
         _time.Advance(TimeSpan.FromSeconds(1));
 
         await Eventually.TrueAsync(() => transport.Negotiations == 2, "a new negotiation after the error and 1 s");
+    }
+
+    [Fact]
+    public async Task Every_connect_tells_the_state_reporter()
+    {
+        var reporter = new CountingReporter();
+        var transport = new FakeDoorbellTransport(_ => new ScriptedConnection([]));
+        var listener = new DoorbellListener(transport, _doorbell, _time, NullLogger<DoorbellListener>.Instance, reporter);
+
+        _ = listener.RunAsync(_cts.Token);
+        await Eventually.TrueAsync(() => reporter.Connects == 1, "the first connect to be reported");
+        await _time.WaitForTimerAsync();
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        await Eventually.TrueAsync(() => reporter.Connects == 2, "the reconnect to be reported");
+    }
+
+    [Fact]
+    public async Task A_failed_negotiation_does_not_tell_the_state_reporter()
+    {
+        var reporter = new CountingReporter();
+        var transport = new FakeDoorbellTransport(_ => throw new HttpRequestException("refused"));
+        var listener = new DoorbellListener(transport, _doorbell, _time, NullLogger<DoorbellListener>.Instance, reporter);
+
+        _ = listener.RunAsync(_cts.Token);
+        await Eventually.TrueAsync(() => transport.Negotiations == 1, "the negotiation");
+
+        Assert.Equal(0, reporter.Connects);
+    }
+
+    private sealed class CountingReporter : IStateReporter
+    {
+        private int _connects;
+
+        public int Connects => Volatile.Read(ref _connects);
+
+        public void OnConnected() => Interlocked.Increment(ref _connects);
+
+        public void RequestReport()
+        {
+        }
     }
 }

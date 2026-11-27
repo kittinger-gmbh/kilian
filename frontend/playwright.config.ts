@@ -10,7 +10,13 @@ const viewports = {
   desktop: { width: 1280, height: 800 },
 };
 
-const printerStateFiles = ["labels-us1-details", "labels-us3-delivery"];
+const printerStateFiles = [
+  "printers-us2-choose",
+  "printers-us3-default",
+  "printers-us4-maintain",
+  "labels-us1-details",
+  "labels-us3-delivery",
+];
 const printerStateProjects: Project[] = [];
 let previous = ["phone", "desktop"];
 for (const [device, viewport] of Object.entries(viewports)) {

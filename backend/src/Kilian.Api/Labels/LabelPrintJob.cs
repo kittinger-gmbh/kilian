@@ -25,6 +25,9 @@ public sealed class LabelPrintJob
     /// <summary>Sum of the counts, 1–25.000.</summary>
     public int LabelCount { get; set; }
 
+    /// <summary>The printer the job is for (feature 011); no foreign key. <c>null</c> only for rows written by the 006 image, purged within 24 h.</summary>
+    public Guid? PrinterId { get; set; }
+
     public LabelPrintStatus Status { get; set; } = LabelPrintStatus.Pending;
 
     /// <summary>Set with <see cref="LabelPrintStatus.Failed"/>: <c>printerOffline</c>, <c>printerPaused</c>, <c>paperOut</c>, <c>printerError</c> or <c>notReached</c>.</summary>

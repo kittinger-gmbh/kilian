@@ -36,7 +36,7 @@ const EINKAUF = "00000000-0000-7000-8000-000000000001";
 
 const CANDLE_NAME = "Stumpenkerze rot";
 const FIRST = `Etiketten drucken für „${CANDLE_NAME}“`;
-const SECOND = /Etiketten für Liefermenge drucken für „Stumpenkerze rot“$/;
+const SECOND = /Etiketten auf „Laden“ drucken für „Stumpenkerze rot“$/;
 const SECOND_BUSY = "Etiketten werden gedruckt …";
 const NO_EAN = "Keine EAN – keine Etiketten möglich.";
 const LIMIT =
@@ -50,6 +50,23 @@ const NETWORK =
   "„Stumpenkerze rot“: Die Etiketten konnten nicht gedruckt werden. Bitte versuchen Sie es erneut.";
 
 const stamp = { at: at(1, 9, 0), by: "Erika Muster" };
+
+/** The default label printer of the last poll: the quick print sends its id (feature 011, T066). */
+const DEFAULT_PRINTER = "0195f6a0-0000-7000-8000-0000000000c1";
+const printers = [
+  {
+    id: DEFAULT_PRINTER,
+    name: "Laden",
+    model: "LW450",
+    type: "label",
+    isDefault: true,
+    status: "ready",
+    statusMessage: null,
+    statusReportedAt: null,
+    available: true,
+    certificateNotAfter: null,
+  },
+];
 
 const vendors = [
   {
@@ -184,6 +201,7 @@ function serve({ draft = draftOf([]), print }: Serve = {}) {
     if (method === "GET" && path === "/api/stock-locations")
       return Promise.resolve(json(200, locations));
     if (method === "GET" && path === "/api/movement-reasons") return Promise.resolve(json(200, []));
+    if (method === "GET" && path === "/api/printers") return Promise.resolve(json(200, printers));
     if (method === "GET" && path === "/api/stock-movements/open-count")
       return Promise.resolve(json(200, { count: 0 }));
     if (method === "GET" && path === "/api/articles/lookup")
@@ -227,6 +245,10 @@ async function openEditor(draft: unknown, options: Omit<Serve, "draft"> = {}) {
   serve({ draft, ...options });
   renderAt(`/start/lagerbewegungen/${MOVEMENT}`, user);
   await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+  // The quick print names the default printer of the first poll: wait for it, so the names below are the settled ones.
+  if ((draft as { type?: string }).type === "delivery") {
+    await screen.findAllByRole("button", { name: /auf „Laden“ drucken/ });
+  }
 }
 
 const candleDraft = (regal: number | string, keller: number | string) =>
@@ -267,7 +289,7 @@ describe("Delivery line print actions (US3, T063)", () => {
 
     expect(first.getAttribute("title")).toBe(FIRST);
     expect(second.getAttribute("title")).toBe(
-      "24 Etiketten für Liefermenge drucken für „Stumpenkerze rot“",
+      "24 Etiketten auf „Laden“ drucken für „Stumpenkerze rot“",
     );
     expect(first.getAttribute("data-tone")).toBe("info");
     expect(second.getAttribute("data-tone")).toBe("info");
@@ -320,6 +342,7 @@ describe("Delivery line print actions (US3, T063)", () => {
     expect(await screen.findByText("24 Etiketten für „Stumpenkerze rot“ gedruckt.")).toBeTruthy();
     expect(printBodies()).toHaveLength(1);
     expect(printBodies()[0].items).toEqual([{ articleId: CANDLE.id, count: 24 }]);
+    expect(printBodies()[0].printerId).toBe(DEFAULT_PRINTER);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -327,7 +350,7 @@ describe("Delivery line print actions (US3, T063)", () => {
     await openEditor(candleDraft(2.5, 0));
 
     expect(secondButton().getAttribute("title")).toBe(
-      "3 Etiketten für Liefermenge drucken für „Stumpenkerze rot“",
+      "3 Etiketten auf „Laden“ drucken für „Stumpenkerze rot“",
     );
     await userEvent.click(secondButton());
 
@@ -381,14 +404,14 @@ describe("Delivery line print actions (US3, T063)", () => {
     await userEvent.type(countField("Regal"), "10");
 
     expect(secondButton().getAttribute("title")).toBe(
-      "28 Etiketten für Liefermenge drucken für „Stumpenkerze rot“",
+      "28 Etiketten auf „Laden“ drucken für „Stumpenkerze rot“",
     );
 
     await userEvent.clear(countField("Regal"));
     await userEvent.type(countField("Regal"), "x");
 
     expect(secondButton().getAttribute("title")).toBe(
-      "18 Etiketten für Liefermenge drucken für „Stumpenkerze rot“",
+      "18 Etiketten auf „Laden“ drucken für „Stumpenkerze rot“",
     );
   });
 
@@ -452,7 +475,7 @@ describe("Delivery line print actions (US3, T063)", () => {
       name: /Etiketten drucken für „Kerzenstummel weiß“/,
     });
     const second = screen.getByRole("button", {
-      name: /Etiketten für Liefermenge drucken für „Kerzenstummel weiß“$/,
+      name: /Etiketten auf „Laden“ drucken für „Kerzenstummel weiß“$/,
     });
 
     for (const button of [first, second]) {

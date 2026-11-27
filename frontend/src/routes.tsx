@@ -6,6 +6,9 @@ import CategoriesPage from "./sections/admin/categories/CategoriesPage";
 import CategoryDetailsPage from "./sections/admin/categories/CategoryDetailsPage";
 import ProceedsAccountDetailsPage from "./sections/admin/proceedsAccounts/ProceedsAccountDetailsPage";
 import ProceedsAccountsPage from "./sections/admin/proceedsAccounts/ProceedsAccountsPage";
+import PrinterDetailsPage from "./sections/admin/printers/PrinterDetailsPage";
+import { PrinterPage } from "./sections/printers/PrinterPage";
+import PrintersPage from "./sections/admin/printers/PrintersPage";
 import RegisterDetailsPage from "./sections/admin/registers/RegisterDetailsPage";
 import RegistersPage from "./sections/admin/registers/RegistersPage";
 import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
@@ -55,6 +58,16 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
         handle: { title: t("nav.start") },
+      },
+      {
+        path: "/drucker/:id",
+        element: (
+          <RequirePermission permission="printers.view">
+            <PrinterPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{printer name} – KILIAN" once the printer is loaded.
+        handle: { title: t("printers.title") },
       },
       {
         path: "/kassa",
@@ -240,6 +253,25 @@ export const routes: RouteObject[] = [
       // The former "Erlöskonten" addresses: replaced by the same address under /admin/konten.
       { path: "/admin/erloeskonten", element: <Navigate to="/admin/konten" replace /> },
       { path: "/admin/erloeskonten/:id", element: <RedirectToAccount /> },
+      {
+        path: "/admin/drucker",
+        element: (
+          <RequirePermission permission="printers.manage">
+            <PrintersPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("printers.title") },
+      },
+      {
+        path: "/admin/drucker/:id",
+        element: (
+          <RequirePermission permission="printers.manage">
+            <PrinterDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{printer name} – KILIAN" once the printer is loaded.
+        handle: { title: t("printers.title") },
+      },
       {
         path: "/admin/kassen",
         element: (

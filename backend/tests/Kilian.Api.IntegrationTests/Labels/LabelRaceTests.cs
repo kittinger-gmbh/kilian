@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Kilian.Api.IntegrationTests.Printers;
 using Kilian.Api.Labels;
+using Kilian.Api.Printers;
 
 namespace Kilian.Api.IntegrationTests.Labels;
 
@@ -259,6 +261,86 @@ public sealed class LabelRaceTests
             var body = await LabelApi.ReadJson(outcome);
             Assert.Equal("sent", body.GetProperty("outcome").GetString());
             Assert.Equal(counts[index], body.GetProperty("labelCount").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task TwoPrintersInParallel_EachConnectorFetchesOnlyItsOwnJobs_AndNoJobIsFetchedTwice()
+    {
+        // Feature 011, T051: parallel prints to two printers from two clients; the two connectors race for every job of both printers.
+        using var factory = PrinterApi.NewFactory();
+        var printers = new PrinterApi(factory);
+        var api = new LabelApi(factory);
+        var first = await printers.SeedPrinter("Theke");
+        var second = await printers.SeedPrinter("Lager");
+        foreach (var printer in new[] { first, second })
+        {
+            printers.SetConnected(printer.Id, true);
+            await printers.ReportState(printer, PrinterReportedStatus.Ready);
+        }
+
+        using var adminOne = api.Admin();
+        using var adminTwo = api.Admin();
+        using var firstConnector = printers.ConnectorClient(first);
+        using var secondConnector = printers.ConnectorClient(second);
+        var seed = await api.SeedMasterData(adminOne);
+        var article = await api.CreateArticle(adminOne, seed);
+        const int perPrinter = 4;
+        var jobs = new List<(Guid Job, Guid Printer, Task<HttpResponseMessage> Print)>();
+        for (var index = 0; index < perPrinter; index++)
+        {
+            var toFirst = Guid.NewGuid();
+            var toSecond = Guid.NewGuid();
+            jobs.Add((toFirst, first.Id, LabelApi.PrintFor(adminOne, first.Id, toFirst, (article.Id, index + 1))));
+            jobs.Add((toSecond, second.Id, LabelApi.PrintFor(adminTwo, second.Id, toSecond, (article.Id, index + 1))));
+        }
+
+        foreach (var (job, _, print) in jobs)
+        {
+            await api.WaitForStatus(job, LabelPrintStatus.Pending, print);
+        }
+
+        // Both connectors try every job, each twice at once: only the owner wins, and only once.
+        var attempts = new List<(HttpClient Connector, Guid ConnectorPrinter, Guid Job)>();
+        foreach (var (job, _, _) in jobs)
+        {
+            for (var twice = 0; twice < 2; twice++)
+            {
+                attempts.Add((firstConnector, first.Id, job));
+                attempts.Add((secondConnector, second.Id, job));
+            }
+        }
+
+        var responses = await Task.WhenAll(attempts.Select(attempt => Task.Run(() => LabelApi.Fetch(attempt.Connector, attempt.Job))));
+        var results = attempts.Zip(responses, (attempt, response) => (attempt.ConnectorPrinter, attempt.Job, response)).ToList();
+
+        foreach (var (job, printer, _) in jobs)
+        {
+            var wins = results.Where(r => r.Job == job && r.response.StatusCode == HttpStatusCode.OK).ToList();
+            var win = Assert.Single(wins);
+            Assert.Equal(printer, win.ConnectorPrinter);
+            Assert.All(
+                results.Where(r => r.Job == job && r.response.StatusCode != HttpStatusCode.OK),
+                r => Assert.Equal(HttpStatusCode.Gone, r.response.StatusCode));
+        }
+
+        foreach (var (job, printer, _) in jobs)
+        {
+            var owner = printer == first.Id ? firstConnector : secondConnector;
+            using var sent = await LabelApi.Result(owner, job, "{\"outcome\":\"sent\"}");
+            Assert.Equal(HttpStatusCode.NoContent, sent.StatusCode);
+        }
+
+        foreach (var (job, printer, print) in jobs)
+        {
+            using var outcome = await Send(print);
+            Assert.Equal("sent", (await LabelApi.ReadJson(outcome)).GetProperty("outcome").GetString());
+            Assert.Equal(printer, (await api.Job(job))!.PrinterId);
+        }
+
+        foreach (var response in responses)
+        {
+            response.Dispose();
         }
     }
 }

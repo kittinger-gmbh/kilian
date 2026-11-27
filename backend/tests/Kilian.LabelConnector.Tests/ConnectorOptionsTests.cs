@@ -10,6 +10,7 @@ public sealed class ConnectorOptionsTests
         KilianScope = "api://33333333-3333-3333-3333-333333333333/.default",
         CertificateThumbprint = "0123456789ABCDEF0123456789ABCDEF01234567",
         PrinterName = "DYMO LabelWriter 450",
+        PrinterId = "44444444-4444-4444-4444-444444444444",
     };
 
     [Fact]
@@ -80,5 +81,54 @@ public sealed class ConnectorOptionsTests
         var result = new PrinterProfileValidator().Validate(null, new PrinterProfile());
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void A_missing_printer_id_is_refused_and_the_message_names_the_key()
+    {
+        var options = Valid();
+        options.PrinterId = "";
+
+        var result = new ConnectorOptionsValidator().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, failure => failure.Contains("Connector:PrinterId", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_printer_id_that_is_not_a_guid_is_refused_and_the_message_names_the_key()
+    {
+        var options = Valid();
+        options.PrinterId = "<printer id>";
+
+        var result = new ConnectorOptionsValidator().Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, failure => failure.Contains("Connector:PrinterId", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_certificate_subject_must_name_the_configured_printer()
+    {
+        var mismatch = ConnectorIdentity.SubjectMismatch("CN=kilian-printer-55555555-5555-5555-5555-555555555555", "44444444-4444-4444-4444-444444444444");
+
+        Assert.NotNull(mismatch);
+        Assert.Contains("44444444-4444-4444-4444-444444444444", mismatch, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_certificate_subject_for_the_configured_printer_passes()
+    {
+        var mismatch = ConnectorIdentity.SubjectMismatch("CN=kilian-printer-44444444-4444-4444-4444-444444444444", "44444444-4444-4444-4444-444444444444");
+
+        Assert.Null(mismatch);
+    }
+
+    [Fact]
+    public void A_certificate_without_the_printer_subject_prefix_is_refused()
+    {
+        var mismatch = ConnectorIdentity.SubjectMismatch("CN=44444444-4444-4444-4444-444444444444", "44444444-4444-4444-4444-444444444444");
+
+        Assert.NotNull(mismatch);
     }
 }

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { createTaxRate } from "./support/accounts";
+import { ensureSharedDefaultPrinter, SHARED_PRINTER_NAME } from "./support/printers";
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
@@ -111,6 +112,8 @@ interface Seed {
 }
 
 async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
+  // Feature 011: the labels print through the shared connected default printer (its recorded labels are read per EAN).
+  await ensureSharedDefaultPrinter(request);
   const headers = await adminHeaders(request);
   const rate = await createTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
@@ -324,7 +327,7 @@ test.describe("Labels US2: the main EAN of an article", () => {
       await activate(page, dialog.getByRole("button", { name: t("labels.print") }));
       await expect(dialog).toBeHidden();
       await expect(page.getByRole("status")).toContainText(
-        t("labels.sent.one", { count: 1, name }),
+        t("labels.sentTo.one", { count: 1, name, printer: SHARED_PRINTER_NAME }),
       );
       const labels = (await recordedEans(request)).filter((label) => label.ean === custom);
       expect(labels).toHaveLength(1);

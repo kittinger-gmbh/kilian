@@ -68,6 +68,22 @@ const locations = [
   { id: ALTLAGER, name: "Altlager", isActive: false, etag: '"l3"' },
 ];
 
+/** The default label printer of the last poll (feature 011): the print actions are available. */
+const printers = [
+  {
+    id: "0195f6a0-0000-7000-8000-0000000000c1",
+    name: "Laden",
+    model: "LW450",
+    type: "label",
+    isDefault: true,
+    status: "ready",
+    statusMessage: null,
+    statusReportedAt: null,
+    available: true,
+    certificateNotAfter: null,
+  },
+];
+
 const articleRef = (id: string, name: string, isActive = true) => ({
   id,
   name,
@@ -123,6 +139,7 @@ function serve(
     const method = init?.method ?? "GET";
     const path = url.split("?")[0] ?? url;
     if (method === "GET" && path === "/api/vendors") return Promise.resolve(json(200, vendors));
+    if (method === "GET" && path === "/api/printers") return Promise.resolve(json(200, printers));
     if (method === "GET" && path === "/api/stock-locations")
       return Promise.resolve(json(200, locations));
     if (method === "GET" && path === "/api/stock-movements/open-count")

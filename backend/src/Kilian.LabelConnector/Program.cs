@@ -9,6 +9,9 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory,
 });
 
+// --config <path>: the installation's own appsettings.json (C:\ProgramData\KILIAN\Printers\<id>\appsettings.json), on top of the defaults.
+ConnectorConfiguration.Apply(builder.Configuration, args);
+
 var fileIndex = Array.IndexOf(args, "--file");
 if (fileIndex >= 0)
 {

@@ -18,6 +18,8 @@ export interface SelectOption {
   label: string;
   /** `false`: shown as "{label} (deaktiviert)". */
   isActive?: boolean;
+  /** Shown muted with `aria-disabled`; found by search, but skipped by the keyboard and not choosable. */
+  disabled?: boolean;
 }
 
 export interface SelectGroup {
@@ -54,6 +56,7 @@ export interface SearchableSelectProps {
 interface Entry {
   value: string;
   text: string;
+  disabled?: boolean;
 }
 
 interface Placement {
@@ -66,6 +69,31 @@ const MAX_HEIGHT = 384;
 
 /** Text for matching: a no-break space counts as a space (formatted rates and amounts contain one). */
 const foldForSearch = (text: string) => text.replace(/\u00a0/g, " ").toLocaleLowerCase("de");
+
+/** The index of the nearest enabled entry from `from` in `direction` (steps of `step`, clamped); `from` when none. */
+function moveActive(entries: readonly Entry[], from: number, direction: 1 | -1, step = 1): number {
+  const target = Math.min(Math.max(from + direction * step, 0), entries.length - 1);
+  if (!entries[target]?.disabled) return target;
+  for (let i = target + direction; i >= 0 && i < entries.length; i += direction) {
+    if (!entries[i]?.disabled) return i;
+  }
+  for (let i = target - direction; i !== from && i >= 0 && i < entries.length; i -= direction) {
+    if (!entries[i]?.disabled) return i;
+  }
+  return from;
+}
+
+const firstEnabled = (entries: readonly Entry[]) =>
+  Math.max(
+    entries.findIndex((entry) => !entry.disabled),
+    0,
+  );
+const lastEnabled = (entries: readonly Entry[]) => {
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (!entries[i]?.disabled) return i;
+  }
+  return 0;
+};
 
 const labelOf = (option: SelectOption) =>
   option.isActive === false ? t("select.option.inactive", { name: option.label }) : option.label;
@@ -129,7 +157,11 @@ export function SearchableSelect({
         .map((group) => ({
           label: group.label,
           entries: group.options
-            .map((option) => ({ value: option.value, text: labelOf(option) }))
+            .map((option) => ({
+              value: option.value,
+              text: labelOf(option),
+              disabled: option.disabled,
+            }))
             .filter((entry) => needle === "" || foldForSearch(entry.text).includes(needle)),
         }))
         .filter((group) => group.entries.length > 0),
@@ -144,6 +176,8 @@ export function SearchableSelect({
     ],
     [showAll, allValue, allLabel, visibleGroups],
   );
+  /** The highlighted entry: `active`, or the first choosable one when `active` is disabled (a new search starts at 0). */
+  const current = flat[active]?.disabled ? firstEnabled(flat) : active;
   const optionId = (index: number) => `${uid}-option-${index}`;
 
   const openPopup = useCallback(
@@ -153,7 +187,11 @@ export function SearchableSelect({
           ? [{ value: allValue, text: allLabel }]
           : []),
         ...allGroups.flatMap((group) =>
-          group.options.map((option) => ({ value: option.value, text: labelOf(option) })),
+          group.options.map((option) => ({
+            value: option.value,
+            text: labelOf(option),
+            disabled: option.disabled,
+          })),
         ),
       ];
       const index = initialQuery === "" ? entries.findIndex((entry) => entry.value === value) : 0;
@@ -175,6 +213,7 @@ export function SearchableSelect({
   );
 
   const choose = (entry: Entry) => {
+    if (entry.disabled) return;
     onChange(entry.value);
     close(true);
   };
@@ -230,9 +269,9 @@ export function SearchableSelect({
   }, [open, close]);
 
   useEffect(() => {
-    if (open) document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
+    if (open) document.getElementById(optionId(current))?.scrollIntoView?.({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, active]);
+  }, [open, current]);
 
   // `<label for>` only focuses labelable elements; forward a click on the visible label to the combobox.
   useEffect(() => {
@@ -261,39 +300,38 @@ export function SearchableSelect({
   };
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const last = flat.length - 1;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        setActive((current) => Math.min(current + 1, last));
+        setActive(moveActive(flat, current, 1));
         break;
       case "ArrowUp":
         event.preventDefault();
-        setActive((current) => Math.max(current - 1, 0));
+        setActive(moveActive(flat, current, -1));
         break;
       case "PageDown":
         event.preventDefault();
-        setActive((current) => Math.min(current + 10, last));
+        setActive(moveActive(flat, current, 1, 10));
         break;
       case "PageUp":
         event.preventDefault();
-        setActive((current) => Math.max(current - 10, 0));
+        setActive(moveActive(flat, current, -1, 10));
         break;
       case "Home":
         if (query === "") {
           event.preventDefault();
-          setActive(0);
+          setActive(firstEnabled(flat));
         }
         break;
       case "End":
         if (query === "") {
           event.preventDefault();
-          setActive(Math.max(last, 0));
+          setActive(lastEnabled(flat));
         }
         break;
       case "Enter": {
         event.preventDefault();
-        const entry = flat[active];
+        const entry = flat[current];
         if (entry) choose(entry);
         break;
       }
@@ -320,9 +358,12 @@ export function SearchableSelect({
         id={optionId(position)}
         role="option"
         aria-selected={selected}
-        className={`${styles.option} ${position === active ? styles.active : ""}`}
+        aria-disabled={entry.disabled ? true : undefined}
+        className={`${styles.option} ${position === current ? styles.active : ""} ${entry.disabled ? styles.optionDisabled : ""}`}
         onMouseDown={(event) => event.preventDefault()}
-        onMouseMove={() => setActive(position)}
+        onMouseMove={() => {
+          if (!entry.disabled) setActive(position);
+        }}
         onClick={() => choose(entry)}
         // Focus stays in the search field (aria-activedescendant); the handler only satisfies the role.
         tabIndex={-1}
@@ -387,7 +428,7 @@ export function SearchableSelect({
             autoComplete="off"
             aria-label={t("select.search", { label })}
             aria-controls={listId}
-            aria-activedescendant={flat.length > 0 ? optionId(active) : undefined}
+            aria-activedescendant={flat.length > 0 ? optionId(current) : undefined}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

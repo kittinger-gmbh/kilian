@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ConflictError, createApiClient } from "../../api/client";
+import { ConflictError, NotFoundError, createApiClient } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import type {
   LabelPrintItem,
@@ -12,8 +12,9 @@ export interface UseLabelPrint {
   /**
    * Sends one print request with a fresh `jobId`. A call while another runs is ignored (FR-015) and resolves `null`.
    * The items are never changed, so the caller keeps what was entered and can send it again.
+   * `printerId` is the label printer the job goes to (feature 011).
    */
-  print: (items: LabelPrintItem[]) => Promise<LabelPrintOutcome | null>;
+  print: (items: LabelPrintItem[], printerId: string) => Promise<LabelPrintOutcome | null>;
   busy: boolean;
 }
 
@@ -27,12 +28,12 @@ export function useLabelPrint(): UseLabelPrint {
   const [busy, setBusy] = useState(false);
 
   const print = useCallback(
-    async (items: LabelPrintItem[]): Promise<LabelPrintOutcome | null> => {
+    async (items: LabelPrintItem[], printerId: string): Promise<LabelPrintOutcome | null> => {
       if (running.current) return null;
       running.current = true;
       setBusy(true);
       try {
-        const body: LabelPrintRequest = { jobId: crypto.randomUUID(), items };
+        const body = { jobId: crypto.randomUUID(), printerId, items } as LabelPrintRequest;
         const { data } = await api.send<LabelPrintResult>("POST", "/api/label-prints", { body });
         if (!data) return { status: "error" };
         const articleCount = Number(data.articleCount);
@@ -58,6 +59,15 @@ export function useLabelPrint(): UseLabelPrint {
         }
         if (error instanceof ConflictError && error.code === "priceTooHigh") {
           return { status: "priceTooHigh", articleId: error.articleId };
+        }
+        if (error instanceof ConflictError && error.code === "notLabelPrinter") {
+          return { status: "notLabelPrinter" };
+        }
+        if (error instanceof ConflictError && error.code === "printerUnavailable") {
+          return { status: "printerUnavailable", printerStatus: error.printerStatus };
+        }
+        if (error instanceof NotFoundError && error.code === "printerNotFound") {
+          return { status: "printerNotFound" };
         }
         return { status: "error" };
       } finally {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { readPrintDialog } from "../labels/printDialogRestore";
 import { useResourceApi } from "../../api/useResourceApi";
 import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -18,7 +19,8 @@ import { useDetails } from "../../components/useDetails";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { LabelPrintDialog } from "../labels/LabelPrintDialog";
-import { labelSuccessText } from "../labels/labelTexts";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
+import { labelSentToText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
 import { ArticleMovements } from "./ArticleMovements";
 import {
@@ -72,7 +74,11 @@ export function ArticleDetailsPage() {
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
   const dismissMessage = useCallback(() => setMessage(null), []);
   const [pending, setPending] = useState<ArticleConfirmKind | null>(null);
-  const [printing, setPrinting] = useState(false);
+  // A quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
+  const [restoringPrint] = useState(() => readPrintDialog("article", id) !== null);
+  const [printing, setPrinting] = useState(restoringPrint);
+  // The print action polls the printers every 30 s while visible (ui-routes "Print actions (changed)").
+  const availability = usePrintAvailability();
   // The movements are read on the first expansion only.
   const [movementsOpened, setMovementsOpened] = useState(false);
 
@@ -180,12 +186,23 @@ export function ArticleDetailsPage() {
             canDelete={canDelete}
             canEdit={canEdit}
             onAction={setPending}
-            print={canPrint ? { hasMainEan, onPrint: () => setPrinting(true) } : undefined}
+            print={
+              canPrint
+                ? {
+                    hasMainEan,
+                    unavailable: availability.hint,
+                    onPrint: () => setPrinting(true),
+                  }
+                : undefined
+            }
           />
         )}
       </DetailsHeader>
       {canPrint && !hasMainEan && (
         <p className={articleStyles.muted}>{t("labels.unavailable.noEan")}</p>
+      )}
+      {canPrint && hasMainEan && availability.hint && (
+        <p className={articleStyles.muted}>{availability.hint}</p>
       )}
       <div className={articleStyles.groups}>
         <Group title={t("articles.details.group.article")}>
@@ -292,10 +309,14 @@ export function ArticleDetailsPage() {
         <LabelPrintDialog
           articleId={id}
           prefill={1}
+          restoring={restoringPrint}
           onClose={() => setPrinting(false)}
-          onPrinted={({ labelCount, articleName }) => {
+          onPrinted={({ labelCount, articleName, printerName }) => {
             setPrinting(false);
-            setMessage({ tone: "success", text: labelSuccessText(labelCount, articleName) });
+            setMessage({
+              tone: "success",
+              text: labelSentToText(labelCount, articleName, printerName),
+            });
           }}
         />
       )}

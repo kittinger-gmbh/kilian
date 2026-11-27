@@ -236,6 +236,8 @@ export class ConflictError extends ApiError {
   readonly cancellation?: { id: string; number: number };
   /** For `usedByRegisters` (stock location deactivation): the names of the active registers on the location. */
   readonly names?: string[];
+  /** For the label print refusal `printerUnavailable`: the printer's status (`switchedOff`, `paused`, …). */
+  readonly printerStatus?: string;
 
   constructor(
     detail: {
@@ -264,6 +266,7 @@ export class ConflictError extends ApiError {
       location?: string;
       cancellation?: { id: string; number: number };
       names?: string[];
+      printerStatus?: string;
     },
     traceId?: string,
   ) {
@@ -292,6 +295,7 @@ export class ConflictError extends ApiError {
     this.location = detail.location;
     this.cancellation = detail.cancellation;
     this.names = detail.names;
+    this.printerStatus = detail.printerStatus;
   }
 }
 
@@ -315,9 +319,13 @@ export class PreconditionFailedError extends ApiError {
 
 /** 404: the resource does not exist (any more). */
 export class NotFoundError extends ApiError {
-  constructor(traceId?: string) {
+  /** The refusal `code` of the problem body, where the endpoint names one (`printerNotFound`, `articleNotFound`). */
+  readonly code?: string;
+
+  constructor(traceId?: string, code?: string) {
     super(404, traceId);
     this.name = "NotFoundError";
+    this.code = code;
   }
 }
 
@@ -478,6 +486,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         location?: unknown;
         cancellation?: unknown;
         names?: unknown;
+        printerStatus?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -522,6 +531,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             location: typeof problem.location === "string" ? problem.location : undefined,
             cancellation: toTransactionRef(problem.cancellation),
             names: toStringArray(problem.names),
+            printerStatus:
+              typeof problem.printerStatus === "string" ? problem.printerStatus : undefined,
           },
           traceId,
         );
@@ -538,7 +549,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         );
       }
       if (response.status === 404) {
-        throw new NotFoundError(traceId);
+        throw new NotFoundError(
+          traceId,
+          typeof problem.code === "string" ? problem.code : undefined,
+        );
       }
       throw new ApiError(response.status, traceId);
     }

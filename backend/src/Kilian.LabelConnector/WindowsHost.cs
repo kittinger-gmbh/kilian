@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.EventLog;
 using Microsoft.Extensions.Options;
 
 namespace Kilian.LabelConnector;
@@ -15,8 +16,14 @@ public static class WindowsHost
 
     public static void Configure(HostApplicationBuilder builder)
     {
-        builder.Services.AddWindowsService(options => options.ServiceName = "KilianLabelConnector");
-        builder.Logging.AddEventLog(settings => settings.SourceName = "KILIAN Label Connector");
+        // One Windows service per printer (research R9): the name carries the printer id, the Event Log source is shared and every entry names the printer.
+        var printerId = builder.Configuration[$"{ConnectorOptions.SectionName}:PrinterId"];
+        builder.Services.AddWindowsService(options => options.ServiceName = ConnectorNames.ServiceName(printerId));
+        builder.Logging.ClearProviders();
+        builder.Logging.AddConsole();
+        builder.Logging.AddProvider(new PrinterScopedLoggerProvider(
+            new EventLogLoggerProvider(new EventLogSettings { SourceName = ConnectorNames.EventLogSource }),
+            Guid.TryParse(printerId, out var id) ? id.ToString("D") : "unbekannt"));
 
         var services = builder.Services;
         services.AddSingleton(TimeProvider.System);
@@ -28,7 +35,11 @@ public static class WindowsHost
             return new ClientCertificateCredential(options.TenantId, options.ClientId, provider.GetRequiredService<X509Certificate2>());
         });
         services.AddSingleton<HttpClient>(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
+        services.AddSingleton<PrinterAssertionSigner>();
         services.AddSingleton<KilianClient>();
+        services.AddSingleton<IKilianStateClient>(provider => provider.GetRequiredService<KilianClient>());
+        services.AddSingleton<StateReporter>();
+        services.AddSingleton<IStateReporter>(provider => provider.GetRequiredService<StateReporter>());
         services.AddSingleton<IKilianJobClient>(provider => provider.GetRequiredService<KilianClient>());
         services.AddSingleton<IRawPrinter>(provider => new WinspoolRawPrinter(provider.GetRequiredService<IOptions<ConnectorOptions>>().Value.PrinterName));
         services.AddSingleton<JobWorker>();
@@ -37,5 +48,6 @@ public static class WindowsHost
         services.AddSingleton<DoorbellListener>();
         services.AddHostedService<JobWorkerService>();
         services.AddHostedService<DoorbellService>();
+        services.AddHostedService<StateReporterService>();
     }
 }

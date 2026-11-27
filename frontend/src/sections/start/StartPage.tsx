@@ -10,6 +10,7 @@ import {
 } from "../../components/Icons";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { PrinterCard } from "./PrinterCard";
 import styles from "./StartPage.module.css";
 
 /** The open count of the movement list, or `null` while it loads (and when it cannot be read: the tile keeps its line). */
@@ -68,6 +69,7 @@ export function StartPage() {
   const openCount = useOpenCount(canList);
   const hasLocation = useHasActiveLocation(canEnter);
   const noLocation = canEnter && hasLocation === false;
+  const canPrinters = hasPermission("printers.view");
 
   const openText =
     openCount === null
@@ -126,6 +128,7 @@ export function StartPage() {
           />
         )}
       </div>
+      {canPrinters && <PrinterCard />}
     </>
   );
 }

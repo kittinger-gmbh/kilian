@@ -1,7 +1,13 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using Kilian.Api.Auth;
+using Kilian.Api.Data;
+using Kilian.Api.Labels;
+using Kilian.Api.Printers;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -124,25 +130,54 @@ public static class TestAuthExtensions
             });
         }).AllowAnonymous();
 
-        // The E2E fake label connector (research R12): what it recorded, and what the printer answers next.
-        endpoints.MapGet("/api/test/label-jobs", (FakeLabelConnector connector) =>
-        {
-            var jobs = connector.Jobs.Select(job => new
-            {
-                jobId = job.JobId,
-                labels = job.Labels.Select(label => new { ean = label.Ean, price = label.Price }),
-            });
-            return Results.Ok(new { jobs });
-        }).AllowAnonymous();
+        // Probe of the printer connector guard (T023): answers the id of the printer the guard authenticated.
+        PrinterConnectorAuth.MapPrinterConnectorGroup(endpoints)
+            .MapGet("/ping", (HttpContext context) => Results.Ok(new { printerId = PrinterConnectorAuth.GetPrinter(context).Id }));
 
-        endpoints.MapPost("/api/test/label-printer", (FakeLabelPrinterRequest? request, FakeLabelConnector connector) =>
+        // The E2E fake label connector (research R12): what it recorded, and what the printer answers next.
+        // The single-printer endpoints of the 006 E2E specs act on the default printer (none: no jobs, 404 for the state).
+        endpoints.MapGet("/api/test/label-jobs", async (FakeLabelConnector connector, KilianDbContext db, CancellationToken cancellationToken) =>
+            {
+                var id = await db.Printers.Where(printer => printer.IsDefault).Select(printer => (Guid?)printer.Id).FirstOrDefaultAsync(cancellationToken);
+                return Results.Ok(new { jobs = TestPrinterFakeEndpoints.JobsJson(id is { } printerId ? connector.JobsOf(printerId) : Array.Empty<FakeRecordedJob>()) });
+            })
+            .AllowAnonymous();
+
+        endpoints.MapGet("/api/test/printers/{id:guid}/jobs", (Guid id, FakeLabelConnector connector) =>
+                Results.Ok(new { jobs = TestPrinterFakeEndpoints.JobsJson(connector.JobsOf(id)) }))
+            .AllowAnonymous();
+
+        // The fake's local queue (feature 011, US5): its KILIAN entries and the count of foreign jobs, which "clear queue" must leave alone.
+        endpoints.MapGet("/api/test/printers/{id:guid}/queue", (Guid id, FakeLabelConnector connector) =>
+            {
+                var report = connector.GetReport(id);
+                return Results.Ok(new
+                {
+                    queue = (report?.Queue ?? []).Select(entry => new { labelCount = entry.LabelCount, state = entry.State }),
+                    foreignJobs = report?.ForeignJobs ?? 0,
+                });
+            })
+            .AllowAnonymous();
+
+        endpoints.MapPost("/api/test/printers/{id:guid}/fake", TestPrinterFakeEndpoints.SetPrinterFake).AllowAnonymous();
+
+        // The certificate of a printer for the upload (feature 011, T048): the DER file; the private key stays with the fake connector.
+        endpoints.MapPost("/api/test/printers/{id:guid}/certificate", TestPrinterFakeEndpoints.CreateCertificate).AllowAnonymous();
+
+        endpoints.MapPost("/api/test/label-printer", async (FakeLabelPrinterRequest? request, FakeLabelConnector connector, KilianDbContext db, CancellationToken cancellationToken) =>
         {
             if (!FakeLabelConnector.TryParseState(request?.State, out var state))
             {
                 return Results.BadRequest(new { error = "Field 'state' must be ok, offline, paused or noResult." });
             }
 
-            connector.PrinterState = state;
+            var id = await db.Printers.Where(printer => printer.IsDefault).Select(printer => (Guid?)printer.Id).FirstOrDefaultAsync(cancellationToken);
+            if (id is not { } printerId)
+            {
+                return Results.NotFound(new { error = "There is no default printer." });
+            }
+
+            connector.SetState(printerId, state);
             return Results.Ok(new { state = request!.State });
         }).AllowAnonymous();
         return endpoints;
@@ -151,3 +186,209 @@ public static class TestAuthExtensions
 
 /// <summary>The body of <c>POST /api/test/label-printer</c>.</summary>
 public sealed record FakeLabelPrinterRequest(string? State);
+
+/// <summary>
+/// The body of <c>POST /api/test/printers/{id}/fake</c>. Every field is optional; a field left out keeps what the fake has. <c>Connected</c>
+/// sets the presence on the test relay, <c>State</c> the job behaviour, the others what the printer reports (written to <c>PrinterStates</c>
+/// as a state report would). <c>Queue</c> lists the KILIAN jobs of the local queue, <c>ForeignJobs</c> counts the jobs of other programs.
+/// </summary>
+public sealed record FakePrinterRequest(
+    bool? Connected,
+    string? State,
+    string? Status,
+    string? Message,
+    IReadOnlyList<FakeQueueRequest>? Queue,
+    int? ForeignJobs);
+
+/// <summary>One queue entry of <see cref="FakePrinterRequest"/>: the label count and the queue state (<c>waiting</c>, <c>printing</c>, <c>error</c>).</summary>
+public sealed record FakeQueueRequest(int LabelCount, string? State);
+
+/// <summary>The per-printer endpoints of the fake connector.</summary>
+public static class TestPrinterFakeEndpoints
+{
+    private const int MaxQueueEntries = 50;
+
+    /// <summary>The printer status names of the state report, as the fake accepts them.</summary>
+    public static bool TryParseStatus(string? value, out PrinterReportedStatus status)
+    {
+        switch (value)
+        {
+            case "ready":
+                status = PrinterReportedStatus.Ready;
+                return true;
+            case "paused":
+                status = PrinterReportedStatus.Paused;
+                return true;
+            case "noLabels":
+                status = PrinterReportedStatus.NoLabels;
+                return true;
+            case "error":
+                status = PrinterReportedStatus.Error;
+                return true;
+            case "switchedOff":
+                status = PrinterReportedStatus.SwitchedOff;
+                return true;
+            default:
+                status = PrinterReportedStatus.Ready;
+                return false;
+        }
+    }
+
+    private static bool IsQueueState(string? value) => value is "waiting" or "printing" or "error";
+
+    /// <summary>The validity of a test printer certificate: one year from now.</summary>
+    private static readonly TimeSpan CertificateValidity = TimeSpan.FromDays(365);
+
+    /// <summary>
+    /// <c>POST /api/test/printers/{id}/certificate</c> (feature 011, T048): creates the certificate <c>CN=kilian-printer-&lt;id&gt;</c> (RSA 2048,
+    /// self-signed, valid one year from now, not before one day ago so that clock skew does not refuse it) like the unit tests' helper does,
+    /// keeps it with its private key in the fake connector for the assertions, and returns the public part as DER
+    /// (<c>application/pkix-cert</c>), which the upload dialog accepts as a file.
+    /// </summary>
+    public static async Task<IResult> CreateCertificate(Guid id, FakeLabelConnector connector, KilianDbContext db, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!await db.Printers.AnyAsync(printer => printer.Id == id, cancellationToken))
+        {
+            return Results.NotFound();
+        }
+
+        var now = time.GetUtcNow();
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest($"CN=kilian-printer-{id:D}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var created = request.CreateSelfSigned(now.AddDays(-1), now.Add(CertificateValidity));
+
+        // Re-import with the private key, so the fake can sign with it.
+        var certificate = X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), password: null, X509KeyStorageFlags.Exportable);
+        connector.SetCertificate(id, certificate);
+        return Results.Bytes(certificate.RawData, "application/pkix-cert");
+    }
+
+    internal static object JobsJson(IEnumerable<FakeRecordedJob> jobs) =>
+        jobs.Select(job => new
+        {
+            jobId = job.JobId,
+            labels = job.Labels.Select(label => new { ean = label.Ean, price = label.Price }),
+        });
+
+    /// <summary>Sets what the fake printer does and reports; writes <c>PrinterStates</c> when the report changes.</summary>
+    public static async Task<IResult> SetPrinterFake(
+        Guid id,
+        FakePrinterRequest? request,
+        FakeLabelConnector connector,
+        ILabelRelay relay,
+        PrinterPresence presence,
+        KilianDbContext db,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            return Results.BadRequest(new { error = "The request body is missing." });
+        }
+
+        FakePrinterState? state = null;
+        if (request.State is not null)
+        {
+            if (!FakeLabelConnector.TryParseState(request.State, out var parsedState))
+            {
+                return Results.BadRequest(new { error = "Field 'state' must be ok, offline, paused or noResult." });
+            }
+
+            state = parsedState;
+        }
+
+        PrinterReportedStatus? status = null;
+        if (request.Status is not null)
+        {
+            if (!TryParseStatus(request.Status, out var parsedStatus))
+            {
+                return Results.BadRequest(new { error = "Field 'status' must be ready, paused, noLabels, error or switchedOff." });
+            }
+
+            status = parsedStatus;
+        }
+
+        if (request.Queue is { Count: > MaxQueueEntries } || request.Queue?.FirstOrDefault(entry => !IsQueueState(entry.State) || entry.LabelCount < 1) is not null)
+        {
+            return Results.BadRequest(new { error = "Queue entries need a label count of at least 1 and the state waiting, printing or error (at most 50)." });
+        }
+
+        if (request.ForeignJobs is < 0)
+        {
+            return Results.BadRequest(new { error = "Field 'foreignJobs' must not be negative." });
+        }
+
+        var hasCertificate = await db.Printers.Where(printer => printer.Id == id)
+            .Select(printer => (bool?)(printer.CertificateThumbprint != null))
+            .FirstOrDefaultAsync(cancellationToken);
+        if (hasCertificate is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (request.Connected is { } connected)
+        {
+            if (relay is not TestLabelRelay testRelay)
+            {
+                return Results.Conflict(new { error = "The label relay is not the test relay." });
+            }
+
+            testRelay.SetConnected(id, connected);
+            presence.Invalidate(id);
+        }
+
+        if (state is { } jobBehaviour)
+        {
+            connector.SetState(id, jobBehaviour);
+        }
+
+        // The access is withdrawn (no certificate): the installation's call is refused as `PrinterConnectorAuth` does for a real one.
+        // Nothing it reports is stored; the attempt is noted for the details page.
+        if (hasCertificate is false && (request.Connected == true || request.Status is not null))
+        {
+            var refusedAt = time.GetUtcNow();
+            var refusedRow = await db.PrinterStates.FirstOrDefaultAsync(printerState => printerState.PrinterId == id, cancellationToken);
+            if (refusedRow is null)
+            {
+                refusedRow = new PrinterState { PrinterId = id };
+                db.PrinterStates.Add(refusedRow);
+            }
+
+            refusedRow.RefusedAttemptAt = refusedAt;
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }
+
+        var current = connector.GetReport(id);
+        if (request.Status is null && request.Message is null && request.Queue is null && request.ForeignJobs is null)
+        {
+            return Results.NoContent();
+        }
+
+        var now = time.GetUtcNow();
+        var queue = request.Queue is null
+            ? current?.Queue ?? []
+            : request.Queue.Select(entry => new FakeQueueEntry(now, entry.LabelCount, entry.State!)).ToList();
+        var report = new FakeReport(
+            status ?? current?.Status ?? PrinterReportedStatus.Ready,
+            request.Message ?? current?.Message,
+            queue,
+            request.ForeignJobs ?? current?.ForeignJobs ?? 0);
+        connector.SetReport(id, report);
+
+        var row = await db.PrinterStates.FirstOrDefaultAsync(printerState => printerState.PrinterId == id, cancellationToken);
+        if (row is null)
+        {
+            row = new PrinterState { PrinterId = id };
+            db.PrinterStates.Add(row);
+        }
+
+        row.Status = report.Status;
+        row.Message = report.Message is { Length: > PrinterState.MessageMaxLength } message ? message[..PrinterState.MessageMaxLength] : report.Message;
+        row.ReportedAt = now;
+        row.Queue = JsonSerializer.Serialize(report.Queue, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        row.QueueMore = 0;
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.NoContent();
+    }
+}

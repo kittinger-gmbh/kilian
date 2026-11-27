@@ -20,7 +20,8 @@ interface ArticleActionButtonsProps {
   /** Opens the confirmation of the action. */
   onAction?: (kind: ArticleConfirmKind) => void;
   /** The print action (`labels.print`), before the edit action; omitted where printing is not offered. */
-  print?: { hasMainEan: boolean; onPrint: () => void };
+  /** `unavailable`: the hint while no label printer can print (ui-routes "Print actions (changed)"). */
+  print?: { hasMainEan: boolean; unavailable?: string | null; onPrint: () => void };
 }
 
 /**
@@ -43,8 +44,10 @@ export function ArticleActionButtons({
           tone="info"
           icon={<PrinterIcon />}
           label={t("labels.details.action", { name })}
-          disabled={!print.hasMainEan}
-          disabledReason={print.hasMainEan ? undefined : t("labels.unavailable.noEan")}
+          disabled={!print.hasMainEan || Boolean(print.unavailable)}
+          disabledReason={
+            print.hasMainEan ? (print.unavailable ?? undefined) : t("labels.unavailable.noEan")
+          }
           onClick={print.onPrint}
         />
       )}

@@ -1,6 +1,7 @@
 import { PackageIcon } from "../../components/Icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { readAnyPrintDialog } from "../labels/printDialogRestore";
 import { useResourceApi } from "../../api/useResourceApi";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ListToolbar } from "../../components/ListToolbar";
@@ -12,7 +13,7 @@ import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { LabelPrintDialog } from "../labels/LabelPrintDialog";
-import { labelSuccessText } from "../labels/labelTexts";
+import { labelSentToText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
 import { formatQuantity } from "../stock/formatQuantity";
 import { handedOver } from "./handedOver";
@@ -89,7 +90,9 @@ export function ArticleListPage() {
   const canEdit = hasPermission("articles.edit");
   const canDelete = hasPermission("articles.delete");
   const canPrint = hasPermission("labels.print");
-  const [printingId, setPrintingId] = useState<string | null>(null);
+  // The quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
+  const [restoredPrintId] = useState(() => readAnyPrintDialog("article")?.target ?? null);
+  const [printingId, setPrintingId] = useState<string | null>(restoredPrintId);
 
   /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
   const confirmPending = async (): Promise<boolean> => {
@@ -312,10 +315,14 @@ export function ArticleListPage() {
         <LabelPrintDialog
           articleId={printingId}
           prefill={1}
+          restoring={printingId === restoredPrintId}
           onClose={() => setPrintingId(null)}
-          onPrinted={({ labelCount, articleName }) => {
+          onPrinted={({ labelCount, articleName, printerName }) => {
             setPrintingId(null);
-            setMessage({ tone: "success", text: labelSuccessText(labelCount, articleName) });
+            setMessage({
+              tone: "success",
+              text: labelSentToText(labelCount, articleName, printerName),
+            });
           }}
         />
       )}

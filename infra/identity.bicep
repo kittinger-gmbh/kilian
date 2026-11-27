@@ -1,9 +1,15 @@
 // Entra app registration as code (T076, research R8) using the Microsoft Graph Bicep extension.
 // Deployed by the maintainer (Entra "Application Administrator"); CI holds no directory rights.
 //   az deployment group create -g rg-kilian-dev -f infra/identity.bicep -p environmentName=dev appHost=<container-app-fqdn>
-// Label printing (006 research R7): app role LabelConnector, a second app registration for the connector in the
-// shop with a certificate credential (no secret) and its role assignment. Pass labelConnectorCertificate (Base64 DER
-// public part, the content of kilian-label-connector.cer from install.ps1) once the connector is installed.
+// Label printing (006 research R7, feature 011 research R1/R3): app role LabelConnector, a second app registration
+// for the connector in the shop (one for all printers) and its role assignment. This template declares NO keyCredentials
+// on it: KILIAN itself writes one certificate credential per printer (kilian-printer-<id>) through Microsoft Graph, and a
+// redeploy must not overwrite them. For that KILIAN's managed identity (appIdentityPrincipalId, id-kilian-<env> from
+// main.bicep) becomes an owner of the connector registration and gets the Graph application permission
+// Application.ReadWrite.OwnedBy, which reaches only applications it owns. Deploy order: main.bicep first (it creates the
+// identity), then this template with appIdentityPrincipalId=<principalId of id-kilian-<env>>, then main.bicep again with the
+// output labelConnectorObjectId. Needs "Application Administrator" and "Privileged Role Administrator" (Graph app role).
+// Check after a redeploy that the printers' credentials are still there (specs/011-printer-selection/quickstart.md).
 // Fallback when the extension is unavailable: infra/identity-fallback.sh (same result, idempotent).
 //
 // Self pre-authorisation needs the app's own appId, which only exists after the first deployment.
@@ -22,14 +28,18 @@ param appHost string
 @description('The app registration\'s own client id (output of a previous deployment). Empty on the first run.')
 param selfClientId string = ''
 
-@description('Base64 DER public part of the connector certificate (kilian-label-connector.cer). Empty until the connector is installed; the connector registration then has no credential yet.')
-param labelConnectorCertificate string = ''
+@description('Principal (object) id of KILIAN\'s user-assigned managed identity, id-kilian-<env> (output principalId of its resource). It becomes owner of the connector registration and gets Application.ReadWrite.OwnedBy.')
+param appIdentityPrincipalId string
 
 // Fixed ids: they must stay stable across deployments and must match identity-fallback.sh.
 var scopeId = '15656cfc-3848-4e99-9090-63d6f427edde'
 var adminRoleId = '5a886294-69d1-4eb3-baec-7de0e5ee6e27'
 var userRoleId = 'a2fbc867-87cd-4111-9109-c38e244c30b6'
 var labelConnectorRoleId = '3c1f5b0e-7a52-4d3b-9b6e-2f8a41d0c7e9'
+
+// Microsoft Graph (well-known ids): the resource app and its application role Application.ReadWrite.OwnedBy.
+var microsoftGraphAppId = '00000003-0000-0000-c000-000000000000'
+var applicationReadWriteOwnedByRoleId = '18a4783c-866b-4cc7-a460-3d5e5662c884'
 
 resource app 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'kilian-${environmentName}'
@@ -101,14 +111,12 @@ resource connectorApp 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: 'kilian-label-connector-${environmentName}'
   displayName: 'kilian-label-connector-${environmentName}'
   signInAudience: 'AzureADMyOrg'
-  keyCredentials: empty(labelConnectorCertificate) ? [] : [
-    {
-      type: 'AsymmetricX509Cert'
-      usage: 'Verify'
-      key: labelConnectorCertificate
-      displayName: 'label connector certificate'
-    }
-  ]
+  // keyCredentials is deliberately omitted (see the header): KILIAN owns that collection, one entry per printer.
+  // 'append' adds the owner and never removes others.
+  owners: {
+    relationships: [appIdentityPrincipalId]
+    relationshipSemantics: 'append'
+  }
 }
 
 resource connectorServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' = {
@@ -121,6 +129,20 @@ resource connectorRoleAssignment 'Microsoft.Graph/appRoleAssignedTo@v1.0' = {
   resourceId: appServicePrincipal.id
 }
 
+// Microsoft Graph's enterprise application in this tenant: the resource of the permission below.
+resource graphServicePrincipal 'Microsoft.Graph/servicePrincipals@v1.0' existing = {
+  appId: microsoftGraphAppId
+}
+
+// KILIAN's identity may change the applications it owns (and only those): the connector registration.
+resource appIdentityGraphRole 'Microsoft.Graph/appRoleAssignedTo@v1.0' = {
+  appRoleId: applicationReadWriteOwnedByRoleId
+  principalId: appIdentityPrincipalId
+  resourceId: graphServicePrincipal.id
+}
+
 output clientId string = app.appId
 output objectId string = app.id
 output labelConnectorClientId string = connectorApp.appId
+// Object id of the connector registration: main.bicep passes it to the app as Printers__ConnectorApplicationObjectId.
+output labelConnectorObjectId string = connectorApp.id

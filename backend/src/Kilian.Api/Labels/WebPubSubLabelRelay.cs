@@ -7,14 +7,11 @@ namespace Kilian.Api.Labels;
 
 /// <summary>
 /// The production relay (research R2): Azure Web PubSub, authenticated with the app's managed identity (<see cref="DefaultAzureCredential"/>).
-/// The connector connects as user <see cref="ConnectorUserId"/>; the doorbell is a JSON text message to that user. It is exercised only
+/// Each printer's installation connects as user <see cref="UserIdOf"/>; the doorbell is a JSON text message to that user. It is exercised only
 /// by deployment checks; the doorbell JSON is unit-tested.
 /// </summary>
 public sealed class WebPubSubLabelRelay : ILabelRelay
 {
-    /// <summary>The Web PubSub user id of the connector.</summary>
-    public const string ConnectorUserId = "label-connector";
-
     /// <summary>How long the client URL is valid.</summary>
     public static readonly TimeSpan ClientUrlLifetime = TimeSpan.FromMinutes(60);
 
@@ -30,19 +27,34 @@ public sealed class WebPubSubLabelRelay : ILabelRelay
     /// <summary>The doorbell message: <c>{"jobId":"…"}</c> and nothing else.</summary>
     public static string Doorbell(Guid jobId) => $"{{\"jobId\":\"{jobId:D}\"}}";
 
-    public async Task<bool> IsConnectorOnlineAsync(CancellationToken cancellationToken)
+    /// <summary>The Web PubSub user of one printer's installation: <c>printer-&lt;id&gt;</c> (research R5).</summary>
+    public static string UserIdOf(Guid printerId) => $"printer-{printerId:D}";
+
+    /// <summary>The clear-queue command frame: <c>{"commandId":"…","command":"clearQueue"}</c>.</summary>
+    public static string CommandFrame(Guid commandId) => $"{{\"commandId\":\"{commandId:D}\",\"command\":\"clearQueue\"}}";
+
+    public async Task<bool> IsConnectedAsync(Guid printerId, CancellationToken cancellationToken)
     {
-        Response<bool> exists = await _client.UserExistsAsync(ConnectorUserId, new RequestContext { CancellationToken = cancellationToken });
+        Response<bool> exists = await _client.UserExistsAsync(UserIdOf(printerId), new RequestContext { CancellationToken = cancellationToken });
         return exists.Value;
     }
 
-    public async Task RingAsync(Guid jobId, CancellationToken cancellationToken) =>
+    public async Task RingJobAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken) =>
+        await SendAsync(printerId, Doorbell(jobId), cancellationToken);
+
+    public async Task RingCommandAsync(Guid printerId, Guid commandId, CancellationToken cancellationToken) =>
+        await SendAsync(printerId, CommandFrame(commandId), cancellationToken);
+
+    public async Task<Uri?> ConnectUrlAsync(Guid printerId, CancellationToken cancellationToken) =>
+        await _client.GetClientAccessUriAsync(ClientUrlLifetime, UserIdOf(printerId), cancellationToken: cancellationToken);
+
+    public async Task CloseConnectionsAsync(Guid printerId, CancellationToken cancellationToken) =>
+        await _client.CloseUserConnectionsAsync(UserIdOf(printerId), excluded: null, reason: null, context: new RequestContext { CancellationToken = cancellationToken });
+
+    private async Task SendAsync(Guid printerId, string json, CancellationToken cancellationToken) =>
         await _client.SendToUserAsync(
-            ConnectorUserId,
-            RequestContent.Create(BinaryData.FromString(Doorbell(jobId))),
+            UserIdOf(printerId),
+            RequestContent.Create(BinaryData.FromString(json)),
             ContentType.ApplicationJson,
             new RequestContext { CancellationToken = cancellationToken });
-
-    public async Task<Uri?> ConnectUrlAsync(CancellationToken cancellationToken) =>
-        await _client.GetClientAccessUriAsync(ClientUrlLifetime, ConnectorUserId, cancellationToken: cancellationToken);
 }

@@ -1,0 +1,53 @@
+name: Package the label connector
+description: Publishes the self-contained win-x64 label connector and packages it with the install scripts and a SHA-256 checksum.
+
+inputs:
+  version:
+    description: Version written into the assembly and the zip name (semver, for example 1.2.0 or 1.2.0-rc.1).
+    required: false
+    default: 0.0.0-ci
+
+outputs:
+  zip:
+    description: Path of the packaged zip file.
+    value: ${{ steps.package.outputs.zip }}
+  checksum:
+    description: Path of the SHA-256 checksum file for the zip (file name only inside the checksum line).
+    value: ${{ steps.package.outputs.checksum }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      with:
+        global-json-file: global.json
+
+    - name: Publish the connector (win-x64, self-contained, single file)
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        OUT_DIR: ${{ runner.temp }}/label-connector
+      run: |
+        dotnet publish backend/src/Kilian.LabelConnector -c Release -r win-x64 --self-contained \
+          -p:PublishSingleFile=true -p:Version="$VERSION" -o "$OUT_DIR"
+
+    - name: Package the connector with its install scripts and checksum
+      id: package
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        OUT_DIR: ${{ runner.temp }}/label-connector
+      run: |
+        set -euo pipefail
+        src=backend/src/Kilian.LabelConnector
+        cp "$src/install.ps1" "$src/uninstall.ps1" "$src/appsettings.json" "$src/README.md" "$OUT_DIR/"
+
+        name="kilian-label-connector-win-x64-$VERSION"
+        zip_path="$GITHUB_WORKSPACE/$name.zip"
+        (cd "$OUT_DIR" && zip -r "$zip_path" . -x packages.lock.json "*.pdb")
+
+        # The checksum names the file only, so `sha256sum -c` works from the download folder.
+        (cd "$GITHUB_WORKSPACE" && sha256sum "$name.zip" > "$name.zip.sha256")
+
+        echo "zip=$zip_path" >> "$GITHUB_OUTPUT"
+        echo "checksum=$zip_path.sha256" >> "$GITHUB_OUTPUT"

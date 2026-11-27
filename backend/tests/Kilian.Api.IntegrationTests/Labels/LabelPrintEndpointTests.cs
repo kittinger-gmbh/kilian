@@ -196,15 +196,17 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
     [Theory]
     [InlineData("{\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}", "jobId", "required")]
     [InlineData("{\"jobId\":\"not-a-guid\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}", "jobId", "invalidFormat")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\"}", "items", "required")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[]}", "items", "required")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"count\":1}]}", "items[0].articleId", "required")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"nope\",\"count\":1}]}", "items[0].articleId", "invalidFormat")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1},{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}", "items[1].articleId", "duplicateInList")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\"}]}", "items[0].count", "required")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":0}]}", "items[0].count", "outOfRange")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":51}]}", "items[0].count", "outOfRange")]
-    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1.5}]}", "items[0].count", "notWholeNumber")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}", "printerId", "required")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"printer-1\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}", "printerId", "invalidFormat")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\"}", "items", "required")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[]}", "items", "required")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"count\":1}]}", "items[0].articleId", "required")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"nope\",\"count\":1}]}", "items[0].articleId", "invalidFormat")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1},{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1}]}", "items[1].articleId", "duplicateInList")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\"}]}", "items[0].count", "required")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":0}]}", "items[0].count", "outOfRange")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":51}]}", "items[0].count", "outOfRange")]
+    [InlineData("{\"jobId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"printerId\":\"8d2e4f60-5a7b-4c9d-8e1f-2a3b4c5d6e7f\",\"items\":[{\"articleId\":\"6f1c2a0e-3b4d-4e5f-8a9b-0c1d2e3f4a5b\",\"count\":1.5}]}", "items[0].count", "notWholeNumber")]
     public async Task InvalidBody_Returns400WithValidationCode_AndPrintsNothing(string json, string field, string code)
     {
         using var admin = Admin();
@@ -225,7 +227,12 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
             ["articleId"] = Guid.NewGuid().ToString(),
             ["count"] = 1,
         }).ToArray());
-        var body = new JsonObject { ["jobId"] = Guid.NewGuid().ToString(), ["items"] = items };
+        var body = new JsonObject
+        {
+            ["jobId"] = Guid.NewGuid().ToString(),
+            ["printerId"] = LabelApi.DefaultPrinterId.ToString(),
+            ["items"] = items,
+        };
 
         using var response = await admin.PostAsync(LabelApi.PrintUrl, ArticleApi.Json(body.ToJsonString()));
 
@@ -250,22 +257,24 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
     }
 
     [Fact]
-    public async Task NoRelayConfigured_ReturnsFailedPrinterOffline()
+    public async Task NoRelayConfigured_ReturnsPrinterUnavailable_NotConnected()
     {
-        // The default host has no relay endpoint, so LabelPrinting:Relay resolves to None.
+        // The default host has no relay endpoint, so LabelPrinting:Relay resolves to None and no printer is ever connected. Since feature
+        // 011 the print is refused before a job exists (409 printerUnavailable) instead of failing as "printerOffline" (006).
         using var factory = new KilianFactory("Development", null);
         var api = new LabelApi(factory);
         using var admin = api.Admin();
         var seed = await api.SeedMasterData(admin);
         var article = await api.CreateArticle(admin, seed);
+        var jobId = Guid.NewGuid();
 
-        using var response = await LabelApi.Print(admin, Guid.NewGuid(), (article.Id, 2));
+        using var response = await LabelApi.Print(admin, jobId, (article.Id, 2));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await LabelApi.ReadJson(response);
-        Assert.Equal("failed", body.GetProperty("outcome").GetString());
-        Assert.Equal("printerOffline", body.GetProperty("reason").GetString());
-        Assert.Equal(2, body.GetProperty("labelCount").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await LabelApi.ReadJson(response);
+        Assert.Equal("printerUnavailable", problem.GetProperty("code").GetString());
+        Assert.Equal("notConnected", problem.GetProperty("printerStatus").GetString());
+        Assert.Equal(0, await api.JobRowCount(jobId));
     }
 
     [Fact]
@@ -311,9 +320,8 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", _api.Factory.Jwt.Mint(TestJwt.For(Caller.Admin)));
-        using var connector = factory.CreateClient();
-        connector.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", _api.Factory.Jwt.Mint(TestJwt.For(Caller.LabelConnector)));
+        _api.ConnectDefaultPrinterOn(factory);
+        using var connector = _api.ConnectorOn(factory);
         var seed = await _api.SeedMasterData(Admin());
         const string articleName = "Stumpenkerze rot LOGTEST";
         var ean = ArticleApi.NewEan();
@@ -325,6 +333,7 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
         Assert.Equal("sent", body.GetProperty("outcome").GetString());
         var entry = Assert.Single(logs.Entries, e => e.Text.StartsWith("LabelPrint ", StringComparison.Ordinal));
         Assert.Contains(jobId.ToString(), entry.Text);
+        Assert.Contains(LabelApi.DefaultPrinterId.ToString(), entry.Text);
         Assert.Contains("sent", entry.Text);
         Assert.Contains(article.Id.ToString(), entry.Text);
         Assert.DoesNotContain(articleName, entry.Text);

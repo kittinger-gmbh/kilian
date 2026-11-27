@@ -172,6 +172,9 @@ test.describe("US3 roles", () => {
           "pos.sell",
           "registers.view",
           "registers.manage",
+          "printers.view",
+          "printers.queue.clear",
+          "printers.manage",
         ],
       },
       user: {
@@ -196,6 +199,8 @@ test.describe("US3 roles", () => {
           "sections.pos.view",
           "pos.sell",
           "registers.view",
+          "printers.view",
+          "printers.queue.clear",
         ],
       },
       norole: { role: null, permissions: [] },

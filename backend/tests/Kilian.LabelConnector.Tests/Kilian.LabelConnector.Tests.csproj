@@ -18,4 +18,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Kilian.Api.UnitTests\Support\TestCertificates.cs" Link="Support\TestCertificates.cs" />
+  </ItemGroup>
 </Project>

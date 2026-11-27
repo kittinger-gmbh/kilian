@@ -1,0 +1,98 @@
+# Publishes the KILIAN label connector as a GitHub release.
+#
+# Cut a release by tagging the commit and pushing the tag:
+#   git tag connector-v1.0.0 && git push origin connector-v1.0.0
+# A tag with a suffix (connector-v1.1.0-rc.1) becomes a pre-release. To rebuild an existing tag, run this workflow
+# manually (Actions > connector-release > Run workflow) and enter the tag, for example connector-v1.0.0.
+#
+# The release carries kilian-label-connector-win-x64-<version>.zip, which the shop downloads and installs (see
+# contracts/connector.md and backend/src/Kilian.LabelConnector/README.md), and its .sha256 checksum.
+
+name: connector-release
+
+on:
+  push:
+    tags:
+      - "connector-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, for example connector-v1.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: connector-release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Determine and validate the tag
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+          else
+            tag="$INPUT_TAG"
+          fi
+          case "$tag" in
+            connector-v*) ;;
+            *) echo "::error::Tag '$tag' must start with connector-v (for example connector-v1.0.0)."; exit 1 ;;
+          esac
+          version="${tag#connector-v}"
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if ! [[ "$version" =~ $semver ]]; then
+            echo "::error::Version '$version' from tag '$tag' is not semver (expected MAJOR.MINOR.PATCH, optionally -suffix)."
+            exit 1
+          fi
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+          persist-credentials: false
+
+      - name: Publish and package the connector
+        id: connector
+        uses: ./.github/actions/package-label-connector
+        with:
+          version: ${{ steps.meta.outputs.version }}
+
+      - name: Create the release and upload the files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          ZIP: ${{ steps.connector.outputs.zip }}
+          CHECKSUM: ${{ steps.connector.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            args=(--title "KILIAN Drucker-Connector $VERSION" --generate-notes --verify-tag)
+            if [ "$PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$TAG" "${args[@]}"
+          fi
+          gh release upload "$TAG" "$ZIP" "$CHECKSUM" --clobber

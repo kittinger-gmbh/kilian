@@ -49,18 +49,41 @@ public sealed class LabelRelayTests
     {
         var relay = new NoLabelRelay();
 
-        Assert.False(await relay.IsConnectorOnlineAsync(CancellationToken.None));
-        await relay.RingAsync(Guid.NewGuid(), CancellationToken.None);
-        Assert.Null(await relay.ConnectUrlAsync(CancellationToken.None));
+        Assert.False(await relay.IsConnectedAsync(Guid.NewGuid(), CancellationToken.None));
+        await relay.RingJobAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
+        await relay.RingCommandAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
+        Assert.Null(await relay.ConnectUrlAsync(Guid.NewGuid(), CancellationToken.None));
+        await relay.CloseConnectionsAsync(Guid.NewGuid(), CancellationToken.None);
     }
 
     [Fact]
-    public async Task TestRelay_ReportsTheConnectorOnline()
+    public async Task TestRelay_ReportsAPrinterOnlyAfterItWasConnected()
     {
         var relay = Relay(("LabelPrinting:Relay", "Test"));
+        var printerId = Guid.NewGuid();
 
-        Assert.IsType<TestLabelRelay>(relay);
-        Assert.True(await relay.IsConnectorOnlineAsync(CancellationToken.None));
-        Assert.NotNull(await relay.ConnectUrlAsync(CancellationToken.None));
+        var test = Assert.IsType<TestLabelRelay>(relay);
+        Assert.False(await relay.IsConnectedAsync(printerId, CancellationToken.None));
+        test.SetConnected(printerId, true);
+        Assert.True(await relay.IsConnectedAsync(printerId, CancellationToken.None));
+        Assert.NotNull(await relay.ConnectUrlAsync(printerId, CancellationToken.None));
+    }
+
+    [Fact]
+    public void UserIdOfAPrinter_IsPrinterAndTheIdInDFormat()
+    {
+        var printerId = Guid.Parse("0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b");
+
+        Assert.Equal("printer-0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b", WebPubSubLabelRelay.UserIdOf(printerId));
+    }
+
+    [Fact]
+    public void ClearQueueCommandFrame_CarriesTheCommandIdAndTheCommandName()
+    {
+        var commandId = Guid.Parse("0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b");
+
+        var frame = WebPubSubLabelRelay.CommandFrame(commandId);
+
+        Assert.Equal("{\"commandId\":\"0b7a6f3e-1c2d-4e5f-9a8b-7c6d5e4f3a2b\",\"command\":\"clearQueue\"}", frame);
     }
 }

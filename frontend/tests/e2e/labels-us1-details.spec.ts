@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { createTaxRate } from "./support/accounts";
+import { ensureSharedDefaultPrinter, SHARED_PRINTER_NAME } from "./support/printers";
 
 import { t } from "../../src/i18n/de";
 
@@ -110,6 +111,8 @@ interface Seed {
 }
 
 async function seed(request: APIRequestContext): Promise<Seed> {
+  // Feature 011: the labels print through the shared connected default printer (its recorded labels are read per EAN).
+  await ensureSharedDefaultPrinter(request);
   const headers = await adminHeaders(request);
   const rate = await createTaxRate(request, headers);
   // The account numbers are shared with parallel tests and earlier runs: draw again on a clash.
@@ -243,7 +246,7 @@ test.describe("Labels US1: print the labels of an article from its details page"
       await page.keyboard.press("Enter");
       await expect(dialog).toBeHidden();
       await expect(page.getByRole("status")).toContainText(
-        "3 Etiketten für „Stumpenkerze rot“ gedruckt.",
+        `3 Etiketten für „Stumpenkerze rot“ auf „${SHARED_PRINTER_NAME}“ gedruckt.`,
       );
       await expect(page.getByRole("button", { name: PRINT_ACTION })).toBeFocused();
 

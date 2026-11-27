@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { BulkLabelPrintDialog } from "../../../src/sections/labels/BulkLabelPrin
 import { json } from "../detailsTestUtils";
 import { setViewport } from "../shellTestUtils";
 import { CANDLE, CANDLE_EAN, PAPER } from "../stock/lookupFixtures";
-import { AuthWrapper } from "./labelTestUtils";
+import { AuthWrapper, KASSE, KELLER, LAGER } from "./labelTestUtils";
 
 // Contract (specs/006-label-printing/contracts/ui-routes.md, "Finalized delivery (MovementDetailsPage)", "Bulk dialog"; spec.md
 // FR-021a and Story 3 acceptance scenario 11; design guidelines 4, 5, 8):
@@ -23,6 +23,8 @@ import { AuthWrapper } from "./labelTestUtils";
 //     rules as in the quantity dialog; a failed job keeps all counts and the dialog stays open;
 //   - success: the dialog reports {labelCount, articleCount} through onPrinted; the German sentence
 //     "{labels} Etiketten für {articles} Artikel gedruckt." is the page's confirmation;
+//   - feature 011: first field "Drucker" (default pre-selected when available, else "Bitte einen Drucker wählen." on Drucken),
+//     the job carries `printerId`, onPrinted also reports `printerName`, refusals name the printer;
 //   - card rows below 768 px with data-label on each cell.
 //
 // Props used here (the contract does not name them; T066 implements these):
@@ -54,8 +56,12 @@ const printCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/la
 const printBodies = () =>
   printCalls().map(([, init]) => JSON.parse((init as RequestInit).body as string));
 
-function serve(print?: (init: RequestInit) => Promise<Response>) {
+function serve(
+  print?: (init: RequestInit) => Promise<Response>,
+  printers: unknown[] = [KELLER, KASSE, LAGER],
+) {
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/printers") return Promise.resolve(json(200, printers));
     if (url === "/api/label-prints")
       return print
         ? print(init ?? {})
@@ -64,7 +70,9 @@ function serve(print?: (init: RequestInit) => Promise<Response>) {
   });
 }
 
-function renderDialog(lines = LINES) {
+const printerField = () => screen.getByRole("combobox", { name: /Drucker/ });
+
+async function renderDialog(lines = LINES, waitForPrinter = true) {
   const onClose = vi.fn();
   const onPrinted = vi.fn();
   render(<BulkLabelPrintDialog lines={lines} onClose={onClose} onPrinted={onPrinted} />, {
@@ -73,6 +81,7 @@ function renderDialog(lines = LINES) {
   const dialog = screen.getByRole("dialog", { name: TITLE });
   const field = (name: string) =>
     within(dialog).getByRole("textbox", { name: `Etiketten für „${name}“` }) as HTMLInputElement;
+  if (waitForPrinter) await waitFor(() => expect(printerField().textContent).toContain("Kasse"));
   return { dialog, field, onClose, onPrinted };
 }
 
@@ -84,8 +93,8 @@ beforeEach(() => {
 });
 
 describe("BulkLabelPrintDialog (US3, T064)", () => {
-  it("shows the table with the columns Artikel, Liefermenge, Etiketten in line order", () => {
-    const { dialog } = renderDialog();
+  it("shows the table with the columns Artikel, Liefermenge, Etiketten in line order", async () => {
+    const { dialog } = await renderDialog();
 
     const table = within(dialog).getByRole("table");
     const headers = within(table)
@@ -105,8 +114,8 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
     names.forEach((text, index) => expect(text).toContain(order[index]));
   });
 
-  it("prefills each field with the line total rounded up, and marks a rounded one as gerundet", () => {
-    const { dialog, field } = renderDialog();
+  it("prefills each field with the line total rounded up, and marks a rounded one as gerundet", async () => {
+    const { dialog, field } = await renderDialog();
 
     expect(field("Stumpenkerze rot").value).toBe("24");
     expect(field("Wachsplatte").value).toBe("3");
@@ -118,8 +127,8 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
     expect(marker.id).not.toBe("");
   });
 
-  it("a line without a main EAN shows the skip note and no field", () => {
-    const { dialog } = renderDialog();
+  it("a line without a main EAN shows the skip note and no field", async () => {
+    const { dialog } = await renderDialog();
 
     expect(within(dialog).getByText(SKIPPED)).toBeTruthy();
     expect(
@@ -128,7 +137,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
   });
 
   it("shows the live total of labels and articles below the table", async () => {
-    const { dialog, field } = renderDialog();
+    const { dialog, field } = await renderDialog();
 
     const total = within(dialog).getByRole("status");
     expect(total.textContent).toBe("Insgesamt 38 Etiketten für 4 Artikel.");
@@ -144,7 +153,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
   it.each(["51", "-1", "2,5"])(
     "refuses %j at the field and stays open without printing",
     async (value) => {
-      const { dialog, field } = renderDialog();
+      const { dialog, field } = await renderDialog();
 
       await userEvent.clear(field("Stumpenkerze rot"));
       await userEvent.type(field("Stumpenkerze rot"), value);
@@ -159,7 +168,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
   );
 
   it("focuses the first invalid field when a later one is invalid too", async () => {
-    const { dialog, field } = renderDialog();
+    const { dialog, field } = await renderDialog();
 
     await userEvent.clear(field("Tannengirlande"));
     await userEvent.type(field("Tannengirlande"), "51");
@@ -173,7 +182,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
   });
 
   it("all counts 0 gives 'mindestens ein Etikett' at the total and prints nothing", async () => {
-    const { dialog, field } = renderDialog();
+    const { dialog, field } = await renderDialog();
 
     for (const name of ["Stumpenkerze rot", "Wachsplatte", "Lichterkette", "Tannengirlande"]) {
       await userEvent.clear(field(name));
@@ -186,7 +195,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
   });
 
   it("sends one job without the 0-lines, in line order, with a fresh jobId", async () => {
-    const { dialog, field, onPrinted } = renderDialog();
+    const { dialog, field, onPrinted } = await renderDialog();
 
     await userEvent.clear(field("Wachsplatte"));
     await userEvent.type(field("Wachsplatte"), "0");
@@ -211,7 +220,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
         json(200, { outcome: "failed", reason: "printerError", articleCount: 3, labelCount: 35 }),
       ),
     );
-    const { dialog, field, onPrinted } = renderDialog();
+    const { dialog, field, onPrinted } = await renderDialog();
 
     await userEvent.clear(field("Wachsplatte"));
     await userEvent.type(field("Wachsplatte"), "0");
@@ -228,7 +237,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
 
   it("while printing 'Drucken' reads 'Wird gedruckt …' and ignores a repeated click or Enter", async () => {
     serve(() => new Promise<Response>(() => {}));
-    const { dialog, field } = renderDialog();
+    const { dialog, field } = await renderDialog();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
     const busy = within(dialog).getByRole("button", { name: "Wird gedruckt …" });
@@ -242,7 +251,7 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
   });
 
   it("Abbrechen closes without printing", async () => {
-    const { dialog, onClose } = renderDialog();
+    const { dialog, onClose } = await renderDialog();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
 
@@ -250,17 +259,101 @@ describe("BulkLabelPrintDialog (US3, T064)", () => {
     expect(printCalls()).toHaveLength(0);
   });
 
-  it("on a phone the lines are card rows with data-label on each cell", () => {
+  it("on a phone the lines are card rows with data-label on each cell", async () => {
     setViewport(true);
-    renderDialog();
+    await renderDialog();
 
     for (const label of ["Artikel", "Liefermenge", "Etiketten"]) {
       expect(document.querySelectorAll(`[data-label="${label}"]`)).toHaveLength(LINES.length);
     }
   });
 
+  it("shows 'Drucker' above the table with the default printer pre-selected", async () => {
+    const { dialog } = await renderDialog();
+
+    const table = within(dialog).getByRole("table");
+    expect(
+      printerField().compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(printerField().textContent).toContain("Kasse");
+  });
+
+  it("sends the printerId and reports the printer name", async () => {
+    const { dialog, onPrinted } = await renderDialog();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
+
+    expect(printBodies()[0]).toMatchObject({ printerId: KASSE.id });
+    expect(onPrinted).toHaveBeenCalledWith(
+      expect.objectContaining({ labelCount: 35, articleCount: 3, printerName: "Kasse" }),
+    );
+  });
+
+  it("sends the printer the User chose", async () => {
+    const { dialog } = await renderDialog();
+
+    await userEvent.click(printerField());
+    expect(
+      screen.getByRole("option", { name: "Keller – Ausgeschaltet" }).getAttribute("aria-disabled"),
+    ).toBe("true");
+    await userEvent.click(screen.getByRole("option", { name: "Lager" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
+
+    expect(printBodies()[0]).toMatchObject({ printerId: LAGER.id });
+  });
+
+  it("without an available default asks for a printer at the field and prints nothing", async () => {
+    serve(undefined, [{ ...KASSE, status: "notConnected", available: false }, LAGER]);
+    const { dialog } = await renderDialog(LINES, false);
+    await waitFor(() => expect(printerField().textContent).toContain("Drucker wählen"));
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
+
+    expect(within(dialog).getByText("Bitte einen Drucker wählen.")).toBeTruthy();
+    expect(printerField().getAttribute("aria-invalid")).toBe("true");
+    expect(printBodies()).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      "unknown outcome",
+      () => Promise.resolve(json(200, { outcome: "unknown", articleCount: 3, labelCount: 35 })),
+      "Unklar, ob die Etiketten auf „Kasse“ gedruckt wurden. Bitte prüfen Sie den Drucker, bevor Sie erneut drucken.",
+    ],
+    [
+      "printerUnavailable paused",
+      () => Promise.resolve(json(409, { code: "printerUnavailable", printerStatus: "paused" })),
+      "„Kasse“ ist pausiert.",
+    ],
+    [
+      "printerNotFound",
+      () => Promise.resolve(json(404, { status: 404, code: "printerNotFound" })),
+      "„Kasse“ gibt es nicht mehr.",
+    ],
+  ])("%s names the printer and keeps the dialog open", async (_name, respond, text) => {
+    serve(respond);
+    const { dialog, onPrinted } = await renderDialog();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain(text);
+    expect(onPrinted).not.toHaveBeenCalled();
+  });
+
+  it("printerNotFound reloads the printer field", async () => {
+    serve(() => Promise.resolve(json(404, { status: 404, code: "printerNotFound" })));
+    const { dialog } = await renderDialog();
+    const loads = () => fetchMock.mock.calls.filter(([url]) => url === "/api/printers").length;
+    const before = loads();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drucken" }));
+    await within(dialog).findByRole("alert");
+
+    await waitFor(() => expect(loads()).toBeGreaterThan(before));
+  });
+
   it("has no accessibility violations", async () => {
-    const { dialog } = renderDialog();
+    const { dialog } = await renderDialog();
 
     expect((await axe(dialog)).violations).toEqual([]);
   });

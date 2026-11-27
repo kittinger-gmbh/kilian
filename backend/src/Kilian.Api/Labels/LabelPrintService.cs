@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting.TestAuth;
+using Kilian.Api.Printers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -17,10 +18,7 @@ public sealed record LabelPrintResult(
     int ArticleCount,
     int LabelCount);
 
-/// <summary>The body of <c>GET /api/label-connector/negotiate</c> (contract <c>ConnectorNegotiation</c>).</summary>
-public sealed record ConnectorNegotiation(Uri Url);
-
-/// <summary>The body of <c>POST /api/label-connector/jobs/{id}/result</c> (contract <c>ConnectorJobResult</c>); read by hand.</summary>
+/// <summary>The body of <c>POST /api/printer-connector/jobs/{id}/result</c> (contract <c>ConnectorJobResult</c>); read by hand.</summary>
 public sealed record ConnectorJobResult(string? Outcome, string? Reason);
 
 /// <summary>One entry of the snapshot stored in <see cref="LabelPrintJob.Items"/>: what is printed, whatever happens to the article later (FR-010).</summary>
@@ -34,6 +32,7 @@ public sealed record LabelSnapshotItem(Guid ArticleId, string Ean, decimal Price
 public sealed class LabelPrintService(
     KilianDbContext db,
     ILabelRelay relay,
+    PrinterPresence presence,
     TimeProvider time,
     IOptions<LabelPrintingOptions> options,
     ILoggerFactory loggers)
@@ -47,10 +46,39 @@ public sealed class LabelPrintService(
 
     // ------------------------------------------------------------------ POST /api/label-prints
 
-    /// <summary>Stores the job (or finds the one with the same <c>jobId</c>), rings the connector and waits for the outcome.</summary>
+    /// <summary>
+    /// Checks the printer (research R7: <c>printerNotFound</c>, <c>notLabelPrinter</c>, <c>printerUnavailable</c>), then the articles, stores
+    /// the job (or finds the one with the same <c>jobId</c>), rings that printer's connector and waits for the outcome.
+    /// </summary>
     public async Task<IResult> PrintAsync(LabelPrintRequest request, string actorId, CancellationToken cancellationToken)
     {
         var started = time.GetTimestamp();
+        var printer = await db.Printers.AsNoTracking()
+            .Where(p => p.Id == request.PrinterId)
+            .Select(p => new { p.Model, HasCertificate = p.CertificateDer != null })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (printer is null)
+        {
+            return Refused(request.JobId, StatusCodes.Status404NotFound, "printerNotFound", null);
+        }
+
+        if (PrinterModels.TypeOf(printer.Model) != PrinterType.Label)
+        {
+            return Refused(request.JobId, StatusCodes.Status409Conflict, "notLabelPrinter", null);
+        }
+
+        var reportedState = await db.PrinterStates.AsNoTracking()
+            .Where(state => state.PrinterId == request.PrinterId)
+            .Select(state => new { state.Status, state.ReportedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        var reported = reportedState?.ReportedAt is null ? null : reportedState.Status;
+        var connected = printer.HasCertificate && await presence.IsConnectedAsync(request.PrinterId, cancellationToken);
+        var effective = PrinterStatus.Effective(printer.HasCertificate, connected, reported);
+        if (!PrinterStatus.IsAvailable(effective))
+        {
+            return Refused(request.JobId, StatusCodes.Status409Conflict, "printerUnavailable", null, PrinterResponseValues.StatusName(effective));
+        }
+
         var ids = request.Items.Select(item => item.ArticleId).ToList();
         var articles = await db.Articles.AsNoTracking()
             .Where(article => ids.Contains(article.Id))
@@ -95,6 +123,7 @@ public sealed class LabelPrintService(
             db.LabelPrintJobs.Add(new LabelPrintJob
             {
                 Id = request.JobId,
+                PrinterId = request.PrinterId,
                 CreatedAt = now,
                 ActorId = actorId,
                 Items = JsonSerializer.Serialize(snapshot, SnapshotJson),
@@ -121,11 +150,11 @@ public sealed class LabelPrintService(
 
             if (existing is null)
             {
-                await RingAsync(request.JobId, cancellationToken);
+                await RingAsync(request.PrinterId, request.JobId, cancellationToken);
             }
         }
 
-        if (existing is not null && !existing.ItemsHash.AsSpan().SequenceEqual(hash))
+        if (existing is not null && (!existing.ItemsHash.AsSpan().SequenceEqual(hash) || existing.PrinterId != request.PrinterId))
         {
             return Refused(request.JobId, StatusCodes.Status409Conflict, "jobIdReused", null);
         }
@@ -133,8 +162,9 @@ public sealed class LabelPrintService(
         var (outcome, reason) = await AwaitOutcomeAsync(request.JobId, cancellationToken);
         var result = new LabelPrintResult(outcome, reason, articleCount, labelCount);
         _logger.LogInformation(
-            "LabelPrint {JobId} {Outcome} {Reason} {ArticleCount} {LabelCount} {DurationMs} ArticleIds={ArticleIds} UserOid={UserOid}",
+            "LabelPrint {JobId} PrinterId={PrinterId} {Outcome} {Reason} {ArticleCount} {LabelCount} {DurationMs} ArticleIds={ArticleIds} UserOid={UserOid}",
             request.JobId,
+            request.PrinterId,
             outcome,
             reason ?? "-",
             articleCount,
@@ -152,15 +182,15 @@ public sealed class LabelPrintService(
     private Task<LabelPrintJob?> Existing(Guid jobId, CancellationToken cancellationToken) =>
         db.LabelPrintJobs.AsNoTracking().Where(job => job.Id == jobId).FirstOrDefaultAsync(cancellationToken);
 
-    private async Task RingAsync(Guid jobId, CancellationToken cancellationToken)
+    private async Task RingAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken)
     {
         bool online;
         try
         {
-            online = await relay.IsConnectorOnlineAsync(cancellationToken);
+            online = await relay.IsConnectedAsync(printerId, cancellationToken);
             if (online)
             {
-                await relay.RingAsync(jobId, cancellationToken);
+                await relay.RingJobAsync(printerId, jobId, cancellationToken);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -229,13 +259,18 @@ public sealed class LabelPrintService(
         }
     }
 
-    private IResult Refused(Guid jobId, int status, string code, Guid? articleId)
+    private IResult Refused(Guid jobId, int status, string code, Guid? articleId, string? printerStatus = null)
     {
         _logger.LogInformation("LabelPrintRefused {JobId} {Code}", jobId, code);
         var extensions = new Dictionary<string, object?> { ["code"] = code };
         if (articleId is { } id)
         {
             extensions["articleId"] = id;
+        }
+
+        if (printerStatus is not null)
+        {
+            extensions["printerStatus"] = printerStatus;
         }
 
         return Results.Problem(statusCode: status, extensions: extensions);
@@ -245,14 +280,14 @@ public sealed class LabelPrintService(
 
     /// <summary>
     /// <c>Pending → Fetched</c>: the job document (gzip), or <c>null</c> (410) when this fetch did not win the transition: already
-    /// fetched, expired, completed, purged or unknown.
+    /// fetched, expired, completed, purged, unknown, or a job of another printer than <paramref name="printerId"/> (not revealed).
     /// </summary>
-    public async Task<byte[]?> FetchAsync(Guid jobId, CancellationToken cancellationToken)
+    public async Task<byte[]?> FetchAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var notBefore = now - _options.FetchTimeout;
         var won = await db.LabelPrintJobs
-            .Where(job => job.Id == jobId && job.Status == LabelPrintStatus.Pending && job.CreatedAt > notBefore)
+            .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Pending && job.CreatedAt > notBefore)
             .ExecuteUpdateAsync(
                 set => set
                     .SetProperty(job => job.Status, LabelPrintStatus.Fetched)
@@ -260,7 +295,7 @@ public sealed class LabelPrintService(
                 cancellationToken);
         if (won != 1)
         {
-            _logger.LogInformation("LabelPrintFetch {JobId} gone", jobId);
+            _logger.LogInformation("LabelPrintFetch {JobId} PrinterId={PrinterId} gone", jobId, printerId);
             return null;
         }
 
@@ -269,22 +304,22 @@ public sealed class LabelPrintService(
         var entries = snapshot
             .Select(item => new LabelJobEntry(item.Count, LabelRenderer.Render(item.Ean, item.Price).ToPbm()))
             .ToList();
-        _logger.LogInformation("LabelPrintFetch {JobId} fetched {ArticleCount}", jobId, entries.Count);
+        _logger.LogInformation("LabelPrintFetch {JobId} PrinterId={PrinterId} fetched {ArticleCount}", jobId, printerId, entries.Count);
         return LabelJobDocument.ToGzip(entries);
     }
 
     /// <summary>
     /// <c>Fetched → Sent | Failed</c>, or <c>Pending → Failed</c> when the connector refuses the job by printer status without fetching it.
-    /// <c>false</c> (409) when the job is in neither state. A result after the print request gave up (<c>unknown</c>) is still accepted.
+    /// <c>false</c> (409) when the job is in neither state or belongs to another printer than <paramref name="printerId"/>. A result after the print request gave up (<c>unknown</c>) is still accepted.
     /// </summary>
-    public async Task<bool> ReportAsync(Guid jobId, bool sent, string? reason, CancellationToken cancellationToken)
+    public async Task<bool> ReportAsync(Guid printerId, Guid jobId, bool sent, string? reason, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         bool recorded;
         if (sent)
         {
             recorded = await db.LabelPrintJobs
-                .Where(job => job.Id == jobId && job.Status == LabelPrintStatus.Fetched)
+                .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Fetched)
                 .ExecuteUpdateAsync(
                     set => set
                         .SetProperty(job => job.Status, LabelPrintStatus.Sent)
@@ -294,7 +329,7 @@ public sealed class LabelPrintService(
         else
         {
             recorded = await db.LabelPrintJobs
-                .Where(job => job.Id == jobId && job.Status == LabelPrintStatus.Fetched)
+                .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Fetched)
                 .ExecuteUpdateAsync(
                     set => set
                         .SetProperty(job => job.Status, LabelPrintStatus.Failed)
@@ -302,7 +337,7 @@ public sealed class LabelPrintService(
                         .SetProperty(job => job.CompletedAt, now),
                     cancellationToken) == 1
                 || await db.LabelPrintJobs
-                    .Where(job => job.Id == jobId && job.Status == LabelPrintStatus.Pending)
+                    .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Pending)
                     .ExecuteUpdateAsync(
                         set => set
                             .SetProperty(job => job.Status, LabelPrintStatus.Failed)
@@ -312,8 +347,9 @@ public sealed class LabelPrintService(
         }
 
         _logger.LogInformation(
-            "LabelPrintResult {JobId} {Outcome} {Reason} {Recorded}",
+            "LabelPrintResult {JobId} PrinterId={PrinterId} {Outcome} {Reason} {Recorded}",
             jobId,
+            printerId,
             sent ? "sent" : "failed",
             reason ?? "-",
             recorded);
@@ -336,6 +372,8 @@ public static class LabelPrintingServiceExtensions
                 _ => new NoLabelRelay(),
             };
         });
+        services.AddMemoryCache();
+        services.AddSingleton<Kilian.Api.Printers.PrinterPresence>();
         services.AddScoped<LabelPrintService>();
         return services;
     }

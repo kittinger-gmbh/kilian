@@ -5,8 +5,10 @@ import { formatForDisplay } from "../articles/ean";
 import { readArticle } from "../articles/readArticle";
 import type { ArticleDetails } from "../articles/types";
 import { formatLabelPrice } from "./formatLabelPrice";
-import { labelFailureText, labelNetworkErrorText, labelUnknownText } from "./labelTexts";
+import { labelFailureText, labelNetworkErrorText, labelPrinterOutcomeText } from "./labelTexts";
+import { PrinterField, PrinterStatusLink, usePrinterChoice } from "../printers/PrinterField";
 import { useLabelPrint } from "./useLabelPrint";
+import { consumePrintDialog, readPrintDialog, rememberPrintDialog } from "./printDialogRestore";
 import styles from "./LabelPrintDialog.module.css";
 import { ViewState } from "../../components/ViewState";
 
@@ -25,13 +27,17 @@ export interface LabelPrintDialogProps {
   /** Cancel or Esc, and the caller closes the dialog. Not called after a successful print. */
   onClose: () => void;
   /** The labels were sent; the caller closes the dialog and reports in the status bar. */
-  onPrinted: (result: { labelCount: number; articleName: string }) => void;
+  onPrinted: (result: { labelCount: number; articleName: string; printerName: string }) => void;
+  /** The page returns from "Druckerstatus": the entries kept for this article are restored (printDialogRestore.ts). */
+  restoring?: boolean;
 }
 
 interface FieldError {
   text: string;
   /** Shown under the field (validation) rather than above the buttons (print outcome). */
   field: boolean;
+  /** The printer of a print outcome that names it: offers the "Druckerstatus" link. */
+  printerId?: string;
 }
 
 /** Whole numbers only, so a decimal or a sign is refused by the same message. */
@@ -52,18 +58,23 @@ export function LabelPrintDialog({
   limitMessage,
   onClose,
   onPrinted,
+  restoring = false,
 }: LabelPrintDialogProps) {
   const { api } = useResourceApi("/api/articles");
   const { print, busy } = useLabelPrint();
+  const [restored] = useState(() => (restoring ? readPrintDialog("article", articleId) : null));
+  const printerChoice = usePrinterChoice(restored?.printerId ?? null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const hintId = useId();
   const fieldId = useId();
   const errorId = useId();
+  const printerFieldId = useId();
+  const [printerError, setPrinterError] = useState<string | null>(null);
   const [article, setArticle] = useState<ArticleDetails | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [value, setValue] = useState(String(prefill));
+  const [value, setValue] = useState(restored?.value ?? String(prefill));
   const [error, setError] = useState<FieldError | null>(null);
 
   const mainEan = article?.eans.find((ean) => ean.isMain)?.ean ?? null;
@@ -103,7 +114,23 @@ export function LabelPrintDialog({
     };
   }, [api, articleId]);
 
-  const cancel = () => onClose();
+  // A restored entry is taken once; a later opening starts from the prefill again.
+  useEffect(() => {
+    if (restored) consumePrintDialog();
+  }, [restored]);
+
+  const keepEntries = () =>
+    rememberPrintDialog({
+      kind: "article",
+      target: articleId,
+      value,
+      printerId: printerChoice.selected?.id,
+    });
+
+  const cancel = () => {
+    consumePrintDialog();
+    onClose();
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === "Escape") {
@@ -128,6 +155,13 @@ export function LabelPrintDialog({
   const confirm = async (event: FormEvent) => {
     event.preventDefault();
     if (!article || !mainEan || busy) return;
+    const printer = printerChoice.selected;
+    if (!printer) {
+      setError(null);
+      setPrinterError(t("labels.printer.chooseFirst"));
+      dialogRef.current?.querySelector<HTMLElement>(`[id="${printerFieldId}"]`)?.focus();
+      return;
+    }
     const count = parseCount(value);
     if (count === null) {
       const text = overLimit && limitMessage ? limitMessage : t("labels.dialog.error.count");
@@ -136,17 +170,22 @@ export function LabelPrintDialog({
       return;
     }
     setError(null);
-    const outcome = await print([{ articleId, count }]);
+    const outcome = await print([{ articleId, count }], printer.id);
     if (!outcome) return;
+    const printerText = labelPrinterOutcomeText(outcome, printer.name);
+    if (printerText !== null) {
+      // The printer was deleted or cannot take a job: reload the field so the list shows what is there now.
+      if (outcome.status !== "unknown") void printerChoice.printers.refresh();
+      setError({ text: printerText, field: false, printerId: printer.id });
+      return;
+    }
     switch (outcome.status) {
       case "sent":
-        onPrinted({ labelCount: count, articleName: article.name });
+        consumePrintDialog();
+        onPrinted({ labelCount: count, articleName: article.name, printerName: printer.name });
         return;
       case "failed":
         setError({ text: labelFailureText(outcome.reason), field: false });
-        return;
-      case "unknown":
-        setError({ text: labelUnknownText(), field: false });
         return;
       case "noEan":
         setError({ text: t("labels.dialog.noEan"), field: false });
@@ -178,6 +217,18 @@ export function LabelPrintDialog({
         {t("labels.dialog.title")}
       </h2>
       <form noValidate onSubmit={(event) => void confirm(event)}>
+        <PrinterField
+          id={printerFieldId}
+          onOpenStatus={keepEntries}
+          choice={{
+            ...printerChoice,
+            select: (id) => {
+              setPrinterError(null);
+              printerChoice.select(id);
+            },
+          }}
+          error={printerError}
+        />
         <div className={styles.body}>
           {!article && !loadFailed && <ViewState kind="loading" />}
           {loadFailed && <ViewState kind="error" alert text={t("labels.dialog.loadFailed")} />}
@@ -230,7 +281,13 @@ export function LabelPrintDialog({
         </div>
         {shown && !shown.field && (
           <p role="alert" className={styles.error}>
-            {shown.text}
+            <span>{shown.text}</span>
+            {shown.printerId && (
+              <>
+                {" "}
+                <PrinterStatusLink printerId={shown.printerId} onOpen={keepEntries} />
+              </>
+            )}
           </p>
         )}
         <div className={styles.actions}>

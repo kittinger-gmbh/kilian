@@ -23,8 +23,8 @@ public interface IDoorbellTransport
 }
 
 /// <summary>
-/// Keeps the doorbell connection open. Each text frame <c>{"jobId":"…"}</c> rings the worker; anything else is ignored with a
-/// warning. On close or error it waits <see cref="BackoffFor"/> and negotiates again.
+/// Keeps the doorbell connection open. Each text frame <c>{"jobId":"…"}</c> rings the worker with a job, each frame
+/// <c>{"commandId":"…","command":"clearQueue"}</c> with a command; anything else is ignored with a warning. On close or error it waits <see cref="BackoffFor"/> and negotiates again.
 /// </summary>
 /// <remarks>
 /// The failure counter that drives the back-off (1, 2, 4 … 60 s) resets only after a connection that stayed up for at least
@@ -42,13 +42,16 @@ public sealed class DoorbellListener
     private readonly IJobDoorbell _doorbell;
     private readonly TimeProvider _time;
     private readonly ILogger<DoorbellListener> _logger;
+    private readonly IStateReporter? _state;
 
     public DoorbellListener(
         IDoorbellTransport transport,
         IJobDoorbell doorbell,
         TimeProvider time,
-        ILogger<DoorbellListener> logger)
+        ILogger<DoorbellListener> logger,
+        IStateReporter? state = null)
     {
+        _state = state;
         _transport = transport;
         _doorbell = doorbell;
         _time = time;
@@ -81,6 +84,9 @@ public sealed class DoorbellListener
                     await using var connection = await _transport.ConnectAsync(url, cancellationToken);
                     connectedAt = _time.GetUtcNow();
                     _logger.LogInformation("Connected to the doorbell.");
+
+                    // KILIAN shows the printer as connected from now on: send the current state again, even when it did not change.
+                    _state?.OnConnected();
                     await ReceiveAsync(connection, cancellationToken);
                     _logger.LogWarning("The doorbell connection was closed.");
                 }
@@ -118,10 +124,35 @@ public sealed class DoorbellListener
             {
                 _doorbell.Ring(jobId);
             }
+            else if (frame is { IsText: true, Text: { } commandText } && TryReadClearQueue(commandText, out var commandId))
+            {
+                _doorbell.RingCommand(commandId);
+            }
             else
             {
-                _logger.LogWarning("A doorbell frame was ignored: it is not a text frame with a jobId.");
+                _logger.LogWarning("A doorbell frame was ignored: it is not a text frame with a jobId or a clearQueue command.");
             }
+        }
+    }
+
+    private static bool TryReadClearQueue(string text, out Guid commandId)
+    {
+        commandId = Guid.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("command", out var command)
+                && command.ValueKind == JsonValueKind.String
+                && command.GetString() == "clearQueue"
+                && root.TryGetProperty("commandId", out var property)
+                && property.ValueKind == JsonValueKind.String
+                && Guid.TryParse(property.GetString(), out commandId);
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

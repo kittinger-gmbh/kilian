@@ -524,6 +524,9 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<int>("LabelCount")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("PrinterId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(32)
                         .IsUnicode(false)
@@ -949,6 +952,148 @@ namespace Kilian.Api.Data.Migrations
                             t.HasCheckConstraint("CK_RegisterTransactions_PaymentOnlyOnSales", "[Kind] = 1 OR ([PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL)");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_SaleColumns", "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Printers.Printer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("CertificateDer")
+                        .HasColumnType("varbinary(4096)");
+
+                    b.Property<DateTimeOffset?>("CertificateNotAfter")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CertificateThumbprint")
+                        .HasColumnType("char(40)");
+
+                    b.Property<DateTimeOffset?>("CertificateUploadedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("Model")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasComputedColumnSql("UPPER([Name])", true);
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CertificateThumbprint")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Printers_CertificateThumbprint")
+                        .HasFilter("[CertificateThumbprint] IS NOT NULL");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Printers_Default")
+                        .HasFilter("[IsDefault] = 1");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Printers_NameKey");
+
+                    b.ToTable("Printers", (string)null);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Printers.PrinterCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<byte>("Command")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PrinterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("RemovedJobs")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RemovedLabels")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_PrinterCommands_CreatedAt");
+
+                    b.ToTable("PrinterCommands", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PrinterCommands_Command", "[Command] = 0");
+
+                            t.HasCheckConstraint("CK_PrinterCommands_Status", "[Status] BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Printers.PrinterState", b =>
+                {
+                    b.Property<Guid>("PrinterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Queue")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
+
+                    b.Property<int>("QueueMore")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTimeOffset?>("RefusedAttemptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ReportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte?>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("PrinterId");
+
+                    b.ToTable("PrinterStates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PrinterStates_Status", "[Status] IS NULL OR [Status] BETWEEN 0 AND 4");
                         });
                 });
 
@@ -1584,6 +1729,15 @@ namespace Kilian.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("StockMovementId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Printers.PrinterState", b =>
+                {
+                    b.HasOne("Kilian.Api.Printers.Printer", null)
+                        .WithOne()
+                        .HasForeignKey("Kilian.Api.Printers.PrinterState", "PrinterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kilian.Api.ProceedsAccounts.ProceedsAccount", b =>

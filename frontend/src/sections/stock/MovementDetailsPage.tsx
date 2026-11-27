@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { readPrintDialog } from "../labels/printDialogRestore";
 import {
   ConflictError,
   NetworkError,
@@ -18,12 +19,14 @@ import { formatDate, formatTime } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { useSession } from "../../session/sessionContext";
 import { runName } from "../inventory/inventoryTexts";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
 import { movementRefName, type MovementNameSource } from "./movementName";
 import type { LocationRef, StockMovement, StockMovementLine } from "./types";
+import { labelBulkSentToText } from "../labels/labelTexts";
 import styles from "./MovementDetailsPage.module.css";
 import { Badge } from "../../components/Badge";
 
@@ -150,8 +153,12 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const [conflict, setConflict] = useState<ClientMovementRef | null>(null);
-  const [printingAll, setPrintingAll] = useState(false);
+  // "Alle Etiketten drucken" left for the printer page is opened again on return (printDialogRestore.ts).
+  const { pathname } = useLocation();
+  const [restoringBulk] = useState(() => readPrintDialog("bulk", pathname) !== null);
+  const [printingAll, setPrintingAll] = useState(restoringBulk);
   const printHintId = useId();
+  const printAvailability = usePrintAvailability();
   const dismiss = useCallback(() => setMessage(null), []);
   // A sale is reversed at the register (a Storno there), never as a stock movement (feature 010).
   const canRevert =
@@ -169,6 +176,8 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
     mainEan: line.article?.mainEan ?? null,
   }));
   const anyEan = printLines.some((line) => line.mainEan !== null);
+  // ui-routes "Print actions (changed)": no EAN or no printer that can print says why.
+  const printHint = !anyEan ? t("labels.bulk.noEan") : printAvailability.hint;
   // The evaluation of an inventory is for Admins (inventory.manage); other users read the name only.
   const canEvaluate = hasPermission("inventory.manage");
 
@@ -231,16 +240,16 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
                 type="button"
                 tabIndex={0}
                 className={styles.outline}
-                disabled={!anyEan}
-                aria-describedby={anyEan ? undefined : printHintId}
+                disabled={!anyEan || !printAvailability.anyAvailable}
+                aria-describedby={printHint ? printHintId : undefined}
                 onClick={() => setPrintingAll(true)}
               >
                 <PrinterIcon size={20} />
                 {t("labels.bulk.action")}
               </button>
-              {!anyEan && (
+              {printHint && (
                 <p id={printHintId} className={styles.hint}>
-                  {t("labels.bulk.noEan")}
+                  {printHint}
                 </p>
               )}
             </div>
@@ -425,13 +434,14 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
       />
       {printingAll && (
         <BulkLabelPrintDialog
+          restoring={restoringBulk}
           lines={printLines}
           onClose={() => setPrintingAll(false)}
-          onPrinted={({ labelCount, articleCount }) => {
+          onPrinted={({ labelCount, articleCount, printerName }) => {
             setPrintingAll(false);
             setMessage({
               tone: "success",
-              text: t("labels.bulk.sent", { labels: labelCount, articles: articleCount }),
+              text: labelBulkSentToText(labelCount, articleCount, printerName),
             });
           }}
         />

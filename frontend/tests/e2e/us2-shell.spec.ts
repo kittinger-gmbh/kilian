@@ -98,6 +98,8 @@ async function expectOnlyGermanTexts(page: Page) {
     t("user.signedInAs", { name: ADMIN_NAME }),
     t("start.welcome", { name: ADMIN_NAME }),
     ADMIN_NAME,
+    // The empty printer card shows the sentence and the set-up link inline, so they read as one line.
+    `${t("printers.start.empty")} ${t("printers.start.setUp")}`,
   ]);
   // Table rows and page buttons hold data that earlier specs seeded (article names, prices, page numbers), not UI text.
   const pagination = t("pagination.label");
@@ -109,6 +111,10 @@ async function expectOnlyGermanTexts(page: Page) {
     // The register tiles of the Kassa selection show data of earlier specs: the name and the location (the first two lines).
     body
       .querySelectorAll('[role="group"] > button > span:nth-child(-n+2)')
+      .forEach((data) => data.remove());
+    // The printer card of the start page names the printers (data that earlier specs created).
+    body
+      .querySelectorAll('a[href^="/drucker/"] > span:first-child')
       .forEach((data) => data.remove());
     document.body.after(body);
     const visible = body.innerText;
@@ -127,7 +133,12 @@ async function expectOnlyGermanTexts(page: Page) {
   // The admin tiles show counts ("{count} aktiv") and so does the start tile of the movements ("{count} offen"),
   // with any number: other tests may hold drafts open at the same time.
   const countTexts = Object.entries(de)
-    .filter(([key]) => key.startsWith("adminTiles.") || key.startsWith("stock.tile."))
+    .filter(
+      ([key]) =>
+        key.startsWith("adminTiles.") ||
+        key.startsWith("stock.tile.") ||
+        key.startsWith("printers.tile."),
+    )
     .map(([, text]) => text.replace("{count}", "\\d+"));
   // The article list counts its rows ("130 von 131 Artikeln · Seite 1 von 3"); its column filters are labelled
   // "Filter {column}" for screen readers.
@@ -323,10 +334,10 @@ test.describe("US2 shell", () => {
     // Admin is left out on purpose: its index tiles load their counts.
     expect(Date.now() - started).toBeLessThan(2000);
     // Switching itself loads nothing; only the article list fetches its own data (the list, the
-    // vendor and category filters), the Start tiles their counts (open movements, locations) and the
+    // vendor and category filters), the Start tiles their counts (open movements, locations), the printer card its printers and the
     // test-auth adapter its tokens for those calls.
     const ownData =
-      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count)(\?|$)|\/test-auth\/token\?/;
+      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count|printers)(\?|$)|\/test-auth\/token\?/;
     expect(requests.filter((url) => !ownData.test(url))).toEqual([]);
   });
 

@@ -21,12 +21,32 @@ param customDomain string = ''
 @description('Web PubSub endpoint for label printing (https://<name>.webpubsub.azure.com); empty when the relay is not deployed.')
 param labelRelayEndpoint string = ''
 param labelRelayHub string = 'labels'
+@description('Client id of the user-assigned identity: DefaultAzureCredential needs it (AZURE_CLIENT_ID) to pick that identity for Web PubSub and Microsoft Graph.')
+param userAssignedIdentityClientId string
+@description('Object id of the connector app registration; empty before identity.bicep ran (then Printers__ConnectorApplicationObjectId is not set and no credential is written to Entra).')
+param connectorApplicationObjectId string = ''
+@description('Client id of the connector app registration, for the install command; empty when unknown.')
+param connectorClientId string = ''
 
 // Label printing settings only when the relay exists. Relay mode itself is code, never set here (CI guard).
 var labelSettings = empty(labelRelayEndpoint) ? [] : [
   { name: 'LabelPrinting__WebPubSubEndpoint', value: labelRelayEndpoint }
   { name: 'LabelPrinting__Hub', value: labelRelayHub }
 ]
+
+// Printer management (feature 011). Printers__PublicBaseUrl is the audience of the printer assertion and the base URL in the install command.
+var publicBaseUrl = 'https://${empty(customDomain) ? '${appName}.${env.properties.defaultDomain}' : customDomain}'
+var appName = 'ca-kilian-${environmentName}'
+var printerSettings = concat([
+  { name: 'AZURE_CLIENT_ID', value: userAssignedIdentityClientId }
+  { name: 'Printers__TenantId', value: tenantId }
+  { name: 'Printers__KilianClientId', value: clientId }
+  { name: 'Printers__PublicBaseUrl', value: publicBaseUrl }
+], empty(connectorApplicationObjectId) ? [] : [
+  { name: 'Printers__ConnectorApplicationObjectId', value: connectorApplicationObjectId }
+], empty(connectorClientId) ? [] : [
+  { name: 'Printers__ConnectorClientId', value: connectorClientId }
+])
 
 resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: 'cae-kilian-${environmentName}'
@@ -51,7 +71,7 @@ resource certificate 'Microsoft.App/managedEnvironments/managedCertificates@2024
 }
 
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
-  name: 'ca-kilian-${environmentName}'
+  name: appName
   location: location
   identity: {
     type: 'UserAssigned'
@@ -98,7 +118,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__Kilian', value: sqlConnectionString }
             { name: 'RELEASE_VERSION', value: releaseVersion }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
-          ], labelSettings)
+          ], labelSettings, printerSettings)
           probes: [
             {
               type: 'Liveness'

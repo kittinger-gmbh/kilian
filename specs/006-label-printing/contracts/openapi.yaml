@@ -77,71 +77,6 @@ paths:
         "413": { description: Body larger than 64 KB }
         "415": { description: Content type is not application/json }
 
-  # ------------------------------------------------------------------ connector (app-only token)
-  /api/label-connector/negotiate:
-    get:
-      operationId: negotiateLabelConnector
-      summary: Web PubSub client URL for the connector
-      security: [{ entraApp: [] }]
-      responses:
-        "200":
-          description: Connect to `url` within 60 minutes
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ConnectorNegotiation" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "503": { description: No relay configured (`LabelPrinting:Relay` is `None`) }
-
-  /api/label-connector/jobs/{id}:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-    get:
-      operationId: fetchLabelJob
-      summary: Take a pending job and get its label images (single use)
-      security: [{ entraApp: [] }]
-      description: |
-        Moves the job `Pending → Fetched` and answers with the job document: one 1-bit image of the label
-        format per item, rendered from the snapshot, with its number of copies (research R4, R5). It says
-        nothing about the printer model; the connector encodes it for its printer. Any other status, or an
-        unknown or purged id → 410; the connector prints nothing.
-      responses:
-        "200":
-          description: The job document, always gzip-compressed
-          headers:
-            Content-Encoding: { schema: { type: string, const: gzip } }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/LabelJobDocument" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "410": { description: Not pending (already fetched, expired, completed, purged or unknown) }
-
-  /api/label-connector/jobs/{id}/result:
-    parameters:
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-    post:
-      operationId: reportLabelJobResult
-      summary: Report the outcome of a fetched job
-      security: [{ entraApp: [] }]
-      description: "`Fetched → Sent | Failed`, or `Pending → Failed` when the connector refuses the job by printer status without fetching it."
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ConnectorJobResult" }
-      responses:
-        "204": { description: Recorded }
-        "400":
-          description: Invalid body
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "409": { description: "The job is not `Fetched` (or not `Pending` for `failed`)" }
-        "413": { description: Body larger than 1 KB }
-
 components:
   securitySchemes:
     entraApp:
@@ -190,11 +125,6 @@ components:
           properties:
             code: { type: string, enum: [articleNotFound, noEan, priceTooHigh, jobIdReused] }
             articleId: { type: string, format: uuid, description: "`articleNotFound`, `noEan`, `priceTooHigh`: the first such article in request order" }
-    ConnectorNegotiation:
-      type: object
-      required: [url]
-      properties:
-        url: { type: string, format: uri, description: "wss://…/client/hubs/labels?access_token=… for user `label-connector`, valid 60 minutes" }
     LabelJobDocument:
       type: object
       required: [format, labels]

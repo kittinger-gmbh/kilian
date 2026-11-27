@@ -251,7 +251,8 @@ public sealed class LabelPrivacyTests
         using var capture = factory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(logs)));
         using var admin = Bearer(capture.CreateClient(), factory, Actor);
-        using var connector = Bearer(capture.CreateClient(), factory, TestJwt.For(Caller.LabelConnector));
+        api.ConnectDefaultPrinterOn(capture);
+        using var connector = api.ConnectorOn(capture);
         var jobId = Guid.NewGuid();
 
         // A sent job, a refused job (unknown article), a reused jobId and a second fetch: every path logs.

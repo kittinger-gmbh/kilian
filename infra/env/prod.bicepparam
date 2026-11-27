@@ -8,6 +8,9 @@ param image = readEnvironmentVariable('IMAGE', 'crkiliandev0000.azurecr.io/kilia
 param releaseVersion = readEnvironmentVariable('RELEASE_VERSION', 'prod')
 param tenantId = readEnvironmentVariable('AUTH_TENANT_ID', '00000000-0000-0000-0000-000000000000')
 param clientId = readEnvironmentVariable('AUTH_CLIENT_ID', '00000000-0000-0000-0000-000000000000')
+// Printer management (011): outputs of infra/identity.bicep; empty until it has been deployed.
+param labelConnectorObjectId = readEnvironmentVariable('LABEL_CONNECTOR_OBJECT_ID', '')
+param labelConnectorClientId = readEnvironmentVariable('LABEL_CONNECTOR_CLIENT_ID', '')
 param alertEmail = readEnvironmentVariable('ALERT_EMAIL', 'alerts@example.invalid')
 
 // Cost-relevant settings, explicit (research R6). Set minReplicas = 1 if SC-003 (cold start) is missed.

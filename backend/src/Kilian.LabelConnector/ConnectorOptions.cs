@@ -19,6 +19,22 @@ public sealed class ConnectorOptions
     public string CertificateThumbprint { get; set; } = "";
 
     public string PrinterName { get; set; } = "";
+
+    /// <summary>The printer this installation serves (feature 011): a GUID, the id in the certificate subject <c>CN=kilian-printer-&lt;id&gt;</c>.</summary>
+    public string PrinterId { get; set; } = "";
+}
+
+/// <summary>Certificate identity checks of the connector (feature 011, contracts/connector.md).</summary>
+public static class ConnectorIdentity
+{
+    /// <summary>Returns <c>null</c> when the certificate subject is <c>CN=kilian-printer-&lt;PrinterId&gt;</c>, else a message that names the expected subject.</summary>
+    public static string? SubjectMismatch(string certificateSubject, string printerId)
+    {
+        var expected = $"CN=kilian-printer-{(Guid.TryParse(printerId, out var id) ? id.ToString("D") : printerId)}";
+        return string.Equals(certificateSubject.Trim(), expected, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"The certificate subject '{certificateSubject}' does not match Connector:PrinterId; the subject must be '{expected}'.";
+    }
 }
 
 /// <summary>
@@ -54,6 +70,11 @@ public sealed class ConnectorOptionsValidator : IValidateOptions<ConnectorOption
         if (!IsSet(options.CertificateThumbprint) || options.CertificateThumbprint.Length != 40 || !options.CertificateThumbprint.All(Uri.IsHexDigit))
         {
             failures.Add("Connector:CertificateThumbprint must be the 40-character thumbprint of a certificate in LocalMachine\\My.");
+        }
+
+        if (!IsSet(options.PrinterId) || !Guid.TryParse(options.PrinterId, out _))
+        {
+            failures.Add("Connector:PrinterId must be the printer id (a GUID) shown in KILIAN.");
         }
 
         if (!IsSet(options.PrinterName))
