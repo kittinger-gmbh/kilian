@@ -39,6 +39,54 @@ public sealed class PrinterCertificateTests
     }
 
     [Fact]
+    public void A_pem_certificate_with_64_character_lines_is_accepted()
+    {
+        using var certificate = TestCertificates.Create(PrinterId, now: Now);
+        var pem = TestCertificates.Pem(certificate);
+        Assert.All(pem.Split('\n').Where(line => !line.StartsWith("-----", StringComparison.Ordinal)), line => Assert.True(line.Trim().Length <= 64));
+
+        var result = PrinterCertificate.Parse(System.Text.Encoding.ASCII.GetBytes(pem), PrinterId, Now);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(TestCertificates.Der(certificate), result.Der);
+    }
+
+    [Fact]
+    public void A_bare_base64_certificate_on_one_line_is_accepted()
+    {
+        using var certificate = TestCertificates.Create(PrinterId, now: Now);
+        var file = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(TestCertificates.Der(certificate)));
+
+        var result = PrinterCertificate.Parse(file, PrinterId, Now);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(TestCertificates.Der(certificate), result.Der);
+        Assert.Equal(TestCertificates.ThumbprintSha1(certificate), result.Thumbprint);
+    }
+
+    [Fact]
+    public void A_bare_base64_certificate_with_a_trailing_crlf_is_accepted()
+    {
+        using var certificate = TestCertificates.Create(PrinterId, now: Now);
+        var file = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(TestCertificates.Der(certificate)) + "\r\n");
+
+        var result = PrinterCertificate.Parse(file, PrinterId, Now);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(TestCertificates.Der(certificate), result.Der);
+    }
+
+    [Fact]
+    public void Base64_of_garbage_is_invalid()
+    {
+        var file = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String("this is not a certificate"u8.ToArray()) + "\r\n");
+
+        var result = PrinterCertificate.Parse(file, PrinterId, Now);
+
+        Assert.Equal(PrinterCertificateErrors.Invalid, result.Error);
+    }
+
+    [Fact]
     public void A_file_larger_than_16_KB_is_invalid()
     {
         var result = PrinterCertificate.Parse(new byte[16 * 1024 + 1], PrinterId, Now);
