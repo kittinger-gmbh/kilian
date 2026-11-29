@@ -4,6 +4,7 @@ import { t } from "../../src/i18n/de";
 import { formatEuro } from "../../src/sections/articles/formatEuro";
 import {
   ean13,
+  pairCardTerminal,
   expectNoAxeViolations,
   expectNoHorizontalOverflow,
   expectTouchTargets,
@@ -35,8 +36,10 @@ async function scan(page: Page, input: string) {
 }
 
 const basketLines = (page: Page) => page.getByTestId("basket-line");
-const cardSegment = (page: Page) => page.getByRole("radio", { name: t("pos.pay.card") });
-const splitSegment = (page: Page) => page.getByRole("radio", { name: t("pos.pay.split") });
+const cardSegment = (page: Page) =>
+  page.getByRole("radio", { name: t("pos.pay.card"), exact: true });
+const splitSegment = (page: Page) =>
+  page.getByRole("radio", { name: t("pos.pay.split"), exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: t("pos.pay.cardStart") });
 const restButton = (page: Page) => page.getByRole("button", { name: t("pos.pay.splitStart") });
 const submit = (page: Page) => page.getByRole("button", { name: t("pos.closing.submit") });
@@ -82,13 +85,13 @@ function pairingCode(): string {
 
 /** Pairs a terminal through the API and assigns it to the seeded register; returns the fake reader's id. */
 async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: string) {
-  const code = pairingCode();
-  const created = await request.post("/api/card-terminals", {
-    headers: seed.headers,
-    data: { name: `Solo Abschluss ${tag}`, pairingCode: code },
-  });
-  expect(created.status(), "pair terminal").toBe(201);
-  const terminal = (await created.json()) as { id: string };
+  const terminal = await pairCardTerminal(
+    request,
+    seed.headers,
+    `Solo Abschluss ${tag}`,
+    pairingCode,
+  );
+  const code = terminal.code;
 
   const register = (await (
     await request.get(`/api/registers/${seed.registerId}`, { headers: seed.headers })
@@ -214,33 +217,42 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
         ),
       ).toBeVisible({ timeout: WITHIN_MS });
 
-      // A third card payment stays pending: the day cannot be closed while it runs.
+      // A third card payment of 0,99 € stays pending: the day cannot be closed while it runs. The closing is opened in a second
+      // tab, and the checkout is completed right after the refusal shows: the deadline of this environment is 5 s from the start.
       await scan(page, pending.ean);
       await expect(basketLines(page)).toHaveCount(1);
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await cardSegment(page).click();
-      await startButton(page).click();
-      await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
-        timeout: WITHIN_MS,
-      });
+      await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" &&
+            response.url().endsWith("/card-payment") &&
+            response.ok(),
+        ),
+        startButton(page).click(),
+      ]);
 
+      const closingTab = await page.context().newPage();
       const expected = await expectedBalance(request, seed);
-      await signInAs(page, "user", `/kassa/${seed.registerId}/tagesabschluss`);
-      await enterCount(page, countText(expected));
-      await expectNoHorizontalOverflow(page);
-      await submit(page).click();
-      const refusal = page.getByRole("alertdialog", { name: t("pos.closing.refusal.title") });
+      await signInAs(closingTab, "user", `/kassa/${seed.registerId}/tagesabschluss`);
+      await enterCount(closingTab, countText(expected));
+      await expectNoHorizontalOverflow(closingTab);
+      await submit(closingTab).click();
+      const refusal = closingTab.getByRole("alertdialog", { name: t("pos.closing.refusal.title") });
       await expect(refusal).toBeVisible();
       await expect(refusal.getByText(t("pos.refusal.cardPaymentRunning"))).toBeVisible();
-      await expectNoAxeViolations(page);
-      await page.getByRole("button", { name: t("pos.refusal.close") }).click();
-
-      // The pending payment is completed: the card part is listed and the day closes on the cash count.
       await completeCheckout(request, readerId);
+      await expectNoAxeViolations(closingTab);
+      await refusal.getByRole("button", { name: t("pos.refusal.close"), exact: true }).click();
+      await closingTab.close();
+
+      // The sale page follows the payment to its result.
       await expect(
         page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
       ).toBeVisible({ timeout: WITHIN_MS });
 
+      // The day closes on the cash count, and the closing lists the card payments.
       await signInAs(page, "user", `/kassa/${seed.registerId}/tagesabschluss`);
       const cards = page.getByRole("region", { name: t("pos.closing.cards.title") });
       await expect(cards.getByText(formatEuro(47), { exact: true })).toBeVisible();

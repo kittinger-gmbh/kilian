@@ -153,7 +153,6 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
             }
 
             checkout.Processing = true;
-            reader.State = "PROCESSING";
             return true;
         }
     }
@@ -255,7 +254,15 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
                 return Task.FromResult(Fail<ReaderStatus>(SumUpOperation.GetStatus, 404));
             }
 
-            var status = new ReaderStatus(reader.Status, reader.State, reader.Firmware, null, "fake", time.GetUtcNow());
+            // A reader with a checkout waiting for the card shows WAITING_FOR_CARD (PROCESSING once the card is read), as SumUp
+            // reports it; an explicitly set state (UpdateReader) is kept.
+            var state = reader.State;
+            if (state == "IDLE" && reader.Current is { } running && Outcome(running).Status == SumUpCheckoutStatus.Pending)
+            {
+                state = running.Processing ? "PROCESSING" : "WAITING_FOR_CARD";
+            }
+
+            var status = new ReaderStatus(reader.Status, state, reader.Firmware, null, "fake", time.GetUtcNow());
             return Task.FromResult(SumUpResult<ReaderStatus>.Ok(status));
         }
     }

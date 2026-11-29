@@ -188,12 +188,13 @@ function SaleScreen({ registerId }: { registerId: string }) {
 
   const focusScan = useCallback(() => inputRef.current?.focus(), []);
 
-  // The scan field takes the focus when it appears and whenever the basket step is shown again.
+  // The scan field takes the focus when it appears and whenever the basket step is shown again. The field is mounted only
+  // after the resume check (`resumeChecked`), so the effect runs again then.
   useEffect(() => {
-    if (canSell && step === "basket") {
+    if (canSell && step === "basket" && resumeChecked) {
       focusScan();
     }
-  }, [canSell, step, focusScan]);
+  }, [canSell, step, resumeChecked, focusScan]);
 
   const addArticle = useCallback(
     (

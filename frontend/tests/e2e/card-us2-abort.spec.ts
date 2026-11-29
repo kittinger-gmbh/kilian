@@ -4,6 +4,7 @@ import { t } from "../../src/i18n/de";
 import { formatEuro } from "../../src/sections/articles/formatEuro";
 import {
   ean13,
+  pairCardTerminal,
   expectNoAxeViolations,
   expectNoHorizontalOverflow,
   expectTouchTargets,
@@ -51,7 +52,8 @@ async function scan(page: Page, input: string) {
 }
 
 const basketLines = (page: Page) => page.getByTestId("basket-line");
-const cardSegment = (page: Page) => page.getByRole("radio", { name: t("pos.pay.card") });
+const cardSegment = (page: Page) =>
+  page.getByRole("radio", { name: t("pos.pay.card"), exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: t("pos.pay.cardStart") });
 const abortButton = (page: Page) => page.getByRole("button", { name: t("pos.card.abort") });
 
@@ -63,13 +65,8 @@ function pairingCode(): string {
 /** Pairs a terminal through the API and assigns it to the seeded register. */
 async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: string) {
   const terminalName = `Solo Theke ${tag}`;
-  const code = pairingCode();
-  const created = await request.post("/api/card-terminals", {
-    headers: seed.headers,
-    data: { name: terminalName, pairingCode: code },
-  });
-  expect(created.status(), "pair terminal").toBe(201);
-  const terminal = (await created.json()) as { id: string };
+  const terminal = await pairCardTerminal(request, seed.headers, terminalName, pairingCode);
+  const code = terminal.code;
 
   const register = (await (
     await request.get(`/api/registers/${seed.registerId}`, { headers: seed.headers })
@@ -186,10 +183,14 @@ for (const [viewportName, config] of Object.entries(viewports)) {
       const banner = page.getByRole("status").filter({ hasText: t("pos.card.outcome.aborted") });
       await expect(banner).toBeVisible({ timeout: WITHIN_MS * 2 });
       await expect(banner).toBeFocused();
-      await expect(basketLines(page)).toHaveCount(1);
       await expect(page.getByText(t("pos.pay.due", { amount: formatEuro(0.99) }))).toBeVisible();
       await expectNoAxeViolations(page);
       await expectNoHorizontalOverflow(page);
+
+      // The basket is kept: back on the basket step the line is still there.
+      await page.getByRole("button", { name: t("pos.pay.back") }).click();
+      await expect(basketLines(page)).toHaveCount(1);
+      await page.getByRole("button", { name: t("pos.action.pay") }).click();
 
       // A new start is possible at once, without waiting for any timeout.
       await cardSegment(page).click();
@@ -234,6 +235,8 @@ for (const [viewportName, config] of Object.entries(viewports)) {
       page,
       request,
     }) => {
+      // The deadline (5 s) plus the 20 s window of the timing-out state, with the poll, need more than the default 30 s.
+      test.setTimeout(60_000);
       const tag = Math.random().toString(36).slice(2, 8);
       const seed = await seedPosData(request, tag);
       await assignTerminal(request, seed, tag);
@@ -246,15 +249,20 @@ for (const [viewportName, config] of Object.entries(viewports)) {
       const banner = page.getByRole("alert").filter({ hasText: t("pos.card.outcome.timedOut") });
       await expect(banner).toBeVisible({ timeout: TIMEOUT_OUTCOME_MS });
       await expect(banner).toBeFocused();
-      await expect(basketLines(page)).toHaveCount(1);
       await expectNoAxeViolations(page);
       await expectNoHorizontalOverflow(page);
+
+      // The basket is kept for a new try: back on the basket step the line is still there.
+      await page.getByRole("button", { name: t("pos.pay.back") }).click();
+      await expect(basketLines(page)).toHaveCount(1);
     });
 
     test("an offline terminal shows 'Kartenterminal nicht erreichbar' on Karte within 30 s (SC-006)", async ({
       page,
       request,
     }) => {
+      // The status wait of up to 30 s plus the set-up and the checks need more than the default 30 s.
+      test.setTimeout(60_000);
       const tag = Math.random().toString(36).slice(2, 8);
       const seed = await seedPosData(request, tag);
       const { readerId } = await assignTerminal(request, seed, tag);

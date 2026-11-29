@@ -4,6 +4,7 @@ import { t } from "../../src/i18n/de";
 import { formatEuro } from "../../src/sections/articles/formatEuro";
 import {
   ean13,
+  pairCardTerminal,
   expectNoAxeViolations,
   expectNoHorizontalOverflow,
   expectTouchTargets,
@@ -39,8 +40,10 @@ async function scan(page: Page, input: string) {
 }
 
 const basketLines = (page: Page) => page.getByTestId("basket-line");
-const cardSegment = (page: Page) => page.getByRole("radio", { name: t("pos.pay.card") });
-const cashSegment = (page: Page) => page.getByRole("radio", { name: t("pos.pay.cash") });
+const cardSegment = (page: Page) =>
+  page.getByRole("radio", { name: t("pos.pay.card"), exact: true });
+const cashSegment = (page: Page) =>
+  page.getByRole("radio", { name: t("pos.pay.cash"), exact: true });
 const startButton = (page: Page) => page.getByRole("button", { name: t("pos.pay.cardStart") });
 
 /** A fake pairing code (`TEST` and four digits) nothing has used in this app instance yet, most likely. */
@@ -60,13 +63,8 @@ async function assignTerminal(
   tag: string,
 ): Promise<CardSetup> {
   const terminalName = `Solo Theke ${tag}`;
-  const code = pairingCode();
-  const created = await request.post("/api/card-terminals", {
-    headers: seed.headers,
-    data: { name: terminalName, pairingCode: code },
-  });
-  expect(created.status(), "pair terminal").toBe(201);
-  const terminal = (await created.json()) as { id: string };
+  const terminal = await pairCardTerminal(request, seed.headers, terminalName, pairingCode);
+  const code = terminal.code;
 
   const register = (await (
     await request.get(`/api/registers/${seed.registerId}`, { headers: seed.headers })
@@ -157,25 +155,26 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
   test.describe(`US1 card payment at ${viewportName}`, () => {
     test.use(config);
 
-    test("a card sale of 47,00 € is paid at the terminal, the Kassastand stays and the details show the card", async ({
+    test("a card sale of 0,99 € is paid at the terminal, the Kassastand stays and the details show the card", async ({
       page,
       request,
     }) => {
       const tag = Math.random().toString(36).slice(2, 8);
       const seed = await seedPosData(request, tag);
       const { terminalName, readerId } = await assignTerminal(request, seed, tag);
-      const article = await articleWithPrice(request, seed, tag, 2, 47);
+      const article = await articleWithPrice(request, seed, tag, 2, 0.99);
       const before = await overview(request, seed);
 
       await toPaymentStep(page, seed, article.ean);
       await cardSegment(page).click();
       await expect(
-        page.getByText(t("pos.pay.cardAmount", { amount: formatEuro(47) })),
+        page.getByText(t("pos.pay.cardAmount", { amount: formatEuro(0.99) })),
       ).toBeVisible();
       await expectNoAxeViolations(page);
       await expectNoHorizontalOverflow(page);
       await expectTouchTargets(page);
 
+      // 0,99 € stays pending at the fake until it is completed (47 € would succeed by itself after 2 s, before the checks below).
       // SC-001: the checkout is at the fake within 5 s of the tap (the panel shows the terminal's prompt once it is running).
       const tapped = Date.now();
       await startButton(page).click();
@@ -184,7 +183,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       });
       expect(Date.now() - tapped).toBeLessThan(WITHIN_MS);
       await expect(page.getByText(t("pos.card.terminal", { name: terminalName }))).toBeVisible();
-      await expect(page.getByText(formatEuro(47), { exact: true })).toBeVisible();
+      await expect(page.getByText(formatEuro(0.99), { exact: true })).toBeVisible();
       await expectNoAxeViolations(page);
       await expectNoHorizontalOverflow(page);
 
@@ -196,7 +195,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       const completed = Date.now();
       await completeCheckout(request, readerId);
       await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(47)} abgeschlossen \\(Karte\\)\\.`)),
+        page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
       ).toBeVisible({ timeout: WITHIN_MS });
       expect(Date.now() - completed).toBeLessThan(WITHIN_MS);
       await expect(basketLines(page)).toHaveCount(0);
@@ -210,7 +209,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await signInAs(page, "user", `/kassa/${seed.registerId}/buchungen/${after.latest!.id}`);
       const block = page.getByRole("region", { name: t("pos.details.payment") });
       await expect(block.getByText(t("pos.details.payment.card"), { exact: true })).toBeVisible();
-      await expect(block.getByText(formatEuro(47), { exact: true })).toBeVisible();
+      await expect(block.getByText(formatEuro(0.99), { exact: true })).toBeVisible();
       await expect(block.getByText(terminalName, { exact: true })).toBeVisible();
       await expect(
         block.getByText(t("pos.details.payment.receipt"), { exact: true }),
@@ -282,6 +281,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       page,
       request,
     }) => {
+      // Two status waits of up to 25 s (cache 10 s plus poll) do not fit the default 30 s test timeout.
+      test.setTimeout(60_000);
       const tag = Math.random().toString(36).slice(2, 8);
       const seed = await seedPosData(request, tag);
       const { readerId } = await assignTerminal(request, seed, tag);

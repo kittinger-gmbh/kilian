@@ -44,18 +44,42 @@ async function setReaderFirmware(request: APIRequestContext, code: string, firmw
 }
 
 /** Pairs a terminal in the admin dialog and returns its id from the details page URL. */
-async function pairInDialog(page: Page, name: string, code: string): Promise<string> {
+/**
+ * Pairs a terminal in the add dialog and returns its id. The fake refuses a test code another test already paired (the dialog
+ * shows the pairing refusal), so the next code of `nextCode` is typed; `prepare` sets up the code's reader before each try.
+ */
+async function pairInDialog(
+  page: Page,
+  name: string,
+  nextCode: () => string,
+  prepare: (code: string) => Promise<void> = async () => {},
+): Promise<{ id: string; code: string }> {
   await page.getByRole("button", { name: t("cardTerminals.add") }).click();
   const dialog = page.getByRole("dialog", { name: t("cardTerminals.add.title") });
+  const codeField = dialog.getByRole("textbox", { name: t("cardTerminals.field.code") });
+  let code = nextCode();
+  await prepare(code);
   await dialog.getByRole("textbox", { name: t("cardTerminals.field.name") }).fill(name);
-  await dialog.getByRole("textbox", { name: t("cardTerminals.field.code") }).fill(code);
-  await dialog.getByRole("button", { name: t("cardTerminals.add.submit") }).click();
+  await codeField.fill(code);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    await dialog.getByRole("button", { name: t("cardTerminals.add.submit") }).click();
+    const refused = dialog.getByText(t("cardTerminals.error.pairingCodeInvalid"), { exact: true });
+    await expect
+      .poll(async () => (await dialog.count()) === 0 || (await refused.isVisible()), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    if ((await dialog.count()) === 0) break;
+    code = nextCode();
+    await prepare(code);
+    await codeField.fill(code);
+  }
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(t("cardTerminals.paired", { name }), { exact: true })).toBeVisible();
   await expect
     .poll(() => new URL(page.url()).pathname)
     .toMatch(/^\/admin\/kartenterminals\/[0-9a-f-]{36}$/);
-  return new URL(page.url()).pathname.split("/").pop()!;
+  return { id: new URL(page.url()).pathname.split("/").pop()!, code };
 }
 
 /** The menu PIN as the API reads it for the assertions (the page shows the same value when revealed). */
@@ -79,7 +103,7 @@ for (const [viewportName, config] of Object.entries(viewports)) {
         page.getByRole("heading", { level: 1, name: t("cardTerminals.title") }),
       ).toBeVisible();
 
-      const id = await pairInDialog(page, name, pairingCode());
+      const { id } = await pairInDialog(page, name, pairingCode);
 
       // Online and with the menu lock active: the status texts of the details page.
       await expect(
@@ -120,11 +144,10 @@ for (const [viewportName, config] of Object.entries(viewports)) {
     }) => {
       const tag = Math.random().toString(36).slice(2, 8);
       const name = `Solo Alt ${tag}`;
-      const code = pairingCode();
-      await setPairingFirmware(request, code, "old");
-
       await signInAs(page, "admin", "/admin/kartenterminals");
-      const id = await pairInDialog(page, name, code);
+      const { id, code } = await pairInDialog(page, name, pairingCode, (testCode) =>
+        setPairingFirmware(request, testCode, "old"),
+      );
 
       const lock = page.getByRole("group", { name: t("cardTerminals.group.lock") });
       await expect(
@@ -153,12 +176,11 @@ for (const [viewportName, config] of Object.entries(viewports)) {
     }) => {
       const tag = Math.random().toString(36).slice(2, 8);
       const terminal = `Solo Theke ${tag}`;
-      const code = pairingCode();
       const first = await seedPosData(request, `${tag}a`);
       const second = await seedPosData(request, `${tag}b`);
 
       await signInAs(page, "admin", "/admin/kartenterminals");
-      await pairInDialog(page, terminal, code);
+      await pairInDialog(page, terminal, pairingCode);
 
       // Both registers take the terminal (edit dialog, searchable select with the status in the option text).
       for (const register of [first, second]) {

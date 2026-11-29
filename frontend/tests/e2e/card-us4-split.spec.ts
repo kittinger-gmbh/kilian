@@ -4,6 +4,7 @@ import { t } from "../../src/i18n/de";
 import { formatEuro } from "../../src/sections/articles/formatEuro";
 import {
   ean13,
+  pairCardTerminal,
   expectNoAxeViolations,
   expectNoHorizontalOverflow,
   expectTouchTargets,
@@ -36,7 +37,8 @@ async function scan(page: Page, input: string) {
 }
 
 const basketLines = (page: Page) => page.getByTestId("basket-line");
-const splitSegment = (page: Page) => page.getByRole("radio", { name: t("pos.pay.split") });
+const splitSegment = (page: Page) =>
+  page.getByRole("radio", { name: t("pos.pay.split"), exact: true });
 const cashPartButton = (page: Page) => page.getByRole("button", { name: /^Bar-Anteil/ });
 const givenButton = (page: Page) => page.getByRole("button", { name: /^Gegeben/ });
 const restButton = (page: Page) => page.getByRole("button", { name: t("pos.pay.splitStart") });
@@ -59,13 +61,8 @@ function pairingCode(): string {
 /** Pairs a terminal through the API and assigns it to the seeded register; returns the fake reader's id. */
 async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: string) {
   const terminalName = `Solo Split ${tag}`;
-  const code = pairingCode();
-  const created = await request.post("/api/card-terminals", {
-    headers: seed.headers,
-    data: { name: terminalName, pairingCode: code },
-  });
-  expect(created.status(), "pair terminal").toBe(201);
-  const terminal = (await created.json()) as { id: string };
+  const terminal = await pairCardTerminal(request, seed.headers, terminalName, pairingCode);
+  const code = terminal.code;
 
   const register = (await (
     await request.get(`/api/registers/${seed.registerId}`, { headers: seed.headers })
