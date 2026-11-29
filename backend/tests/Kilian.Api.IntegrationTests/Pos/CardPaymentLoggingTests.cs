@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
-using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kilian.Api.Hosting.TestAuth;
 using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.SumUp;
