@@ -91,3 +91,18 @@
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
+
+/* "Als fehlgeschlagen markieren" (Admin, unclear payment): the same danger outline as the abort. */
+.resolve {
+  composes: button secondary from "../../components/Button.module.css";
+  --tone: var(--color-danger);
+  --tone-bg: var(--color-danger-bg);
+  align-self: flex-start;
+  padding: 0 var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.resolve:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}

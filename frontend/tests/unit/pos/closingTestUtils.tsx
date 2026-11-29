@@ -34,6 +34,12 @@ export function figuresOf(balance: number, lastNumber: number): DayFigures {
     withdrawals: 0,
     expectedBalance: balance,
     lastNumber,
+    // Card figures (feature 013): no card payment on this day, so the cash turnover is the whole gross turnover.
+    cashTurnover: 65.6,
+    cardTurnover: 0,
+    cardCount: 0,
+    paymentMethods: [],
+    cardPayments: [],
   };
 }
 

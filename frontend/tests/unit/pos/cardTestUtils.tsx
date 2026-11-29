@@ -84,6 +84,25 @@ export interface CardServer {
   starts: CardPaymentStart[];
   /** Answers the start; the default is 201 with a running payment of the sent sale. */
   startAnswer: (body: CardPaymentStart) => Response | Promise<Response>;
+  /** The `If-Match` of every `DELETE …/card-payment` (null when missing); the answer comes once it matches `etag`. */
+  aborts: (string | null)[];
+  /** The `If-Match` of every `POST …/resolve`; the answer comes once it matches `etag`. */
+  resolves: (string | null)[];
+  /** Answers an abort whose ETag matched; the default is 202 with `abortRequested`, 409 `noCardPayment` without an active payment. */
+  abortAnswer: () => Response | Promise<Response>;
+  /** Answers a resolve whose ETag matched; the default is 200 with a `resolvedFailed` payment. */
+  resolveAnswer: () => Response | Promise<Response>;
+}
+
+/** Without `If-Match` 428, with a stale one 412 (no answer body), otherwise the answer of the endpoint. */
+function answerConditional(
+  ifMatch: string | null,
+  etag: string,
+  answer: () => Response | Promise<Response>,
+): Response | Promise<Response> {
+  if (ifMatch === null) return new Response(null, { status: 428 });
+  if (ifMatch !== etag) return new Response(null, { status: 412 });
+  return answer();
 }
 
 /** Stubs `fetch` with the point-of-sale endpoints and the card endpoints; returns the mutable server state and the mock. */
@@ -103,7 +122,28 @@ export function serveCard(
     startAnswer: (body) => {
       const payment = cardPayment({ sale: body.sale });
       server.current = payment;
-      return json(201, payment);
+      return new Response(JSON.stringify(payment), {
+        status: 201,
+        headers: { "Content-Type": "application/json", ETag: server.etag },
+      });
+    },
+    aborts: [],
+    resolves: [],
+    abortAnswer: () => {
+      if (server.current === null || !server.current.active) {
+        return json(409, { code: "noCardPayment" });
+      }
+      server.current = { ...server.current, abortRequested: true };
+      return json(202, server.current);
+    },
+    resolveAnswer: () => {
+      server.current = cardPayment({
+        status: "resolvedFailed",
+        failureCode: "resolvedFailed",
+        active: false,
+        progress: null,
+      });
+      return json(200, server.current);
     },
   };
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -124,6 +164,15 @@ export function serveCard(
               headers: { "Content-Type": "application/json", ETag: server.etag },
             }),
       );
+    }
+    const ifMatch = (init?.headers as Record<string, string> | undefined)?.["If-Match"] ?? null;
+    if (method === "DELETE" && path.endsWith("/card-payment")) {
+      server.aborts.push(ifMatch);
+      return Promise.resolve(answerConditional(ifMatch, server.etag, server.abortAnswer));
+    }
+    if (method === "POST" && path.endsWith("/resolve")) {
+      server.resolves.push(ifMatch);
+      return Promise.resolve(answerConditional(ifMatch, server.etag, server.resolveAnswer));
     }
     if (method === "POST" && path.endsWith("/card-payment")) {
       const body = JSON.parse(String(init?.body)) as CardPaymentStart;

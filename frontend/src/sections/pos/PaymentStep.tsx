@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { AlertCircleIcon, AlertTriangleIcon } from "../../components/Icons";
 import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
+import { useSession } from "../../session/sessionContext";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
 import { basketTotals, type BasketAction, type BasketState } from "./basketReducer";
@@ -138,6 +139,10 @@ export function PaymentStep({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The abort is shown as requested from the tap until the answer; the payment's flag takes over then.
+  const [abortPending, setAbortPending] = useState(false);
+  const [resolveOpen, setResolveOpen] = useState(false);
+  const { hasPermission } = useSession();
 
   const total = basketTotals(state).totalCents;
   const pays = total > 0;
@@ -209,6 +214,42 @@ export function PaymentStep({
     }
   };
 
+  // "Zahlung abbrechen": the request carries the ETag of the last answer. 409 abortNotPossible is shown, 412 (the status moved
+  // on) and other failures are no errors here: the poll keeps following the payment.
+  const abort = async () => {
+    const etag = card.etag;
+    if (etag === null) return;
+    setAbortPending(true);
+    try {
+      await card.abort(etag);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) return;
+      if (error instanceof ConflictError) {
+        const text = error.code === "abortNotPossible" ? cardRefusalText(error.code) : null;
+        if (text !== null) {
+          setOutcome({ tone: "error", text });
+        } else {
+          await card.refresh();
+        }
+      }
+    } finally {
+      setAbortPending(false);
+    }
+  };
+
+  // "Als fehlgeschlagen markieren" (Admin, unclear after 5 min): a stale or refused resolve is followed by the poll.
+  const resolveFailed = async (): Promise<boolean> => {
+    const etag = card.etag;
+    if (etag === null) return false;
+    try {
+      await card.resolve(etag);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) return true;
+      await card.refresh();
+    }
+    return false;
+  };
+
   const closePad = () => {
     const parsed = parseGivenCents(padValue);
     if (parsed !== null) {
@@ -246,14 +287,27 @@ export function PaymentStep({
     }
   };
 
+  const banner = outcome && (
+    <p
+      ref={bannerRef}
+      tabIndex={-1}
+      className={outcome.tone === "error" ? styles.bannerError : styles.bannerInfo}
+      role={outcome.tone === "error" ? "alert" : "status"}
+    >
+      <AlertCircleIcon size={24} /> {outcome.text}
+    </p>
+  );
+
   if (cardActive) {
     const payment = card.payment;
     const cashPartCents = payment ? Math.round(Number(payment.cashPart) * 100) : 0;
+    const canResolve = payment?.resolvable === true && hasPermission("cardTerminals.manage");
     return (
       <section className={styles.step} aria-labelledby="pos-pay-title">
         <h2 id="pos-pay-title" className={styles.heading}>
           {t("pos.pay.title")}
         </h2>
+        {banner}
         <CardPaymentPanel
           status={payment?.status ?? "starting"}
           progress={payment?.progress ?? null}
@@ -261,7 +315,23 @@ export function PaymentStep({
           terminalName={payment?.terminal.name ?? terminal?.name ?? ""}
           cashPartCents={cashPartCents}
           changeCents={payment?.change != null ? Math.round(Number(payment.change) * 100) : null}
-          abortRequested={payment?.abortRequested ?? false}
+          onAbort={payment && card.etag !== null ? () => void abort() : undefined}
+          abortRequested={(payment?.abortRequested ?? false) || abortPending}
+          onResolve={canResolve ? () => setResolveOpen(true) : undefined}
+        />
+        <ConfirmDialog
+          open={resolveOpen}
+          title={t("pos.card.resolve.title")}
+          body={<p>{t("pos.card.resolve.confirm")}</p>}
+          confirmLabel={t("pos.card.resolve")}
+          cancelLabel={t("common.cancel")}
+          tone="danger"
+          onCancel={() => setResolveOpen(false)}
+          onConfirm={async () => {
+            const stay = await resolveFailed();
+            if (!stay) setResolveOpen(false);
+            return stay;
+          }}
         />
       </section>
     );
@@ -272,16 +342,7 @@ export function PaymentStep({
       <h2 id="pos-pay-title" className={styles.heading}>
         {t("pos.pay.title")}
       </h2>
-      {outcome && (
-        <p
-          ref={bannerRef}
-          tabIndex={-1}
-          className={outcome.tone === "error" ? styles.bannerError : styles.bannerInfo}
-          role={outcome.tone === "error" ? "alert" : "status"}
-        >
-          <AlertCircleIcon size={24} /> {outcome.text}
-        </p>
-      )}
+      {banner}
       <p className={styles.due}>
         {total < 0
           ? t("pos.pay.payout", { amount: euros(-total) })

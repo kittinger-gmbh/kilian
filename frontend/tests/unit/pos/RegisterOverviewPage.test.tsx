@@ -81,6 +81,12 @@ function overviewOf(patch: Partial<RegisterOverview> = {}): RegisterOverview {
         withdrawals: -20,
         expectedBalance: 165.6,
         lastNumber: 4,
+        // Card figures (feature 013): no card payment on this day.
+        cashTurnover: 28.2,
+        cardTurnover: 0,
+        cardCount: 0,
+        paymentMethods: [],
+        cardPayments: [],
       },
       closingId: null,
       canReopen: false,

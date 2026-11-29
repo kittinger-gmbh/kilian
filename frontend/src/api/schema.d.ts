@@ -1711,17 +1711,6 @@ export interface components {
             sale?: components["schemas"]["RegisterTransactionDetails"] | components["schemas"]["SaleInput"];
             resolvable?: boolean;
         };
-        CardPaymentFigure: {
-            /** Format: date-time */
-            recordedAt: string;
-            /** Format: int32 */
-            number: number | string;
-            kind: string;
-            /** Format: double */
-            amount: number | string;
-            terminalName: string;
-            transactionCode: null | string;
-        };
         CardPaymentStart: {
             sale: components["schemas"]["SaleInput"];
             cashPart: components["schemas"]["Money"];
@@ -1914,6 +1903,17 @@ export interface components {
             role: components["schemas"]["Role"] | null;
             permissions: components["schemas"]["Permission"][];
         };
+        DayCardPayment: {
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            number: number | string;
+            /** @enum {string} */
+            kind: "sale" | "cancellation";
+            amount: components["schemas"]["Money"];
+            terminalName: string;
+            transactionCode?: null | string;
+        };
         DayClosing: {
             /** Format: uuid */
             id: string;
@@ -1953,6 +1953,11 @@ export interface components {
             withdrawals: components["schemas"]["Money"];
             expectedBalance: components["schemas"]["Money"];
             lastNumber: number;
+            cashTurnover: components["schemas"]["Money"];
+            cardTurnover: components["schemas"]["Money"];
+            cardCount: number;
+            paymentMethods: components["schemas"]["PaymentMethodFigure"][];
+            cardPayments: components["schemas"]["DayCardPayment"][];
         };
         /** @enum {string} */
         DayStatus: "none" | "open" | "closed" | "closingMissing";
@@ -2377,11 +2382,11 @@ export interface components {
         /** @enum {string} */
         PaymentMethod: "cash" | "card" | "cashAndCard";
         PaymentMethodFigure: {
-            method: string;
+            /** @enum {string} */
+            method: "cash" | "card";
             /** Format: int32 */
             count: number | string;
-            /** Format: double */
-            total: number | string;
+            total: components["schemas"]["Money"];
         };
         /** @enum {string} */
         Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage" | "cardTerminals.view" | "cardTerminals.manage" | "cardTerminals.pin.view";

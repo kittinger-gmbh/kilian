@@ -1367,6 +1367,10 @@ export const de = {
     "Die Zahlung wird bereits verarbeitet und kann nicht mehr abgebrochen werden. Bitte das Ergebnis abwarten.",
   "pos.card.abort": "Zahlung abbrechen",
   "pos.card.aborting": "Abbruch wird angefordert …",
+  "pos.card.resolve": "Als fehlgeschlagen markieren",
+  "pos.card.resolve.title": "Kartenzahlung als fehlgeschlagen markieren?",
+  "pos.card.resolve.confirm":
+    "Nur wählen, wenn die Zahlung im SumUp-Konto nicht als erfolgreich aufscheint.",
   "pos.card.leave.title": "Kartenzahlung läuft",
   "pos.card.leave.body":
     "Bitte das Ergebnis der Kartenzahlung abwarten, bevor die Seite verlassen wird.",

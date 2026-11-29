@@ -32,6 +32,14 @@ export interface PosApi {
   getCurrentCardPayment(registerId: string): Promise<CardPaymentAnswer | null>;
   /** Checks the sale, keeps it on the server and sends the amount to the terminal; refusals are a `ConflictError`. */
   startCardPayment(registerId: string, body: CardPaymentStart): Promise<CardPaymentAnswer>;
+  /** Asks the terminal to abort the active payment; `etag` is the last answer's, sent as If-Match (202, 409, 412 are the answers). */
+  abortCardPayment(registerId: string, etag: string): Promise<CardPaymentAnswer>;
+  /** Resolves an unclear payment as failed (Admin, after 5 min); `etag` is sent as If-Match. */
+  resolveCardPayment(
+    registerId: string,
+    cardPaymentId: string,
+    etag: string,
+  ): Promise<CardPaymentAnswer>;
   /** The name of an article, to show a basket restored from a stored sale. */
   getArticleName(articleId: string): Promise<string>;
   /** Closes the open day; refusals (`lastNumberChanged`, `noOpenDay`, `countMismatch`) are a `ConflictError`. */
@@ -92,6 +100,22 @@ export function usePosApi(): PosApi {
           { body },
         );
         return { payment: data as CardPayment, etag };
+      },
+      abortCardPayment: async (registerId, etag) => {
+        const { data, etag: answerEtag } = await api.send<CardPayment>(
+          "DELETE",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/card-payment`,
+          { etag },
+        );
+        return { payment: data as CardPayment, etag: answerEtag };
+      },
+      resolveCardPayment: async (registerId, cardPaymentId, etag) => {
+        const { data, etag: answerEtag } = await api.send<CardPayment>(
+          "POST",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/card-payments/${encodeURIComponent(cardPaymentId)}/resolve`,
+          { etag },
+        );
+        return { payment: data as CardPayment, etag: answerEtag };
       },
       getArticleName: async (articleId) =>
         (await api.getJson<{ name: string }>(`/api/articles/${encodeURIComponent(articleId)}`))

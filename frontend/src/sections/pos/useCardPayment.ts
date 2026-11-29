@@ -18,6 +18,10 @@ export interface CardPaymentController {
   refresh(): Promise<boolean>;
   /** Forgets the payment (after its outcome was handled). */
   clear(): void;
+  /** Asks the terminal to abort the payment with the ETag of the last answer; the answer replaces the followed payment. Rejects with the client's errors (409, 412). */
+  abort(etag: string): Promise<void>;
+  /** Resolves the unclear payment as failed (Admin); the answer replaces the followed payment. Rejects with the client's errors (409, 412). */
+  resolve(etag: string): Promise<void>;
 }
 
 /**
@@ -96,6 +100,29 @@ export function useCardPayment(
 
   const clear = useCallback(() => setHeld(null), []);
 
+  // The answer of abort and resolve replaces the followed payment; its ETag is kept when the answer carries none.
+  const abort = useCallback(
+    async (etag: string) => {
+      const answer = await api.abortCardPayment(registerId, etag);
+      if (alive.current) {
+        setHeld((previous) => ({
+          payment: answer.payment,
+          etag: answer.etag ?? previous?.etag ?? null,
+        }));
+      }
+    },
+    [api, registerId],
+  );
+
+  const resolve = useCallback(
+    async (etag: string) => {
+      if (paymentId === null) return;
+      const answer = await api.resolveCardPayment(registerId, paymentId, etag);
+      if (alive.current) setHeld(answer);
+    },
+    [api, registerId, paymentId],
+  );
+
   return {
     payment: held?.payment ?? null,
     etag: held?.etag ?? null,
@@ -103,5 +130,7 @@ export function useCardPayment(
     start,
     refresh,
     clear,
+    abort,
+    resolve,
   };
 }

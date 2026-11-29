@@ -20,6 +20,8 @@ export interface CardPaymentPanelProps {
   onAbort?: () => void;
   /** The abort was requested: the button shows "Abbruch wird angefordert …" and is disabled. */
   abortRequested?: boolean;
+  /** Admin hook point of US2: the "Als fehlgeschlagen markieren" button is shown for an unclear payment when a handler is given. */
+  onResolve?: () => void;
 }
 
 /**
@@ -35,9 +37,11 @@ export function CardPaymentPanel({
   changeCents = null,
   onAbort,
   abortRequested = false,
+  onResolve,
 }: CardPaymentPanelProps) {
   const unclear = status === "unclear";
   const canAbort = onAbort !== undefined && (status === "starting" || status === "running");
+  const canResolve = unclear && onResolve !== undefined;
   return (
     <div className={styles.panel}>
       <p className={styles.amount}>{euros(amountCents)}</p>
@@ -79,6 +83,17 @@ export function CardPaymentPanel({
           onClick={onAbort}
         >
           {abortRequested ? t("pos.card.aborting") : t("pos.card.abort")}
+        </button>
+      )}
+      {canResolve && (
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.resolve}
+          data-touch="primary"
+          onClick={onResolve}
+        >
+          {t("pos.card.resolve")}
         </button>
       )}
     </div>
