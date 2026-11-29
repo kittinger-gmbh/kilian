@@ -76,14 +76,23 @@ jobs:
       - name: Smoke test /health/ready
         env:
           FQDN: ${{ steps.infra.outputs.fqdn }}
+        # The old revision keeps serving until the new one is ready (single revision mode), so a healthy answer alone
+        # proves nothing: wait until the app is healthy AND serves the new release version.
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS "https://${FQDN}/health/ready"; then
-              echo
-              curl -fsS "https://${FQDN}/app-config.json" | grep -q "$RELEASE_VERSION" || { echo "::error::releaseVersion mismatch"; exit 1; }
-              exit 0
+          healthy=false
+          for i in $(seq 1 60); do
+            if curl -fsS "https://${FQDN}/health/ready" > /dev/null; then
+              healthy=true
+              if curl -fsS "https://${FQDN}/app-config.json" | grep -q "$RELEASE_VERSION"; then
+                echo "Healthy and serving ${RELEASE_VERSION} after $((i * 10)) s"
+                exit 0
+              fi
             fi
             sleep 10
           done
-          echo "::error::/health/ready did not become healthy"
+          if [ "$healthy" = true ]; then
+            echo "::error::releaseVersion mismatch: the app is healthy but still serves another release after 10 minutes"
+          else
+            echo "::error::/health/ready did not become healthy"
+          fi
           exit 1
