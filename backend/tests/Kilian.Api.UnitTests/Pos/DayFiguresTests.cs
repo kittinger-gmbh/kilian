@@ -104,4 +104,55 @@ public sealed class DayFiguresTests
         Assert.Equal(0, figures.LastNumber);
         Assert.Empty(figures.TaxTotals);
     }
+
+    // Card day (feature 013): a card-only sale of 10,00 € (cash part 0), a split sale of 12,00 € (5,00 € cash, 7,00 € card), the card-only
+    // cancellation of the first sale, and a deposit of 20,00 €. Opening balance 10,00 €. Card parts never move the cash balance.
+    private static readonly FigureTransaction CardSale6 = new(6, TransactionKind.Sale, 0m, null, Total: 10.00m, CardAmount: 10.00m);
+    private static readonly FigureTransaction SplitSale7 = new(7, TransactionKind.Sale, 5.00m, null, Total: 12.00m, CardAmount: 7.00m);
+    private static readonly FigureTransaction CardCancellation8 = new(8, TransactionKind.Cancellation, 0m, null, Total: -10.00m, CardAmount: -10.00m);
+
+    private static DayFiguresResponse CardDay() =>
+        DayFigures.Compute(10.00m, [CardSale6, SplitSale7, CardCancellation8, Deposit4], [], []);
+
+    [Fact]
+    public void CardDay_GrossTurnoverIsTheSumOfTheTotals() => Assert.Equal(12.00m, CardDay().GrossTurnover);
+
+    [Fact]
+    public void CardDay_CashTurnoverIsTheSumOfTheCashParts() => Assert.Equal(5.00m, CardDay().CashTurnover);
+
+    [Fact]
+    public void CardDay_CardTurnoverIsTheSumOfTheCardPartsWithRefundsNegative() => Assert.Equal(7.00m, CardDay().CardTurnover);
+
+    [Fact]
+    public void CardDay_CardCountCountsSalesWithACardPartAndNotRefunds() => Assert.Equal(2, CardDay().CardCount);
+
+    [Fact]
+    public void CardDay_ExpectedBalanceNeverCountsCardParts() => Assert.Equal(35.00m, CardDay().ExpectedBalance);
+
+    [Fact]
+    public void CardDay_PaymentMethodsCountASplitSaleUnderBothMethods()
+    {
+        var methods = CardDay().PaymentMethods.Select(m => (m.Method, m.Count, m.Total)).ToArray();
+
+        Assert.Equal(new (string, int, decimal)[] { ("cash", 1, 5.00m), ("card", 2, 7.00m) }, methods);
+    }
+
+    [Fact]
+    public void CashOnlyDay_CashTurnoverEqualsTheGrossTurnoverAndCardFiguresAreZero()
+    {
+        var figures = Hand();
+
+        Assert.Equal(6.70m, figures.CashTurnover);
+        Assert.Equal(figures.GrossTurnover, figures.CashTurnover);
+        Assert.Equal(0m, figures.CardTurnover);
+        Assert.Equal(0, figures.CardCount);
+    }
+
+    [Fact]
+    public void CashOnlyDay_PaymentMethodsAreCashOnly()
+    {
+        var methods = Hand().PaymentMethods.Select(m => (m.Method, m.Count, m.Total)).ToArray();
+
+        Assert.Equal(new (string, int, decimal)[] { ("cash", 2, 6.70m), ("card", 0, 0m) }, methods);
+    }
 }

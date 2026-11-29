@@ -12179,6 +12179,35 @@
           }
         }
       },
+      "PaymentMethodFigure": {
+        "required": [
+          "method",
+          "count",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "Permission": {
         "enum": [
           "sections.start.view",
@@ -12212,7 +12241,10 @@
           "registers.manage",
           "printers.view",
           "printers.queue.clear",
-          "printers.manage"
+          "printers.manage",
+          "cardTerminals.view",
+          "cardTerminals.manage",
+          "cardTerminals.pin.view"
         ],
         "type": "string"
       },

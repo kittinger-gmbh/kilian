@@ -1,0 +1,1 @@
+{"status":422,"title":"Unprocessable Entity","type":"https://developer.sumup.com/problem/reader-offline","detail":"reader is offline","errors":[{"code":"READER_OFFLINE","message":"reader is offline"}]}

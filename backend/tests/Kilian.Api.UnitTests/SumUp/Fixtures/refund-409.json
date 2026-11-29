@@ -1,0 +1,1 @@
+{"status":409,"title":"Conflict","type":"https://developer.sumup.com/problem/not-refundable","detail":"transaction is not refundable in its current state","errors":[{"code":"NOT_REFUNDABLE","message":"not refundable"}]}

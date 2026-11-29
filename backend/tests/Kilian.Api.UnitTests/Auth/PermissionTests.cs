@@ -187,6 +187,7 @@ public sealed class PermissionTests
             [
                 "articles.edit",
                 "articles.view",
+                "cardTerminals.view",
                 "categories.view",
                 "inventory.count",
                 "inventory.view",
@@ -213,6 +214,9 @@ public sealed class PermissionTests
                 "articles.delete",
                 "articles.edit",
                 "articles.view",
+                "cardTerminals.manage",
+                "cardTerminals.pin.view",
+                "cardTerminals.view",
                 "categories.manage",
                 "categories.view",
                 "inventory.count",
@@ -408,5 +412,38 @@ public sealed class PermissionTests
         Assert.Equal("printers.view", Permissions.PrintersView);
         Assert.Equal("printers.queue.clear", Permissions.PrintersQueueClear);
         Assert.Equal("printers.manage", Permissions.PrintersManage);
+    }
+
+    [Theory]
+    [InlineData("cardTerminals.view")]
+    [InlineData("cardTerminals.manage")]
+    [InlineData("cardTerminals.pin.view")]
+    public void Admin_HasEveryCardTerminalPermission(string permission) =>
+        Assert.True(Permissions.Has(Roles.Admin, permission));
+
+    [Fact]
+    public void User_CanViewCardTerminalsButNeitherManageThemNorSeeThePin()
+    {
+        Assert.True(Permissions.Has(Roles.User, "cardTerminals.view"));
+        Assert.False(Permissions.Has(Roles.User, "cardTerminals.manage"));
+        Assert.False(Permissions.Has(Roles.User, "cardTerminals.pin.view"));
+    }
+
+    [Theory]
+    [InlineData("cardTerminals.view")]
+    [InlineData("cardTerminals.manage")]
+    [InlineData("cardTerminals.pin.view")]
+    public void NoRole_HasNoCardTerminalPermission(string permission) =>
+        Assert.False(Permissions.Has(null, permission));
+
+    [Fact]
+    public void CardTerminalPermissions_AreInAllAndOnlyViewIsGrantedToUsers()
+    {
+        Assert.Contains("cardTerminals.view", Permissions.All);
+        Assert.Contains("cardTerminals.manage", Permissions.All);
+        Assert.Contains("cardTerminals.pin.view", Permissions.All);
+        Assert.Contains("cardTerminals.view", Permissions.UserGrants);
+        Assert.DoesNotContain("cardTerminals.manage", Permissions.UserGrants);
+        Assert.DoesNotContain("cardTerminals.pin.view", Permissions.UserGrants);
     }
 }

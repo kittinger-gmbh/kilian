@@ -1,0 +1,1 @@
+{"status":422,"title":"Unprocessable Entity","type":"https://developer.sumup.com/problem/unsupported-firmware-version","detail":"firmware version is too old for menu lock","errors":[{"code":"UNSUPPORTED_FIRMWARE_VERSION","message":"firmware too old"}]}

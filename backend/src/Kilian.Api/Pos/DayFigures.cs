@@ -8,7 +8,13 @@ namespace Kilian.Api.Pos;
 /// <param name="Kind">The kind of the transaction.</param>
 /// <param name="Amount">The signed effect on the balance.</param>
 /// <param name="DiscountAmount">The transaction discount in euros (positive); <c>null</c> without one.</param>
-public sealed record FigureTransaction(int Number, TransactionKind Kind, decimal Amount, decimal? DiscountAmount);
+public sealed record FigureTransaction(int Number, TransactionKind Kind, decimal Amount, decimal? DiscountAmount, decimal? Total = null, decimal? CardAmount = null);
+
+/// <summary>The sales or refunds of one payment method of a day (a split sale counts under both methods).</summary>
+/// <param name="Method"><c>cash</c> or <c>card</c>.</param>
+/// <param name="Count">The number of sales with a part of this method.</param>
+/// <param name="Total">The signed sum of the parts of this method (sales and cancellations).</param>
+public sealed record PaymentMethodFigure(string Method, int Count, decimal Total);
 
 /// <summary>One sale line of a day as the day figures see it (a row of <c>RegisterSaleLines</c> with the kind of its transaction).</summary>
 /// <param name="Kind">The kind of the transaction the line belongs to (sale or cancellation).</param>
@@ -37,7 +43,20 @@ public sealed record DayFiguresResponse(
     decimal Deposits,
     decimal Withdrawals,
     decimal ExpectedBalance,
-    int LastNumber);
+    int LastNumber)
+{
+    /// <summary>The cash part of sales and cancellations (card parts excluded).</summary>
+    public decimal CashTurnover { get; init; }
+
+    /// <summary>The card part of sales and cancellations (refunds negative).</summary>
+    public decimal CardTurnover { get; init; }
+
+    /// <summary>The number of sales with a card part.</summary>
+    public int CardCount { get; init; }
+
+    /// <summary>Cash and card figures; a split sale counts under both.</summary>
+    public IReadOnlyList<PaymentMethodFigure> PaymentMethods { get; init; } = [];
+}
 
 /// <summary>
 /// The figures of a business day (FR-036, research R15a). <see cref="Compute"/> is pure and works on in-memory rows; <see cref="LoadAsync"/>
