@@ -8,13 +8,36 @@ namespace Kilian.Api.Pos;
 /// <param name="Kind">The kind of the transaction.</param>
 /// <param name="Amount">The signed effect on the balance.</param>
 /// <param name="DiscountAmount">The transaction discount in euros (positive); <c>null</c> without one.</param>
-public sealed record FigureTransaction(int Number, TransactionKind Kind, decimal Amount, decimal? DiscountAmount, decimal? Total = null, decimal? CardAmount = null);
+/// <param name="Total">Sales and cancellations: the cash part plus the card part; <c>null</c> on rows written before card payments (then the amount is the total).</param>
+/// <param name="CardAmount">Sales: the card part; cancellations: the negated card part; <c>null</c> without one.</param>
+/// <param name="RecordedAt">The server time of the recording.</param>
+/// <param name="CardTerminalName">The terminal of the card part (the sale's payment, also for a cancellation); <c>null</c> without a card part.</param>
+/// <param name="CardTransactionCode">The SumUp transaction code of the card part; <c>null</c> without one.</param>
+public sealed record FigureTransaction(
+    int Number,
+    TransactionKind Kind,
+    decimal Amount,
+    decimal? DiscountAmount,
+    decimal? Total = null,
+    decimal? CardAmount = null,
+    DateTimeOffset? RecordedAt = null,
+    string? CardTerminalName = null,
+    string? CardTransactionCode = null);
 
 /// <summary>The sales or refunds of one payment method of a day (a split sale counts under both methods).</summary>
 /// <param name="Method"><c>cash</c> or <c>card</c>.</param>
 /// <param name="Count">The number of sales with a part of this method.</param>
 /// <param name="Total">The signed sum of the parts of this method (sales and cancellations).</param>
 public sealed record PaymentMethodFigure(string Method, int Count, decimal Total);
+
+/// <summary>One card part of a day: a sale or a cancellation with a card part (refunds negative), listed in transaction order.</summary>
+/// <param name="RecordedAt">The server time of the recording.</param>
+/// <param name="Number">The number of the transaction.</param>
+/// <param name="Kind"><c>sale</c> or <c>cancellation</c>.</param>
+/// <param name="Amount">The card part, negative for a cancellation.</param>
+/// <param name="TerminalName">The name of the terminal that took the payment.</param>
+/// <param name="TransactionCode">The SumUp transaction code; <c>null</c> when none was stored.</param>
+public sealed record CardPaymentFigure(DateTimeOffset RecordedAt, int Number, string Kind, decimal Amount, string TerminalName, string? TransactionCode);
 
 /// <summary>One sale line of a day as the day figures see it (a row of <c>RegisterSaleLines</c> with the kind of its transaction).</summary>
 /// <param name="Kind">The kind of the transaction the line belongs to (sale or cancellation).</param>
@@ -56,6 +79,9 @@ public sealed record DayFiguresResponse(
 
     /// <summary>Cash and card figures; a split sale counts under both.</summary>
     public IReadOnlyList<PaymentMethodFigure> PaymentMethods { get; init; } = [];
+
+    /// <summary>The card parts of the day in transaction order (sales and cancellations).</summary>
+    public IReadOnlyList<CardPaymentFigure> CardPayments { get; init; } = [];
 }
 
 /// <summary>
@@ -85,10 +111,28 @@ public static class DayFigures
             .Select(g => new TaxTotalResponse(g.Key, g.Sum(t => t.Gross), g.Sum(t => t.Net), g.Sum(t => t.Tax)))
             .ToList();
 
+        var turnover = rows.Where(t => t.Kind is TransactionKind.Sale or TransactionKind.Cancellation).ToList();
+        var cashTurnover = turnover.Sum(t => t.Amount);
+        var cardTurnover = turnover.Sum(t => t.CardAmount ?? 0m);
+        var cashCount = turnover.Count(t => t.Kind == TransactionKind.Sale && t.Amount != 0m);
+        var cardCount = rows.Count(t => t.Kind == TransactionKind.Sale && (t.CardAmount ?? 0m) > 0m);
+
+        var cardPayments = turnover
+            .Where(t => (t.CardAmount ?? 0m) != 0m)
+            .OrderBy(t => t.Number)
+            .Select(t => new CardPaymentFigure(
+                t.RecordedAt ?? default,
+                t.Number,
+                t.Kind == TransactionKind.Sale ? "sale" : "cancellation",
+                t.CardAmount ?? 0m,
+                t.CardTerminalName ?? "",
+                t.CardTransactionCode))
+            .ToList();
+
         return new DayFiguresResponse(
             OpeningBalance: openingBalance,
             SalesCount: rows.Count(t => t.Kind == TransactionKind.Sale),
-            GrossTurnover: rows.Where(t => t.Kind is TransactionKind.Sale or TransactionKind.Cancellation).Sum(t => t.Amount),
+            GrossTurnover: turnover.Sum(t => t.Total ?? t.Amount),
             ReturnsTotal: lineRows.Where(l => l.Kind == TransactionKind.Sale && l.Count < 0m).Sum(l => l.LineTotal),
             CancellationsCount: rows.Count(t => t.Kind == TransactionKind.Cancellation),
             CancellationsTotal: rows.Where(t => t.Kind == TransactionKind.Cancellation).Sum(t => t.Amount),
@@ -97,15 +141,55 @@ public static class DayFigures
             Deposits: rows.Where(t => t.Kind == TransactionKind.Deposit).Sum(t => t.Amount),
             Withdrawals: rows.Where(t => t.Kind == TransactionKind.Withdrawal).Sum(t => t.Amount),
             ExpectedBalance: openingBalance + rows.Sum(t => t.Amount),
-            LastNumber: rows.Count == 0 ? 0 : rows.Max(t => t.Number));
+            LastNumber: rows.Count == 0 ? 0 : rows.Max(t => t.Number))
+        {
+            CashTurnover = cashTurnover,
+            CardTurnover = cardTurnover,
+            CardCount = cardCount,
+            PaymentMethods =
+            [
+                new PaymentMethodFigure("cash", cashCount, cashTurnover),
+                new PaymentMethodFigure("card", cardCount, cardTurnover),
+            ],
+            CardPayments = cardPayments,
+        };
     }
 
     /// <summary>The figures of the day with this id (its opening balance and rows). The day must exist.</summary>
     public static async Task<DayFiguresResponse> LoadAsync(KilianDbContext db, Guid dayId, CancellationToken cancellationToken)
     {
         var openingBalance = await db.RegisterDays.AsNoTracking().Where(d => d.Id == dayId).Select(d => d.OpeningBalance).FirstAsync(cancellationToken);
-        var transactions = await db.RegisterTransactions.AsNoTracking().Where(t => t.DayId == dayId)
-            .Select(t => new FigureTransaction(t.Number, t.Kind, t.Amount, t.DiscountAmount)).ToListAsync(cancellationToken);
+
+        // One query for the transactions with the card details: a sale's payment is its CardPaymentId, a cancellation's the payment of its refund.
+        var transactionRows = await (
+            from transaction in db.RegisterTransactions.AsNoTracking()
+            where transaction.DayId == dayId
+            join refund in db.CardRefunds.AsNoTracking() on transaction.CardRefundId equals refund.Id into refunds
+            from refund in refunds.DefaultIfEmpty()
+            join payment in db.CardPayments.AsNoTracking() on transaction.CardPaymentId ?? refund.CardPaymentId equals payment.Id into payments
+            from payment in payments.DefaultIfEmpty()
+            select new
+            {
+                transaction.Number,
+                transaction.Kind,
+                transaction.Amount,
+                transaction.DiscountAmount,
+                transaction.Total,
+                transaction.CardAmount,
+                transaction.RecordedAt,
+                TerminalName = payment.TerminalName,
+                TransactionCode = payment.TransactionCode,
+            }).ToListAsync(cancellationToken);
+        var transactions = transactionRows.Select(row => new FigureTransaction(
+            row.Number,
+            row.Kind,
+            row.Amount,
+            row.DiscountAmount,
+            row.Total,
+            row.CardAmount,
+            row.RecordedAt,
+            row.TerminalName,
+            row.TransactionCode)).ToList();
         var lines = await (
             from line in db.RegisterSaleLines.AsNoTracking()
             join transaction in db.RegisterTransactions.AsNoTracking() on line.TransactionId equals transaction.Id
