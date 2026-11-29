@@ -593,7 +593,12 @@ components:
         are positive. discountsTotal is positive for sales and negative where a cancellation reverses its sale's discount.
         expectedBalance = openingBalance + the sum of all transaction amounts of the day. The client shows the signs as
         they are (German money format with a minus sign in front of negative amounts) and does not flip them.
-      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber]
+        Feature 013: grossTurnover = Σ totals of sales and cancellations (the cash part plus the card part; equal to the
+        cash amounts on cash-only days). cashTurnover is the Σ of the cash parts, cardTurnover the Σ of the card parts
+        (refunds negative), cardCount the number of sales with a card part, paymentMethods the cash and card rows (a split
+        sale counts under both) and cardPayments the card parts in transaction order. expectedBalance moves by cash only.
+        A closing snapshot written before 013 has none of the card fields: they read as 0 and empty lists.
+      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments]
       properties:
         openingBalance: { $ref: "#/components/schemas/Money" }
         salesCount: { type: integer }
@@ -607,6 +612,11 @@ components:
         withdrawals: { $ref: "#/components/schemas/Money" }
         expectedBalance: { $ref: "#/components/schemas/Money" }
         lastNumber: { type: integer, description: Send as `expectedLastNumber` when closing }
+        cashTurnover: { $ref: "#/components/schemas/Money" }
+        cardTurnover: { $ref: "#/components/schemas/Money" }
+        cardCount: { type: integer }
+        paymentMethods: { type: array, items: { $ref: "#/components/schemas/PaymentMethodFigure" } }
+        cardPayments: { type: array, items: { $ref: "#/components/schemas/DayCardPayment" } }
     RegisterOverview:
       type: object
       required: [register, balance, dayStatus, transactions, page, totalCount]

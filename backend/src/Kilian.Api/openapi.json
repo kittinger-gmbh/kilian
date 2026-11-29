@@ -11261,51 +11261,6 @@
           }
         }
       },
-      "CardPaymentFigure": {
-        "required": [
-          "recordedAt",
-          "number",
-          "kind",
-          "amount",
-          "terminalName",
-          "transactionCode"
-        ],
-        "type": "object",
-        "properties": {
-          "recordedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "number": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "amount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "terminalName": {
-            "type": "string"
-          },
-          "transactionCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CardPaymentStart": {
         "required": [
           "sale",
@@ -12114,6 +12069,49 @@
           }
         }
       },
+      "DayCardPayment": {
+        "required": [
+          "recordedAt",
+          "number",
+          "kind",
+          "amount",
+          "terminalName"
+        ],
+        "type": "object",
+        "properties": {
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "enum": [
+              "sale",
+              "cancellation"
+            ],
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "terminalName": {
+            "type": "string"
+          },
+          "transactionCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "DayClosing": {
         "required": [
           "id",
@@ -12224,7 +12222,12 @@
           "deposits",
           "withdrawals",
           "expectedBalance",
-          "lastNumber"
+          "lastNumber",
+          "cashTurnover",
+          "cardTurnover",
+          "cardCount",
+          "paymentMethods",
+          "cardPayments"
         ],
         "type": "object",
         "properties": {
@@ -12266,6 +12269,27 @@
           },
           "lastNumber": {
             "type": "integer"
+          },
+          "cashTurnover": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cardTurnover": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cardCount": {
+            "type": "integer"
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethodFigure"
+            }
+          },
+          "cardPayments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCardPayment"
+            }
           }
         }
       },
@@ -14001,6 +14025,10 @@
         "type": "object",
         "properties": {
           "method": {
+            "enum": [
+              "cash",
+              "card"
+            ],
             "type": "string"
           },
           "count": {
@@ -14012,12 +14040,7 @@
             "format": "int32"
           },
           "total": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
+            "$ref": "#/components/schemas/Money"
           }
         }
       },

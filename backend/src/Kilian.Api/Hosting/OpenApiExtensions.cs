@@ -210,6 +210,12 @@ public static class OpenApiExtensions
                     return "CardPayment";
                 }
 
+                // Feature 013: one card part of the day figures (DayFigures.cardPayments).
+                if (type.Type == typeof(Pos.CardPaymentFigure))
+                {
+                    return "DayCardPayment";
+                }
+
                 if (type.Type == typeof(Pos.CardPartResponse))
                 {
                     return "CardPart";
@@ -1185,6 +1191,7 @@ public static class OpenApiExtensions
             {
                 "openingBalance", "salesCount", "grossTurnover", "returnsTotal", "cancellationsCount", "cancellationsTotal", "discountsTotal",
                 "taxTotals", "deposits", "withdrawals", "expectedBalance", "lastNumber",
+                "cashTurnover", "cardTurnover", "cardCount", "paymentMethods", "cardPayments",
             },
             Properties = new Dictionary<string, IOpenApiSchema>
             {
@@ -1200,8 +1207,28 @@ public static class OpenApiExtensions
                 ["withdrawals"] = Ref("Money"),
                 ["expectedBalance"] = Ref("Money"),
                 ["lastNumber"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                ["cashTurnover"] = Ref("Money"),
+                ["cardTurnover"] = Ref("Money"),
+                ["cardCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                ["paymentMethods"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = Ref("PaymentMethodFigure") },
+                ["cardPayments"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = Ref("DayCardPayment") },
             },
         };
+
+        // Feature 013: the rows of the payment-method and card-payment figures (contract PaymentMethodFigure, DayCardPayment).
+        if (schemas.TryGetValue("PaymentMethodFigure", out var methodFigure) && methodFigure is OpenApiSchema { Properties: { } methodProperties } methodSchema)
+        {
+            methodSchema.Required = new HashSet<string> { "method", "count", "total" };
+            methodProperties["method"] = EnumSchema(["cash", "card"]);
+            methodProperties["total"] = Ref("Money");
+        }
+
+        if (schemas.TryGetValue("DayCardPayment", out var cardRow) && cardRow is OpenApiSchema { Properties: { } cardRowProperties } cardRowSchema)
+        {
+            cardRowSchema.Required = new HashSet<string> { "recordedAt", "number", "kind", "amount", "terminalName" };
+            cardRowProperties["kind"] = EnumSchema(["sale", "cancellation"]);
+            cardRowProperties["amount"] = Ref("Money");
+        }
 
         // The day is absent (null) while the register has no day to show; the contract does not require it.
         schemas["RegisterOverview"] = new OpenApiSchema
