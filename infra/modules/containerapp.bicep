@@ -27,6 +27,26 @@ param userAssignedIdentityClientId string
 param connectorApplicationObjectId string = ''
 @description('Client id of the connector app registration, for the install command; empty when unknown.')
 param connectorClientId string = ''
+@description('Key Vault URI with trailing slash (https://kv-kilian-<env>.vault.azure.net/), output of keyvault.bicep.')
+param keyVaultUri string
+@description('SumUp card payments (013): true only after the Key Vault secrets sumup-api-key and sumup-affiliate-key exist (quickstart "Azure setup"). Container Apps fails to start a revision that references a missing Key Vault secret.')
+param sumUpEnabled bool = false
+@description('SumUp merchant code (plain app setting).')
+param sumUpMerchantCode string = ''
+
+// SumUp (feature 013, research R2). Keys are Key Vault references read with the user-assigned identity; the
+// merchant code, app id and vault URI are plain settings. Nothing is added while sumUpEnabled is false.
+var sumUpSecrets = sumUpEnabled ? [
+  { name: 'sumup-api-key', keyVaultUrl: '${keyVaultUri}secrets/sumup-api-key', identity: userAssignedIdentityId }
+  { name: 'sumup-affiliate-key', keyVaultUrl: '${keyVaultUri}secrets/sumup-affiliate-key', identity: userAssignedIdentityId }
+] : []
+var sumUpSettings = sumUpEnabled ? [
+  { name: 'SumUp__ApiKey', secretRef: 'sumup-api-key' }
+  { name: 'SumUp__AffiliateKey', secretRef: 'sumup-affiliate-key' }
+  { name: 'SumUp__MerchantCode', value: sumUpMerchantCode }
+  { name: 'SumUp__AffiliateAppId', value: 'at.kittinger.kilian' }
+  { name: 'CardTerminals__KeyVaultUri', value: keyVaultUri }
+] : []
 
 // Label printing settings only when the relay exists. Relay mode itself is code, never set here (CI guard).
 var labelSettings = empty(labelRelayEndpoint) ? [] : [
@@ -82,6 +102,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
+      secrets: sumUpSecrets
       ingress: {
         external: true
         targetPort: 8080
@@ -118,7 +139,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__Kilian', value: sqlConnectionString }
             { name: 'RELEASE_VERSION', value: releaseVersion }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
-          ], labelSettings, printerSettings)
+          ], labelSettings, printerSettings, sumUpSettings)
           probes: [
             {
               type: 'Liveness'
