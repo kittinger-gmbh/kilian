@@ -79,6 +79,7 @@ export function TransactionDetailsPage() {
   const headingId = useId();
   const linesId = useId();
   const taxId = useId();
+  const paymentId = useId();
   const cashApi = useCashApi();
   const [attempt, setAttempt] = useState(0);
   // Cancellation: the dialog, the id of the cancellation (kept for retries) and the refusal text.
@@ -351,6 +352,41 @@ export function TransactionDetailsPage() {
           </div>
         )}
       </dl>
+
+      {transaction.kind === "sale" &&
+        (transaction.paymentMethod === "card" || transaction.paymentMethod === "cashAndCard") && (
+          <section className={styles.block} aria-labelledby={paymentId}>
+            <h2 id={paymentId}>{t("pos.details.payment")}</h2>
+            <dl className={styles.fields}>
+              {transaction.paymentMethod === "cashAndCard" &&
+                typeof transaction.total === "number" &&
+                transaction.cardAmount != null && (
+                  <div>
+                    <dt>{t("pos.details.payment.cash")}</dt>
+                    <dd>{formatEuro(transaction.total - Number(transaction.cardAmount))}</dd>
+                  </div>
+                )}
+              {transaction.cardAmount != null && (
+                <div>
+                  <dt>{t("pos.details.payment.card")}</dt>
+                  <dd>{formatEuro(Number(transaction.cardAmount))}</dd>
+                </div>
+              )}
+              {transaction.card && (
+                <div>
+                  <dt>{t("pos.details.payment.terminal")}</dt>
+                  <dd>{transaction.card.terminalName}</dd>
+                </div>
+              )}
+              {transaction.card?.transactionCode && (
+                <div>
+                  <dt>{t("pos.details.payment.receipt")}</dt>
+                  <dd>{transaction.card.transactionCode}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )}
 
       <ConfirmDialog
         open={cancelOpen}

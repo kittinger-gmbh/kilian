@@ -4,7 +4,8 @@ import styles from "./SegmentedControl.module.css";
 interface SegmentedControlProps<T extends string | number> {
   /** The accessible name of the group (shown as a caption above the segments). */
   label: string;
-  options: { value: T; label: string }[];
+  /** `disabled` makes one segment inert (a card segment while the terminal is unusable). */
+  options: { value: T; label: string; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
   /** All segments are inert (not focusable, no selection); the checked one stays visible. */
@@ -27,7 +28,7 @@ export function SegmentedControl<T extends string | number>({
 
   function select(index: number) {
     const target = options[index];
-    if (!target) return;
+    if (!target || target.disabled) return;
     refs.current[index]?.focus();
     if (target.value !== value) onChange(target.value);
   }
@@ -82,7 +83,7 @@ export function SegmentedControl<T extends string | number>({
               type="button"
               role="radio"
               aria-checked={checked}
-              disabled={disabled}
+              disabled={disabled || option.disabled}
               tabIndex={index === tabbable ? 0 : -1}
               className={styles.segment}
               onClick={() => select(index)}

@@ -77,3 +77,24 @@ export type CashMovementInput = Schemas["CashMovementInput"];
 /** `POST /api/pos/registers/{id}/transactions/{transactionId}/cancel` body: the client-generated id of the cancellation. */
 export type CancelSaleInput =
   paths["/api/pos/registers/{id}/transactions/{transactionId}/cancel"]["post"]["requestBody"]["content"]["application/json"];
+
+// ---------------------------------------------------------------- card payments (feature 013)
+
+/** A card payment of a register: the pending sale lives on the server while it is active (research R5). */
+export type CardPayment = Schemas["CardPayment"];
+
+export type CardPaymentStatus = Schemas["CardPaymentStatus"];
+
+/** `POST /api/pos/registers/{id}/card-payment` body: the sale of 010 plus the cash part (0 for a pure card sale). */
+export type CardPaymentStart = Schemas["CardPaymentStart"];
+
+/** The register's terminal and what it can do right now (`GET …/card-terminal`, research R8). */
+export type CardTerminalSummary = Schemas["CardTerminalSummary"];
+
+export type CardTerminalStatus = Schemas["CardTerminalStatus"];
+
+/** A card payment with the `ETag` of the answer; the ETag guards abort and resolve (US2). */
+export interface CardPaymentAnswer {
+  payment: CardPayment;
+  etag: string | null;
+}

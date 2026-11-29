@@ -2,6 +2,10 @@ import { useMemo } from "react";
 import { createApiClient } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import type {
+  CardPaymentAnswer,
+  CardPayment,
+  CardPaymentStart,
+  CardTerminalSummary,
   DayClosing,
   DayClosingInput,
   LookupResult,
@@ -22,6 +26,14 @@ export interface PosApi {
   getTransaction(registerId: string, transactionId: string): Promise<RegisterTransactionDetails>;
   lookup(input: string): Promise<LookupResult>;
   recordSale(registerId: string, sale: SaleInput): Promise<RegisterTransactionDetails>;
+  /** The register's terminal for the payment step; null when none is assigned (feature 013). */
+  getCardTerminal(registerId: string): Promise<CardTerminalSummary | null>;
+  /** The active card payment, or the latest one that ended in the last 10 minutes; null (204) when there is none. */
+  getCurrentCardPayment(registerId: string): Promise<CardPaymentAnswer | null>;
+  /** Checks the sale, keeps it on the server and sends the amount to the terminal; refusals are a `ConflictError`. */
+  startCardPayment(registerId: string, body: CardPaymentStart): Promise<CardPaymentAnswer>;
+  /** The name of an article, to show a basket restored from a stored sale. */
+  getArticleName(articleId: string): Promise<string>;
   /** Closes the open day; refusals (`lastNumberChanged`, `noOpenDay`, `countMismatch`) are a `ConflictError`. */
   closeDay(registerId: string, input: DayClosingInput): Promise<DayClosing>;
 }
@@ -60,6 +72,30 @@ export function usePosApi(): PosApi {
         );
         return data as RegisterTransactionDetails;
       },
+      getCardTerminal: async (registerId) => {
+        const answer = await api.getJson<{ terminal: CardTerminalSummary | null }>(
+          `/api/pos/registers/${encodeURIComponent(registerId)}/card-terminal`,
+        );
+        return answer.terminal;
+      },
+      getCurrentCardPayment: async (registerId) => {
+        const { data, etag } = await api.send<CardPayment>(
+          "GET",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/card-payment`,
+        );
+        return data === undefined ? null : { payment: data, etag };
+      },
+      startCardPayment: async (registerId, body) => {
+        const { data, etag } = await api.send<CardPayment>(
+          "POST",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/card-payment`,
+          { body },
+        );
+        return { payment: data as CardPayment, etag };
+      },
+      getArticleName: async (articleId) =>
+        (await api.getJson<{ name: string }>(`/api/articles/${encodeURIComponent(articleId)}`))
+          .name,
       closeDay: async (registerId, input) => {
         const { data } = await api.send<DayClosing>(
           "POST",

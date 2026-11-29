@@ -1,14 +1,27 @@
-import { useState } from "react";
-import { ConflictError } from "../../api/client";
+import { useEffect, useRef, useState } from "react";
+import { ConflictError, SessionExpiredError } from "../../api/client";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { AlertCircleIcon, AlertTriangleIcon } from "../../components/Icons";
 import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
 import { basketTotals, type BasketAction, type BasketState } from "./basketReducer";
+import { CardPaymentPanel } from "./CardPaymentPanel";
+import {
+  cardOutcome,
+  cardRefusalText,
+  cardSoldMessage,
+  isCardUsable,
+  markCardPaymentSeen,
+  terminalReason,
+  type CardOutcome,
+} from "./cardMessages";
 import { newId } from "./newId";
 import { quickSelectsCents } from "./posMath";
-import type { SaleInput } from "./types";
+import type { CardPayment, CardTerminalSummary, SaleInput } from "./types";
+import { useCardPayment } from "./useCardPayment";
+import { useCardTerminal } from "./useCardTerminal";
 import { usePosApi } from "./usePosApi";
 import styles from "./PaymentStep.module.css";
 
@@ -23,6 +36,15 @@ export interface PaymentStepProps {
    * change to hand back, given only when there is some (it stays visible until the next scan).
    */
   onSold: (message: string, changeCents?: number) => void;
+  /** The register's terminal as the page knows it; the step asks for it again every 10 s. Null or missing: no card payment. */
+  cardTerminal?: CardTerminalSummary | null;
+  /**
+   * A card payment found when the page opened (resume, FR-026): an active one opens the step with its panel, an ended one
+   * shows its banner. `saleId` is the id of the stored sale, so a retry is answered with the same sale.
+   */
+  resume?: { saleId: string; payment: CardPayment; etag: string | null };
+  /** True while a card payment is starting or active: the page locks its basket and navigation. */
+  onCardActiveChange?: (active: boolean) => void;
 }
 
 const euros = (cents: number) => formatEuro(cents / 100);
@@ -66,7 +88,12 @@ function parseGivenCents(text: string): number | null {
 }
 
 /** The request body of the basket; the server recomputes everything from counts and prices. */
-function toSale(id: string, state: BasketState, givenCents: number | null): SaleInput {
+function toSale(
+  id: string,
+  state: BasketState,
+  givenCents: number | null,
+  paymentMethod: "cash" | "card" = "cash",
+): SaleInput {
   return {
     id,
     lines: state.lines.map((line) => ({
@@ -81,16 +108,30 @@ function toSale(id: string, state: BasketState, givenCents: number | null): Sale
         ? { kind: "amount", value: state.discount.cents / 100 }
         : { kind: "percent", value: state.discount.percent }
       : null,
-    paymentMethod: "cash",
+    paymentMethod,
     given: givenCents === null ? null : givenCents / 100,
   };
 }
 
-/** The payment step of the sales page (ui-routes.md "Payment step"): cash only. */
-export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: PaymentStepProps) {
+/** The payment step of the sales page (ui-routes.md "Payment step"): cash or card. */
+export function PaymentStep({
+  registerId,
+  state,
+  dispatch,
+  onBack,
+  onSold,
+  cardTerminal,
+  resume,
+  onCardActiveChange,
+}: PaymentStepProps) {
   const api = usePosApi();
-  // Generated when the step opens and kept for every retry, so a repeated request is answered with the same sale.
-  const [saleId] = useState(newId);
+  // Generated when the step opens and kept for every retry (cash or card), so a repeated request is answered with the same sale.
+  const [saleId] = useState(() => resume?.saleId ?? newId());
+  const [chosen, setChosen] = useState<"cash" | "card">("cash");
+  const [outcome, setOutcome] = useState<CardOutcome | null>(null);
+  const bannerRef = useRef<HTMLParagraphElement>(null);
+  const terminal = useCardTerminal(registerId, cardTerminal);
+  const card = useCardPayment(registerId, resume ?? null);
   const [givenCents, setGivenCents] = useState<number | null>(null);
   const [padOpen, setPadOpen] = useState(false);
   const [padValue, setPadValue] = useState("");
@@ -104,6 +145,69 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
   const change = pays && givenCents !== null && givenCents >= total ? givenCents - total : null;
   // The amount handed over is optional (FR-024): only an entered amount below the total blocks the sale.
   const canFinalize = !busy && !belowTotal;
+
+  const cardOffered = terminal !== null && total > 0;
+  const reason = terminal ? terminalReason(terminal.status) : null;
+  const cardUsable = terminal !== null && isCardUsable(terminal.status);
+  const method = cardOffered ? chosen : "cash";
+  const cardActive = card.starting || (card.payment?.active ?? false);
+
+  useEffect(() => {
+    onCardActiveChange?.(cardActive);
+  }, [cardActive, onCardActiveChange]);
+
+  // The final status of the followed payment: every end without a sale shows its banner on the step (set while rendering, as
+  // the state follows the payment); success finalizes the sale and the ended payment is forgotten in the effect below.
+  const { payment: followed, clear: clearPayment } = card;
+  const [shownEnd, setShownEnd] = useState<string | null>(null);
+  if (followed && !followed.active && followed.status !== "succeeded") {
+    const key = `${followed.id}:${followed.status}`;
+    if (shownEnd !== key) {
+      setShownEnd(key);
+      setOutcome(cardOutcome(followed));
+    }
+  }
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!followed || followed.active) return;
+    const key = `${followed.id}:${followed.status}`;
+    if (handled.current === key) return;
+    handled.current = key;
+    markCardPaymentSeen(followed.id);
+    clearPayment();
+    if (followed.status === "succeeded") {
+      dispatch({ type: "finalized" });
+      onSold(cardSoldMessage(followed));
+    }
+  }, [followed, clearPayment, dispatch, onSold]);
+
+  // After an outcome the focus moves to its banner (ui-routes.md "Accessibility").
+  useEffect(() => {
+    if (outcome) bannerRef.current?.focus();
+  }, [outcome]);
+
+  const startCard = async () => {
+    setOutcome(null);
+    setFailed(false);
+    try {
+      await card.start({ sale: toSale(saleId, state, null, "card"), cashPart: 0 });
+    } catch (error) {
+      if (error instanceof SessionExpiredError) return;
+      if (error instanceof ConflictError) {
+        // The register already has an active payment (another device): follow it.
+        if (error.code === "cardPaymentRunning" && (await card.refresh())) return;
+        const text = cardRefusalText(error.code);
+        if (text !== null) {
+          setOutcome({ tone: "error", text });
+        } else {
+          setRefusal(refusalText(error));
+        }
+        return;
+      }
+      // The answer is unknown: the payment may have started, so look before reporting a failure.
+      if (!(await card.refresh())) setFailed(true);
+    }
+  };
 
   const closePad = () => {
     const parsed = parseGivenCents(padValue);
@@ -142,11 +246,42 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
     }
   };
 
+  if (cardActive) {
+    const payment = card.payment;
+    const cashPartCents = payment ? Math.round(Number(payment.cashPart) * 100) : 0;
+    return (
+      <section className={styles.step} aria-labelledby="pos-pay-title">
+        <h2 id="pos-pay-title" className={styles.heading}>
+          {t("pos.pay.title")}
+        </h2>
+        <CardPaymentPanel
+          status={payment?.status ?? "starting"}
+          progress={payment?.progress ?? null}
+          amountCents={payment ? Math.round(Number(payment.amount) * 100) : total}
+          terminalName={payment?.terminal.name ?? terminal?.name ?? ""}
+          cashPartCents={cashPartCents}
+          changeCents={payment?.change != null ? Math.round(Number(payment.change) * 100) : null}
+          abortRequested={payment?.abortRequested ?? false}
+        />
+      </section>
+    );
+  }
+
   return (
     <section className={styles.step} aria-labelledby="pos-pay-title">
       <h2 id="pos-pay-title" className={styles.heading}>
         {t("pos.pay.title")}
       </h2>
+      {outcome && (
+        <p
+          ref={bannerRef}
+          tabIndex={-1}
+          className={outcome.tone === "error" ? styles.bannerError : styles.bannerInfo}
+          role={outcome.tone === "error" ? "alert" : "status"}
+        >
+          <AlertCircleIcon size={24} /> {outcome.text}
+        </p>
+      )}
       <p className={styles.due}>
         {total < 0
           ? t("pos.pay.payout", { amount: euros(-total) })
@@ -154,11 +289,27 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
       </p>
       <SegmentedControl
         label={t("pos.pay.method")}
-        options={[{ value: "cash", label: t("pos.pay.cash") }]}
-        value="cash"
-        onChange={() => {}}
+        options={[
+          { value: "cash", label: t("pos.pay.cash") },
+          ...(cardOffered
+            ? [{ value: "card", label: t("pos.pay.card"), disabled: !cardUsable }]
+            : []),
+        ]}
+        value={method}
+        onChange={(value) => {
+          setOutcome(null);
+          setChosen(value === "card" ? "card" : "cash");
+        }}
       />
-      {pays && (
+      {cardOffered && reason && (
+        <p className={reason.blocking ? styles.reasonBlocking : styles.reason} role="status">
+          {reason.blocking && <AlertTriangleIcon size={20} />} {reason.text}
+        </p>
+      )}
+      {method === "card" && (
+        <p className={styles.cardAmount}>{t("pos.pay.cardAmount", { amount: euros(total) })}</p>
+      )}
+      {method === "cash" && pays && (
         <>
           <div className={styles.given}>
             <button
@@ -216,16 +367,29 @@ export function PaymentStep({ registerId, state, dispatch, onBack, onSold }: Pay
         >
           {t("pos.pay.back")}
         </button>
-        <button
-          type="button"
-          tabIndex={0}
-          className={styles.finalize}
-          data-touch="primary"
-          disabled={!canFinalize}
-          onClick={() => void finalize()}
-        >
-          {t("pos.pay.finalize")}
-        </button>
+        {method === "card" ? (
+          <button
+            type="button"
+            tabIndex={0}
+            className={styles.finalize}
+            data-touch="primary"
+            disabled={!cardUsable}
+            onClick={() => void startCard()}
+          >
+            {t("pos.pay.cardStart")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            tabIndex={0}
+            className={styles.finalize}
+            data-touch="primary"
+            disabled={!canFinalize}
+            onClick={() => void finalize()}
+          >
+            {t("pos.pay.finalize")}
+          </button>
+        )}
       </div>
       <NumberPad
         open={padOpen}

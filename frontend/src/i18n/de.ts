@@ -1327,6 +1327,56 @@ export const de = {
   "pos.pay.networkFailed":
     "Der Verkauf wurde nicht gespeichert. Bitte Verbindung prüfen und erneut versuchen.",
   "pos.pay.success": "Verkauf {number} über {amount} abgeschlossen.",
+  "pos.pay.card": "Karte",
+  "pos.pay.cardAmount": "Mit Karte: {amount}",
+  "pos.pay.cardStart": "Kartenzahlung starten",
+  "pos.pay.success.card": "Verkauf {number} über {amount} abgeschlossen (Karte).",
+  "pos.pay.success.cashAndCard": "Verkauf {number} über {amount} abgeschlossen (Bar + Karte).",
+  "pos.card.reason.offline": "Kartenterminal nicht erreichbar",
+  "pos.card.reason.lockInactive": "Menüsperre des Kartenterminals nicht aktiv",
+  "pos.card.reason.inactive": "Kartenterminal deaktiviert",
+  "pos.card.reason.busy": "Kartenterminal ist gerade beschäftigt",
+  "pos.card.reason.busyUnclear": "Kartenterminal blockiert: Ergebnis einer Kartenzahlung unklar",
+  "pos.card.progress.starting": "Betrag wird an das Terminal gesendet …",
+  "pos.card.progress.waitingForCard": "Bitte Karte an das Terminal halten oder einstecken.",
+  "pos.card.progress.waitingForPin": "Bitte PIN am Terminal eingeben.",
+  "pos.card.progress.waitingForSignature": "Bitte am Terminal unterschreiben.",
+  "pos.card.progress.processing": "Zahlung wird verarbeitet …",
+  "pos.card.progress.timingOut": "Die Zahlung dauert zu lange und wird abgebrochen …",
+  "pos.card.unclear":
+    "Das Ergebnis der Kartenzahlung ist noch unklar. Bitte die Anzeige am Terminal prüfen.",
+  "pos.card.unclear.polling": "Es wird weiter bei SumUp nachgefragt.",
+  "pos.card.terminal": "Terminal: {name}",
+  "pos.card.cashPart": "davon bar {cash} (Rückgeld {change})",
+  "pos.card.cashPart.noChange": "davon bar {cash}",
+  "pos.card.outcome.failed":
+    "Die Kartenzahlung wurde nicht durchgeführt. Bitte erneut versuchen oder eine andere Zahlungsart wählen.",
+  "pos.card.outcome.aborted": "Die Kartenzahlung wurde abgebrochen.",
+  "pos.card.outcome.timedOut":
+    "Die Kartenzahlung hat zu lange gedauert und wurde abgebrochen. Bitte erneut versuchen.",
+  "pos.card.outcome.resolvedFailed": "Die Kartenzahlung wurde als fehlgeschlagen markiert.",
+  "pos.card.refusal.terminalOffline":
+    "Das Kartenterminal ist nicht erreichbar. Bitte prüfen, ob es eingeschaltet und mit dem WLAN verbunden ist, oder bar kassieren.",
+  "pos.card.refusal.terminalBusy":
+    "Das Kartenterminal ist gerade mit einer anderen Zahlung beschäftigt. Bitte kurz warten und erneut versuchen.",
+  "pos.card.refusal.serviceUnavailable":
+    "Die Kartenzahlung ist gerade nicht möglich. Bitte bar kassieren oder später erneut versuchen.",
+  "pos.card.refusal.configuration":
+    "Die Kartenzahlung ist nicht richtig eingerichtet. Bitte einen Admin verständigen.",
+  "pos.card.refusal.abortNotPossible":
+    "Die Zahlung wird bereits verarbeitet und kann nicht mehr abgebrochen werden. Bitte das Ergebnis abwarten.",
+  "pos.card.abort": "Zahlung abbrechen",
+  "pos.card.aborting": "Abbruch wird angefordert …",
+  "pos.card.leave.title": "Kartenzahlung läuft",
+  "pos.card.leave.body":
+    "Bitte das Ergebnis der Kartenzahlung abwarten, bevor die Seite verlassen wird.",
+  "pos.card.leave.confirm": "Verstanden",
+  "pos.card.unknownArticle": "Artikel",
+  "pos.details.payment": "Zahlung",
+  "pos.details.payment.cash": "Bar",
+  "pos.details.payment.card": "Karte",
+  "pos.details.payment.terminal": "Terminal",
+  "pos.details.payment.receipt": "SumUp-Beleg",
   "pos.refusal.title": "Verkauf nicht möglich",
   "pos.refusal.other": "Der Verkauf konnte nicht gespeichert werden.",
   "pos.refusal.close": "Schließen",
