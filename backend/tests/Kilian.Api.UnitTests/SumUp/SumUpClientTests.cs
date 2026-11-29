@@ -377,6 +377,31 @@ public sealed class SumUpClientTests
         }
     }
 
+    [Fact]
+    public async Task SumUpCallLines_CarryOnlyOperationStatusCodeAndDuration_NeverTheFreeText()
+    {
+        var logger = new CapturingLogger();
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.UnprocessableEntity, """{"code":"READER_OFFLINE","message":"card blocked SECRET-REASON"}""");
+        handler.Reply(HttpStatusCode.OK, Fixture("status-online.json"));
+        var client = Client(handler, logger);
+
+        await client.GetCheckoutAsync(ReaderId, "chk_TEST0001", CancellationToken.None);
+        await client.GetStatusAsync(ReaderId, CancellationToken.None);
+
+        var calls = logger.Entries.Where(e => e.Message.StartsWith("SumUpCall ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, calls.Length);
+        Assert.All(calls, call => Assert.Matches(@"^SumUpCall \w+ \d+ \S+ \d+$", call.Message));
+        Assert.Equal(LogLevel.Warning, calls[0].Level);
+        Assert.Equal(LogLevel.Information, calls[1].Level);
+        Assert.All(logger.Entries.Where(e => e.Level >= LogLevel.Information), entry =>
+        {
+            Assert.DoesNotContain("SECRET-REASON", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("card blocked", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(ApiKey, entry.Message, StringComparison.Ordinal);
+        });
+    }
+
     private static CheckoutRequest Checkout() => new(4730, "KILIAN Kassa 1 #3f2c", "3f2c0000-0000-7000-8000-000000000001");
 
     private static string Fixture(string name) =>

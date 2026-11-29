@@ -12,6 +12,10 @@ info:
     `taxRate` nullable), `ProceedsAccountInput` (`taxRateId` optional), `StockMovement` (+ `registerTransaction:
     RegisterTransactionLink | null`), `MovementRefusal` (+ `notRevertable`), `MasterDataRefusal` (+ `usedByRegisters`,
     `hasRegisterTransactions`, `dayOpen`, `accountLocked`), `HistoryEntityType` (+ `register`), `LookupArticle` (+ `sellingPrice`, 005 and 006).
+    Feature 013 amendments (in this file, shapes as in 013): `Register` (+ `cardTerminal`), `RegisterInput` (+ `cardTerminalId`),
+    `RegisterTransaction` (+ `paymentMethod`), `RegisterTransactionDetails` (+ `cardAmount`, `card`, `paymentMethod` from
+    `PaymentMethod`), `DayFigures` (+ `cashTurnover`, `cardTurnover`, `cardCount`, `paymentMethods`, `cardPayments`;
+    `grossTurnover` = Σ totals), `HistoryEntityType` (+ `cardTerminal`, backend enum only: no contract enum exists).
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
     `LocationRef`, `ItemId`.

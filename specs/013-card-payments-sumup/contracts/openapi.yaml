@@ -368,8 +368,44 @@ components:
           schema: { $ref: "#/components/schemas/CardTerminalRefusal" }
   schemas:
     Permission:
-      description: 010/011 values plus `cardTerminals.view`, `cardTerminals.manage`, `cardTerminals.pin.view` (full enum in the implementing PR).
       type: string
+      description: 001–011 values plus the three of research R12 (feature 013).
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print
+        - sections.inventory.view
+        - inventory.view
+        - inventory.count
+        - inventory.manage
+        - sections.pos.view
+        - pos.sell
+        - registers.view
+        - registers.manage
+        - printers.view
+        - printers.queue.clear
+        - printers.manage
+        - cardTerminals.view
+        - cardTerminals.manage
+        - cardTerminals.pin.view
     PaymentMethod:
       type: string
       enum: [cash, card, cashAndCard]

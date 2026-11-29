@@ -11,7 +11,8 @@ namespace Kilian.Api.UnitTests.Printers;
 public sealed class PrinterAssertionTests : IDisposable
 {
     private static readonly Uri Audience = new("https://kilian.test/api/printer-connector");
-    private static readonly DateTimeOffset Now = new(2026, 11, 27, 10, 0, 0, TimeSpan.Zero);
+    // Taken from the real clock once per class: the test certificates (TestCertificates) are valid from the day they are created.
+    private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
     private readonly Guid _printerId = Guid.Parse("01930000-0000-7000-8000-000000000001");
     private readonly X509Certificate2 _certificate;
