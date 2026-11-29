@@ -23,6 +23,7 @@ public static partial class SaleEndpoints
     public static IEndpointRouteBuilder MapPos(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/pos/registers");
+        CardPaymentEndpoints.Map(group);
 
         group.MapPost("/{id:guid}/sales", RecordSale)
             .WithName("recordSale")

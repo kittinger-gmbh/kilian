@@ -170,6 +170,41 @@ public static class OpenApiExtensions
                     return "HistoryEntry";
                 }
 
+                if (type.Type == typeof(CardTerminals.CardTerminalResponse))
+                {
+                    return "CardTerminal";
+                }
+
+                if (type.Type == typeof(CardTerminals.CardTerminalDetailsResponse))
+                {
+                    return "CardTerminalDetails";
+                }
+
+                if (type.Type == typeof(CardTerminals.CardTerminalSummaryResponse))
+                {
+                    return "CardTerminalSummary";
+                }
+
+                if (type.Type == typeof(CardTerminals.MenuLockResponse))
+                {
+                    return "MenuLock";
+                }
+
+                if (type.Type == typeof(CardTerminals.CardTerminalPinResponse))
+                {
+                    return "CardTerminalPin";
+                }
+
+                if (type.Type == typeof(CardTerminals.CardTerminalInput))
+                {
+                    return "CardTerminalInput";
+                }
+
+                if (type.Type == typeof(CardTerminals.CardTerminalRefusalBody))
+                {
+                    return "CardTerminalRefusal";
+                }
+
                 return OpenApiOptions.CreateDefaultSchemaReferenceId(type);
             };
             options.AddDocumentTransformer((document, _, _) =>
@@ -713,6 +748,7 @@ public static class OpenApiExtensions
                 ShapeLabelSchemas(document);
                 ShapePosSchemas(document);
                 ShapePrinterSchemas(document);
+                ShapeCardTerminalSchemas(document);
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer(async (operation, context, cancellationToken) =>
@@ -1408,6 +1444,56 @@ public static class OpenApiExtensions
     /// assertion); the hand-read connector bodies get their contract's required properties and formats. The state report is read
     /// by hand: its document shows the wire fields (<c>status</c>, <c>message</c>, <c>queue</c>, <c>queueMore</c>) only.
     /// </summary>
+    /// <summary>
+    /// The card terminal enums and references of feature 013 (contract <c>CardTerminalStatus</c>, <c>CardTerminalRefusal</c>, <c>CardTerminalInput</c>):
+    /// the status of every terminal schema is the enum, the refusal codes are the contract's, and both pairing fields are required.
+    /// </summary>
+    private static void ShapeCardTerminalSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        schemas["CardTerminalStatus"] = EnumSchema(["online", "offline", "busy", "busyUnclear", "lockInactive", "inactive"]);
+        foreach (var name in new[] { "CardTerminalSummary", "CardTerminal", "CardTerminalDetails" })
+        {
+            if (schemas.TryGetValue(name, out var schema) && schema is OpenApiSchema shaped && shaped.Properties is { } properties && properties.ContainsKey("status"))
+            {
+                properties["status"] = new OpenApiSchemaReference("CardTerminalStatus", document);
+            }
+        }
+
+        if (schemas.TryGetValue("CardTerminalRefusal", out var refusal) && refusal is OpenApiSchema refusalSchema)
+        {
+            refusalSchema.Required = new HashSet<string> { "code" };
+            if (refusalSchema.Properties is { } refusalProperties && refusalProperties.ContainsKey("code"))
+            {
+                refusalProperties["code"] = EnumSchema(["pairingCodeInvalid", "terminalOffline", "serviceUnavailable", "configuration", "terminalAssigned", "cardPaymentRunning", "pinUnavailable"]);
+            }
+        }
+
+        if (schemas.TryGetValue("CardTerminalInput", out var input) && input is OpenApiSchema inputSchema)
+        {
+            inputSchema.Required = new HashSet<string> { "name", "pairingCode" };
+        }
+
+        // Nullable reference members are required by default in the generated document; the contract makes only the members below required.
+        SetRequired("MenuLock", "active");
+        SetRequired("CardTerminalDetails", "id", "name", "status", "isActive", "menuLock", "registers", "etag", "deviceModel", "created", "lastChanged");
+        foreach (var name in new[] { "Register", "RegisterDetails" })
+        {
+            if (schemas.TryGetValue(name, out var register) && register is OpenApiSchema registerSchema)
+            {
+                registerSchema.Required?.Remove("cardTerminal");
+            }
+        }
+
+        void SetRequired(string name, params string[] required)
+        {
+            if (schemas.TryGetValue(name, out var schema) && schema is OpenApiSchema shaped)
+            {
+                shaped.Required = new HashSet<string>(required);
+            }
+        }
+    }
+
     private static void ShapePrinterSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;

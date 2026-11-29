@@ -39,6 +39,9 @@ public static class SumUpExtensions
                 : provider.GetRequiredService<SumUpClient>();
         });
 
+        services.AddMemoryCache();
+        services.AddScoped<CardTerminalStatusService>();
+        services.AddScoped<MenuLockService>();
         services.AddOptions<CardTerminalsOptions>().BindConfiguration(CardTerminalsOptions.SectionName);
         services.AddSingleton<IPinStore>(provider =>
         {

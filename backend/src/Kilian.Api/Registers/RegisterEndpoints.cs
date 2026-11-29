@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kilian.Api.Auth;
+using Kilian.Api.CardTerminals;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
@@ -108,9 +109,17 @@ public static class RegisterEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ListRegisters(KilianDbContext db, ShopClock clock, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> ListRegisters(
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        CardTerminalStatusService statuses,
+        CancellationToken cancellationToken)
     {
         var registers = await db.Registers.AsNoTracking().OrderBy(r => r.Name).ToListAsync(cancellationToken);
+        var terminalIds = registers.Where(r => r.CardTerminalId is not null).Select(r => r.CardTerminalId!.Value).Distinct().ToList();
+        var terminals = await db.CardTerminals.AsNoTracking().Where(t => terminalIds.Contains(t.Id)).ToListAsync(cancellationToken);
+        var terminalStatus = await statuses.StatusesAsync(terminals, cancellationToken);
         var locations = await db.StockLocations.AsNoTracking().ToDictionaryAsync(l => l.Id, l => new LocationRef(l.Id, l.Name, l.IsActive), cancellationToken);
         var accounts = (await db.ProceedsAccounts.AsNoTracking().Where(a => a.AccountNumber >= 2000 && a.AccountNumber <= 2999).ToListAsync(cancellationToken))
             .ToDictionary(a => a.Id, ProceedsAccountRef.From);
@@ -124,6 +133,7 @@ public static class RegisterEndpoints
         {
             var state = states[register.Id];
             RegisterDay? openDay = state.OpenDayId is { } openId ? openDays.GetValueOrDefault(openId) : null;
+            var terminal = terminals.FirstOrDefault(t => t.Id == register.CardTerminalId);
             return RegisterResponse.From(
                 register,
                 locations[register.LocationId],
@@ -131,7 +141,8 @@ public static class RegisterEndpoints
                 state,
                 openDay,
                 todayDays.GetValueOrDefault(register.Id),
-                today);
+                today,
+                terminal is null ? null : CardTerminalResponses.Summary(terminal, terminalStatus[terminal.Id]));
         }));
     }
 
@@ -202,6 +213,7 @@ public static class RegisterEndpoints
 
             // The location is locked before it is checked, so a deactivation in parallel waits and then sees this register.
             var (location, account, conflicts) = await LockReferencesAsync(db, input.LocationId!.Value, input.AccountId!.Value, cancellationToken);
+            var terminal = await LockTerminalAsync(db, input.CardTerminalId, conflicts, cancellationToken);
             if (conflicts.Count == 0 && await db.Registers.AnyAsync(r => r.Name == name, cancellationToken))
             {
                 conflicts["name"] = ["nameTaken"];
@@ -212,10 +224,10 @@ public static class RegisterEndpoints
                 return new WriteOutcome(null, conflicts);
             }
 
-            var register = new Register { Name = name, LocationId = location!.Id, AccountId = account!.Id };
+            var register = new Register { Name = name, LocationId = location!.Id, AccountId = account!.Id, CardTerminalId = terminal?.Id };
             db.Registers.Add(register);
             db.RegisterStates.Add(new RegisterState { RegisterId = register.Id });
-            var snapshot = new RegisterSnapshot(name, location.Name, AccountLabel(account), true);
+            var snapshot = new RegisterSnapshot(name, location.Name, AccountLabel(account), true, terminal?.Name);
             db.HistoryEntries.Add(NewEntry(context, loggers, time, register.Id, HistoryEvent.Created, RegisterHistory.Created(snapshot)));
             try
             {
@@ -316,6 +328,12 @@ public static class RegisterEndpoints
                 AddAccountConflict(conflicts, account);
             }
 
+            // The terminal is checked only when the body changes it; an absent cardTerminalId keeps the current one.
+            var terminal = input.CardTerminalSent && input.CardTerminalId != register.CardTerminalId
+                ? await LockTerminalAsync(db, input.CardTerminalId, conflicts, cancellationToken)
+                : null;
+            var newTerminalId = input.CardTerminalSent ? input.CardTerminalId : register.CardTerminalId;
+
             if (conflicts.Count == 0 && name != register.Name && await db.Registers.AnyAsync(r => r.Id != id && r.Name == name, cancellationToken))
             {
                 conflicts["name"] = ["nameTaken"];
@@ -331,6 +349,7 @@ public static class RegisterEndpoints
                 Name = name,
                 LocationName = location?.Name ?? before.LocationName,
                 AccountLabel = account is null ? before.AccountLabel : AccountLabel(account),
+                CardTerminalName = newTerminalId is null ? null : terminal?.Name ?? before.CardTerminalName,
             };
             var changes = RegisterHistory.Changed(before, after);
             if (changes.Count == 0)
@@ -342,6 +361,7 @@ public static class RegisterEndpoints
             register.Name = name;
             register.LocationId = locationId;
             register.AccountId = accountId;
+            register.CardTerminalId = newTerminalId;
             db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
             try
             {
@@ -551,12 +571,39 @@ public static class RegisterEndpoints
 
     private static string AccountLabel(ProceedsAccount account) => RegisterSnapshot.AccountLabelOf(account.AccountNumber, account.Name);
 
+    /// <summary>
+    /// Locks the terminal of the register (inside the register's transaction) and checks it is active (feature 013). Returns <c>null</c>
+    /// without an id; a missing or inactive terminal adds the field error <c>notFound</c> or <c>inactive</c> to <paramref name="conflicts"/>.
+    /// </summary>
+    private static async Task<CardTerminal?> LockTerminalAsync(KilianDbContext db, Guid? terminalId, Dictionary<string, string[]> conflicts, CancellationToken cancellationToken)
+    {
+        if (terminalId is not { } id)
+        {
+            return null;
+        }
+
+        var terminal = await db.LockAsync<CardTerminal>(id, cancellationToken);
+        if (terminal is null)
+        {
+            conflicts["cardTerminalId"] = ["notFound"];
+        }
+        else if (!terminal.IsActive)
+        {
+            conflicts["cardTerminalId"] = ["inactive"];
+        }
+
+        return terminal;
+    }
+
     /// <summary>The tracked attributes of the register with the names of its location and account, read from the database.</summary>
     private static async Task<RegisterSnapshot> SnapshotAsync(KilianDbContext db, Register register, CancellationToken cancellationToken)
     {
         var locationName = await db.StockLocations.AsNoTracking().Where(l => l.Id == register.LocationId).Select(l => l.Name).SingleAsync(cancellationToken);
         var account = await db.ProceedsAccounts.AsNoTracking().SingleAsync(a => a.Id == register.AccountId, cancellationToken);
-        return new RegisterSnapshot(register.Name, locationName, AccountLabel(account), register.IsActive);
+        var terminalName = register.CardTerminalId is { } terminalId
+            ? await db.CardTerminals.AsNoTracking().Where(t => t.Id == terminalId).Select(t => t.Name).SingleAsync(cancellationToken)
+            : null;
+        return new RegisterSnapshot(register.Name, locationName, AccountLabel(account), register.IsActive, terminalName);
     }
 
     private static async Task<RegisterDetails> DetailsAsync(
@@ -579,7 +626,13 @@ public static class RegisterEndpoints
         var todayDay = await db.RegisterDays.AsNoTracking().FirstOrDefaultAsync(d => d.RegisterId == register.Id && d.Date == today, cancellationToken);
         var showActor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()).Permissions.Contains(Permissions.RegistersManage);
         var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Register, register.Id, showActor, cancellationToken);
-        var response = RegisterResponse.From(register, location, account, state, openDay, todayDay, today);
+        var terminal = register.CardTerminalId is { } terminalId
+            ? await db.CardTerminals.AsNoTracking().FirstOrDefaultAsync(t => t.Id == terminalId, cancellationToken)
+            : null;
+        var terminalSummary = terminal is null
+            ? null
+            : CardTerminalResponses.Summary(terminal, await context.RequestServices.GetRequiredService<CardTerminalStatusService>().StatusAsync(terminal, cancellationToken));
+        var response = RegisterResponse.From(register, location, account, state, openDay, todayDay, today, terminalSummary);
         return RegisterDetails.From(response, created, lastChanged, state.LastNumber > 0);
     }
 
@@ -625,7 +678,10 @@ public static class RegisterEndpoints
     private static IResult Refused(ILogger logger, HistoryEvent historyEvent, Dictionary<string, string[]> errors)
     {
         logger.LogInformation("Register {Event} refused, {Code}", historyEvent, string.Join(",", errors.Select(e => $"{e.Key}:{e.Value[0]}")));
-        return Results.ValidationProblem(errors, statusCode: StatusCodes.Status409Conflict);
+
+        // A terminal that is missing or inactive is a field error (400, data-model "Validation codes"); the other conflicts are 409.
+        var status = errors.Keys.All(key => key == "cardTerminalId") ? StatusCodes.Status400BadRequest : StatusCodes.Status409Conflict;
+        return Results.ValidationProblem(errors, statusCode: status);
     }
 
     private sealed record WriteOutcome(Register? Register, Dictionary<string, string[]>? Conflicts);

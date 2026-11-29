@@ -456,6 +456,9 @@ components:
         dayStatus: { $ref: "#/components/schemas/DayStatus" }
         openDayDate: { type: [string, "null"], format: date }
         openedAt: { type: [string, "null"], format: date-time }
+        cardTerminal:
+          description: The assigned card terminal (feature 013); null when none
+          oneOf: [{ $ref: "#/components/schemas/CardTerminalSummary" }, { type: "null" }]
     RegisterDetails:
       allOf:
         - { $ref: "#/components/schemas/Register" }
@@ -472,6 +475,7 @@ components:
         name: { type: string }
         locationId: { type: string, format: uuid }
         accountId: { type: string, format: uuid }
+        cardTerminalId: { type: [string, "null"], format: uuid, description: "Feature 013: an active terminal; null clears it; left out keeps the current one on update" }
     SaleLineInput:
       type: object
       required: [articleId, count, unitPrice]

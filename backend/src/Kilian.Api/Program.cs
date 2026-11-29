@@ -1,5 +1,6 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
@@ -75,6 +76,7 @@ app.MapMovementReasons();
 app.MapStockMovements();
 app.MapLabelPrinting();
 app.MapPrinters();
+app.MapCardTerminals();
 app.MapPrinterConnector();
 app.MapInventoryRuns();
 app.MapInventoryEntries();

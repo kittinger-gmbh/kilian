@@ -66,7 +66,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CardTerminalDetails" }
-        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "400": { $ref: "#/components/responses/CardTerminalValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/CardTerminalConflict" }
@@ -103,7 +103,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CardTerminalDetails" }
-        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "400": { $ref: "#/components/responses/CardTerminalValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
@@ -142,6 +142,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CardTerminalDetails" }
+        "400": { $ref: "#/components/responses/CardTerminalValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
@@ -355,6 +356,11 @@ paths:
         "409": { $ref: "#/components/responses/PosConflict" }
 components:
   responses:
+    CardTerminalValidationProblem:
+      description: Invalid input; nothing saved (field → codes)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
     CardTerminalConflict:
       description: Refused (data-model "Refusal codes")
       content:
@@ -367,6 +373,10 @@ components:
     PaymentMethod:
       type: string
       enum: [cash, card, cashAndCard]
+    HistoryEvent:
+      type: string
+      description: Redefined here (feature 013 adds the card terminal events; the values of 007 come first, append only).
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized, Closed, Reopened, Booked, MenuLockActivated, MenuLockFailed, PinViewed, PinRenewed]
     CardTerminalStatus:
       type: string
       description: Effective status (research R8); the UI shows it in text.

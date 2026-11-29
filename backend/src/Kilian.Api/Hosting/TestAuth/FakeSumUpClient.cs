@@ -33,6 +33,7 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
 
     private readonly object _gate = new();
     private readonly Dictionary<string, FakeReader> _readers = [];
+    private readonly Dictionary<string, string> _pairingFirmware = [];
     private readonly Dictionary<string, FakeCheckout> _checkouts = [];
     private readonly Dictionary<string, FakeTransaction> _transactions = [];
     private readonly List<FakeSumUpCall> _calls = [];
@@ -47,6 +48,24 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
             {
                 return _calls.ToArray();
             }
+        }
+    }
+
+    /// <summary>The passcode the menu lock of the reader was last set with (for the tests); <c>null</c> when none was set or the reader is unknown.</summary>
+    public string? ReaderPasscode(string readerId)
+    {
+        lock (_gate)
+        {
+            return _readers.TryGetValue(readerId, out var reader) ? reader.Passcode : null;
+        }
+    }
+
+    /// <summary>The firmware a reader gets when it is paired with <paramref name="pairingCode"/> (default <c>2.0.0</c>; <c>old</c> refuses the menu lock).</summary>
+    public void SetPairingFirmware(string pairingCode, string firmware)
+    {
+        lock (_gate)
+        {
+            _pairingFirmware[pairingCode] = firmware;
         }
     }
 
@@ -135,7 +154,13 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
             }
 
             var id = "rdr_fake_" + pairingCode;
-            _readers[id] = new FakeReader { Id = id, Name = name, PairingCode = pairingCode };
+            _readers[id] = new FakeReader
+            {
+                Id = id,
+                Name = name,
+                PairingCode = pairingCode,
+                Firmware = _pairingFirmware.TryGetValue(pairingCode, out var firmware) ? firmware : DefaultFirmware,
+            };
             return Task.FromResult(SumUpResult<SumUpReader>.Ok(new SumUpReader(id, "FAKE-" + pairingCode, "virtual-solo")));
         }
     }

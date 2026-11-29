@@ -41,7 +41,7 @@ internal sealed class CardTerminalApi(KilianFactory factory)
     public async Task<SeededTerminal> SeedTerminal(string name, bool lockActive = true, bool active = true)
     {
         var id = Guid.CreateVersion7();
-        var readerId = "rdr_test_" + id.ToString("N");
+        var readerId = "rdr_test_" + id.ToString("N")[..30];
         string? pinVersion = null;
         if (lockActive)
         {

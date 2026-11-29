@@ -1,3 +1,4 @@
+using Kilian.Api.CardTerminals;
 using Kilian.Api.History;
 using Kilian.Api.Pos;
 using Kilian.Api.ProceedsAccounts;
@@ -50,7 +51,8 @@ public sealed record RegisterResponse(
     string DayStatus,
     DateOnly? OpenDayDate,
     DateTimeOffset? OpenedAt,
-    string Etag)
+    string Etag,
+    CardTerminalSummaryResponse? CardTerminal)
 {
     /// <summary>
     /// <paramref name="openDay"/> is the day <see cref="RegisterState.OpenDayId"/> points at (or <c>null</c>); <paramref name="today"/> is
@@ -63,7 +65,8 @@ public sealed record RegisterResponse(
         RegisterState state,
         RegisterDay? openDay,
         RegisterDay? today,
-        DateOnly todayDate) =>
+        DateOnly todayDate,
+        CardTerminalSummaryResponse? cardTerminal = null) =>
         new(
             register.Id,
             register.Name,
@@ -74,7 +77,8 @@ public sealed record RegisterResponse(
             RegisterDayStatus.Of(openDay?.Date, today?.Status, todayDate),
             openDay?.Date,
             openDay?.OpenedAt,
-            Hosting.ETags.Format(register.RowVersion));
+            Hosting.ETags.Format(register.RowVersion),
+            cardTerminal);
 }
 
 /// <summary>
@@ -92,6 +96,7 @@ public sealed record RegisterDetails(
     DateOnly? OpenDayDate,
     DateTimeOffset? OpenedAt,
     string Etag,
+    CardTerminalSummaryResponse? CardTerminal,
     ChangeStamp Created,
     ChangeStamp LastChanged,
     bool HasTransactions)
@@ -108,6 +113,7 @@ public sealed record RegisterDetails(
             register.OpenDayDate,
             register.OpenedAt,
             register.Etag,
+            register.CardTerminal,
             created,
             lastChanged,
             hasTransactions);

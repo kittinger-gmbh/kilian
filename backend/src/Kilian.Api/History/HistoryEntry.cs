@@ -29,6 +29,10 @@ public enum HistoryEvent : byte
     Closed = 6,
     Reopened = 7,
     Booked = 8,
+    MenuLockActivated = 9,
+    MenuLockFailed = 10,
+    PinViewed = 11,
+    PinRenewed = 12,
 }
 
 /// <summary>
