@@ -197,6 +197,7 @@ public sealed class CardPaymentSettleTests : IDisposable
         var setup = await _api.SeedAsync();
         _api.Advance(TimeSpan.FromHours(13) + TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(7)); // 23:56 in Vienna
         var startDate = PosTestData.Today(_factory);
+        await PosTestData.SetOpenDayAsync(_factory, setup.RegisterId, await PosTestData.SeedDayAsync(_factory, setup.RegisterId, startDate));
         await _api.StartOkAsync(setup, 47.00m);
         _api.Advance(TimeSpan.FromMinutes(10));
         Assert.NotEqual(startDate, PosTestData.Today(_factory));

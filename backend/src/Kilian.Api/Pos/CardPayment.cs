@@ -90,8 +90,11 @@ public sealed class CardPayment
     /// <summary>The client's sale id (010 R6); unique; becomes the transaction id on success.</summary>
     public Guid SaleId { get; set; }
 
-    /// <summary>The business day open (or begun) at start; the sale is recorded on it.</summary>
-    public Guid DayId { get; set; }
+    /// <summary>
+    /// The business day that was open at start; the sale is recorded on it. <c>null</c> when none was open: a start never begins a day (a refused
+    /// payment would leave one behind), so the settled sale begins or uses today's day.
+    /// </summary>
+    public Guid? DayId { get; set; }
 
     /// <summary>JSON of the validated sale input plus the cash part and the amount given; at most 64 KB.</summary>
     public string SaleRequest { get; set; } = "";

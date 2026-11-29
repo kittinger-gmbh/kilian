@@ -41,6 +41,7 @@ public static class SumUpExtensions
         });
 
         services.AddOptions<CardPaymentsOptions>().BindConfiguration(CardPaymentsOptions.SectionName);
+        services.AddSingleton(provider => CardPaymentTiming.Resolve(provider.GetRequiredService<IOptions<CardPaymentsOptions>>().Value, testAuthEnabled));
         services.AddScoped<CardPaymentService>();
         services.AddSingleton<CardPaymentSweeper>();
         services.AddHostedService(provider => provider.GetRequiredService<CardPaymentSweeper>());

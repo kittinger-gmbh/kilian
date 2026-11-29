@@ -5,12 +5,14 @@ namespace Kilian.Api.Pos;
 
 /// <summary>
 /// Settles card payments whose screen is gone (research R4): every <see cref="CardPaymentsOptions.SweepIntervalSeconds"/> seconds it
-/// refreshes the active payments (not checked for 2 s) and resolves stale <c>starting</c> rows. With no active payment it calls nobody, SumUp
+/// refreshes the active payments (<c>unclear</c> ones every 30 s, the others every 2 s; this also moves them through the timeout) and resolves
+/// stale <c>starting</c> rows. With no active payment it calls nobody, SumUp
 /// included. A second replica doing the same is safe: lookups are claimed and every transition is a status-guarded update.
 /// </summary>
 public sealed class CardPaymentSweeper(
     IServiceScopeFactory scopes,
     IOptions<CardPaymentsOptions> options,
+    CardPaymentTiming timing,
     TimeProvider time,
     ILogger<CardPaymentSweeper> logger) : BackgroundService
 {
@@ -52,6 +54,11 @@ public sealed class CardPaymentSweeper(
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (timing.ConfiguredValueIgnored)
+        {
+            CardPaymentLog.TimeoutIgnored(logger, options.Value.TimeoutSeconds);
+        }
+
         var seconds = options.Value.SweepIntervalSeconds;
         if (seconds <= 0)
         {

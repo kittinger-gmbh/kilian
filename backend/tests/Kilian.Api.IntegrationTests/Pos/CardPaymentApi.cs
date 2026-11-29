@@ -108,6 +108,49 @@ internal sealed class CardPaymentApi
         return await client.GetAsync(Url(registerId));
     }
 
+    /// <summary><c>DELETE …/card-payment</c> ("Zahlung abbrechen") with the given <c>If-Match</c> (none when <c>null</c>).</summary>
+    public async Task<HttpResponseMessage> AbortAsync(Guid registerId, string? etag, Caller caller = Caller.User)
+    {
+        using var client = _factory.CreateClientAs(caller);
+        using var request = new HttpRequestMessage(HttpMethod.Delete, Url(registerId));
+        if (etag is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", etag);
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    /// <summary><c>POST …/card-payments/{id}/resolve</c> with the given <c>If-Match</c> (none when <c>null</c>).</summary>
+    public async Task<HttpResponseMessage> ResolveAsync(Guid registerId, Guid paymentId, string? etag, Caller caller = Caller.Admin)
+    {
+        using var client = _factory.CreateClientAs(caller);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/pos/registers/{registerId}/card-payments/{paymentId}/resolve");
+        if (etag is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", etag);
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>
+    /// Brings a payment of 0,99 € (the fake keeps it pending) to <c>unclear</c> through the API: the reader goes offline (terminate fails,
+    /// the checkout stays pending), 60 s pass (<c>timingOut</c>), 20 s more (<c>unclear</c>). Returns the payment id and the ETags seen on the way.
+    /// </summary>
+    public async Task<(Guid PaymentId, string TimingOutETag, string UnclearETag)> MakeUnclearAsync(Setup setup)
+    {
+        var started = await StartOkAsync(setup, 0.99m);
+        Fake.UpdateReader(setup.ReaderId, "OFFLINE", null, null);
+        Advance(TimeSpan.FromSeconds(60));
+        var (timingOut, timingOutETag) = await PollAsync(setup.RegisterId);
+        Assert.Equal("timingOut", timingOut.GetProperty("status").GetString());
+        Advance(TimeSpan.FromSeconds(20));
+        var (unclear, unclearETag) = await PollAsync(setup.RegisterId);
+        Assert.Equal("unclear", unclear.GetProperty("status").GetString());
+        return (started.GetProperty("id").GetGuid(), timingOutETag!, unclearETag!);
+    }
+
     public static async Task<JsonElement> ReadAsync(HttpResponseMessage response)
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

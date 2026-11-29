@@ -23,6 +23,21 @@ internal static partial class CardPaymentLog
     [LoggerMessage(EventId = 25, Level = LogLevel.Debug, Message = "CardPaymentDeclined {CardPaymentId} {Reason}")]
     public static partial void Declined(ILogger logger, Guid cardPaymentId, string? reason);
 
+    [LoggerMessage(EventId = 27, Level = LogLevel.Warning, Message = "CardPaymentTimingOut {CardPaymentId} {RegisterId} {TerminalId}")]
+    public static partial void TimingOut(ILogger logger, Guid cardPaymentId, Guid registerId, Guid? terminalId);
+
+    [LoggerMessage(EventId = 28, Level = LogLevel.Warning, Message = "CardPaymentUnclear {CardPaymentId} {RegisterId} {TerminalId} {Amount}")]
+    public static partial void Unclear(ILogger logger, Guid cardPaymentId, Guid registerId, Guid? terminalId, decimal amount);
+
+    [LoggerMessage(EventId = 29, Level = LogLevel.Information, Message = "CardPaymentAbortRequested {CardPaymentId} {RegisterId}")]
+    public static partial void AbortRequested(ILogger logger, Guid cardPaymentId, Guid registerId);
+
+    [LoggerMessage(EventId = 30, Level = LogLevel.Warning, Message = "CardPaymentResolvedFailed {CardPaymentId} {RegisterId} {ResolvedById}")]
+    public static partial void ResolvedFailed(ILogger logger, Guid cardPaymentId, Guid registerId, Guid resolvedById);
+
+    [LoggerMessage(EventId = 31, Level = LogLevel.Warning, Message = "CardPaymentTimeoutSecondsIgnored {ConfiguredSeconds}: the timeout is fixed at 60 s outside test auth")]
+    public static partial void TimeoutIgnored(ILogger logger, int? configuredSeconds);
+
     [LoggerMessage(EventId = 26, Level = LogLevel.Error, Message = "CardPaymentSweepFailed {CardPaymentId}")]
     public static partial void SweepFailed(ILogger logger, Exception exception, Guid cardPaymentId);
 }

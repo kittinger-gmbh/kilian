@@ -21,6 +21,7 @@ internal sealed class CardPaymentService(
     ISumUpClient sumUp,
     ShopClock clock,
     TimeProvider time,
+    CardPaymentTiming timing,
     ILogger<CardPaymentService> logger)
 {
     /// <summary>The minimum time between two SumUp lookups of one payment (research R4).</summary>
@@ -32,8 +33,11 @@ internal sealed class CardPaymentService(
     /// <summary>How long after its end a payment is still returned by <c>getCurrentCardPayment</c>.</summary>
     public static readonly TimeSpan RecentFor = TimeSpan.FromMinutes(10);
 
-    /// <summary>The nominal time a payment may take before KILIAN gives up (research R10).</summary>
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+    /// <summary>The minimum time between two SumUp lookups of an <c>unclear</c> payment (research R10).</summary>
+    public static readonly TimeSpan UnclearInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long after the deadline KILIAN waits for SumUp's final status before the payment is <c>unclear</c> (research R10).</summary>
+    public static readonly TimeSpan TimingOutWindow = TimeSpan.FromSeconds(20);
 
     private const string RegisterIndex = "UX_CardPayments_ActivePerRegister";
     private const string TerminalIndex = "UX_CardPayments_ActivePerTerminal";
@@ -141,7 +145,7 @@ internal sealed class CardPaymentService(
             Amount = check.Total - cashPart,
             Status = CardPaymentStatus.Starting,
             StartedAt = now,
-            Deadline = now + Timeout,
+            Deadline = now + timing.Timeout,
             StartedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
             StartedByName = actor.DisplayName,
         };
@@ -168,8 +172,9 @@ internal sealed class CardPaymentService(
                     return;
                 }
 
-                var day = await RegisterLedger.BeginDayAsync(db, locked.State, now, clock, cancellationToken);
-                if (day.Refusal is { } dayRefusal)
+                // The day rules are applied, but no day is begun: a refused payment must leave nothing behind (the sale begins today's day when it settles).
+                var (dayId, dayRefusal) = await RegisterLedger.PeekDayAsync(db, locked.State, now, clock, cancellationToken);
+                if (dayRefusal is not null)
                 {
                     refusal = dayRefusal;
                     return;
@@ -187,7 +192,7 @@ internal sealed class CardPaymentService(
                     return;
                 }
 
-                payment.DayId = day.Day!.Id;
+                payment.DayId = dayId;
                 db.CardPayments.Add(payment);
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
@@ -288,24 +293,35 @@ internal sealed class CardPaymentService(
 
         var now = time.GetUtcNow();
         var due = now - CheckInterval;
+        var dueUnclear = now - UnclearInterval;
         var claimed = await db.CardPayments
-            .Where(p => p.Id == payment.Id && Active.Contains(p.Status) && (p.LastCheckedAt == null || p.LastCheckedAt <= due))
+            .Where(p => p.Id == payment.Id && Active.Contains(p.Status) && (p.LastCheckedAt == null
+                || (p.Status != CardPaymentStatus.Unclear && p.LastCheckedAt <= due)
+                || (p.Status == CardPaymentStatus.Unclear && p.LastCheckedAt <= dueUnclear)))
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.LastCheckedAt, now), cancellationToken);
         if (claimed == 0)
         {
             return await ReloadAsync(payment.Id, cancellationToken) ?? payment;
         }
 
-        var readerId = await db.CardTerminals.AsNoTracking().Where(t => t.Id == payment.TerminalId).Select(t => t.ReaderId).FirstOrDefaultAsync(cancellationToken);
-        if (readerId is null)
+        // The caller's copy may be seconds old: decide on what is stored now (status, abort request).
+        if (await ReloadAsync(payment.Id, cancellationToken) is not { } current || !CardPaymentStateMachine.IsActive(current.Status))
         {
             return await ReloadAsync(payment.Id, cancellationToken) ?? payment;
         }
 
-        var checkout = await sumUp.GetCheckoutAsync(readerId, payment.CheckoutId, cancellationToken);
+        payment = current;
+        var readerId = await db.CardTerminals.AsNoTracking().Where(t => t.Id == payment.TerminalId).Select(t => t.ReaderId).FirstOrDefaultAsync(cancellationToken);
+        if (readerId is null)
+        {
+            return payment;
+        }
+
+        var checkout = await sumUp.GetCheckoutAsync(readerId, payment.CheckoutId!, cancellationToken);
         if (!checkout.IsSuccess)
         {
             CardPaymentLog.LookupFailed(logger, payment.Id, nameof(SumUpOperation.GetCheckout), checkout.Failure!.Code);
+            await ApplyClockAsync(payment, readerId, now, cancellationToken);
             return await ReloadAsync(payment.Id, cancellationToken) ?? payment;
         }
 
@@ -323,10 +339,184 @@ internal sealed class CardPaymentService(
                 break;
             default:
                 await StoreProgressAsync(payment, readerId, cancellationToken);
+                await ApplyClockAsync(payment, readerId, now, cancellationToken);
                 break;
         }
 
         return await ReloadAsync(payment.Id, cancellationToken) ?? payment;
+    }
+
+    /// <summary>
+    /// The time-driven transitions (research R10), applied when SumUp has no final status: a <c>running</c> payment past its deadline becomes
+    /// <c>timingOut</c> and the terminal is told to terminate (an error is ignored); a <c>timingOut</c> payment whose 20 s window elapsed becomes
+    /// <c>unclear</c>. One step per call, so the lookup after the terminate still gets its chance to find the final status.
+    /// </summary>
+    private async Task ApplyClockAsync(CardPayment payment, string readerId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (payment.Status == CardPaymentStatus.Running && now >= payment.Deadline)
+        {
+            var next = CardPaymentStateMachine.Next(payment.Status, CardPaymentEvent.DeadlinePassed, payment.AbortRequestedAt is not null);
+            var moved = await db.CardPayments
+                .Where(p => p.Id == payment.Id && p.Status == CardPaymentStatus.Running)
+                .ExecuteUpdateAsync(set => set.SetProperty(p => p.Status, next), cancellationToken);
+            if (moved > 0)
+            {
+                CardPaymentLog.TimingOut(logger, payment.Id, payment.RegisterId, payment.TerminalId);
+                var terminated = await sumUp.TerminateAsync(readerId, cancellationToken);
+                if (!terminated.IsSuccess)
+                {
+                    CardPaymentLog.LookupFailed(logger, payment.Id, nameof(SumUpOperation.Terminate), terminated.Failure!.Code);
+                }
+            }
+        }
+        else if (payment.Status == CardPaymentStatus.TimingOut && now >= payment.Deadline + TimingOutWindow)
+        {
+            var next = CardPaymentStateMachine.Next(payment.Status, CardPaymentEvent.WindowElapsed, payment.AbortRequestedAt is not null);
+            var moved = await db.CardPayments
+                .Where(p => p.Id == payment.Id && p.Status == CardPaymentStatus.TimingOut)
+                .ExecuteUpdateAsync(set => set.SetProperty(p => p.Status, next).SetProperty(p => p.Progress, (CardPaymentProgress?)null), cancellationToken);
+            if (moved > 0)
+            {
+                CardPaymentLog.Unclear(logger, payment.Id, payment.RegisterId, payment.TerminalId, payment.Amount);
+            }
+        }
+    }
+
+    /// <summary>The register's active payment as stored, without asking SumUp; <c>null</c> when there is none.</summary>
+    public Task<CardPayment?> ActiveAsync(Guid registerId, CancellationToken cancellationToken) =>
+        db.CardPayments.AsNoTracking()
+            .Where(p => p.RegisterId == registerId && Active.Contains(p.Status))
+            .OrderByDescending(p => p.StartedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// "Zahlung abbrechen" (FR-027): only a <c>running</c> or <c>timingOut</c> payment whose terminal is still waiting for card, PIN or signature can
+    /// be aborted (<c>abortNotPossible</c> otherwise, nothing is sent). The abort request is a status-guarded update, then the terminal is told to
+    /// terminate; the status stays until SumUp confirms, and a <c>successful</c> from SumUp still wins. A payment that ended meanwhile is
+    /// <c>noCardPayment</c>.
+    /// </summary>
+    public async Task<CardStartOutcome> AbortAsync(CardPayment payment, CancellationToken cancellationToken)
+    {
+        var notPossible = new CardStartOutcome(PosRefusal.Of(PosRefusal.AbortNotPossible), null, false);
+        if (payment.Status is not (CardPaymentStatus.Running or CardPaymentStatus.TimingOut) || payment.CheckoutId is null || payment.TerminalId is null)
+        {
+            return notPossible;
+        }
+
+        var readerId = await db.CardTerminals.AsNoTracking().Where(t => t.Id == payment.TerminalId).Select(t => t.ReaderId).FirstOrDefaultAsync(cancellationToken);
+        if (readerId is null)
+        {
+            return notPossible;
+        }
+
+        // The state the screen last saw can be a second old: ask the reader. If it cannot be asked, the stored progress decides.
+        var reader = await sumUp.GetStatusAsync(readerId, cancellationToken);
+        var progress = reader.IsSuccess ? ProgressOf(reader.Value!.State) : payment.Progress;
+        if (reader.IsSuccess)
+        {
+            await StoreProgressAsync(payment, progress!.Value, cancellationToken);
+        }
+
+        if (progress == CardPaymentProgress.Processing)
+        {
+            return notPossible;
+        }
+
+        var now = time.GetUtcNow();
+        var requested = await db.CardPayments
+            .Where(p => p.Id == payment.Id && (p.Status == CardPaymentStatus.Running || p.Status == CardPaymentStatus.TimingOut) && p.AbortRequestedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.AbortRequestedAt, (DateTimeOffset?)now), cancellationToken);
+        var current = await ReloadAsync(payment.Id, cancellationToken);
+        if (current is null || !CardPaymentStateMachine.IsActive(current.Status))
+        {
+            return new CardStartOutcome(PosRefusal.Of(PosRefusal.NoCardPayment), null, false);
+        }
+
+        if (requested > 0)
+        {
+            CardPaymentLog.AbortRequested(logger, payment.Id, payment.RegisterId);
+        }
+
+        var terminated = await sumUp.TerminateAsync(readerId, cancellationToken);
+        if (!terminated.IsSuccess)
+        {
+            CardPaymentLog.LookupFailed(logger, payment.Id, nameof(SumUpOperation.Terminate), terminated.Failure!.Code);
+        }
+
+        return new CardStartOutcome(null, current, false);
+    }
+
+    /// <summary>True when an Admin may resolve the payment: <c>unclear</c> and started at least 5 minutes ago.</summary>
+    public bool CanResolve(CardPayment payment) =>
+        payment.Status == CardPaymentStatus.Unclear && time.GetUtcNow() - payment.StartedAt >= CardPaymentResponse.ResolvableAfter;
+
+    /// <summary>
+    /// An Admin resolves an <c>unclear</c> payment (FR-020): SumUp is asked once more first. <c>successful</c> settles it and records the sale;
+    /// otherwise the status-guarded update ends it <c>resolvedFailed</c> with the resolver and the time. SumUp not answering is
+    /// <c>serviceUnavailable</c> (an Admin must not resolve blind); a payment that is no longer unclear is <c>notUnclear</c> (or returned as it
+    /// is when it was settled meanwhile).
+    /// </summary>
+    public async Task<CardStartOutcome> ResolveAsync(CardPayment payment, CurrentUser actor, CancellationToken cancellationToken)
+    {
+        var unavailable = new CardStartOutcome(PosRefusal.Of(PosRefusal.ServiceUnavailable), null, false);
+        var readerId = payment.TerminalId is null || payment.CheckoutId is null
+            ? null
+            : await db.CardTerminals.AsNoTracking().Where(t => t.Id == payment.TerminalId).Select(t => t.ReaderId).FirstOrDefaultAsync(cancellationToken);
+        if (readerId is null)
+        {
+            return unavailable;
+        }
+
+        var checkout = await sumUp.GetCheckoutAsync(readerId, payment.CheckoutId!, cancellationToken);
+        if (!checkout.IsSuccess)
+        {
+            CardPaymentLog.LookupFailed(logger, payment.Id, nameof(SumUpOperation.GetCheckout), checkout.Failure!.Code);
+            return unavailable;
+        }
+
+        var state = checkout.Value!;
+        if (state.Status == SumUpCheckoutStatus.Successful)
+        {
+            await SettleAsync(payment, state, cancellationToken);
+            var settled = await ReloadAsync(payment.Id, cancellationToken);
+            if (settled?.Status == CardPaymentStatus.Succeeded)
+            {
+                return new CardStartOutcome(null, settled, false);
+            }
+
+            // Successful but not recorded: only an amount that differs from the request may be resolved by hand; a transaction SumUp does not
+            // name yet is retried.
+            if (state.TotalAmount is not { } reported || reported == payment.Amount)
+            {
+                return unavailable;
+            }
+        }
+
+        var now = time.GetUtcNow();
+        var resolver = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty;
+        var changed = await db.CardPayments
+            .Where(p => p.Id == payment.Id && p.Status == CardPaymentStatus.Unclear)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(p => p.Status, CardPaymentStatus.ResolvedFailed)
+                    .SetProperty(p => p.Progress, (CardPaymentProgress?)null)
+                    .SetProperty(p => p.FailureCode, "resolvedFailed")
+                    .SetProperty(p => p.ResolvedById, (Guid?)resolver)
+                    .SetProperty(p => p.ResolvedByName, actor.DisplayName)
+                    .SetProperty(p => p.ResolvedAt, (DateTimeOffset?)now)
+                    .SetProperty(p => p.EndedAt, (DateTimeOffset?)now),
+                cancellationToken);
+        var current = await ReloadAsync(payment.Id, cancellationToken);
+        if (changed > 0)
+        {
+            CardPaymentLog.ResolvedFailed(logger, payment.Id, payment.RegisterId, resolver);
+            CardPaymentLog.Settled(logger, payment.Id, payment.RegisterId, payment.TerminalId, payment.Amount, CardPaymentResponse.StatusName(CardPaymentStatus.ResolvedFailed), (long)(now - payment.StartedAt).TotalMilliseconds);
+            return new CardStartOutcome(null, current, false);
+        }
+
+        return current?.Status == CardPaymentStatus.Succeeded
+            ? new CardStartOutcome(null, current, false)
+            : new CardStartOutcome(PosRefusal.Of(PosRefusal.NotUnclear), null, false);
     }
 
     /// <summary>
@@ -379,11 +569,13 @@ internal sealed class CardPaymentService(
             return;
         }
 
-        var progress = ProgressOf(status.Value!.State);
-        await db.CardPayments
+        await StoreProgressAsync(payment, ProgressOf(status.Value!.State), cancellationToken);
+    }
+
+    private Task<int> StoreProgressAsync(CardPayment payment, CardPaymentProgress progress, CancellationToken cancellationToken) =>
+        db.CardPayments
             .Where(p => p.Id == payment.Id && p.Status == CardPaymentStatus.Running)
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.Progress, (CardPaymentProgress?)progress), cancellationToken);
-    }
 
     /// <summary>The reader state mapped to a progress (contracts/sumup.md): anything else while a checkout runs is <c>processing</c>.</summary>
     internal static CardPaymentProgress ProgressOf(string? state) => state?.ToUpperInvariant() switch

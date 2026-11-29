@@ -45,7 +45,7 @@ One attempt to charge an amount for one pending sale (FR-031). Not a register tr
 | `TerminalId` | `uniqueidentifier` NULL FK (`SET NULL`) | |
 | `TerminalName` | `nvarchar(60)` | copied at start |
 | `SaleId` | `uniqueidentifier` | the client's sale id (010 R6); unique; becomes `RegisterTransactions.Id` on success |
-| `DayId` | `uniqueidentifier` FK → `RegisterDays` | the business day open (or begun) at start; the sale is recorded on it (R5) |
+| `DayId` | `uniqueidentifier` NULL, FK → `RegisterDays` | the business day that was open at start; the sale is recorded on it (R5). `null` when none was open: a start never begins a day (a refused payment would leave a day without sales that demands a closing); the settled sale then begins or uses today's day |
 | `SaleRequest` | `nvarchar(max)` | JSON of the validated `SaleInput` (lines, discount) plus `cashPart`, `given`; ≤ 64 KB |
 | `Total` | `decimal(9,2)` | server-computed sale total; > 0 |
 | `CashPart` | `decimal(9,2)` | 0 ≤ `CashPart` < `Total` |

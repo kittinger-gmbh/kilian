@@ -92,6 +92,30 @@ internal sealed record CardPaymentRequest(SaleInput Sale, decimal CashPart, deci
 /// <summary>The computed ETag of a card payment (research R9): from <c>Id</c>, <c>Status</c> and <c>AbortRequestedAt</c>, not from the polling fields.</summary>
 public static class CardPaymentEtag
 {
+    /// <summary>
+    /// The refusal for a request whose <c>If-Match</c> is missing or <c>*</c> (428) or does not name the payment's current ETag (412);
+    /// <c>null</c> when the request may proceed. A comma-separated list matches when it holds the current ETag; weak or strong spelling both count.
+    /// </summary>
+    public static IResult? Check(HttpRequest request, CardPayment payment)
+    {
+        var header = request.Headers.IfMatch.ToString();
+        if (string.IsNullOrWhiteSpace(header) || header.Trim() == "*")
+        {
+            return Results.Problem(statusCode: StatusCodes.Status428PreconditionRequired);
+        }
+
+        var current = Of(payment)[2..];
+        foreach (var token in header.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if ((token.StartsWith("W/", StringComparison.Ordinal) ? token[2..] : token) == current)
+            {
+                return null;
+            }
+        }
+
+        return Hosting.Preconditions.PreconditionFailed();
+    }
+
     /// <summary>The weak ETag <c>W/"…"</c> of the payment.</summary>
     public static string Of(CardPayment payment)
     {

@@ -716,7 +716,7 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<string>("ClientTransactionId")
                         .HasColumnType("varchar(64)");
 
-                    b.Property<Guid>("DayId")
+                    b.Property<Guid?>("DayId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("Deadline")
@@ -1897,8 +1897,7 @@ namespace Kilian.Api.Data.Migrations
                     b.HasOne("Kilian.Api.Pos.RegisterDay", null)
                         .WithMany()
                         .HasForeignKey("DayId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Kilian.Api.Registers.Register", null)
                         .WithMany()

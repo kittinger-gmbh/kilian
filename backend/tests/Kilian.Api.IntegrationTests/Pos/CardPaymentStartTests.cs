@@ -63,9 +63,9 @@ public sealed class CardPaymentStartTests : IDisposable
 
         Assert.Equal(0, await _api.TransactionRows(setup.RegisterId));
         Assert.Equal((0m, 0, 0m), await PosTestData.StateAsync(_factory, setup.RegisterId));
-        var openDay = await _api.Scalar<Guid>("SELECT OpenDayId FROM RegisterStates WHERE RegisterId = @r", ("@r", setup.RegisterId));
-        Assert.Equal(openDay, await _api.Scalar<Guid>("SELECT DayId FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
-        Assert.Equal(1, await _api.Scalar<int>("SELECT COUNT(*) FROM RegisterDays WHERE RegisterId = @r", ("@r", setup.RegisterId)));
+        // No business day is begun by a start (it would stay behind when SumUp refuses); the sale gets today's day when it settles.
+        Assert.Equal(DBNull.Value, await _api.Scalar<object>("SELECT DayId FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
+        Assert.Equal(0, await _api.Scalar<int>("SELECT COUNT(*) FROM RegisterDays WHERE RegisterId = @r", ("@r", setup.RegisterId)));
         Assert.Equal("cb", await _api.Scalar<string>("SELECT CASE WHEN CheckoutId IS NOT NULL AND ClientTransactionId IS NOT NULL THEN 'cb' ELSE 'x' END FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
     }
 

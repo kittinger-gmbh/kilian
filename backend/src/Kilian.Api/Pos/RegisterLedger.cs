@@ -50,23 +50,11 @@ internal static class RegisterLedger
         ShopClock clock,
         CancellationToken cancellationToken)
     {
-        DateOnly? openDate = null;
-        if (state.OpenDayId is { } openId)
-        {
-            openDate = await db.RegisterDays.AsNoTracking().Where(d => d.Id == openId).Select(d => (DateOnly?)d.Date).FirstOrDefaultAsync(cancellationToken);
-        }
-
-        var today = clock.Today(now);
-        var todayDay = await db.RegisterDays.Where(d => d.RegisterId == state.RegisterId && d.Date == today).FirstOrDefaultAsync(cancellationToken);
-        var decision = DayRules.Decide(new DayState(openDate, todayDay?.Status), today);
+        var (decision, todayDay, today) = await DecideAsync(db, state, now, clock, cancellationToken);
         switch (decision.Action)
         {
-            case DayAction.Refuse when decision.Refusal == DayRefusal.DayNotClosed:
-                return new DayOutcome(null, PosRefusal.Of(
-                    PosRefusal.DayNotClosed,
-                    new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }));
             case DayAction.Refuse:
-                return new DayOutcome(null, PosRefusal.Of(PosRefusal.DayClosed));
+                return new DayOutcome(null, Refusal(decision));
             case DayAction.CreateDay:
                 var created = new RegisterDay { RegisterId = state.RegisterId, Date = today, OpenedAt = now, OpeningBalance = state.Balance };
                 db.RegisterDays.Add(created);
@@ -77,6 +65,47 @@ internal static class RegisterLedger
                 return new DayOutcome(todayDay, null);
         }
     }
+
+    /// <summary>
+    /// The read-only half of <see cref="BeginDayAsync"/>: the same day rules, but no day is created and the state is not touched. The
+    /// outcome carries the id of the day the transaction would use, or <c>null</c> when it would begin today's day (a card payment start,
+    /// feature 013: it must not leave a day behind when SumUp refuses).
+    /// </summary>
+    public static async Task<(Guid? DayId, IResult? Refusal)> PeekDayAsync(
+        KilianDbContext db,
+        RegisterState state,
+        DateTimeOffset now,
+        ShopClock clock,
+        CancellationToken cancellationToken)
+    {
+        var (decision, todayDay, _) = await DecideAsync(db, state, now, clock, cancellationToken);
+        return decision.Action == DayAction.Refuse ? (null, Refusal(decision)) : (todayDay?.Id, null);
+    }
+
+    private static async Task<(DayDecision Decision, RegisterDay? TodayDay, DateOnly Today)> DecideAsync(
+        KilianDbContext db,
+        RegisterState state,
+        DateTimeOffset now,
+        ShopClock clock,
+        CancellationToken cancellationToken)
+    {
+        DateOnly? openDate = null;
+        if (state.OpenDayId is { } openId)
+        {
+            openDate = await db.RegisterDays.AsNoTracking().Where(d => d.Id == openId).Select(d => (DateOnly?)d.Date).FirstOrDefaultAsync(cancellationToken);
+        }
+
+        var today = clock.Today(now);
+        var todayDay = await db.RegisterDays.Where(d => d.RegisterId == state.RegisterId && d.Date == today).FirstOrDefaultAsync(cancellationToken);
+        return (DayRules.Decide(new DayState(openDate, todayDay?.Status), today), todayDay, today);
+    }
+
+    private static IResult Refusal(DayDecision decision) =>
+        decision.Refusal == DayRefusal.DayNotClosed
+            ? PosRefusal.Of(
+                PosRefusal.DayNotClosed,
+                new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })
+            : PosRefusal.Of(PosRefusal.DayClosed);
 
     /// <summary>
     /// Takes the next number: <c>LastNumber + 1</c>, balance plus <paramref name="cashEffect"/> (<c>insufficientCash</c> with the current balance

@@ -44,6 +44,32 @@ public static class CardPaymentEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(Permissions.PosSell);
 
+        group.MapDelete("/{id:guid}/card-payment", AbortCardPayment)
+            .WithName("abortCardPayment")
+            .WithSummary("Ask the terminal to abort the active payment (\"Zahlung abbrechen\"); the payment ends when SumUp confirms")
+            .Produces<CardPaymentResponse>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.PosSell);
+
+        group.MapPost("/{id:guid}/card-payments/{cardPaymentId:guid}/resolve", ResolveCardPayment)
+            .WithName("resolveCardPayment")
+            .WithSummary("Admin marks an unclear payment as failed after checking SumUp (a successful one is recorded instead)")
+            .Produces<CardPaymentResponse>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.CardTerminalsManage);
+
         group.MapGet("/{id:guid}/card-terminal", GetRegisterCardTerminal)
             .WithName("getRegisterCardTerminal")
             .WithSummary("The register's terminal summary for the payment screen (polled every 10 s); terminal null when none is assigned")
@@ -147,6 +173,87 @@ public static class CardPaymentEndpoints
 
         context.Response.Headers.ETag = CardPaymentEtag.Of(payment);
         return Results.Ok(await CardPaymentResponse.BuildAsync(db, payment, time.GetUtcNow(), cancellationToken));
+    }
+
+    private static async Task<IResult> AbortCardPayment(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        CardPaymentService service,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        if (!await db.Registers.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken))
+        {
+            return Preconditions.NotFound();
+        }
+
+        if (await service.ActiveAsync(id, cancellationToken) is not { } payment)
+        {
+            return PosRefusal.Of(PosRefusal.NoCardPayment);
+        }
+
+        if (CardPaymentEtag.Check(context.Request, payment) is { } precondition)
+        {
+            return precondition;
+        }
+
+        var outcome = await service.AbortAsync(payment, cancellationToken);
+        if (outcome.Refusal is { } refusal)
+        {
+            if (PosRefusal.CodeOf(refusal) is { } code)
+            {
+                PosLog.Refused(loggers.CreateLogger(SaleLoggerName), id, code);
+            }
+
+            return refusal;
+        }
+
+        context.Response.Headers.ETag = CardPaymentEtag.Of(outcome.Payment!);
+        return Results.Accepted(null, await CardPaymentResponse.BuildAsync(db, outcome.Payment!, time.GetUtcNow(), cancellationToken));
+    }
+
+    private static async Task<IResult> ResolveCardPayment(
+        Guid id,
+        Guid cardPaymentId,
+        HttpContext context,
+        KilianDbContext db,
+        CardPaymentService service,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        var payment = await db.CardPayments.AsNoTracking().FirstOrDefaultAsync(p => p.Id == cardPaymentId && p.RegisterId == id, cancellationToken);
+        if (payment is null)
+        {
+            return Preconditions.NotFound();
+        }
+
+        if (!service.CanResolve(payment))
+        {
+            return PosRefusal.Of(PosRefusal.NotUnclear);
+        }
+
+        if (CardPaymentEtag.Check(context.Request, payment) is { } precondition)
+        {
+            return precondition;
+        }
+
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var outcome = await service.ResolveAsync(payment, actor, cancellationToken);
+        if (outcome.Refusal is { } refusal)
+        {
+            if (PosRefusal.CodeOf(refusal) is { } code)
+            {
+                PosLog.Refused(loggers.CreateLogger(SaleLoggerName), id, code);
+            }
+
+            return refusal;
+        }
+
+        context.Response.Headers.ETag = CardPaymentEtag.Of(outcome.Payment!);
+        return Results.Ok(await CardPaymentResponse.BuildAsync(db, outcome.Payment!, time.GetUtcNow(), cancellationToken));
     }
 
     private static void Merge(Dictionary<string, string[]> errors, IReadOnlyDictionary<string, string[]> sale)

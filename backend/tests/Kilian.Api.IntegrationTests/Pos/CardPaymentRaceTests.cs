@@ -65,6 +65,7 @@ public sealed class CardPaymentRaceTests : IDisposable
     public async Task ClosingTheDay_WhileAPaymentRuns_IsRefused_WithCardPaymentRunning()
     {
         var setup = await _api.SeedAsync();
+        await PosTestData.SetOpenDayAsync(_factory, setup.RegisterId, await PosTestData.SeedDayAsync(_factory, setup.RegisterId, PosTestData.Today(_factory)));
         await _api.StartOkAsync(setup, 47.00m);
         using var client = _factory.CreateClientAs(Caller.User);
 

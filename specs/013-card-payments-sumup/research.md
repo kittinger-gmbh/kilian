@@ -96,7 +96,8 @@ server push to the browser via Web PubSub (rejected: 1 s polling for at most ~60
 4. On success the sale is recorded with `SaleRecorder.RecordAsync(…, mode: CardSettled)` using the stored request: same id
    (idempotent, 010 R6), payment parts, and **no refusal except idempotency** (FR-025): an article deactivated meanwhile or a
    closed/missing day cannot reject money already taken. It is recorded on the business day that was open when the payment
-   started (`CardPayments.DayId`); that day cannot be closed meanwhile (R9).
+   started (`CardPayments.DayId`, that day cannot be closed meanwhile, R9); when none was open, `DayId` stays `null` (a start
+   never begins a day, so a refused start leaves nothing behind) and the settled sale begins or uses today's day.
 
 **Rationale**: FR-026 (success finalizes even if the screen is gone) needs the basket on the server for the life of the payment; this
 is the one, bounded exception to 010 FR-023. Checking first and recording unconditionally afterwards is FR-025. Reusing the 010

@@ -30,7 +30,7 @@ internal enum RecordMode
 }
 
 /// <summary>What <see cref="RecordMode.CardSettled"/> needs: the payment to settle, its day, and the SumUp identifiers to store on it.</summary>
-internal sealed record CardSettlement(Guid CardPaymentId, Guid DayId, string? SumUpTransactionId, string? TransactionCode);
+internal sealed record CardSettlement(Guid CardPaymentId, Guid? DayId, string? SumUpTransactionId, string? TransactionCode);
 
 /// <summary>
 /// The read-only result of <see cref="SaleRecorder.CheckAsync"/>: a refusal, or the total of the basket and the day the sale would be
@@ -218,7 +218,25 @@ internal static class SaleRecorder
                     return new SaleOutcome(null, null, false);
                 }
 
-                day = new DayOutcome(await db.RegisterDays.AsNoTracking().FirstAsync(d => d.Id == settlement!.DayId, cancellationToken), null);
+                if (settlement!.DayId is { } storedDay)
+                {
+                    day = new DayOutcome(await db.RegisterDays.AsNoTracking().FirstAsync(d => d.Id == storedDay, cancellationToken), null);
+                }
+                else
+                {
+                    // No day was open at start: begin or use today's. The money is taken, so a day rule never refuses it (FR-025): an
+                    // earlier day that is open now (midnight passed meanwhile) takes the sale instead.
+                    day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
+                    if (day.Refusal is not null && state.OpenDayId is { } openDayId)
+                    {
+                        day = new DayOutcome(await db.RegisterDays.AsNoTracking().FirstAsync(d => d.Id == openDayId, cancellationToken), null);
+                    }
+
+                    if (day.Refusal is { } dayRefusal)
+                    {
+                        return new SaleOutcome(dayRefusal, null, false);
+                    }
+                }
             }
             else
             {
