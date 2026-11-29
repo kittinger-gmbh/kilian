@@ -111,12 +111,16 @@ function Write-Step([string] $Message) {
 }
 
 function New-ConnectorCertificate {
-    Write-Step 'Creating a certificate (non-exportable key, valid for 2 years)'
+    # CNG key (not the legacy CAPI provider): its file is in %ProgramData%\Microsoft\Crypto\Keys, which Grant-KeyRead expects.
+    Write-Step 'Creating a certificate (CNG key, non-exportable, valid for 2 years)'
     return New-SelfSignedCertificate `
         -Subject $CertificateSubject `
         -CertStoreLocation 'Cert:\LocalMachine\My' `
+        -Provider 'Microsoft Software Key Storage Provider' `
+        -KeyAlgorithm RSA `
+        -KeyLength 2048 `
+        -KeyUsage DigitalSignature `
         -KeyExportPolicy NonExportable `
-        -KeySpec Signature `
         -NotAfter (Get-Date).AddYears(2)
 }
 
@@ -134,26 +138,59 @@ function Export-PublicCertificate($Certificate, [string] $FileName) {
     return $path
 }
 
-function Grant-KeyRead($Certificate, [string] $Account) {
-    Write-Step "Granting $Account read access to the private key"
+# Finds the file of the certificate's private key. CNG keys live in Microsoft\Crypto\Keys; keys created by version 1.0.0 (CAPI,
+# -KeySpec Signature) live in Microsoft\Crypto\RSA\MachineKeys, and may be reported as RSACng on .NET Framework, so every
+# candidate name is looked up in every key directory.
+function Find-KeyFile($Certificate) {
+    $keyDirs = @(
+        (Join-Path $env:ProgramData 'Microsoft\Crypto\Keys'),
+        (Join-Path $env:ProgramData 'Microsoft\Crypto\RSA\MachineKeys'),
+        (Join-Path $env:ProgramData 'Microsoft\Crypto\SystemKeys')
+    )
+
     $key = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
     if ($null -eq $key) {
         throw 'The certificate has no RSA private key.'
     }
 
+    $names = @()
     if ($key -is [Security.Cryptography.RSACng]) {
-        $keyFile = $key.Key.UniqueName
-        $keyDir = Join-Path $env:ProgramData 'Microsoft\Crypto\Keys'
+        $names += $key.Key.UniqueName
     }
-    else {
-        $keyFile = $key.CspKeyContainerInfo.UniqueKeyContainerName
-        $keyDir = Join-Path $env:ProgramData 'Microsoft\Crypto\RSA\MachineKeys'
+    elseif ($key -is [Security.Cryptography.RSACryptoServiceProvider]) {
+        $names += $key.CspKeyContainerInfo.UniqueKeyContainerName
     }
 
-    $keyPath = Join-Path $keyDir $keyFile
-    if (-not (Test-Path -LiteralPath $keyPath)) {
-        throw "The private key file was not found: $keyPath"
+    # On .NET Framework the CAPI container name can also be read through the certificate; this throws for CNG keys.
+    try {
+        $names += $Certificate.PrivateKey.CspKeyContainerInfo.UniqueKeyContainerName
     }
+    catch {
+        Write-Verbose 'The certificate has no CAPI key container; using the CNG key name.'
+    }
+
+    $names = @($names | Where-Object { -not [string]::IsNullOrWhiteSpace([string] $_) } | Select-Object -Unique)
+    if ($names.Count -eq 0) {
+        throw 'The key container name of the certificate could not be read.'
+    }
+
+    $tried = @()
+    foreach ($dir in $keyDirs) {
+        foreach ($name in $names) {
+            $path = Join-Path $dir $name
+            $tried += $path
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                return $path
+            }
+        }
+    }
+
+    throw "The private key file was not found. Tried: $($tried -join '; ')"
+}
+
+function Grant-KeyRead($Certificate, [string] $Account) {
+    Write-Step "Granting $Account read access to the private key"
+    $keyPath = Find-KeyFile $Certificate
 
     $acl = Get-Acl -LiteralPath $keyPath
     $rule = New-Object Security.AccessControl.FileSystemAccessRule($Account, 'Read', 'Allow')
