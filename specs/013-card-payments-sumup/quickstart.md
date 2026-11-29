@@ -16,7 +16,7 @@ tax rates), plus an opening deposit of 100,00 € on "Kassa 1".
 |---|---|
 | `dotnet test backend` in the SDK container with `KILIAN_TEST_SQL` | Unit: `MenuPin` (range, deny list, differs from previous), `MinorUnits`, `SumUpError` table, `CardPaymentStateMachine` (every transition of data-model, success wins), `DayFigures` with card/split/refund rows, SumUp client against fixtures. Integration: permission matrix (User 403 on `/api/card-terminals*`, PIN never in any User response), pairing + lock + failed lock + retry, renew PIN offline keeps old version, rename/deactivate/delete refusals, register assignment and history; start (all 010 refusals, card refusals, idempotent repeat), settle by poll and by sweeper (fake clock), declined, abort, abort-vs-success race, 60 s timeout → `timedOut`, pending → `unclear` → resolve, two registers on one terminal (one `terminalBusy`), closing/deactivation refused while running, sale recorded on the start day across midnight, card cancellation refund + crash-resume + `refundNotAllowed`, balance only moves by cash parts |
 | `npm ci && npm test && npm run lint && npm run api:check` in the Node container | Payment step method control (hidden/disabled/busy), cash-part validation, panel states and texts, polling hooks with fake timers, resume on open, outcome banners, admin terminal pages (add dialog, PIN reveal/hide, renew confirm, lock warning), register form field, overview/closing card blocks; axe on every new screen and dialog |
-| `dotnet test backend --filter Category=KeyVault` with `KILIAN_TEST_KEYVAULT` (Key Vault emulator container on `kilian-net`) | `KeyVaultPinStore` against a real secrets API: versions, activation, delete |
+| `dotnet test backend --filter Category=KeyVault` with `KILIAN_TEST_KEYVAULT` and `KILIAN_TEST_KEYVAULT_CERT` (Lowkey Vault emulator container on `kilian-net`, see [Local Key Vault emulator](#local-key-vault-emulator)) | `KeyVaultPinStore` against a real secrets API: versions, activation, delete |
 | `dotnet ef migrations has-pending-model-changes` in the SDK container | Migration matches the model |
 | E2E: `podman build -t kilian:ci .`, image + SQL Server on `kilian-net`, Playwright container | `card-us1…us6` at 360, 1024 (touch) and 1280 px with axe, overflow and 44/56 px checks, driving the fake through `/api/test/sumup/readers/{id}`; updated `pos-us1/us2/us3/us7` still pass |
 | `az bicep build` / `what-if` (CI) | Key Vault module, role assignment, container app secret references |
@@ -45,6 +45,30 @@ tax rates), plus an opening deposit of 100,00 € on "Kassa 1".
 11. **Storno (US6)**: cancel the 47,00 € card sale → confirmation "47,00 € werden auf die Karte zurückerstattet." → cancellation
     "Karte −47,00 € (Erstattung)", Kassastand unchanged; cancel the split sale → 27,30 € refunded, 20,00 € paid out in cash. A sale
     of 13,00 € by card → Storno → refund message, nothing recorded.
+
+## Local Key Vault emulator
+
+`KeyVaultPinStoreTests` (`Category=KeyVault`) run the real `SecretClient` against [Lowkey Vault](https://github.com/nagyesta/lowkey-vault)
+(`docker.io/nagyesta/lowkey-vault:7.4.0-ubi10-minimal`, multi-arch, tag pinned). The other community emulator tried
+(`jamesgoulddev/azure-keyvault-emulator` 3.1.5) accepts `PATCH` on a secret version but ignores the tags, so activation cannot be tested
+with it. Lowkey Vault answers for the host name `default.lowkey-vault` (hence the network alias) and, published on the host, for `localhost`.
+It serves a fixed self-signed certificate; the test trusts exactly that certificate (read from the running container) and nothing else.
+
+```bash
+podman network create kilian-net 2>/dev/null || true
+podman run -d --name kilian-kv --network kilian-net --network-alias default.lowkey-vault docker.io/nagyesta/lowkey-vault:7.4.0-ubi10-minimal
+mkdir -p "$PWD/.kv" && podman run --rm --network kilian-net -v "$PWD/.kv":/out mcr.microsoft.com/dotnet/sdk:10.0 sh -c \
+  "echo | openssl s_client -connect default.lowkey-vault:8443 -servername default.lowkey-vault 2>/dev/null | openssl x509 -out /out/lowkey.crt && chmod 644 /out/lowkey.crt"
+podman run --rm --network kilian-net -v "$PWD/.kv":/kvcerts:ro \
+  -e KILIAN_TEST_KEYVAULT=https://default.lowkey-vault:8443 -e KILIAN_TEST_KEYVAULT_CERT=/kvcerts/lowkey.crt \
+  -v "$PWD":/work -v kilian-nuget:/root/.nuget/packages -w /work mcr.microsoft.com/dotnet/sdk:10.0 \
+  dotnet test backend/tests/Kilian.Api.IntegrationTests --filter Category=KeyVault
+podman rm -f kilian-kv; rm -rf "$PWD/.kv"
+```
+
+(Keep the certificate directory outside the checkout when possible; `.kv` must not be committed.) Without `KILIAN_TEST_KEYVAULT` the tests are
+skipped locally; with `CI=true` they fail. CI starts the container in the `rest` shard of the backend job (`.github/workflows/ci.yml`,
+address `https://localhost:8443`, certificate from `openssl s_client`).
 
 ## SumUp sandbox and real device (before go-live)
 

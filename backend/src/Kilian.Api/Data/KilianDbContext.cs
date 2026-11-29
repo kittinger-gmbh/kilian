@@ -1,4 +1,5 @@
 using Kilian.Api.Articles;
+using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
 using Kilian.Api.History;
 using Kilian.Api.Inventory;
@@ -66,6 +67,12 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
     public DbSet<PrinterState> PrinterStates => Set<PrinterState>();
 
     public DbSet<PrinterCommand> PrinterCommands => Set<PrinterCommand>();
+
+    public DbSet<CardTerminal> CardTerminals => Set<CardTerminal>();
+
+    public DbSet<CardPayment> CardPayments => Set<CardPayment>();
+
+    public DbSet<CardRefund> CardRefunds => Set<CardRefund>();
 
     public DbSet<Register> Registers => Set<Register>();
 
@@ -381,6 +388,78 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             command.HasIndex(c => c.CreatedAt).HasDatabaseName("IX_PrinterCommands_CreatedAt");
         });
 
+        // Card payments with SumUp Solo (feature 013, data-model.md).
+        modelBuilder.Entity<CardTerminal>(terminal =>
+        {
+            terminal.ToTable("CardTerminals");
+            terminal.HasKey(t => t.Id);
+            terminal.Property(t => t.Id).ValueGeneratedNever();
+            terminal.Property(t => t.Name).HasMaxLength(CardTerminal.NameMaxLength).UseCollation(NameCollation).IsRequired();
+            terminal.Property<string>("NameKey").HasMaxLength(CardTerminal.NameMaxLength).HasComputedColumnSql("UPPER([Name])", stored: true).IsRequired();
+            terminal.Property(t => t.ReaderId).HasColumnType("varchar(40)").IsRequired();
+            terminal.Property(t => t.DeviceIdentifier).HasColumnType("varchar(64)");
+            terminal.Property(t => t.DeviceModel).HasColumnType("varchar(20)").IsRequired();
+            terminal.Property(t => t.MenuLockError).HasColumnType("varchar(30)");
+            terminal.Property(t => t.PinVersion).HasColumnType("varchar(64)");
+            terminal.Property(t => t.IsActive).HasDefaultValue(true);
+            terminal.Property(t => t.RowVersion).IsRowVersion();
+            terminal.HasIndex("NameKey").IsUnique().HasDatabaseName("UX_CardTerminals_NameKey");
+            terminal.HasIndex(t => t.ReaderId).IsUnique().HasDatabaseName("UX_CardTerminals_ReaderId");
+        });
+
+        modelBuilder.Entity<CardPayment>(payment =>
+        {
+            payment.ToTable("CardPayments", table =>
+            {
+                table.HasCheckConstraint("CK_CardPayments_Status", "[Status] BETWEEN 1 AND 9");
+                table.HasCheckConstraint("CK_CardPayments_Progress", "[Progress] IS NULL OR [Progress] BETWEEN 1 AND 4");
+                table.HasCheckConstraint("CK_CardPayments_Amounts", "[Total] > 0 AND [CashPart] >= 0 AND [CashPart] < [Total] AND [Amount] = [Total] - [CashPart] AND [Amount] > 0");
+            });
+            payment.HasKey(p => p.Id);
+            payment.Property(p => p.Id).ValueGeneratedNever();
+            payment.Property(p => p.TerminalName).HasMaxLength(CardPayment.TerminalNameMaxLength).IsRequired();
+            payment.Property(p => p.SaleRequest).HasColumnType("nvarchar(max)").IsRequired();
+            payment.Property(p => p.Total).HasPrecision(9, 2);
+            payment.Property(p => p.CashPart).HasPrecision(9, 2);
+            payment.Property(p => p.Amount).HasPrecision(9, 2);
+            payment.Property(p => p.Status).HasConversion<byte>().HasColumnType("tinyint");
+            payment.Property(p => p.Progress).HasConversion<byte?>().HasColumnType("tinyint");
+            payment.Property(p => p.CheckoutId).HasColumnType("varchar(64)");
+            payment.Property(p => p.ClientTransactionId).HasColumnType("varchar(64)");
+            payment.Property(p => p.SumUpTransactionId).HasColumnType("varchar(64)");
+            payment.Property(p => p.TransactionCode).HasColumnType("varchar(32)");
+            payment.Property(p => p.FailureCode).HasColumnType("varchar(30)");
+            payment.Property(p => p.StartedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
+            payment.Property(p => p.ResolvedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
+            payment.HasIndex(p => p.SaleId).IsUnique().HasDatabaseName("UX_CardPayments_SaleId");
+            // One active payment (starting, running, timingOut, unclear) per register and per terminal (research R9).
+            payment.HasIndex(p => p.RegisterId).IsUnique().HasFilter("[Status] IN (1, 2, 3, 4)").HasDatabaseName("UX_CardPayments_ActivePerRegister");
+            payment.HasIndex(p => p.TerminalId).IsUnique().HasFilter("[Status] IN (1, 2, 3, 4)").HasDatabaseName("UX_CardPayments_ActivePerTerminal");
+            payment.HasIndex(p => new { p.Status, p.Deadline }).HasDatabaseName("IX_CardPayments_Status_Deadline");
+            payment.HasOne<Register>().WithMany().HasForeignKey(p => p.RegisterId).OnDelete(DeleteBehavior.NoAction);
+            payment.HasOne<CardTerminal>().WithMany().HasForeignKey(p => p.TerminalId).OnDelete(DeleteBehavior.SetNull);
+            payment.HasOne<RegisterDay>().WithMany().HasForeignKey(p => p.DayId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<CardRefund>(refund =>
+        {
+            refund.ToTable("CardRefunds", table =>
+            {
+                table.HasCheckConstraint("CK_CardRefunds_Status", "[Status] BETWEEN 1 AND 3");
+                table.HasCheckConstraint("CK_CardRefunds_Amount", "[Amount] > 0");
+            });
+            refund.HasKey(r => r.Id);
+            refund.Property(r => r.Id).ValueGeneratedNever();
+            refund.Property(r => r.Amount).HasPrecision(9, 2);
+            refund.Property(r => r.Status).HasConversion<byte>().HasColumnType("tinyint");
+            refund.Property(r => r.FailureCode).HasColumnType("varchar(30)");
+            refund.Property(r => r.RequestedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
+            refund.HasIndex(r => r.OriginalTransactionId).IsUnique().HasDatabaseName("UX_CardRefunds_OriginalTransactionId");
+            refund.HasIndex(r => r.CardPaymentId);
+            refund.HasOne<RegisterTransaction>().WithMany().HasForeignKey(r => r.OriginalTransactionId).OnDelete(DeleteBehavior.NoAction);
+            refund.HasOne<CardPayment>().WithMany().HasForeignKey(r => r.CardPaymentId).OnDelete(DeleteBehavior.NoAction);
+        });
+
         modelBuilder.Entity<InventoryRun>(run =>
         {
             run.ToTable("InventoryRuns", table => table.HasCheckConstraint(
@@ -481,6 +560,8 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             register.HasIndex("NameKey").IsUnique();
             register.HasIndex(r => r.LocationId);
             register.HasIndex(r => r.AccountId);
+            register.HasIndex(r => r.CardTerminalId);
+            register.HasOne<CardTerminal>().WithMany().HasForeignKey(r => r.CardTerminalId).OnDelete(DeleteBehavior.NoAction);
             register.HasOne<StockLocation>().WithMany().HasForeignKey(r => r.LocationId).OnDelete(DeleteBehavior.NoAction);
             register.HasOne<ProceedsAccount>().WithMany().HasForeignKey(r => r.AccountId).OnDelete(DeleteBehavior.NoAction);
         });
@@ -530,11 +611,11 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             {
                 table.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 4");
                 table.HasCheckConstraint("CK_RegisterTransactions_BalanceAfter", "[BalanceAfter] >= 0");
-                table.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND [Total] = 0)");
+                table.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND ([Total] = 0 OR [CardAmount] IS NOT NULL))");
                 table.HasCheckConstraint("CK_RegisterTransactions_AmountSign", "([Kind] <> 3 OR [Amount] > 0) AND ([Kind] <> 4 OR [Amount] < 0)");
                 table.HasCheckConstraint(
                     "CK_RegisterTransactions_SaleColumns",
-                    "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) " +
+                    "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] + ISNULL([CardAmount], 0) AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) " +
                     "OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL " +
                     "AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL " +
                     "AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL)");
@@ -544,6 +625,10 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 table.HasCheckConstraint(
                     "CK_RegisterTransactions_PaymentOnlyOnSales",
                     "[Kind] = 1 OR ([PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL)");
+                table.HasCheckConstraint("CK_RegisterTransactions_CardAmountKind", "[CardAmount] IS NULL OR [Kind] IN (1, 2)");
+                table.HasCheckConstraint(
+                    "CK_RegisterTransactions_PaymentMethodCard",
+                    "[PaymentMethod] IS NULL OR ([PaymentMethod] = 1 AND [CardAmount] IS NULL) OR ([PaymentMethod] IN (2, 3) AND [CardAmount] IS NOT NULL)");
             });
             transaction.HasKey(t => t.Id);
             transaction.Property(t => t.Id).ValueGeneratedNever();
@@ -558,6 +643,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             transaction.Property(t => t.DiscountValue).HasPrecision(9, 2);
             transaction.Property(t => t.DiscountAmount).HasPrecision(9, 2);
             transaction.Property(t => t.Total).HasPrecision(9, 2);
+            transaction.Property(t => t.CardAmount).HasPrecision(9, 2);
             transaction.Property(t => t.Given).HasPrecision(9, 2);
             transaction.Property(t => t.Change).HasPrecision(9, 2);
             transaction.Property(t => t.TurnoverAfter).HasPrecision(11, 2);
@@ -566,10 +652,14 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 .IncludeProperties(t => new { t.Kind, t.Amount, t.RecordedAt });
             transaction.HasIndex(t => t.CancelsTransactionId).IsUnique().HasFilter("[CancelsTransactionId] IS NOT NULL");
             transaction.HasIndex(t => t.StockMovementId);
+            transaction.HasIndex(t => t.CardPaymentId).IsUnique().HasFilter("[CardPaymentId] IS NOT NULL");
+            transaction.HasIndex(t => t.CardRefundId).IsUnique().HasFilter("[CardRefundId] IS NOT NULL");
             transaction.HasOne<Register>().WithMany().HasForeignKey(t => t.RegisterId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<RegisterDay>().WithMany().HasForeignKey(t => t.DayId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<RegisterTransaction>().WithMany().HasForeignKey(t => t.CancelsTransactionId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<StockMovement>().WithMany().HasForeignKey(t => t.StockMovementId).OnDelete(DeleteBehavior.NoAction);
+            transaction.HasOne<CardPayment>().WithMany().HasForeignKey(t => t.CardPaymentId).OnDelete(DeleteBehavior.NoAction);
+            transaction.HasOne<CardRefund>().WithMany().HasForeignKey(t => t.CardRefundId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<RegisterSaleLine>(line =>

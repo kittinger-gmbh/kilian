@@ -20,6 +20,9 @@ public sealed class Register
     /// <summary>The asset account (2000 to 2999) the cash is booked on; changeable only while no transaction exists.</summary>
     public Guid AccountId { get; set; }
 
+    /// <summary>The card terminal of the register (feature 013); many registers may share one; only an active terminal can be set.</summary>
+    public Guid? CardTerminalId { get; set; }
+
     /// <summary>An inactive register leaves the selection list; deactivation needs no open day.</summary>
     public bool IsActive { get; set; } = true;
 

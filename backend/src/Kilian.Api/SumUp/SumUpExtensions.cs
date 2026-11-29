@@ -1,3 +1,4 @@
+using Kilian.Api.CardTerminals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -23,6 +24,15 @@ public static class SumUpExtensions
         {
             client.BaseAddress = new Uri(provider.GetRequiredService<IOptions<SumUpOptions>>().Value.BaseUrl);
             client.Timeout = TimeSpan.FromSeconds(10);
+        });
+
+        services.AddOptions<CardTerminalsOptions>().BindConfiguration(CardTerminalsOptions.SectionName);
+        services.AddSingleton<IPinStore>(provider =>
+        {
+            var options = provider.GetRequiredService<IOptions<CardTerminalsOptions>>().Value;
+            return testAuthEnabled || string.Equals(options.PinStore, CardTerminalsOptions.InMemory, StringComparison.OrdinalIgnoreCase)
+                ? new InMemoryPinStore()
+                : ActivatorUtilities.CreateInstance<KeyVaultPinStore>(provider);
         });
         return services;
     }

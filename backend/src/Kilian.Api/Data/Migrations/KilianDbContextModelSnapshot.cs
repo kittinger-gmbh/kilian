@@ -156,6 +156,68 @@ namespace Kilian.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kilian.Api.CardTerminals.CardTerminal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DeviceIdentifier")
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("DeviceModel")
+                        .IsRequired()
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("MenuLockActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MenuLockError")
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasComputedColumnSql("UPPER([Name])", true);
+
+                    b.Property<string>("PinVersion")
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ReaderId")
+                        .IsRequired()
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CardTerminals_NameKey");
+
+                    b.HasIndex("ReaderId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CardTerminals_ReaderId");
+
+                    b.ToTable("CardTerminals", (string)null);
+                });
+
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -632,6 +694,183 @@ namespace Kilian.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kilian.Api.Pos.CardPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("AbortRequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal>("CashPart")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<string>("CheckoutId")
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ClientTransactionId")
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid>("DayId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("Deadline")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FailureCode")
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte?>("Progress")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ResolvedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResolvedByName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("SaleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SaleRequest")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("StartedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("StartedByName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("SumUpTransactionId")
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid?>("TerminalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TerminalName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<string>("TransactionCode")
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DayId");
+
+                    b.HasIndex("RegisterId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CardPayments_ActivePerRegister")
+                        .HasFilter("[Status] IN (1, 2, 3, 4)");
+
+                    b.HasIndex("SaleId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CardPayments_SaleId");
+
+                    b.HasIndex("TerminalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CardPayments_ActivePerTerminal")
+                        .HasFilter("[Status] IN (1, 2, 3, 4)");
+
+                    b.HasIndex("Status", "Deadline")
+                        .HasDatabaseName("IX_CardPayments_Status_Deadline");
+
+                    b.ToTable("CardPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CardPayments_Amounts", "[Total] > 0 AND [CashPart] >= 0 AND [CashPart] < [Total] AND [Amount] = [Total] - [CashPart] AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_CardPayments_Progress", "[Progress] IS NULL OR [Progress] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_CardPayments_Status", "[Status] BETWEEN 1 AND 9");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Pos.CardRefund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<Guid>("CancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CardPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FailureCode")
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<Guid>("OriginalTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestedByName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CardPaymentId");
+
+                    b.HasIndex("OriginalTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CardRefunds_OriginalTransactionId");
+
+                    b.ToTable("CardRefunds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CardRefunds_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_CardRefunds_Status", "[Status] BETWEEN 1 AND 3");
+                        });
+                });
+
             modelBuilder.Entity("Kilian.Api.Pos.RegisterDay", b =>
                 {
                     b.Property<Guid>("Id")
@@ -857,6 +1096,16 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<Guid?>("CancelsTransactionId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal?>("CardAmount")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<Guid?>("CardPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CardRefundId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal?>("Change")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
@@ -927,6 +1176,14 @@ namespace Kilian.Api.Data.Migrations
                         .IsUnique()
                         .HasFilter("[CancelsTransactionId] IS NOT NULL");
 
+                    b.HasIndex("CardPaymentId")
+                        .IsUnique()
+                        .HasFilter("[CardPaymentId] IS NOT NULL");
+
+                    b.HasIndex("CardRefundId")
+                        .IsUnique()
+                        .HasFilter("[CardRefundId] IS NOT NULL");
+
                     b.HasIndex("StockMovementId");
 
                     b.HasIndex("DayId", "Number")
@@ -939,7 +1196,7 @@ namespace Kilian.Api.Data.Migrations
 
                     b.ToTable("RegisterTransactions", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND [Total] = 0)");
+                            t.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND ([Total] = 0 OR [CardAmount] IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_AmountSign", "([Kind] <> 3 OR [Amount] > 0) AND ([Kind] <> 4 OR [Amount] < 0)");
 
@@ -947,11 +1204,15 @@ namespace Kilian.Api.Data.Migrations
 
                             t.HasCheckConstraint("CK_RegisterTransactions_Cancels", "([Kind] = 2 AND [CancelsTransactionId] IS NOT NULL) OR ([Kind] <> 2 AND [CancelsTransactionId] IS NULL)");
 
+                            t.HasCheckConstraint("CK_RegisterTransactions_CardAmountKind", "[CardAmount] IS NULL OR [Kind] IN (1, 2)");
+
                             t.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_RegisterTransactions_PaymentMethodCard", "[PaymentMethod] IS NULL OR ([PaymentMethod] = 1 AND [CardAmount] IS NULL) OR ([PaymentMethod] IN (2, 3) AND [CardAmount] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_PaymentOnlyOnSales", "[Kind] = 1 OR ([PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL)");
 
-                            t.HasCheckConstraint("CK_RegisterTransactions_SaleColumns", "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL)");
+                            t.HasCheckConstraint("CK_RegisterTransactions_SaleColumns", "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] + ISNULL([CardAmount], 0) AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL)");
                         });
                 });
 
@@ -1147,6 +1408,9 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CardTerminalId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -1175,6 +1439,8 @@ namespace Kilian.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("CardTerminalId");
 
                     b.HasIndex("LocationId");
 
@@ -1626,6 +1892,41 @@ namespace Kilian.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("Kilian.Api.Pos.CardPayment", b =>
+                {
+                    b.HasOne("Kilian.Api.Pos.RegisterDay", null)
+                        .WithMany()
+                        .HasForeignKey("DayId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.Registers.Register", null)
+                        .WithMany()
+                        .HasForeignKey("RegisterId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.CardTerminals.CardTerminal", null)
+                        .WithMany()
+                        .HasForeignKey("TerminalId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Pos.CardRefund", b =>
+                {
+                    b.HasOne("Kilian.Api.Pos.CardPayment", null)
+                        .WithMany()
+                        .HasForeignKey("CardPaymentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.Pos.RegisterTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("OriginalTransactionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kilian.Api.Pos.RegisterDay", b =>
                 {
                     b.HasOne("Kilian.Api.Registers.Register", null)
@@ -1713,6 +2014,16 @@ namespace Kilian.Api.Data.Migrations
                         .HasForeignKey("CancelsTransactionId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("Kilian.Api.Pos.CardPayment", null)
+                        .WithMany()
+                        .HasForeignKey("CardPaymentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Pos.CardRefund", null)
+                        .WithMany()
+                        .HasForeignKey("CardRefundId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Kilian.Api.Pos.RegisterDay", null)
                         .WithMany()
                         .HasForeignKey("DayId")
@@ -1757,6 +2068,11 @@ namespace Kilian.Api.Data.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Kilian.Api.CardTerminals.CardTerminal", null)
+                        .WithMany()
+                        .HasForeignKey("CardTerminalId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Kilian.Api.StockLocations.StockLocation", null)
                         .WithMany()
