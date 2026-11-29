@@ -32,8 +32,10 @@ The script ends with "Nächster Schritt: Diese Datei in KILIAN beim Drucker unte
 ## Certificate upload
 
 1. In KILIAN, open the printer under **Administration › Drucker** and choose **Zertifikat hochladen**.
-2. Select the `.cer` file written by `install.ps1`. KILIAN stores the public certificate, writes its key credential to the
-   connector app registration and shows the expiry date and thumbprint.
+2. Select the `.cer` file written by `install.ps1`. The file is the public certificate in PEM format (`-----BEGIN CERTIFICATE-----`).
+   KILIAN stores the public certificate, writes its key credential to the connector app registration and shows the expiry date
+   and thumbprint. Files written by versions 1.0.0 and 1.0.1, which hold the bare Base64 of the same certificate without the PEM
+   lines, are accepted too.
 3. The service keeps running. Until the certificate is uploaded it logs that KILIAN refuses it and retries every 5 minutes, so
    no restart is needed after the upload.
 

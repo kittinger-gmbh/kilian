@@ -133,8 +133,13 @@ function Get-ValidPrinterCertificate {
 
 function Export-PublicCertificate($Certificate, [string] $FileName) {
     $path = Join-Path $OutputDir $FileName
-    # Base64 DER, one line: the value that the identity deployment takes as the connector certificate of this printer.
-    [IO.File]::WriteAllText($path, [Convert]::ToBase64String($Certificate.RawData), [Text.Encoding]::ASCII)
+    # Public certificate as PEM (ASCII, CRLF, 64-character lines), the format KILIAN's "Zertifikat hochladen" reads.
+    $base64 = [Convert]::ToBase64String($Certificate.RawData)
+    $lines = @(for ($offset = 0; $offset -lt $base64.Length; $offset += 64) {
+            $base64.Substring($offset, [Math]::Min(64, $base64.Length - $offset))
+        })
+    $pem = (@('-----BEGIN CERTIFICATE-----') + $lines + @('-----END CERTIFICATE-----')) -join "`r`n"
+    [IO.File]::WriteAllText($path, $pem + "`r`n", [Text.Encoding]::ASCII)
     return $path
 }
 

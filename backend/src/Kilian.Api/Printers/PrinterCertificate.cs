@@ -31,7 +31,10 @@ public static class PrinterCertificate
     private static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaximumValidity = TimeSpan.FromDays(3 * 366);
 
-    /// <summary>Checks <paramref name="file"/> (DER or PEM, public part only). Never throws.</summary>
+    /// <summary>
+    /// Checks <paramref name="file"/> (DER, PEM, or bare Base64 of a DER certificate as written by connector 1.0.0 and 1.0.1;
+    /// public part only). Never throws.
+    /// </summary>
     public static PrinterCertificateParse Parse(byte[] file, Guid printerId, DateTimeOffset now)
     {
         if (file.Length == 0 || file.Length > MaxFileBytes)
@@ -85,7 +88,10 @@ public static class PrinterCertificate
         }
     }
 
-    /// <summary>The DER bytes of a PEM or DER file; <c>null</c> when a PEM file holds a private key or no certificate.</summary>
+    /// <summary>
+    /// The DER bytes of a DER, PEM or bare Base64 file; <c>null</c> when a PEM file holds a private key or no certificate, or
+    /// when the text is neither PEM nor Base64 of a DER certificate.
+    /// </summary>
     private static byte[]? ToDer(byte[] file)
     {
         // PEM is ASCII text with a "-----BEGIN" line; DER starts with the ASN.1 sequence tag 0x30.
@@ -100,12 +106,22 @@ public static class PrinterCertificate
             return null;
         }
 
-        if (!PemEncoding.TryFind(text, out var pem) || !text.AsSpan(pem.Label).SequenceEqual("CERTIFICATE"))
+        if (PemEncoding.TryFind(text, out var pem))
+        {
+            return text.AsSpan(pem.Label).SequenceEqual("CERTIFICATE")
+                ? Convert.FromBase64String(text.AsSpan(pem.Base64Data).ToString())
+                : null;
+        }
+
+        // Bare Base64 of a DER certificate (one line, as connector 1.0.0 and 1.0.1 wrote it). Accepted only when the decoded
+        // bytes start with the sequence tag; the X509 checks in Parse then decide whether it is a certificate.
+        var buffer = new byte[file.Length];
+        if (!Convert.TryFromBase64String(text.Trim(), buffer, out var written) || written == 0 || buffer[0] != 0x30)
         {
             return null;
         }
 
-        return Convert.FromBase64String(text.AsSpan(pem.Base64Data).ToString());
+        return buffer[..written];
     }
 
     private static PrinterCertificateParse Fail(string error) => new(error, null, null, default, default);
