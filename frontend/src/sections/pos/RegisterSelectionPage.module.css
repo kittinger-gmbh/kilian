@@ -101,3 +101,11 @@
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+
+/* "Karte: {Terminalname} – {Status}" (ui-routes.md "Register selection"): only with a terminal assigned. */
+.card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}

@@ -1,5 +1,6 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
@@ -13,6 +14,7 @@ using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Registers;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
+using Kilian.Api.SumUp;
 using Kilian.Api.TaxRates;
 using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
@@ -34,6 +36,7 @@ var testAuthEnabled = TestAuthExtensions.AddTestAuth(builder.Services, builder.C
 builder.Services.AddLabelPrintingOptions(testAuthEnabled);
 builder.Services.AddLabelPrinting();
 builder.Services.AddPrinters(testAuthEnabled);
+builder.Services.AddCardPayments(testAuthEnabled);
 
 var app = builder.Build();
 
@@ -73,6 +76,7 @@ app.MapMovementReasons();
 app.MapStockMovements();
 app.MapLabelPrinting();
 app.MapPrinters();
+app.MapCardTerminals();
 app.MapPrinterConnector();
 app.MapInventoryRuns();
 app.MapInventoryEntries();

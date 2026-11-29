@@ -44,6 +44,10 @@ public static class Permissions
     public const string PrintersQueueClear = "printers.queue.clear";
     public const string PrintersManage = "printers.manage";
 
+    public const string CardTerminalsView = "cardTerminals.view";
+    public const string CardTerminalsManage = "cardTerminals.manage";
+    public const string CardTerminalsPinView = "cardTerminals.pin.view";
+
     public static readonly IReadOnlyList<string> All =
     [
         StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, ArticlesDelete, AdminView, VendorsView, VendorsManage,
@@ -53,6 +57,7 @@ public static class Permissions
         InventorySectionView, InventoryView, InventoryCount, InventoryManage,
         PosSectionView, PosSell, RegistersView, RegistersManage,
         PrintersView, PrintersQueueClear, PrintersManage,
+        CardTerminalsView, CardTerminalsManage, CardTerminalsPinView,
     ];
 
     public static readonly IReadOnlyList<string> UserGrants =
@@ -62,6 +67,7 @@ public static class Permissions
             InventorySectionView, InventoryView, InventoryCount,
             PosSectionView, PosSell, RegistersView,
             PrintersView, PrintersQueueClear,
+            CardTerminalsView,
         ];
 
     /// <summary><c>has(user, p) = role == Admin || (role == User &amp;&amp; p ∈ UserGrants)</c>.</summary>

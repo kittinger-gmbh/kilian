@@ -61,6 +61,10 @@ function cancelRefusalText(error: ConflictError): string {
       return t("pos.refusal.dayNotClosed", { date: error.date ? germanDate(error.date) : "" });
     case "registerInactive":
       return t("pos.refusal.registerInactive");
+    case "cardRefundFailed":
+      return error.detailCode === "refundNotAllowed"
+        ? `${t("pos.refusal.cardRefundFailed")} ${t("pos.refusal.refundNotAllowed")}`
+        : t("pos.refusal.cardRefundFailed");
     case "noOpenDay":
       return t("pos.refusal.noOpenDay");
     default:
@@ -79,6 +83,7 @@ export function TransactionDetailsPage() {
   const headingId = useId();
   const linesId = useId();
   const taxId = useId();
+  const paymentId = useId();
   const cashApi = useCashApi();
   const [attempt, setAttempt] = useState(0);
   // Cancellation: the dialog, the id of the cancellation (kept for retries) and the refusal text.
@@ -160,6 +165,18 @@ export function TransactionDetailsPage() {
   const { transaction } = state;
   const registerPath = `/kassa/${encodeURIComponent(id)}`;
   const { lines, taxTotals, discount } = transaction;
+  // The Storno confirmation: the card part goes back to the card, a cash part is paid out in cash (feature 013 US6).
+  const cardPart = transaction.cardAmount != null ? Number(transaction.cardAmount) : 0;
+  const cashPart = Number(transaction.amount);
+  const cancelBody =
+    cardPart > 0
+      ? [
+          t("pos.cancel.refundCard", { amount: formatEuro(cardPart) }),
+          cashPart > 0 ? t("pos.cancel.payoutCash", { amount: formatEuro(cashPart) }) : null,
+        ]
+          .filter((sentence) => sentence !== null)
+          .join(" ")
+      : t("pos.cancel.body", { amount: formatEuro(transaction.amount) });
 
   return (
     <section className={styles.page} aria-labelledby={headingId} data-density="touch">
@@ -352,10 +369,52 @@ export function TransactionDetailsPage() {
         )}
       </dl>
 
+      {(transaction.kind === "sale" || transaction.kind === "cancellation") &&
+        (transaction.paymentMethod === "card" || transaction.paymentMethod === "cashAndCard") && (
+          <section className={styles.block} aria-labelledby={paymentId}>
+            <h2 id={paymentId}>{t("pos.details.payment")}</h2>
+            <dl className={styles.fields}>
+              {transaction.kind === "sale" &&
+                transaction.paymentMethod === "cashAndCard" &&
+                typeof transaction.total === "number" &&
+                transaction.cardAmount != null && (
+                  <div>
+                    <dt>{t("pos.details.payment.cash")}</dt>
+                    <dd>{formatEuro(transaction.total - Number(transaction.cardAmount))}</dd>
+                  </div>
+                )}
+              {transaction.cardAmount != null && (
+                <div>
+                  <dt>{t("pos.details.payment.card")}</dt>
+                  <dd>
+                    {transaction.kind === "cancellation"
+                      ? t("pos.details.refund", {
+                          amount: deduction(Math.abs(Number(transaction.cardAmount))),
+                        })
+                      : formatEuro(Number(transaction.cardAmount))}
+                  </dd>
+                </div>
+              )}
+              {transaction.card && (
+                <div>
+                  <dt>{t("pos.details.payment.terminal")}</dt>
+                  <dd>{transaction.card.terminalName}</dd>
+                </div>
+              )}
+              {transaction.card?.transactionCode && (
+                <div>
+                  <dt>{t("pos.details.payment.receipt")}</dt>
+                  <dd>{transaction.card.transactionCode}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        )}
+
       <ConfirmDialog
         open={cancelOpen}
         title={t("pos.cancel.title", { number: transaction.number })}
-        body={<p>{t("pos.cancel.body", { amount: formatEuro(transaction.amount) })}</p>}
+        body={<p>{cancelBody}</p>}
         confirmLabel={t("pos.cancel.confirm")}
         tone="danger"
         onCancel={() => setCancelOpen(false)}

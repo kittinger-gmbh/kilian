@@ -23,6 +23,12 @@ public enum DiscountKind : byte
 public enum PaymentMethod : byte
 {
     Cash = 1,
+
+    /// <summary>Paid entirely by card (feature 013).</summary>
+    Card = 2,
+
+    /// <summary>A cash part and a card part (feature 013).</summary>
+    CashAndCard = 3,
 }
 
 /// <summary>
@@ -50,7 +56,7 @@ public sealed class RegisterTransaction
 
     public string RecordedByName { get; set; } = "";
 
-    /// <summary>Signed effect on the balance: sale or cancellation total, +deposit, -withdrawal.</summary>
+    /// <summary>Signed effect on the cash balance: the cash part of a sale, the negated cash part of a cancellation, +deposit, -withdrawal.</summary>
     public decimal Amount { get; set; }
 
     /// <summary>The balance after this transaction; never below 0,00.</summary>
@@ -67,10 +73,19 @@ public sealed class RegisterTransaction
     /// <summary>The discount in euros the transaction discount resulted in.</summary>
     public decimal? DiscountAmount { get; set; }
 
-    /// <summary>Sales and cancellations: equals <see cref="Amount"/>.</summary>
+    /// <summary>Sales and cancellations: <see cref="Amount"/> plus <see cref="CardAmount"/>.</summary>
     public decimal? Total { get; set; }
 
     public PaymentMethod? PaymentMethod { get; set; }
+
+    /// <summary>Sale: the card part (greater than 0); cancellation: the negated card part; otherwise <c>null</c> (feature 013).</summary>
+    public decimal? CardAmount { get; set; }
+
+    /// <summary>Sales with a card part: the card payment that paid it (unique).</summary>
+    public Guid? CardPaymentId { get; set; }
+
+    /// <summary>Cancellations with a card part: the card refund (unique).</summary>
+    public Guid? CardRefundId { get; set; }
 
     /// <summary>The amount handed over, only when one was entered.</summary>
     public decimal? Given { get; set; }

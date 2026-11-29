@@ -7,6 +7,7 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/useSession";
 import { handedOver } from "../articles/handedOver";
+import { cardTerminalStatusText } from "../admin/cardTerminals/cardTerminalStatus";
 import { formatEuro } from "../articles/formatEuro";
 import { readLastRegister, writeLastRegister } from "./lastRegister";
 import { usePosApi } from "./usePosApi";
@@ -202,6 +203,15 @@ export function RegisterSelectionPage() {
                 <span className={styles.balance}>
                   {t("pos.select.balance", { amount: formatEuro(register.balance) })}
                 </span>
+                {register.cardTerminal && (
+                  <span className={styles.card}>
+                    {register.cardTerminal.status === "offline" && <AlertTriangleIcon size={20} />}
+                    {t("pos.card.tile", {
+                      name: register.cardTerminal.name,
+                      status: cardTerminalStatusText(register.cardTerminal.status),
+                    })}
+                  </span>
+                )}
                 <StatusLine register={register} />
               </button>
             );

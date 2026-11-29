@@ -7,6 +7,7 @@ using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.Labels;
 using Kilian.Api.Printers;
+using Kilian.Api.SumUp;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -180,12 +181,80 @@ public static class TestAuthExtensions
             connector.SetState(printerId, state);
             return Results.Ok(new { state = request!.State });
         }).AllowAnonymous();
+
+        // The fake SumUp client (feature 013, T020): what a reader reports and how its pending checkout ends.
+        TestSumUpEndpoints.Map(endpoints);
         return endpoints;
     }
 }
 
 /// <summary>The body of <c>POST /api/test/label-printer</c>.</summary>
 public sealed record FakeLabelPrinterRequest(string? State);
+
+/// <summary>The body of <c>PUT /api/test/sumup/readers/{readerId}</c>; a field left out keeps what the fake has.</summary>
+public sealed record FakeSumUpReaderRequest(string? Status, string? State, string? Firmware);
+
+/// <summary>The body of <c>PUT /api/test/sumup/pairing/{pairingCode}</c>: the firmware a reader gets when it is paired with that code.</summary>
+public sealed record FakeSumUpPairingRequest(string? Firmware);
+
+/// <summary>The endpoints that drive <see cref="FakeSumUpClient"/> from the E2E specs. Mapped only with test auth.</summary>
+public static class TestSumUpEndpoints
+{
+    /// <summary>Maps the reader and checkout endpoints under <c>/api/test/sumup</c>.</summary>
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPut("/api/test/sumup/readers/{readerId}", (string readerId, FakeSumUpReaderRequest? request, FakeSumUpClient sumUp) =>
+            {
+                if (request?.Status is not (null or "ONLINE" or "OFFLINE"))
+                {
+                    return Results.BadRequest(new { error = "Field 'status' must be ONLINE or OFFLINE." });
+                }
+
+                return sumUp.UpdateReader(readerId, request?.Status, request?.State, request?.Firmware)
+                    ? Results.NoContent()
+                    : Results.NotFound();
+            })
+            .AllowAnonymous();
+
+        // Sets the firmware a reader gets when it is paired with this code (E2E: "old" refuses the menu lock on pairing).
+        endpoints.MapPut("/api/test/sumup/pairing/{pairingCode}", (string pairingCode, FakeSumUpPairingRequest? request, FakeSumUpClient sumUp) =>
+            {
+                var firmware = request?.Firmware;
+                if (string.IsNullOrWhiteSpace(firmware))
+                {
+                    return Results.BadRequest(new { error = "Field 'firmware' is required." });
+                }
+
+                sumUp.SetPairingFirmware(pairingCode, firmware);
+                return Results.NoContent();
+            })
+            .AllowAnonymous();
+
+        endpoints.MapPost("/api/test/sumup/readers/{readerId}/complete", (string readerId, FakeSumUpClient sumUp) =>
+                CheckoutAction(sumUp, readerId, () => sumUp.CompleteCheckout(readerId, SumUpCheckoutStatus.Successful)))
+            .AllowAnonymous();
+
+        endpoints.MapPost("/api/test/sumup/readers/{readerId}/fail", (string readerId, FakeSumUpClient sumUp) =>
+                CheckoutAction(sumUp, readerId, () => sumUp.CompleteCheckout(readerId, SumUpCheckoutStatus.Failed)))
+            .AllowAnonymous();
+
+        endpoints.MapPost("/api/test/sumup/readers/{readerId}/processing", (string readerId, FakeSumUpClient sumUp) =>
+                CheckoutAction(sumUp, readerId, () => sumUp.MarkProcessing(readerId)))
+            .AllowAnonymous();
+    }
+
+    private static IResult CheckoutAction(FakeSumUpClient sumUp, string readerId, Func<bool> action)
+    {
+        if (!sumUp.HasReader(readerId))
+        {
+            return Results.NotFound();
+        }
+
+        return action()
+            ? Results.NoContent()
+            : Results.Conflict(new { error = "The reader has no pending checkout." });
+    }
+}
 
 /// <summary>
 /// The body of <c>POST /api/test/printers/{id}/fake</c>. Every field is optional; a field left out keeps what the fake has. <c>Connected</c>

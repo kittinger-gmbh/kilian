@@ -9,7 +9,12 @@ namespace Kilian.Api.Registers;
 /// Only the shape is checked here (<c>required</c>, <c>tooLong</c>); location and account references are checked by the endpoint
 /// (<c>notFound</c>, <c>inactive</c>, <c>accountKind</c>) under the register lock (research R6).
 /// </summary>
-public sealed record RegisterInput(string? Name, Guid? LocationId, Guid? AccountId)
+public sealed record RegisterInput(
+    string? Name,
+    Guid? LocationId,
+    Guid? AccountId,
+    [property: JsonIgnore] bool CardTerminalSent = false,
+    Guid? CardTerminalId = null)
 {
     [JsonIgnore]
     public string? TrimmedName => Name?.Trim();
@@ -19,7 +24,13 @@ public sealed record RegisterInput(string? Name, Guid? LocationId, Guid? Account
         new(
             JsonBody.GetString(root, "name"),
             Guid.TryParse(JsonBody.GetString(root, "locationId"), out var locationId) ? locationId : null,
-            Guid.TryParse(JsonBody.GetString(root, "accountId"), out var accountId) ? accountId : null);
+            Guid.TryParse(JsonBody.GetString(root, "accountId"), out var accountId) ? accountId : null,
+            root.TryGetProperty("cardTerminalId", out _),
+            CardTerminalIdOf(root));
+
+    /// <summary>The terminal id of the body: <c>null</c> when absent or null (clears the terminal on an update); an id that is not a GUID is <see cref="Guid.Empty"/> (reported as <c>notFound</c>).</summary>
+    private static Guid? CardTerminalIdOf(JsonElement root) =>
+        JsonBody.GetString(root, "cardTerminalId") is { } text ? (Guid.TryParse(text, out var id) ? id : Guid.Empty) : null;
 
     /// <summary>Field name to error codes; empty when valid. At most one code per field.</summary>
     public IReadOnlyDictionary<string, string[]> Validate()

@@ -12,6 +12,10 @@ info:
     `taxRate` nullable), `ProceedsAccountInput` (`taxRateId` optional), `StockMovement` (+ `registerTransaction:
     RegisterTransactionLink | null`), `MovementRefusal` (+ `notRevertable`), `MasterDataRefusal` (+ `usedByRegisters`,
     `hasRegisterTransactions`, `dayOpen`, `accountLocked`), `HistoryEntityType` (+ `register`), `LookupArticle` (+ `sellingPrice`, 005 and 006).
+    Feature 013 amendments (in this file, shapes as in 013): `Register` (+ `cardTerminal`), `RegisterInput` (+ `cardTerminalId`),
+    `RegisterTransaction` (+ `paymentMethod`), `RegisterTransactionDetails` (+ `cardAmount`, `card`, `paymentMethod` from
+    `PaymentMethod`), `DayFigures` (+ `cashTurnover`, `cardTurnover`, `cardCount`, `paymentMethods`, `cardPayments`;
+    `grossTurnover` = Σ totals), `HistoryEntityType` (+ `cardTerminal`, backend enum only: no contract enum exists).
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
     `LocationRef`, `ItemId`.
@@ -456,6 +460,9 @@ components:
         dayStatus: { $ref: "#/components/schemas/DayStatus" }
         openDayDate: { type: [string, "null"], format: date }
         openedAt: { type: [string, "null"], format: date-time }
+        cardTerminal:
+          description: The assigned card terminal (feature 013); null when none
+          oneOf: [{ $ref: "#/components/schemas/CardTerminalSummary" }, { type: "null" }]
     RegisterDetails:
       allOf:
         - { $ref: "#/components/schemas/Register" }
@@ -472,6 +479,7 @@ components:
         name: { type: string }
         locationId: { type: string, format: uuid }
         accountId: { type: string, format: uuid }
+        cardTerminalId: { type: [string, "null"], format: uuid, description: "Feature 013: an active terminal; null clears it; left out keeps the current one on update" }
     SaleLineInput:
       type: object
       required: [articleId, count, unitPrice]
@@ -522,6 +530,7 @@ components:
         lineCount: { type: [integer, "null"] }
         cancelledBy: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
         cancels: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
+        paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null], description: "Feature 013: how the sale was paid; null for cash movements" }
     TransactionRef:
       type: object
       required: [id, number]
@@ -572,7 +581,9 @@ components:
                 - { type: "null" }
             total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             taxTotals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
-            paymentMethod: { type: [string, "null"], enum: [cash, null] }
+            paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null] }
+            cardAmount: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Feature 013: the card part of a sale (negative on a cancellation); null without one" }
+            card: { oneOf: [{ $ref: "#/components/schemas/CardPart" }, { type: "null" }], description: "Feature 013: terminal, SumUp receipt code and time of the card part" }
             given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             change: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             turnoverAfter: { type: [number, "null"] }
@@ -586,7 +597,12 @@ components:
         are positive. discountsTotal is positive for sales and negative where a cancellation reverses its sale's discount.
         expectedBalance = openingBalance + the sum of all transaction amounts of the day. The client shows the signs as
         they are (German money format with a minus sign in front of negative amounts) and does not flip them.
-      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber]
+        Feature 013: grossTurnover = Σ totals of sales and cancellations (the cash part plus the card part; equal to the
+        cash amounts on cash-only days). cashTurnover is the Σ of the cash parts, cardTurnover the Σ of the card parts
+        (refunds negative), cardCount the number of sales with a card part, paymentMethods the cash and card rows (a split
+        sale counts under both) and cardPayments the card parts in transaction order. expectedBalance moves by cash only.
+        A closing snapshot written before 013 has none of the card fields: they read as 0 and empty lists.
+      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments]
       properties:
         openingBalance: { $ref: "#/components/schemas/Money" }
         salesCount: { type: integer }
@@ -600,6 +616,11 @@ components:
         withdrawals: { $ref: "#/components/schemas/Money" }
         expectedBalance: { $ref: "#/components/schemas/Money" }
         lastNumber: { type: integer, description: Send as `expectedLastNumber` when closing }
+        cashTurnover: { $ref: "#/components/schemas/Money" }
+        cardTurnover: { $ref: "#/components/schemas/Money" }
+        cardCount: { type: integer }
+        paymentMethods: { type: array, items: { $ref: "#/components/schemas/PaymentMethodFigure" } }
+        cardPayments: { type: array, items: { $ref: "#/components/schemas/DayCardPayment" } }
     RegisterOverview:
       type: object
       required: [register, balance, dayStatus, transactions, page, totalCount]

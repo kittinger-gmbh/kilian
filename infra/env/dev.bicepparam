@@ -25,5 +25,9 @@ param sqlTier = 'Basic'
 // Label printing relay (006): Azure Web PubSub Free_F1 (EUR 0). Switch on per environment with a shop connector;
 // check Free_F1 availability for the region and subscription first.
 param deployLabelRelay = true
+// SumUp card payments (feature 013). Set sumUpMerchantCode and sumUpEnabled (true) only after the Key Vault secrets sumup-api-key and
+// sumup-affiliate-key exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
+param sumUpEnabled = false
+param sumUpMerchantCode = ''
 param deployAlerts = false
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')

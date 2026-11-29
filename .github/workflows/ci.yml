@@ -92,6 +92,19 @@ jobs:
             mcr.microsoft.com/mssql/server:2022-latest
           echo "SQL_PASSWORD=$SQL_PASSWORD" >> "$GITHUB_ENV"
           echo "KILIAN_TEST_SQL=Server=localhost,1433;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+      - name: Start Key Vault emulator (Lowkey Vault, feature 013)
+        # The KeyVaultPinStore tests (Category=KeyVault) run in the "rest" shard against a real secrets API. The test trusts only the
+        # emulator's own certificate, which is read from the running container.
+        if: matrix.shard == 'rest'
+        run: |
+          docker run -d --name kilian-kv -p 8443:8443 docker.io/nagyesta/lowkey-vault:7.4.0-ubi10-minimal
+          for i in $(seq 1 30); do
+            echo | openssl s_client -connect localhost:8443 -servername localhost 2>/dev/null | openssl x509 -out "$RUNNER_TEMP/lowkey.crt" 2>/dev/null && break
+            [ "$i" = 30 ] && { echo "Key Vault emulator did not become ready"; docker logs kilian-kv; exit 1; }
+            sleep 2
+          done
+          echo "KILIAN_TEST_KEYVAULT=https://localhost:8443" >> "$GITHUB_ENV"
+          echo "KILIAN_TEST_KEYVAULT_CERT=$RUNNER_TEMP/lowkey.crt" >> "$GITHUB_ENV"
       - name: Build
         run: dotnet build backend/tests/Kilian.Api.IntegrationTests -c Release
       - name: Wait for SQL Server
@@ -278,6 +291,7 @@ jobs:
             -e Testing__EnableTestAuth=true \
             -e LabelPrinting__Relay=Test \
             -e Printers__CredentialStore=Test \
+            -e CardPayments__TimeoutSeconds=5 \
             -e Auth__TenantId=00000000-0000-0000-0000-000000000000 \
             -e Auth__ClientId=00000000-0000-0000-0000-000000000001 \
             kilian:ci

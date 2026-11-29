@@ -1,0 +1,1 @@
+{"status":409,"title":"Conflict","type":"https://developer.sumup.com/problem/reader-busy","detail":"reader is busy with another checkout","errors":[{"code":"READER_BUSY","message":"reader is busy"}]}

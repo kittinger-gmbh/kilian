@@ -175,6 +175,9 @@ test.describe("US3 roles", () => {
           "printers.view",
           "printers.queue.clear",
           "printers.manage",
+          "cardTerminals.view",
+          "cardTerminals.manage",
+          "cardTerminals.pin.view",
         ],
       },
       user: {
@@ -201,6 +204,7 @@ test.describe("US3 roles", () => {
           "registers.view",
           "printers.view",
           "printers.queue.clear",
+          "cardTerminals.view",
         ],
       },
       norole: { role: null, permissions: [] },

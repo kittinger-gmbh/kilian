@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\Fixtures\pos-math.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="SumUp\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

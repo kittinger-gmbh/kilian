@@ -2,8 +2,10 @@ import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import tableStyles from "../../components/ListTable.module.css";
 import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
+import { formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
 import { DenominationCount } from "./DenominationCount";
@@ -54,6 +56,8 @@ function refusalText(error: ConflictError): string {
       return t("pos.refusal.noOpenDay");
     case "countMismatch":
       return t("pos.closing.hint");
+    case "cardPaymentRunning":
+      return t("pos.refusal.cardPaymentRunning");
     default:
       return t("pos.refusal.other");
   }
@@ -70,6 +74,7 @@ export function DayClosingPage() {
   const api = usePosApi();
   const navigate = useNavigate();
   const headingId = useId();
+  const cardsId = useId();
   const coarse = useCoarsePointer();
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -219,8 +224,81 @@ export function DayClosingPage() {
         <Figure label={t("pos.overview.withdrawals")} value={formatEuro(figures.withdrawals)} />
       </dl>
       <p className={styles.target}>
-        {t("pos.closing.target", { amount: formatEuro(figures.expectedBalance) })}
+        {figures.cardCount > 0
+          ? t("pos.closing.targetCash", { amount: formatEuro(figures.expectedBalance) })
+          : t("pos.closing.target", { amount: formatEuro(figures.expectedBalance) })}
       </p>
+
+      <section className={styles.cards} aria-labelledby={cardsId}>
+        <h2 id={cardsId} className={styles.cardsTitle}>
+          {t("pos.closing.cards.title")}
+        </h2>
+        <p className={styles.hint}>{t("pos.closing.cards.hint")}</p>
+        {figures.cardPayments.length === 0 ? (
+          <p className={styles.cardsEmpty}>{t("pos.closing.cards.empty")}</p>
+        ) : (
+          <table className={tableStyles.table} aria-labelledby={cardsId}>
+            <colgroup>
+              <col className={styles.colTime} />
+              <col className={styles.colNumber} />
+              <col />
+              <col className={styles.colAmount} />
+              <col />
+              <col />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">{t("pos.closing.cards.time")}</th>
+                <th scope="col">{t("pos.closing.cards.number")}</th>
+                <th scope="col">{t("pos.closing.cards.kind")}</th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.closing.cards.amount")}
+                </th>
+                <th scope="col">{t("pos.closing.cards.terminal")}</th>
+                <th scope="col">{t("pos.closing.cards.receipt")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {figures.cardPayments.map((payment) => (
+                <tr key={`${payment.kind}-${payment.number}`}>
+                  <td className={tableStyles.labelled} data-label={t("pos.closing.cards.time")}>
+                    {formatTime(payment.recordedAt)}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.closing.cards.number")}>
+                    {payment.number}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.closing.cards.kind")}>
+                    {payment.kind === "cancellation"
+                      ? t("pos.kind.cancellation")
+                      : t("pos.kind.sale")}
+                  </td>
+                  <td
+                    className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                    data-label={t("pos.closing.cards.amount")}
+                  >
+                    {formatEuro(payment.amount)}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.closing.cards.terminal")}>
+                    {payment.terminalName}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.closing.cards.receipt")}>
+                    {payment.transactionCode ?? "–"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={3}>
+                  {t("pos.closing.cards.total")}
+                </th>
+                <td className={tableStyles.numeric}>{formatEuro(figures.cardTurnover)}</td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          </table>
+        )}
+      </section>
 
       <SegmentedControl
         label={t("pos.closing.mode")}

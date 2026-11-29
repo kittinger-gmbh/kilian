@@ -106,6 +106,15 @@ function toStringArray(value: unknown): string[] | undefined {
 }
 
 /** A transaction named by a refusal (409 `alreadyCancelled`): the cancellation's id and number. */
+/** The `detail.code` of a refusal (contract `PosRefusal`, e.g. `cardRefundFailed`: `refundNotAllowed`). */
+function refusalDetailCode(detail: unknown): string | undefined {
+  if (typeof detail !== "object" || detail === null) {
+    return undefined;
+  }
+  const code = (detail as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
 function toTransactionRef(value: unknown): { id: string; number: number } | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
@@ -238,6 +247,8 @@ export class ConflictError extends ApiError {
   readonly names?: string[];
   /** For the label print refusal `printerUnavailable`: the printer's status (`switchedOff`, `paused`, …). */
   readonly printerStatus?: string;
+  /** For `cardRefundFailed`: `detail.code` (`refundNotAllowed`, `notRefundable`, `serviceUnavailable`). */
+  readonly detailCode?: string;
 
   constructor(
     detail: {
@@ -267,6 +278,7 @@ export class ConflictError extends ApiError {
       cancellation?: { id: string; number: number };
       names?: string[];
       printerStatus?: string;
+      detailCode?: string;
     },
     traceId?: string,
   ) {
@@ -296,6 +308,7 @@ export class ConflictError extends ApiError {
     this.cancellation = detail.cancellation;
     this.names = detail.names;
     this.printerStatus = detail.printerStatus;
+    this.detailCode = detail.detailCode;
   }
 }
 
@@ -487,6 +500,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         cancellation?: unknown;
         names?: unknown;
         printerStatus?: unknown;
+        detail?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -530,6 +544,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             available: typeof problem.available === "number" ? problem.available : undefined,
             location: typeof problem.location === "string" ? problem.location : undefined,
             cancellation: toTransactionRef(problem.cancellation),
+            detailCode: refusalDetailCode(problem.detail),
             names: toStringArray(problem.names),
             printerStatus:
               typeof problem.printerStatus === "string" ? problem.printerStatus : undefined,

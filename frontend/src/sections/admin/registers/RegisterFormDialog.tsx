@@ -6,12 +6,24 @@ import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel, type AccountKind } from "../proceedsAccounts/accountNumber";
 import type { RegisterWriteResult } from "./useRegisters";
 import { ViewState } from "../../../components/ViewState";
+import {
+  cardTerminalStatusText,
+  type CardTerminalStatus,
+} from "../cardTerminals/cardTerminalStatus";
 
-/** The values the form submits (names trimmed by the form). */
+/** The values the form submits (names trimmed by the form). `cardTerminalId` is null for "Kein Kartenterminal". */
 export interface RegisterFormValues {
   name: string;
   locationId: string;
   accountId: string;
+  cardTerminalId: string | null;
+}
+
+/** A card terminal a register can take (feature 013): active terminals, with the status of the terminal. */
+export interface CardTerminalOption {
+  id: string;
+  name: string;
+  status: CardTerminalStatus;
 }
 
 export interface LocationOption {
@@ -40,6 +52,8 @@ export interface EditableRegister {
   };
   /** Once a register has transactions its account cannot change any more. */
   hasTransactions: boolean;
+  /** The card terminal the register takes card payments on, if any. */
+  cardTerminal?: CardTerminalOption | null;
   etag: string;
 }
 
@@ -60,20 +74,30 @@ export interface RegisterFormDialogProps {
   loadLocations: () => Promise<LocationOption[]>;
   /** The asset accounts (2000 to 2999) to choose from. */
   loadAccounts: () => Promise<AccountOption[]>;
+  /** The active card terminals to choose from (a failed load leaves only "Kein Kartenterminal"). */
+  loadCardTerminals: () => Promise<CardTerminalOption[]>;
   /** Edit mode: reads the register; rejects with NotFoundError when it is gone. */
   loadRegister?: (id: string) => Promise<EditableRegister>;
   /** Edit mode: the register does not exist any more (called before `onClose`). */
   onGone?: () => void;
 }
 
-type FieldKey = "name" | "location" | "account";
+type FieldKey = "name" | "location" | "account" | "cardTerminal";
+
+/** The form state before validation; `cardTerminalId` is "" for "Kein Kartenterminal". */
+interface Draft {
+  name: string;
+  locationId: string;
+  accountId: string;
+  cardTerminalId: string;
+}
 type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
 
 const MAX_NAME_LENGTH = 100;
 const FOCUSABLE =
   'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-function validate(values: RegisterFormValues): {
+function validate(values: Draft): {
   errors: FieldErrors;
   values?: RegisterFormValues;
 } {
@@ -92,7 +116,15 @@ function validate(values: RegisterFormValues): {
   }
   return errors.name || errors.location || errors.account
     ? { errors }
-    : { errors, values: { name, locationId: values.locationId, accountId: values.accountId } };
+    : {
+        errors,
+        values: {
+          name,
+          locationId: values.locationId,
+          accountId: values.accountId,
+          cardTerminalId: values.cardTerminalId === "" ? null : values.cardTerminalId,
+        },
+      };
 }
 
 /** Maps the server's `{field: [codes]}` to field messages. */
@@ -115,6 +147,9 @@ function mapServerErrors(serverErrors: Record<string, string[]>): FieldErrors | 
   } else if (serverErrors.accountId?.includes("required")) {
     errors.account = "registers.error.account.required";
   }
+  if (serverErrors.cardTerminalId?.some((c) => c === "notFound" || c === "inactive")) {
+    errors.cardTerminal = "registers.error.cardTerminal.inactive";
+  }
   return Object.keys(errors).length > 0 ? errors : null;
 }
 
@@ -127,6 +162,7 @@ export function RegisterFormDialog({
   onSubmit,
   loadLocations,
   loadAccounts,
+  loadCardTerminals,
   loadRegister,
   onGone,
 }: RegisterFormDialogProps) {
@@ -195,6 +231,7 @@ export function RegisterFormDialog({
             onSubmit={onSubmit}
             loadLocations={loadLocations}
             loadAccounts={loadAccounts}
+            loadCardTerminals={loadCardTerminals}
             loadRegister={loadRegister}
             onGone={onGone}
           />
@@ -207,6 +244,7 @@ export function RegisterFormDialog({
             onSaved={onClose}
             loadLocations={loadLocations}
             loadAccounts={loadAccounts}
+            loadCardTerminals={loadCardTerminals}
           />
         ))}
     </dialog>
@@ -220,6 +258,7 @@ interface EditRegisterProps {
   onSubmit: RegisterFormDialogProps["onSubmit"];
   loadLocations: () => Promise<LocationOption[]>;
   loadAccounts: () => Promise<AccountOption[]>;
+  loadCardTerminals: () => Promise<CardTerminalOption[]>;
   loadRegister: (id: string) => Promise<EditableRegister>;
   onGone?: () => void;
 }
@@ -239,6 +278,7 @@ function EditRegister({
   onSubmit,
   loadLocations,
   loadAccounts,
+  loadCardTerminals,
   loadRegister,
   onGone,
 }: EditRegisterProps) {
@@ -344,6 +384,7 @@ function EditRegister({
       onSaved={onClose}
       loadLocations={loadLocations}
       loadAccounts={loadAccounts}
+      loadCardTerminals={loadCardTerminals}
       initial={register}
       initialConflict={conflict}
     />
@@ -358,6 +399,7 @@ interface RegisterFormProps {
   onSaved: () => void;
   loadLocations: () => Promise<LocationOption[]>;
   loadAccounts: () => Promise<AccountOption[]>;
+  loadCardTerminals: () => Promise<CardTerminalOption[]>;
   /** Edit mode: the register the values start from. */
   initial?: EditableRegister;
   /** Edit mode: shows `registers.form.conflict` above the fields until the next save. */
@@ -373,14 +415,17 @@ function RegisterForm({
   onSaved,
   loadLocations,
   loadAccounts,
+  loadCardTerminals,
   initial,
   initialConflict = false,
 }: RegisterFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [locationId, setLocationId] = useState(initial?.location.id ?? "");
   const [accountId, setAccountId] = useState(initial?.account.id ?? "");
+  const [cardTerminalId, setCardTerminalId] = useState(initial?.cardTerminal?.id ?? "");
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
+  const [terminals, setTerminals] = useState<CardTerminalOption[]>([]);
   const [conflict, setConflict] = useState(initialConflict);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failed, setFailed] = useState<MessageKey | null>(null);
@@ -391,6 +436,7 @@ function RegisterForm({
   const locationErrorId = useId();
   const accountErrorId = useId();
   const accountHintId = useId();
+  const cardTerminalErrorId = useId();
 
   useEffect(() => {
     mounted.current = true;
@@ -401,6 +447,22 @@ function RegisterForm({
 
   const initialLocationId = initial?.location.id;
   const initialAccountId = initial?.account.id;
+  const initialCardTerminal = initial?.cardTerminal ?? null;
+  // The card terminals load on their own: a failure leaves only "Kein Kartenterminal" and does not block the form.
+  useEffect(() => {
+    let cancelled = false;
+    loadCardTerminals().then(
+      (all) => {
+        if (!cancelled) setTerminals(all);
+      },
+      () => {
+        // Only "Kein Kartenterminal" is offered; saving keeps the register's terminal unchanged.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [loadCardTerminals]);
   // Only active locations and accounts are offered; the one the register has already stays selectable.
   useEffect(() => {
     let cancelled = false;
@@ -429,6 +491,21 @@ function RegisterForm({
     return { value: a.id, label: a.isActive ? label : inactive(label) };
   });
   const accountLocked = mode === "edit" && initial?.hasTransactions === true;
+  // The register's own terminal stays selectable even when it is no longer active.
+  const terminalChoices =
+    initialCardTerminal && !terminals.some((terminal) => terminal.id === initialCardTerminal.id)
+      ? [...terminals, initialCardTerminal]
+      : terminals;
+  const terminalOptions = [
+    { value: "", label: t("registers.form.noCardTerminal") },
+    ...terminalChoices.map((terminal) => ({
+      value: terminal.id,
+      label: t("cardTerminals.option", {
+        name: terminal.name,
+        status: cardTerminalStatusText(terminal.status),
+      }),
+    })),
+  ];
 
   const focusFirstInvalid = (found: FieldErrors) => {
     // Wait for aria-invalid to render before moving focus.
@@ -448,7 +525,12 @@ function RegisterForm({
     }
     setFailed(null);
     setConflict(false);
-    const { errors: clientErrors, values } = validate({ name, locationId, accountId });
+    const { errors: clientErrors, values } = validate({
+      name,
+      locationId,
+      accountId,
+      cardTerminalId,
+    });
     setErrors(clientErrors);
     if (!values) {
       focusFirstInvalid(clientErrors);
@@ -568,6 +650,26 @@ function RegisterForm({
         {errors.account && (
           <p id={accountErrorId} className={styles.error}>
             {t(errors.account)}
+          </p>
+        )}
+      </div>
+      <div className={styles.field}>
+        <label id={`${titleId}-card-label`} htmlFor={`${titleId}-card`}>
+          {t("registers.form.cardTerminal")}
+        </label>
+        <SearchableSelect
+          id={`${titleId}-card`}
+          label={t("registers.form.cardTerminal")}
+          labelledBy={`${titleId}-card-label`}
+          value={cardTerminalId}
+          invalid={!!errors.cardTerminal}
+          describedBy={errors.cardTerminal ? cardTerminalErrorId : undefined}
+          options={terminalOptions}
+          onChange={setCardTerminalId}
+        />
+        {errors.cardTerminal && (
+          <p id={cardTerminalErrorId} className={styles.error}>
+            {t(errors.cardTerminal)}
           </p>
         )}
       </div>

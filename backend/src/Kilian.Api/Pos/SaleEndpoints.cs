@@ -23,6 +23,7 @@ public static partial class SaleEndpoints
     public static IEndpointRouteBuilder MapPos(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/pos/registers");
+        CardPaymentEndpoints.Map(group);
 
         group.MapPost("/{id:guid}/sales", RecordSale)
             .WithName("recordSale")
@@ -131,6 +132,7 @@ public static partial class SaleEndpoints
         ShopClock clock,
         TimeProvider time,
         ILoggerFactory loggers,
+        Kilian.Api.SumUp.ISumUpClient sumUp,
         CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -151,7 +153,7 @@ public static partial class SaleEndpoints
 
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken);
+        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken, sumUp);
         if (outcome.Refusal is { } refusal)
         {
             return refusal;
@@ -172,7 +174,7 @@ public static partial class SaleEndpoints
     /// Reads the body leniently: a missing member, <c>null</c> or a value of the wrong JSON type counts as absent. Returns the request and the
     /// shape errors that <see cref="SaleDocument.Validate"/> cannot see (<c>id</c>, <c>paymentMethod</c>, <c>articleId</c>, <c>ean</c>).
     /// </summary>
-    private static (SaleInput Input, Dictionary<string, string[]> Errors) Read(JsonElement root)
+    internal static (SaleInput Input, Dictionary<string, string[]> Errors) Read(JsonElement root, bool paymentMethodRequired = true)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var id = Guid.TryParse(JsonBody.GetString(root, "id"), out var parsedId) ? parsedId : Guid.Empty;
@@ -182,7 +184,12 @@ public static partial class SaleEndpoints
         }
 
         var payment = JsonBody.GetString(root, "paymentMethod");
-        if (payment is null)
+        if (!paymentMethodRequired)
+        {
+            // The sale inside a card payment start: the payment method and the amount given are ignored there.
+            payment = null;
+        }
+        else if (payment is null)
         {
             errors["paymentMethod"] = ["required"];
         }
@@ -235,7 +242,7 @@ public static partial class SaleEndpoints
             discount = new DiscountInput(JsonBody.GetString(discountElement, "kind"), JsonBody.GetDecimal(discountElement, "value"));
         }
 
-        return (new SaleInput(id, lines, discount, payment, JsonBody.GetDecimal(root, "given")), errors);
+        return (new SaleInput(id, lines, discount, payment, paymentMethodRequired ? JsonBody.GetDecimal(root, "given") : null), errors);
     }
 
     [GeneratedRegex("^[0-9]{13}$", RegexOptions.CultureInvariant)]

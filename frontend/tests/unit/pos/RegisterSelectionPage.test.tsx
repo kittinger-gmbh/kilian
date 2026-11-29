@@ -77,6 +77,15 @@ describe("register tiles", () => {
     expect((await tile("Kasse 1")).textContent).toContain("Bereit");
     expect((await tile("Kasse 2")).textContent).toContain("Tag abgeschlossen");
   });
+
+  it("adds the card line with the terminal name and status only for a register with a terminal", async () => {
+    open([
+      { ...REGISTER_1, cardTerminal: { id: "t1", name: "Solo Theke", status: "offline" } },
+      { ...REGISTER_2, id: REGISTER_2_ID, name: "Kasse 2", cardTerminal: null },
+    ]);
+    expect((await tile("Kasse 1")).textContent).toContain("Karte: Solo Theke – Nicht erreichbar");
+    expect((await tile("Kasse 2")).textContent).not.toContain("Karte:");
+  });
 });
 
 describe("preselection", () => {

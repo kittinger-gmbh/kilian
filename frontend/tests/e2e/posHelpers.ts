@@ -246,13 +246,40 @@ export async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(0);
 }
 
+/**
+ * Pairs a card terminal through the API (feature 013). The fake reader accepts a test code once: a code another test already
+ * paired is refused with 409, and the next code from `nextCode` is tried. Returns the terminal's id and the code used.
+ */
+export async function pairCardTerminal(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  name: string,
+  nextCode: () => string,
+): Promise<{ id: string; code: string }> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const code = nextCode();
+    const response = await request.post("/api/card-terminals", {
+      headers,
+      data: { name, pairingCode: code },
+    });
+    if (response.status() === 201) {
+      return { id: ((await response.json()) as { id: string }).id, code };
+    }
+    expect(response.status(), "pair terminal").toBe(409);
+  }
+  throw new Error("no free test pairing code");
+}
+
 /** Runs axe on the page and fails on any violation. */
 export async function expectNoAxeViolations(page: Page) {
   // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
   // A transition that is reversed or cancelled (a hover that ends under the opening dialog) rejects `finished`; only the settling matters.
+  // Endless animations (the card terminal's spinner) never finish and do not change a colour's contrast: they are not waited for.
   await page.evaluate(async () => {
-    while (document.getAnimations().length > 0) {
-      await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+    const finite = () =>
+      document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    while (finite().length > 0) {
+      await Promise.allSettled(finite().map((a) => a.finished));
     }
   });
   const results = await new AxeBuilder({ page }).analyze();

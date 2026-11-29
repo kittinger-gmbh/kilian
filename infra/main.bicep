@@ -62,6 +62,11 @@ param labelConnectorObjectId string = ''
 @description('Client id of the connector app registration (output labelConnectorClientId of identity.bicep); shown in the install command of the printer page.')
 param labelConnectorClientId string = ''
 
+@description('SumUp card payments (013): set to true only after the Key Vault secrets sumup-api-key and sumup-affiliate-key exist. Container Apps fails to start a revision that references a missing Key Vault secret.')
+param sumUpEnabled bool = false
+@description('SumUp merchant code (plain app setting, not a secret).')
+param sumUpMerchantCode string = ''
+
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName
   scope: resourceGroup(sharedResourceGroupName)
@@ -105,6 +110,31 @@ module sql 'modules/sql.bicep' = {
   }
 }
 
+// SumUp keys and card-terminal PINs (feature 013). Created empty; the operator adds the SumUp secrets.
+module keyVault 'modules/keyvault.bicep' = {
+  name: 'keyvault'
+  params: {
+    environmentName: environmentName
+    location: location
+  }
+}
+
+// "Key Vault Secrets Officer" for the app identity: reads the SumUp keys and writes the menu PINs (feature 013).
+resource keyVaultRef 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
+  name: 'kv-kilian-${environmentName}'
+}
+
+resource keyVaultSecretsOfficer 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: keyVaultRef
+  name: guid(keyVaultRef.id, identity.id, 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7')
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7')
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+  dependsOn: [keyVault]
+}
+
 module labelRelay 'modules/webpubsub.bicep' = if (deployLabelRelay) {
   name: 'webpubsub'
   params: {
@@ -117,7 +147,7 @@ module labelRelay 'modules/webpubsub.bicep' = if (deployLabelRelay) {
 
 module app 'modules/containerapp.bicep' = {
   name: 'containerapp'
-  dependsOn: [acrPull] // role must exist before the first image pull
+  dependsOn: [acrPull, keyVaultSecretsOfficer] // roles must exist before the first image pull and before Key Vault references are resolved
   params: {
     environmentName: environmentName
     location: location
@@ -142,6 +172,10 @@ module app 'modules/containerapp.bicep' = {
     userAssignedIdentityClientId: identity.properties.clientId
     connectorApplicationObjectId: labelConnectorObjectId
     connectorClientId: labelConnectorClientId
+    // SumUp (013): secrets come from Key Vault through the same identity; enabled only when the secrets exist.
+    keyVaultUri: keyVault.outputs.keyVaultUri
+    sumUpEnabled: sumUpEnabled
+    sumUpMerchantCode: sumUpMerchantCode
   }
 }
 
@@ -168,3 +202,4 @@ module budget 'modules/budget.bicep' = {
 output appName string = app.outputs.appName
 output fqdn string = app.outputs.fqdn
 output labelRelayEndpoint string = deployLabelRelay ? labelRelay!.outputs.endpoint : ''
+output keyVaultUri string = keyVault.outputs.keyVaultUri

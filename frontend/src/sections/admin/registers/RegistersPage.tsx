@@ -33,8 +33,17 @@ const searchable = (register: RegisterDto) => register.name.toLocaleLowerCase("d
  * row actions (edit, deactivate or reactivate, delete), each confirmed as on the details page.
  */
 export default function RegistersPage() {
-  const { state, reload, save, setActive, remove, loadLocations, loadAccounts, loadRegister } =
-    useRegisters();
+  const {
+    state,
+    reload,
+    save,
+    setActive,
+    remove,
+    loadLocations,
+    loadAccounts,
+    loadCardTerminals,
+    loadRegister,
+  } = useRegisters();
   const [dialog, setDialog] = useState<{ open: boolean; editId?: string }>({ open: false });
   const [pending, setPending] = useState<{
     kind: RegisterConfirmKind;
@@ -87,7 +96,12 @@ export default function RegistersPage() {
       etag?: string,
     ): Promise<RegisterWriteResult> => {
       const result = await save(
-        { name: values.name, locationId: values.locationId, accountId: values.accountId },
+        {
+          name: values.name,
+          locationId: values.locationId,
+          accountId: values.accountId,
+          cardTerminalId: values.cardTerminalId,
+        },
         id,
         etag,
       );
@@ -238,6 +252,7 @@ export default function RegistersPage() {
         onSubmit={submit}
         loadLocations={loadLocations}
         loadAccounts={loadAccounts}
+        loadCardTerminals={loadCardTerminals}
         loadRegister={loadRegister}
         onGone={() => {
           setMessage({ tone: "error", text: t("registers.gone") });

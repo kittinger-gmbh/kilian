@@ -7,7 +7,7 @@ pull request as the code it describes.
 
 # Kilian Design Guidelines
 
-**Version**: 2.1.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-27
+**Version**: 2.2.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-11-29
 
 **Design system**: this file is the third layer of the design system in
 [`design-system/`](design-system/). [`kittinger.md`](design-system/kittinger.md) (company layer) and
@@ -16,7 +16,7 @@ order; this file describes how each page and component is built today. Where the
 does not fully meet the design system, the gap is listed in `kilian.md`, section 9 (the sections
 below name the rule and the code as it is), and this file is brought in line together with the code.
 
-**Changelog**: 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+**Changelog**: 2.2.0 (2026-11-29) adds section 3r "Kartenzahlung" for the card payments of feature 013 (payment method control with its disabled reasons, cash part, card payment panel and its states, outcome banners, terminal status texts, admin terminal list, details page, add dialog, PIN reveal, closing screen block); the card terminal files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
 the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
 row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
@@ -949,6 +949,124 @@ and its clear dialog, the card on the start page and the certificate dialogs. Th
 - **Label printer options.** The quantity and bulk print dialogs list label printers in a `SearchableSelect` with
   per-option `disabled` (section 3i); the option text is "{name}" plus " – {status text}" when not ready.
 
+## 3r. Kartenzahlung (reference: `SalePage` payment step, `VendorDetailsPage` for the admin pages, feature 013)
+
+The card payments of feature 013 (code under `frontend/src/sections/pos/` for the payment step and the card panel, under
+`frontend/src/sections/admin/cardTerminals/` for the admin pages): the payment method of the Kassa (section 3p), the card
+payment panel, the outcome banners, the admin list and details page of the card terminals at `/admin/kartenterminals`
+(`cardTerminals.manage`), the PIN reveal and the "Kartenzahlungen" block of the closing screen. The texts and their binding
+wording are in `specs/013-card-payments-sumup/contracts/ui-routes.md`; all of them are in `de.ts` (`cardTerminals.*`, `pos.card.*`).
+Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary targets, 44 px for the others).
+
+- **Payment method control.** A `SegmentedControl` (section 3m, `frontend/src/components/SegmentedControl.tsx`) at
+  `--control-height` (56 px on the touch density) with the segments "Bar" | "Karte" | "Bar + Karte"; the selected segment
+  has the fill `--color-brand-bg` and semibold text, never colour alone. Without a terminal on the register the control shows only "Bar" (the card segments are hidden, not
+  disabled). For totals of 0,00 € or less (payouts, zero sales) the control is hidden and the sale stays cash (010 FR-036).
+  With a terminal, the card segments are disabled when the terminal cannot take a payment, and the reason is visible text
+  below the control, never a tooltip alone:
+  - `offline`: "Kartenterminal nicht erreichbar" (disabled).
+  - `lockInactive`: "Menüsperre des Kartenterminals nicht aktiv" (disabled).
+  - `inactive`: "Kartenterminal deaktiviert" (disabled).
+  - `busy`: stays enabled, with the hint "Kartenterminal ist gerade beschäftigt" (a `busy` terminal may still be asked; the
+    start refusal `terminalBusy` covers a race).
+  - `busyUnclear`: disabled with "Kartenterminal blockiert: Ergebnis einer Kartenzahlung unklar" (another register's card
+    payment on the shared terminal has no known outcome yet).
+
+  The state is re-evaluated every 10 s while the payment step is open. The reason text is a `role="status"` line in the
+  muted style of section 1.3 when it only informs (`busy`) and in the warning colour with the warning icon when it blocks.
+- **Cash part field ("Bar-Anteil").** In "Bar + Karte" the first field is "Bar-Anteil": a number field opened through the
+  number pad (section 3p, `NumberPad`), `inputmode="none"` on a coarse pointer, required, valid only for 0 < x < total.
+  Below it the "Gegeben" field and its quick selects work as in the cash payment (section 3p), relative to the cash part,
+  then "Rückgeld {Betrag}" (2.5 rem). The line "Offen für Karte: {Summe − Bar-Anteil}" is shown in 1.5 rem, semibold.
+  Errors sit under the field in danger text with an icon, in a `role="alert"`: "Der Bar-Anteil muss kleiner als die Summe
+  sein. Für eine reine Barzahlung „Bar“ wählen." and "Der gegebene Betrag ist kleiner als der Bar-Anteil.". The button
+  "Rest mit Karte zahlen" is the primary touch button (56 px). "Kartenzahlung starten" is the primary button of the "Karte"
+  segment, also 56 px.
+- **Card payment panel** (`CardPaymentPanel`, `frontend/src/sections/pos/CardPaymentPanel.tsx`). It replaces the content of the
+  payment step while a card payment is active. The basket, the navigation and the other payment controls are locked and the
+  leave guard (section 5, `ConfirmDialog`) is on. Its layout, top to bottom:
+  - the amount "{Betrag}" in 3 rem, semibold, `tabular-nums` (the one figure larger than `--text-3xl` of section 2, used
+    only here);
+  - the line "Terminal: {Name}" in muted text; for a split payment also "davon bar {Bar-Anteil} (Rückgeld {Betrag})";
+  - a spinner for `starting` and `running` (the progress text carries the meaning, not the spinner alone);
+  - the progress text in a visible `aria-live="polite"` region, one of the texts of the table below;
+  - the button "Zahlung abbrechen" as a danger outline button of 56 px (section 1.2, `Button.module.css`), shown in `starting`
+    and `running`; after a tap the label becomes "Abbruch wird angefordert …" and the button is disabled. A refused abort
+    (`abortNotPossible`) keeps the panel following and shows its text in the same live region.
+
+  | State | Progress text |
+  |---|---|
+  | `starting` | "Betrag wird an das Terminal gesendet …" |
+  | `running` + `waitingForCard` | "Bitte Karte an das Terminal halten oder einstecken." |
+  | `running` + `waitingForPin` | "Bitte PIN am Terminal eingeben." |
+  | `running` + `waitingForSignature` | "Bitte am Terminal unterschreiben." |
+  | `running` + `processing`, or no sub-state | "Zahlung wird verarbeitet …" |
+  | `timingOut` | "Die Zahlung dauert zu lange und wird abgebrochen …" (the button is disabled) |
+  | `unclear` | warning block (below) |
+
+  The `unclear` state is a warning block with the warning icon and the text "Das Ergebnis der Kartenzahlung ist noch unklar.
+  Bitte die Anzeige am Terminal prüfen." and, below it, "Es wird weiter bei SumUp nachgefragt." The panel keeps polling and
+  the button "Zahlung abbrechen" is gone. For Admins only, after 5 minutes, the button "Als fehlgeschlagen markieren"
+  (secondary, danger tone) opens a `ConfirmDialog` (section 5) with the text "Nur wählen, wenn die Zahlung im SumUp-Konto
+  nicht als erfolgreich aufscheint." and the confirm button "Als fehlgeschlagen markieren". Other roles only see the text.
+- **Outcome banners.** After a failed or aborted card payment the payment step is shown again with the cash part kept, and
+  the banner sits above the segmented control. Errors use the danger style of section 1.2 with the error icon and `role="alert"`; an information
+  (`aborted`, `resolvedFailed`) uses the info style (`--color-info-bg`) with the info icon and `role="status"`. Focus moves to the
+  banner after an outcome; after a success the scan field gets the focus (section 3p). Success is the status bar message
+  of section 4 ("Verkauf {Nr} über {Summe} abgeschlossen (Karte)." or "(Bar + Karte).") and the confirmation of section 3p.
+  Start refusals (`terminalOffline`, `terminalBusy`, `serviceUnavailable`, `configuration`) stay on the step as the error
+  banner with the texts of `contracts/ui-routes.md`; the 010 refusals keep their 010 dialogs.
+- **Terminal status texts.** Status is text plus icon, colour only in addition (section 1.2 and section 3q for the badge
+  pattern, `Badge`). The same texts are used in the admin list, the register tile (section 3p, line "Karte: {Terminalname} – {Status}")
+  and the payment step:
+
+  | Status | Text | Tone |
+  |---|---|---|
+  | `online` | "Online" | success |
+  | `offline` | "Nicht erreichbar" | neutral, with the warning icon in the register tile |
+  | `busy` | "Beschäftigt" | neutral |
+  | `busyUnclear` | "Beschäftigt (Ergebnis unklar)" | warning |
+  | `lockInactive` | "Menüsperre nicht aktiv" | warning |
+  | `inactive` | "Deaktiviert" | neutral |
+
+  The register tile line is "Karte: {Terminalname} – {Status}"; it is absent without a terminal.
+- **Admin terminal list** (`CardTerminalList.tsx`). The vendor list pattern (section 3, section 3q): a `ListToolbar` with the
+  search, the checkbox "Deaktivierte anzeigen" and the primary "Kartenterminal hinzufügen"; columns Name (link), Status (badge
+  and text from the table above), Menüsperre ("Aktiv" or "Nicht aktiv") and Kassen (comma list, or "–"). Phone cards with the same fields (section 3d). The list polls every 15 s while visible.
+- **Add terminal dialog** (`AddCardTerminalDialog.tsx`). A `ConfirmDialog`-style form dialog (section 5) with the three steps
+  as an ordered list above the fields, then "Name" (required) and "Kopplungscode" (required, uppercase, monospace in the
+  monospace stack of section 3q, `autocomplete="off"`). A wrong or expired code is an error at the field ("Der Kopplungscode
+  ist ungültig oder abgelaufen. Bitte am Terminal einen neuen Code erzeugen."); a duplicate name is an error at the field, not
+  a toast. The buttons are "Abbrechen" (secondary) and "Koppeln" (primary, busy text "Wird gekoppelt …").
+- **Admin terminal details** (`CardTerminalDetailsPage.tsx`). The section 3a pattern: header with the name, the status badge
+  and the actions "Umbenennen", "Deaktivieren" or "Aktivieren" and "Entfernen" (danger). Groups in this order: Gerät
+  (model, serial number, software, battery "{n} %", connection, "Zuletzt aktiv {dd.MM.yyyy HH:mm}"), Menüsperre, Kassen
+  (links to `/admin/kassen/:id`, or "Keiner Kassa zugeordnet."), Verlauf (section 5a). A warning line "Das Terminal ist bei
+  SumUp nicht mehr gekoppelt. Bitte entfernen und neu hinzufügen." appears in the Gerät group when the terminal is unpaired at
+  SumUp. A disabled action shows its reason as muted text next to it. The page polls every 5 s while visible.
+- **Menüsperre group.** When active: the text "Aktiv" (success badge) and the outline button "PIN anzeigen". When not active:
+  the warning "Menüsperre nicht aktiv" with the reason text of `error` as a line of text (for example "Das Terminal war nicht
+  erreichbar.", "Die Software des Kartenterminals ist zu alt für die Menüsperre. Bitte am Terminal aktualisieren und erneut
+  versuchen.", "Dieses Gerät unterstützt keine Menüsperre.") and the primary button "Menüsperre aktivieren"; the sentence
+  "Ohne Menüsperre kann das Terminal nicht für Zahlungen verwendet werden." stays visible. Activation failures are the
+  danger-styled line of section 4 after the attempt, not a dialog.
+- **PIN reveal** (`PinReveal.tsx`). The button "PIN anzeigen" is an outline button with `aria-pressed="false"`. Pressed, it
+  becomes "PIN verbergen" with `aria-pressed="true"` and the PIN appears below it in 2 rem, monospace (the monospace stack
+  of section 3q) with letter spacing, inside an `aria-live` region so that a screen
+  reader reads it once. While hidden the PIN is not in the DOM at all (no `hidden` attribute, no CSS hiding), and it is
+  hidden again when the user leaves the page or the terminal changes. Revealing it writes the history event "PIN angezeigt".
+  The button "PIN neu erzeugen" (secondary) opens a `ConfirmDialog` with the text "Eine neue PIN wird am Terminal gesetzt. Die
+  bisherige PIN gilt danach nicht mehr." and the buttons "Neue PIN erzeugen" (primary) and "Abbrechen". Success shows the
+  new PIN revealed and the status bar message "Neue PIN gesetzt."; `pinUnavailable` is the danger line "Das Kartenterminal ist
+  nicht erreichbar. Die bisherige PIN bleibt gültig.".
+- **Remove dialog.** A `ConfirmDialog` with the danger tone (section 5): "Das Kartenterminal wird bei SumUp entkoppelt. Danach
+  am Terminal Verbindungen → API → Trennen wählen." When terminals are still assigned to registers (`terminalAssigned`) the
+  dialog names them: "Das Kartenterminal ist noch folgenden Kassen zugeordnet: {Kassen}."
+- **Closing screen block "Kartenzahlungen"** (`DayClosingPage`, section 3p). A section with the heading "Kartenzahlungen" and
+  a table (Zeit, Nr., Art, Betrag, Terminal, Beleg-Nr. SumUp) with the total row "Summe Karte" in semibold, and the muted hint
+  "Kartenzahlungen sind nicht in der Kassa und werden nicht gezählt." above it. Without card payments that day the line
+  "Keine Kartenzahlungen an diesem Tag." replaces the table. The block is not part of the denomination count (section 3p).
+
 ## 4. Feedback: status bar
 
 Component `StatusBar` (the toast; fixed bottom, full width with `--space-4` side padding, safe-area aware, `--z-toast`
@@ -1249,6 +1367,7 @@ shared by the list and the search. A part moves to `components/` when a page out
   `.module.css`, `PaymentStep.tsx` / `.module.css`, `RegisterSelectionPage.tsx` / `.module.css`, `basketReducer.ts`,
   `posMath.ts`, `useScan.ts`, `usePosApi.ts`), `frontend/src/components/NumberPad.tsx` / `.module.css`; contract
   `specs/010-pos-checkout/contracts/ui-routes.md`; tests `frontend/tests/unit/pos/`
+- Card payments (feature 013, section 3r): `frontend/src/sections/pos/CardPaymentPanel.tsx` (added by feature 013), `frontend/src/sections/admin/cardTerminals/` (added by feature 013: `CardTerminalsPage.tsx`, `CardTerminalList.tsx`, `CardTerminalDetailsPage.tsx`, `AddCardTerminalDialog.tsx`, `PinReveal.tsx`, `cardTerminalHistory.ts`); contract `specs/013-card-payments-sumup/contracts/ui-routes.md`; tests `frontend/tests/unit/admin/cardTerminals/`, `frontend/tests/unit/pos/`
 - Printers (feature 011, section 3q): `frontend/src/sections/printers/` (admin list and details page, printer page, queue and
   clear dialog, certificate dialog, install command box), start page card in `frontend/src/sections/start/StartPage.tsx`;
   contract `specs/011-printer-selection/contracts/ui-routes.md`; tests `frontend/tests/unit/printers/`,

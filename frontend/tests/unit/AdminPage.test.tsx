@@ -34,6 +34,7 @@ describe("Admin index page", () => {
       "/api/tax-rates": items(1, 2),
       "/api/proceeds-accounts": items(0, 1),
       "/api/registers": items(2, 1),
+      "/api/card-terminals": [{ isActive: true }, { isActive: false }],
       "/api/categories": items(7),
       "/api/stock-locations": items(2, 1),
       "/api/movement-reasons": items(4),
@@ -51,6 +52,7 @@ describe("Admin index page", () => {
       "/admin/steuersaetze",
       "/admin/konten",
       "/admin/kassen",
+      "/admin/kartenterminals",
       "/admin/kategorien",
       "/admin/lagerorte",
       "/admin/bewegungsgruende",
@@ -60,6 +62,9 @@ describe("Admin index page", () => {
     expect(await within(main).findByRole("link", { name: /Steuersätze.*1 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Konten.*0 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Kassen.*2 aktiv/ })).toBeTruthy();
+    expect(
+      await within(main).findByRole("link", { name: /Kartenterminals.*1 aktiv/ }),
+    ).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Kategorien.*7 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Lagerorte.*2 aktiv/ })).toBeTruthy();
     expect(

@@ -19,16 +19,18 @@ import { BasketLines } from "./BasketLines";
 import { CashMovementDialog } from "./CashMovementDialog";
 import { DiscountDialog } from "./DiscountDialog";
 import {
+  basketFromSale,
   basketReducer,
   basketTotals,
   initialBasket,
   stepCount,
   type BasketArticle,
 } from "./basketReducer";
+import { cardSoldMessage, markCardPaymentSeen, wasCardPaymentSeen } from "./cardMessages";
 import { writeLastRegister } from "./lastRegister";
 import { newId } from "./newId";
 import { PaymentStep } from "./PaymentStep";
-import type { PosArticle, Register } from "./types";
+import type { CardPayment, CardPaymentAnswer, PosArticle, Register, SaleInput } from "./types";
 import { useClosingsApi } from "./useClosingsApi";
 import { useScan } from "./useScan";
 import { usePosApi } from "./usePosApi";
@@ -59,6 +61,12 @@ function germanDate(iso: string): string {
   return year && month && day ? `${day}.${month}.${year}` : iso;
 }
 
+/** The stored sale request of a card payment that has not been recorded (`sale` is the request until the sale is settled). */
+function storedSale(payment: CardPayment): SaleInput | null {
+  const sale = payment.sale;
+  return sale && "lines" in sale && !("number" in sale) ? sale : null;
+}
+
 type RegisterState =
   { status: "loading" } | { status: "failed" } | { status: "ready"; register: Register };
 
@@ -85,6 +93,14 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const [announcement, setAnnouncement] = useState("");
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [changeCents, setChangeCents] = useState<number | null>(null);
+  // Feature 013: a card payment is starting or active (basket and navigation locked), and the payment found on opening.
+  const [cardActive, setCardActive] = useState(false);
+  const [resume, setResume] = useState<{
+    saleId: string;
+    payment: CardPayment;
+    etag: string | null;
+  } | null>(null);
+  const [resumeChecked, setResumeChecked] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const stateRef = useRef(state);
 
@@ -112,6 +128,49 @@ function SaleScreen({ registerId }: { registerId: string }) {
     };
   }, [api, registerId]);
 
+  // Resume (FR-026): the register's current card payment is read before the screen is shown. An active one restores the basket
+  // and the panel; an ended one of the last 10 minutes is shown once on this device.
+  useEffect(() => {
+    let cancelled = false;
+    const restore = async (answer: CardPaymentAnswer) => {
+      const { payment, etag } = answer;
+      if (!payment.active && wasCardPaymentSeen(payment.id)) return;
+      if (!payment.active) markCardPaymentSeen(payment.id);
+      if (payment.status === "succeeded") {
+        setNotice({ tone: "success", text: cardSoldMessage(payment) });
+        return;
+      }
+      const sale = storedSale(payment);
+      if (sale === null) return;
+      const names = new Map<string, string>();
+      await Promise.all(
+        [...new Set(sale.lines.map((line) => line.articleId))].map((articleId) =>
+          api.getArticleName(articleId).then(
+            (name) => void names.set(articleId, name),
+            () => undefined,
+          ),
+        ),
+      );
+      if (cancelled) return;
+      dispatch({
+        type: "restore",
+        state: basketFromSale(sale, names, t("pos.card.unknownArticle"), newId),
+      });
+      setResume({ saleId: sale.id, payment, etag });
+      setStep("pay");
+    };
+    api
+      .getCurrentCardPayment(registerId)
+      .then((answer) => (answer && !cancelled ? restore(answer) : undefined))
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setResumeChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, registerId]);
+
   useEffect(() => {
     if (highlightId === null) {
       return;
@@ -129,12 +188,13 @@ function SaleScreen({ registerId }: { registerId: string }) {
 
   const focusScan = useCallback(() => inputRef.current?.focus(), []);
 
-  // The scan field takes the focus when it appears and whenever the basket step is shown again.
+  // The scan field takes the focus when it appears and whenever the basket step is shown again. The field is mounted only
+  // after the resume check (`resumeChecked`), so the effect runs again then.
   useEffect(() => {
-    if (canSell && step === "basket") {
+    if (canSell && step === "basket" && resumeChecked) {
       focusScan();
     }
-  }, [canSell, step, focusScan]);
+  }, [canSell, step, resumeChecked, focusScan]);
 
   const addArticle = useCallback(
     (
@@ -192,10 +252,11 @@ function SaleScreen({ registerId }: { registerId: string }) {
   // Leaving the page (another route, another register) with lines asks first; a reload or close asks the browser.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      state.lines.length > 0 && currentLocation.pathname !== nextLocation.pathname,
+      (state.lines.length > 0 || cardActive) && currentLocation.pathname !== nextLocation.pathname,
   );
+  const guarded = state.lines.length > 0 || cardActive;
   useEffect(() => {
-    if (state.lines.length === 0) {
+    if (!guarded) {
       return;
     }
     const warn = (event: BeforeUnloadEvent) => {
@@ -204,7 +265,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [state.lines.length]);
+  }, [guarded]);
 
   const submitScan = () => {
     const input = text.trim();
@@ -255,7 +316,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scan.clearMessage]);
 
-  if (registerState.status === "loading") {
+  if (registerState.status === "loading" || !resumeChecked) {
     return (
       <div data-density="touch">
         <ViewState kind="loading" />
@@ -313,8 +374,15 @@ function SaleScreen({ registerId }: { registerId: string }) {
           registerId={registerId}
           state={state}
           dispatch={dispatch}
-          onBack={() => setStep("basket")}
+          cardTerminal={register.cardTerminal ?? null}
+          resume={resume ?? undefined}
+          onCardActiveChange={setCardActive}
+          onBack={() => {
+            setResume(null);
+            setStep("basket");
+          }}
           onSold={(message, change) => {
+            setResume(null);
             setStep("basket");
             scan.clearMessage();
             setNotice({ tone: "success", text: message });
@@ -538,7 +606,19 @@ function SaleScreen({ registerId }: { registerId: string }) {
         }}
       />
       <ConfirmDialog
-        open={discardOpen || leaving}
+        open={leaving && cardActive}
+        title={t("pos.card.leave.title")}
+        body={<p>{t("pos.card.leave.body")}</p>}
+        confirmLabel={t("pos.card.leave.confirm")}
+        tone="neutral"
+        onCancel={() => blocker.reset?.()}
+        onConfirm={async () => {
+          blocker.reset?.();
+          return false;
+        }}
+      />
+      <ConfirmDialog
+        open={discardOpen || (leaving && !cardActive)}
         title={t("pos.leave.title")}
         body={<p>{discardBody}</p>}
         confirmLabel={t("pos.leave.confirm")}

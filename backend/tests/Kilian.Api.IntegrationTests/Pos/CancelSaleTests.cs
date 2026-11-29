@@ -305,6 +305,30 @@ public sealed class CancelSaleTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task SaleWithCardPart_IsRefused_WithCardRefundFailed_NotRefundable_AndNothingChanges()
+    {
+        var sold = await SellBasketAsync();
+
+        // Turn the stored sale into a card-only sale (cash part 0, card part = total); the refund path does not exist yet.
+        await PosTestData.ExecuteAsync(
+            _factory,
+            "UPDATE RegisterTransactions SET CardAmount = Total, Amount = 0, PaymentMethod = 2, Given = NULL, Change = NULL WHERE Id = @id",
+            ("@id", sold.SaleId));
+        var before = await PosTestData.StateAsync(_factory, sold.Setup.RegisterId);
+        var count = await PosTestData.CountTransactionsAsync(_factory, sold.Setup.RegisterId);
+        using var client = _api.As(Caller.User);
+
+        var response = await CancelAsync(client, sold.Setup.RegisterId, sold.SaleId, Guid.CreateVersion7());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var json = await ArticleApi.ReadJson(response);
+        Assert.Equal("cardRefundFailed", json.GetProperty("code").GetString());
+        Assert.Equal("notRefundable", json.GetProperty("detail").GetProperty("code").GetString());
+        Assert.Equal(before, await PosTestData.StateAsync(_factory, sold.Setup.RegisterId));
+        Assert.Equal(count, await PosTestData.CountTransactionsAsync(_factory, sold.Setup.RegisterId));
+    }
+
+    [Fact]
     public async Task ClosedToday_IsRefused_WithDayClosed()
     {
         var sold = await SellBasketAsync();

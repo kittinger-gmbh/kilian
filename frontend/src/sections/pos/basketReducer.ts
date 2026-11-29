@@ -1,3 +1,4 @@
+import type { SaleInput } from "./types";
 import { lineAmountCents, lineTotalCents, percentDiscountCents } from "./posMath";
 
 // Counts are integers in tenths (decimal(5,1)), money integers in cents (research R7, posMath.ts).
@@ -41,6 +42,8 @@ export type BasketAction =
   | { type: "remove"; lineId: string }
   /** Transaction discount; refused while the basket has return lines. */
   | { type: "setDiscount"; discount: TransactionDiscount | null }
+  /** Replaces the basket, for the basket of a card payment that is read back from the server (`basketFromSale`). */
+  | { type: "restore"; state: BasketState }
   | { type: "discard" }
   | { type: "finalized" };
 
@@ -178,10 +181,39 @@ export function basketReducer(state: BasketState, action: BasketAction): BasketS
         return state;
       }
       return { ...state, discount: action.discount };
+    case "restore":
+      return action.state;
     case "discard":
     case "finalized":
       return initialBasket;
   }
+}
+
+/**
+ * The basket of a stored sale request (a card payment's `sale`, research R5): counts in tenths, prices in cents. The request
+ * carries no names, so `names` maps article ids to them; an article without a name gets `fallbackName`.
+ */
+export function basketFromSale(
+  sale: SaleInput,
+  names: ReadonlyMap<string, string>,
+  fallbackName: string,
+  makeId: () => string,
+): BasketState {
+  const lines = sale.lines.map<BasketLine>((line) => ({
+    id: makeId(),
+    articleId: line.articleId,
+    name: names.get(line.articleId) ?? fallbackName,
+    ean: line.ean ?? null,
+    unitPriceCents: Math.round(Number(line.unitPrice) * 100),
+    countTenths: Math.round(Number(line.count) * 10),
+    lineDiscountCents: Math.round(Number(line.lineDiscount ?? 0) * 100),
+  }));
+  const discount: TransactionDiscount | null = sale.discount
+    ? sale.discount.kind === "amount"
+      ? { kind: "amount", cents: Math.round(Number(sale.discount.value) * 100) }
+      : { kind: "percent", percent: Number(sale.discount.value) }
+    : null;
+  return { lines, discount };
 }
 
 /** Line total in cents (line discount applied) of one line. */

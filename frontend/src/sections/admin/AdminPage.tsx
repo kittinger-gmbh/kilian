@@ -3,6 +3,7 @@ import {
   BookIcon,
   BookmarkIcon,
   CashRegisterIcon,
+  CreditCardIcon,
   MapPinIcon,
   PercentIcon,
   PrinterIcon,
@@ -41,6 +42,10 @@ const tiles: Record<string, TileConfig> = {
   "/admin/kassen": {
     icon: <CashRegisterIcon size={32} />,
     api: "/api/registers",
+  },
+  "/admin/kartenterminals": {
+    icon: <CreditCardIcon size={32} />,
+    api: "/api/card-terminals",
   },
   "/admin/kategorien": {
     icon: <TagIcon size={32} />,

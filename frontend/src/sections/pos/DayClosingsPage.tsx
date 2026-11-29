@@ -263,6 +263,14 @@ function ClosingRow({
         data-label={t("pos.closings.col.turnover")}
       >
         {formatEuro(closing.figures.grossTurnover)}
+        {closing.figures.cardCount > 0 && (
+          <div>
+            {t("pos.closings.cardLine", {
+              amount: formatEuro(closing.figures.cardTurnover),
+              count: closing.figures.cardCount,
+            })}
+          </div>
+        )}
       </td>
       <td className={tableStyles.labelled} data-label={t("pos.closings.col.closedBy")}>
         <span>{`${closing.closedBy}, ${formatTime(closing.closedAt)}`}</span>

@@ -55,6 +55,46 @@ public static class PosRefusal
     /// <summary>The client id is used by a transaction of another register.</summary>
     public const string IdConflict = "idConflict";
 
+    /// <summary>The register has no card terminal assigned (feature 013).</summary>
+    public const string NoCardTerminal = "noCardTerminal";
+
+    /// <summary>The assigned card terminal is deactivated.</summary>
+    public const string TerminalInactive = "terminalInactive";
+
+    /// <summary>The menu lock of the card terminal is not active.</summary>
+    public const string MenuLockInactive = "menuLockInactive";
+
+    /// <summary>SumUp reports the terminal offline.</summary>
+    public const string TerminalOffline = "terminalOffline";
+
+    /// <summary>Another card payment is active on the terminal, or SumUp reports it busy.</summary>
+    public const string TerminalBusy = "terminalBusy";
+
+    /// <summary>The register already has an active card payment (or an action is refused while one runs).</summary>
+    public const string CardPaymentRunning = "cardPaymentRunning";
+
+    /// <summary>The register has no active card payment to abort.</summary>
+    public const string NoCardPayment = "noCardPayment";
+
+    /// <summary>SumUp is not reachable (429, 5xx, timeout, network, unknown error).</summary>
+    public const string ServiceUnavailable = "serviceUnavailable";
+
+    /// <summary>SumUp refused the credentials or the setup (401, 403).</summary>
+    public const string Configuration = "configuration";
+
+    /// <summary>The device is processing; the payment can no longer be aborted.</summary>
+    public const string AbortNotPossible = "abortNotPossible";
+
+    /// <summary>The payment is not <c>unclear</c>, or not yet old enough to be resolved.</summary>
+    public const string NotUnclear = "notUnclear";
+
+    /// <summary>The card refund failed; <c>detail.code</c> is <c>refundNotAllowed</c>, <c>notRefundable</c> or <c>serviceUnavailable</c>.</summary>
+    public const string CardRefundFailed = "cardRefundFailed";
+
+    /// <summary>The refusal of a failed card refund, with the reason in <c>detail.code</c>.</summary>
+    public static IResult CardRefundFailedBecause(string reason) =>
+        Of(CardRefundFailed, new Dictionary<string, object?> { ["detail"] = new Dictionary<string, object?> { ["code"] = reason } });
+
     /// <summary>A 409 refusal with <paramref name="code"/> and optional members.</summary>
     public static IResult Of(string code, IReadOnlyDictionary<string, object?>? members = null)
     {
