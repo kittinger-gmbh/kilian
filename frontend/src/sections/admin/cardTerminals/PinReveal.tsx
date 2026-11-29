@@ -72,13 +72,19 @@ export function PinReveal({ terminalId, etag, onMessage, onChanged }: PinRevealP
         <button
           type="button"
           tabIndex={0}
+          className={styles.pinButton}
           aria-pressed={revealed}
           disabled={busy}
           onClick={() => (revealed ? setPin(null) : void reveal())}
         >
           {t(revealed ? "cardTerminals.pin.hide" : "cardTerminals.pin.show")}
         </button>
-        <button type="button" tabIndex={0} onClick={() => setRenewing(true)}>
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.pinButton}
+          onClick={() => setRenewing(true)}
+        >
           {t("cardTerminals.pin.renew")}
         </button>
       </div>

@@ -117,6 +117,13 @@ for (const [viewportName, config] of Object.entries(viewports)) {
       await expect(page.getByText(pin, { exact: true })).toHaveCount(0);
       const reveal = lock.getByRole("button", { name: t("cardTerminals.pin.show") });
       await expect(reveal).toHaveAttribute("aria-pressed", "false");
+      // The PIN buttons are secondary buttons of the shared definition: at least 44 px high on the phone (T078).
+      if (viewportName === "phone360") {
+        for (const label of [t("cardTerminals.pin.show"), t("cardTerminals.pin.renew")]) {
+          const box = await lock.getByRole("button", { name: label }).boundingBox();
+          expect(box?.height ?? 0, `height of "${label}"`).toBeGreaterThanOrEqual(44 - 0.5);
+        }
+      }
       await reveal.click();
       await expect(page.getByText(pin, { exact: true })).toBeVisible();
       await expect(lock.getByRole("button", { name: t("cardTerminals.pin.hide") })).toHaveAttribute(

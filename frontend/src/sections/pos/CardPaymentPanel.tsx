@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { AlertTriangleIcon } from "../../components/Icons";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
@@ -42,8 +44,20 @@ export function CardPaymentPanel({
   const unclear = status === "unclear";
   const canAbort = onAbort !== undefined && (status === "starting" || status === "running");
   const canResolve = unclear && onResolve !== undefined;
+  // The panel replaces the start button: it takes the focus when it opens, so keyboard and screen reader users stay in the
+  // payment instead of landing on the page body (design-guidelines 3r, ui-routes.md "Focus").
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panelRef.current?.focus();
+  }, []);
   return (
-    <div className={styles.panel}>
+    <div
+      ref={panelRef}
+      className={styles.panel}
+      role="group"
+      aria-label={t("pos.card.panel")}
+      tabIndex={-1}
+    >
       <p className={styles.amount}>{euros(amountCents)}</p>
       <p className={styles.detail}>{t("pos.card.terminal", { name: terminalName })}</p>
       {cashPartCents > 0 && (

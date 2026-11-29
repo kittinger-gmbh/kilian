@@ -41,6 +41,12 @@ describe("card payment panel", () => {
     expect(region!.textContent).toContain(text);
   });
 
+  it("takes the focus when it opens, so the start button that disappears does not drop it to the page", () => {
+    render(<CardPaymentPanel {...base} status="starting" progress={null} />);
+    const panel = screen.getByRole("group", { name: "Kartenzahlung" });
+    expect(document.activeElement).toBe(panel);
+  });
+
   it("shows the amount, the terminal and a spinner that carries no meaning alone", () => {
     render(<CardPaymentPanel {...base} />);
     expect(document.body.textContent).toContain(eur(47));

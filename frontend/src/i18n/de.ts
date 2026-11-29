@@ -1353,6 +1353,7 @@ export const de = {
   "pos.card.unclear":
     "Das Ergebnis der Kartenzahlung ist noch unklar. Bitte die Anzeige am Terminal prüfen.",
   "pos.card.unclear.polling": "Es wird weiter bei SumUp nachgefragt.",
+  "pos.card.panel": "Kartenzahlung",
   "pos.card.terminal": "Terminal: {name}",
   "pos.card.cashPart": "davon bar {cash} (Rückgeld {change})",
   "pos.card.cashPart.noChange": "davon bar {cash}",

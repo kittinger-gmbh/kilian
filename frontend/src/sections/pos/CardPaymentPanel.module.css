@@ -5,6 +5,11 @@
   gap: var(--space-3);
 }
 
+/* Focused by script when it opens (no keyboard ring for a programmatic focus target). */
+.panel:focus {
+  outline: none;
+}
+
 .amount {
   margin: 0;
   font-size: 3rem;
