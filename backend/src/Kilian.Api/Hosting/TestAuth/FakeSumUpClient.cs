@@ -395,6 +395,11 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         lock (_gate)
         {
             Record(SumUpOperation.Refund, null, null);
+            if (IsInjected(SumUpOperation.Refund, out var injectedRefund))
+            {
+                return Task.FromResult(Fail<bool>(SumUpOperation.Refund, injectedRefund));
+            }
+
             if (!_transactions.TryGetValue(transactionId, out var transaction))
             {
                 return Task.FromResult(Fail<bool>(SumUpOperation.Refund, 404));

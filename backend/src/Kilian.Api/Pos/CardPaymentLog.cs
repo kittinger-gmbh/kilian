@@ -40,4 +40,7 @@ internal static partial class CardPaymentLog
 
     [LoggerMessage(EventId = 26, Level = LogLevel.Error, Message = "CardPaymentSweepFailed {CardPaymentId}")]
     public static partial void SweepFailed(ILogger logger, Exception exception, Guid cardPaymentId);
+
+    [LoggerMessage(EventId = 32, Level = LogLevel.Information, Message = "CardRefund {RefundId} {Outcome} {Code}")]
+    public static partial void Refund(ILogger logger, Guid refundId, string outcome, string code);
 }

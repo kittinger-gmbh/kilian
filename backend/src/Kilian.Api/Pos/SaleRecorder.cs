@@ -6,12 +6,16 @@ using Kilian.Api.Hosting;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
+using Kilian.Api.SumUp;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Pos;
 
 /// <summary>The result of <see cref="SaleRecorder.RecordAsync"/>: a refusal, or the id of the stored sale and whether this call created it.</summary>
-internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0);
+internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null);
+
+/// <summary>A card refund that SumUp still has to be asked for (feature 013 R7): the row, the SumUp transaction, and whether the row is a resume (ask for the transaction first).</summary>
+internal sealed record PendingRefund(Guid RefundId, string SumUpTransactionId, string? ClientTransactionId, bool Resume);
 
 /// <summary>The card part of a sale (feature 013): the amount paid by card and the card payment that paid it.</summary>
 internal sealed record CardPart(decimal Amount, Guid CardPaymentId);
@@ -442,11 +446,40 @@ internal static class SaleRecorder
         ShopClock clock,
         TimeProvider time,
         ILogger logger,
+        CancellationToken cancellationToken,
+        ISumUpClient? sumUp = null)
+    {
+        // A sale with a card part: the 010 checks and the refund row first (no SumUp call in a transaction), then SumUp, then the
+        // cancellation and the status-guarded `succeeded` in one transaction (research R7).
+        var outcome = await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, false, cancellationToken);
+        if (outcome.Refund is not { } refund)
+        {
+            return outcome;
+        }
+
+        var refunded = await CardRefundRunner.ExecuteAsync(refund, sumUp!, db, time, logger, cancellationToken);
+        return refunded is { } code
+            ? new SaleOutcome(PosRefusal.CardRefundFailedBecause(code), null, false)
+            : await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, true, cancellationToken);
+    }
+
+    private static async Task<SaleOutcome> CancelCoreAsync(
+        Guid registerId,
+        Guid transactionId,
+        Guid cancellationId,
+        CurrentUser actor,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        ILogger logger,
+        bool refunded,
         CancellationToken cancellationToken)
     {
+        PendingRefund? pendingFacts = null;
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
+            pendingFacts = null;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // 1. Register, then its state: everything below is serialised per register (research R3). Rows of the journal are immutable.
@@ -497,10 +530,24 @@ internal static class SaleRecorder
                     false);
             }
 
+            CardRefund? refund = null;
             if (original.CardAmount is not null)
             {
-                // Until the refund path exists (T071) a sale with a card part is never cancelled without refunding the card.
-                return new SaleOutcome(PosRefusal.CardRefundFailedBecause("notRefundable"), null, false);
+                if (original.CardPaymentId is not { } cardPaymentId
+                    || await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId).Select(p => new { p.SumUpTransactionId, p.ClientTransactionId })
+                        .FirstOrDefaultAsync(cancellationToken) is not { SumUpTransactionId: { } sumUpTransactionId } cardPayment)
+                {
+                    return new SaleOutcome(PosRefusal.CardRefundFailedBecause("notRefundable"), null, false);
+                }
+
+                refund = await db.CardRefunds.AsNoTracking().FirstOrDefaultAsync(r => r.OriginalTransactionId == transactionId, cancellationToken);
+                if (refund is not null && (refund.CancellationId != cancellationId && refund.Status != CardRefundStatus.Failed))
+                {
+                    // Another cancellation of this sale is refunding or has refunded it.
+                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
+                }
+
+                pendingFacts = new PendingRefund(refund?.Id ?? Guid.Empty, sumUpTransactionId!, cardPayment.ClientTransactionId, Resume: false);
             }
 
             if (!register.IsActive)
@@ -538,6 +585,61 @@ internal static class SaleRecorder
             if (booking.Refusal is { } cashRefusal)
             {
                 return new SaleOutcome(cashRefusal, null, false);
+            }
+
+            if (pendingFacts is not null && !refunded && refund is not { Status: CardRefundStatus.Succeeded })
+            {
+                // The checks passed; nothing of the cancellation is kept (no day, no number). Only the refund row, then SumUp is asked.
+                db.ChangeTracker.Clear();
+                var resume = refund is { Status: CardRefundStatus.Pending };
+                var refundId = refund?.Id ?? Guid.CreateVersion7();
+                if (refund is null)
+                {
+                    db.CardRefunds.Add(new CardRefund
+                    {
+                        Id = refundId,
+                        OriginalTransactionId = transactionId,
+                        CancellationId = cancellationId,
+                        CardPaymentId = original.CardPaymentId!.Value,
+                        Amount = original.CardAmount!.Value,
+                        Status = CardRefundStatus.Pending,
+                        RequestedAt = now,
+                        RequestedById = Guid.TryParse(actor.Id, out var requester) ? requester : Guid.Empty,
+                        RequestedByName = actor.DisplayName,
+                    });
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+                else if (!resume)
+                {
+                    // A failed refund is retried with the new cancellation id.
+                    var requestedById = Guid.TryParse(actor.Id, out var retrier) ? retrier : Guid.Empty;
+                    await db.CardRefunds.Where(r => r.Id == refundId && r.Status == CardRefundStatus.Failed).ExecuteUpdateAsync(
+                        set => set
+                            .SetProperty(r => r.CancellationId, cancellationId)
+                            .SetProperty(r => r.Status, CardRefundStatus.Pending)
+                            .SetProperty(r => r.FailureCode, (string?)null)
+                            .SetProperty(r => r.EndedAt, (DateTimeOffset?)null)
+                            .SetProperty(r => r.RequestedAt, now)
+                            .SetProperty(r => r.RequestedById, requestedById)
+                            .SetProperty(r => r.RequestedByName, actor.DisplayName),
+                        cancellationToken);
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+                return new SaleOutcome(null, null, false, Refund: pendingFacts with { RefundId = refundId, Resume = resume });
+            }
+
+            if (pendingFacts is not null)
+            {
+                if (refund is null || refund.CancellationId != cancellationId)
+                {
+                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
+                }
+
+                if (refund.Status == CardRefundStatus.Failed)
+                {
+                    return new SaleOutcome(PosRefusal.CardRefundFailedBecause(refund.FailureCode ?? "serviceUnavailable"), null, false);
+                }
             }
 
             var movement = NewMovement(locationId, actor, now, MovementReason.ReversalId);
@@ -600,10 +702,24 @@ internal static class SaleRecorder
                 DiscountAmount = original.DiscountAmount,
                 Total = amount + (cardAmount ?? 0m),
                 CardAmount = cardAmount,
+                CardRefundId = refund?.Id,
                 TurnoverAfter = booking.TurnoverAfter,
                 CancelsTransactionId = transactionId,
                 StockMovementId = movement.Id,
             };
+
+            if (refund is { Status: CardRefundStatus.Pending })
+            {
+                // The status-guarded `succeeded` and the cancellation belong together (research R7).
+                var succeededAt = now;
+                var changed = await db.CardRefunds.Where(r => r.Id == refund.Id && r.Status == CardRefundStatus.Pending).ExecuteUpdateAsync(
+                    set => set.SetProperty(r => r.Status, CardRefundStatus.Succeeded).SetProperty(r => r.EndedAt, succeededAt),
+                    cancellationToken);
+                if (changed == 0)
+                {
+                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
+                }
+            }
 
             db.StockMovements.Add(movement);
             db.StockEntries.AddRange(MovementLedger.ForSale(movement));

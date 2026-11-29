@@ -132,6 +132,7 @@ public static partial class SaleEndpoints
         ShopClock clock,
         TimeProvider time,
         ILoggerFactory loggers,
+        Kilian.Api.SumUp.ISumUpClient sumUp,
         CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -152,7 +153,7 @@ public static partial class SaleEndpoints
 
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken);
+        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken, sumUp);
         if (outcome.Refusal is { } refusal)
         {
             return refusal;

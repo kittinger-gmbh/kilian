@@ -147,7 +147,9 @@ public sealed record RegisterTransactionDetails(
                 : null,
             row.Total,
             taxTotals.Select(t => new TaxTotalResponse(t.TaxRate, t.Gross, t.Net, t.Tax)).ToList(),
-            PaymentMethodName(row.PaymentMethod),
+            row.Kind == TransactionKind.Cancellation && row.CardAmount is not null
+                ? (row.Amount == 0m ? "card" : "cashAndCard")
+                : PaymentMethodName(row.PaymentMethod),
             row.Given,
             row.Change,
             row.CardAmount,

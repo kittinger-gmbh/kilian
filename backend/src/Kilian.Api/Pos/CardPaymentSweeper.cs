@@ -23,9 +23,10 @@ public sealed class CardPaymentSweeper(
         var db = scope.ServiceProvider.GetRequiredService<Data.KilianDbContext>();
         var active = CardPaymentStateMachine.ActiveStatuses;
         var payments = await db.CardPayments.AsNoTracking().Where(p => active.Contains(p.Status)).OrderBy(p => p.StartedAt).ToListAsync(cancellationToken);
+        var resumed = await ResumeRefundsAsync(scope.ServiceProvider, db, cancellationToken);
         if (payments.Count == 0)
         {
-            return 0;
+            return resumed;
         }
 
         var service = scope.ServiceProvider.GetRequiredService<CardPaymentService>();
@@ -48,7 +49,45 @@ public sealed class CardPaymentSweeper(
             }
         }
 
-        return payments.Count;
+        return payments.Count + resumed;
+    }
+
+    /// <summary>
+    /// Resumes the card refunds that stayed <c>pending</c> for more than 30 s (a request that died between SumUp and the record): the stored
+    /// cancellation id and person are used, so the cancellation is recorded once, whoever gets there first (research R7).
+    /// </summary>
+    private async Task<int> ResumeRefundsAsync(IServiceProvider services, Data.KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var cutoff = time.GetUtcNow() - CardPaymentService.StartingGrace;
+        var stale = await db.CardRefunds.AsNoTracking()
+            .Where(r => r.Status == CardRefundStatus.Pending && r.RequestedAt < cutoff)
+            .OrderBy(r => r.RequestedAt)
+            .Join(db.RegisterTransactions.AsNoTracking(), r => r.OriginalTransactionId, t => t.Id, (r, t) => new { Refund = r, t.RegisterId })
+            .ToListAsync(cancellationToken);
+        foreach (var item in stale)
+        {
+            try
+            {
+                var actor = new Auth.CurrentUser(item.Refund.RequestedById.ToString(), item.Refund.RequestedByName, null, []);
+                await SaleRecorder.CancelAsync(
+                    item.RegisterId,
+                    item.Refund.OriginalTransactionId,
+                    item.Refund.CancellationId,
+                    actor,
+                    db,
+                    services.GetRequiredService<Hosting.ShopClock>(),
+                    time,
+                    logger,
+                    cancellationToken,
+                    services.GetRequiredService<SumUp.ISumUpClient>());
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                CardPaymentLog.SweepFailed(logger, exception, item.Refund.Id);
+            }
+        }
+
+        return stale.Count;
     }
 
     /// <inheritdoc />
