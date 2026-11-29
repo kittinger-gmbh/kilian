@@ -12,7 +12,13 @@ import {
 import { useAuth } from "../../../auth/authContext";
 import type { components } from "../../../api/schema";
 import type { HistoryEntry } from "../../../components/HistoryList";
-import type { AccountOption, EditableRegister, LocationOption } from "./RegisterFormDialog";
+import type {
+  AccountOption,
+  CardTerminalOption,
+  EditableRegister,
+  LocationOption,
+} from "./RegisterFormDialog";
+import { useActiveCardTerminals } from "../cardTerminals/useCardTerminals";
 import type { RegisterDetailsDto, RegisterDto, RegisterInput } from "./types";
 
 export type RegistersState =
@@ -162,6 +168,9 @@ export function useRegisters() {
     [api],
   );
 
+  /** The active card terminals a register can take (feature 013). */
+  const loadCardTerminals: () => Promise<CardTerminalOption[]> = useActiveCardTerminals();
+
   const loadRegister = useCallback(
     async (id: string): Promise<EditableRegister> => {
       const dto = await get(id);
@@ -170,6 +179,7 @@ export function useRegisters() {
         location: dto.location,
         account: { ...dto.account, accountNumber: Number(dto.account.accountNumber) },
         hasTransactions: dto.hasTransactions,
+        cardTerminal: dto.cardTerminal ?? null,
         etag: dto.etag,
       };
     },
@@ -220,6 +230,7 @@ export function useRegisters() {
     remove,
     loadLocations,
     loadAccounts,
+    loadCardTerminals,
     loadRegister,
     history,
     get,

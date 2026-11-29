@@ -125,6 +125,11 @@ export const sections: readonly Section[] = [
         requiredPermission: "registers.manage",
       },
       {
+        path: "/admin/kartenterminals",
+        label: "nav.admin.cardTerminals",
+        requiredPermission: "cardTerminals.manage",
+      },
+      {
         path: "/admin/kategorien",
         label: "nav.admin.categories",
         requiredPermission: "categories.manage",

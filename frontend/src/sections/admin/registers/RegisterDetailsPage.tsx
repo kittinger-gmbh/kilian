@@ -16,6 +16,7 @@ import { useDetails } from "../../../components/useDetails";
 import { t } from "../../../i18n/de";
 import { formatEuro } from "../../articles/formatEuro";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
+import { cardTerminalStatusText } from "../cardTerminals/cardTerminalStatus";
 import {
   registerConfirmTexts,
   closedRegisterTexts,
@@ -33,8 +34,17 @@ const LIST = "/admin/kassen";
 /** Details of one register (`/admin/kassen/:id`): figures, stamps, actions and the expanded history. */
 export default function RegisterDetailsPage() {
   const { id = "" } = useParams();
-  const { get, history, save, setActive, remove, loadLocations, loadAccounts, loadRegister } =
-    useRegisters();
+  const {
+    get,
+    history,
+    save,
+    setActive,
+    remove,
+    loadLocations,
+    loadAccounts,
+    loadCardTerminals,
+    loadRegister,
+  } = useRegisters();
   const navigate = useNavigate();
   const load = useCallback(async (registerId: string) => get(registerId), [get]);
   const { state, version, refresh, retry } = useDetails(load, id);
@@ -144,6 +154,15 @@ export default function RegisterDetailsPage() {
           ],
           [t("registers.fact.balance"), formatEuro(Number(details.balance))],
           [
+            t("registers.fact.cardTerminal"),
+            details.cardTerminal
+              ? t("cardTerminals.option", {
+                  name: details.cardTerminal.name,
+                  status: cardTerminalStatusText(details.cardTerminal.status),
+                })
+              : t("registers.form.noCardTerminal"),
+          ],
+          [
             t("registers.fact.day"),
             details.dayStatus === "open" && details.openDayDate
               ? t("registers.dayStatus.open", { date: formatDayIso(details.openDayDate) })
@@ -172,6 +191,7 @@ export default function RegisterDetailsPage() {
         onSubmit={submit}
         loadLocations={loadLocations}
         loadAccounts={loadAccounts}
+        loadCardTerminals={loadCardTerminals}
         loadRegister={loadRegister}
         onGone={gone}
       />

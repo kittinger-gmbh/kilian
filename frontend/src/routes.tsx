@@ -6,6 +6,8 @@ import CategoriesPage from "./sections/admin/categories/CategoriesPage";
 import CategoryDetailsPage from "./sections/admin/categories/CategoryDetailsPage";
 import ProceedsAccountDetailsPage from "./sections/admin/proceedsAccounts/ProceedsAccountDetailsPage";
 import ProceedsAccountsPage from "./sections/admin/proceedsAccounts/ProceedsAccountsPage";
+import CardTerminalDetailsPage from "./sections/admin/cardTerminals/CardTerminalDetailsPage";
+import CardTerminalsPage from "./sections/admin/cardTerminals/CardTerminalsPage";
 import PrinterDetailsPage from "./sections/admin/printers/PrinterDetailsPage";
 import { PrinterPage } from "./sections/printers/PrinterPage";
 import PrintersPage from "./sections/admin/printers/PrintersPage";
@@ -290,6 +292,25 @@ export const routes: RouteObject[] = [
         ),
         // The page replaces this with the register's name once it is loaded.
         handle: { title: t("registers.details.title") },
+      },
+      {
+        path: "/admin/kartenterminals",
+        element: (
+          <RequirePermission permission="cardTerminals.manage">
+            <CardTerminalsPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("cardTerminals.title") },
+      },
+      {
+        path: "/admin/kartenterminals/:id",
+        element: (
+          <RequirePermission permission="cardTerminals.manage">
+            <CardTerminalDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{terminal name} – KILIAN" once the terminal is loaded.
+        handle: { title: t("cardTerminals.title") },
       },
       {
         path: "/admin/kategorien",

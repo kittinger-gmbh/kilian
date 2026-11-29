@@ -194,6 +194,9 @@ public sealed record FakeLabelPrinterRequest(string? State);
 /// <summary>The body of <c>PUT /api/test/sumup/readers/{readerId}</c>; a field left out keeps what the fake has.</summary>
 public sealed record FakeSumUpReaderRequest(string? Status, string? State, string? Firmware);
 
+/// <summary>The body of <c>PUT /api/test/sumup/pairing/{pairingCode}</c>: the firmware a reader gets when it is paired with that code.</summary>
+public sealed record FakeSumUpPairingRequest(string? Firmware);
+
 /// <summary>The endpoints that drive <see cref="FakeSumUpClient"/> from the E2E specs. Mapped only with test auth.</summary>
 public static class TestSumUpEndpoints
 {
@@ -210,6 +213,20 @@ public static class TestSumUpEndpoints
                 return sumUp.UpdateReader(readerId, request?.Status, request?.State, request?.Firmware)
                     ? Results.NoContent()
                     : Results.NotFound();
+            })
+            .AllowAnonymous();
+
+        // Sets the firmware a reader gets when it is paired with this code (E2E: "old" refuses the menu lock on pairing).
+        endpoints.MapPut("/api/test/sumup/pairing/{pairingCode}", (string pairingCode, FakeSumUpPairingRequest? request, FakeSumUpClient sumUp) =>
+            {
+                var firmware = request?.Firmware;
+                if (string.IsNullOrWhiteSpace(firmware))
+                {
+                    return Results.BadRequest(new { error = "Field 'firmware' is required." });
+                }
+
+                sumUp.SetPairingFirmware(pairingCode, firmware);
+                return Results.NoContent();
             })
             .AllowAnonymous();
 

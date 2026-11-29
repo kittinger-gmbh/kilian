@@ -155,7 +155,12 @@ describe("Kasse form dialog (admin)", () => {
 
     await waitFor(() => expect(calls("POST")).toHaveLength(1));
     const body = JSON.parse((calls("POST")[0]![1] as RequestInit).body as string);
-    expect(body).toEqual({ name: "Kasse Neu", locationId: "l2", accountId: "a1" });
+    expect(body).toEqual({
+      name: "Kasse Neu",
+      locationId: "l2",
+      accountId: "a1",
+      cardTerminalId: null,
+    });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 

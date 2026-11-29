@@ -323,3 +323,12 @@ export const CashRegisterIcon = (p: IconProps) => (
     <line x1="9" y1="17" x2="15" y2="17" />
   </Icon>
 );
+
+/** Card with a stripe: "Kartenterminal" (card payments, feature 013). */
+export const CreditCardIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2" y="5" width="20" height="14" rx="2" />
+    <line x1="2" y1="10" x2="22" y2="10" />
+    <line x1="6" y1="15" x2="10" y2="15" />
+  </Icon>
+);
