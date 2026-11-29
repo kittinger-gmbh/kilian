@@ -19,7 +19,7 @@ public sealed class PrinterAssertionTests : IDisposable
 
     public PrinterAssertionTests()
     {
-        _certificate = TestCertificates.Create(_printerId, TimeSpan.FromDays(730));
+        _certificate = TestCertificates.Create(_printerId, TimeSpan.FromDays(730), now: Now);
         _printer = PrinterFor(_printerId, _certificate);
     }
 
@@ -86,7 +86,7 @@ public sealed class PrinterAssertionTests : IDisposable
     [Fact]
     public void An_assertion_with_the_thumbprint_of_another_certificate_is_refused()
     {
-        using var other = TestCertificates.Create(_printerId);
+        using var other = TestCertificates.Create(_printerId, now: Now);
 
         var result = Validate(Token(x5t: Base64Url(SHA1.HashData(other.RawData))));
 
@@ -156,7 +156,7 @@ public sealed class PrinterAssertionTests : IDisposable
     [Fact]
     public void A_signature_by_another_key_with_the_right_thumbprint_is_refused()
     {
-        using var other = TestCertificates.Create(_printerId);
+        using var other = TestCertificates.Create(_printerId, now: Now);
 
         var result = Validate(Token(signer: other, x5t: Base64Url(SHA1.HashData(_certificate.RawData))));
 

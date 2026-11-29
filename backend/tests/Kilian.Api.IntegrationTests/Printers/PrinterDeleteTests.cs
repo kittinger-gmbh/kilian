@@ -64,7 +64,7 @@ public sealed class PrinterDeleteTests : IDisposable
     {
         using var admin = Admin();
         var body = new StringContent(
-            JsonSerializer.Serialize(new { certificate = Convert.ToBase64String(TestCertificates.Der(TestCertificates.Create(id))) }),
+            JsonSerializer.Serialize(new { certificate = Convert.ToBase64String(TestCertificates.Der(TestCertificates.Create(id, now: _factory.Time.GetUtcNow()))) }),
             Encoding.UTF8,
             "application/json");
         using var response = await Send(admin, HttpMethod.Put, $"{PrinterUrl(id)}/certificate", await ETagOf(admin, id), body);

@@ -18,11 +18,12 @@ public sealed class PrinterAssertionSignerTests : IDisposable
     private const string BaseUrl = "https://kilian.test";
 
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero));
-    private readonly X509Certificate2 _certificate = TestCertificates.Create(PrinterId);
+    private readonly X509Certificate2 _certificate;
     private readonly PrinterAssertionSigner _signer;
 
     public PrinterAssertionSignerTests()
     {
+        _certificate = TestCertificates.Create(PrinterId, now: _time.GetUtcNow());
         var options = new ConnectorOptions { KilianBaseUrl = BaseUrl, PrinterId = PrinterId.ToString("D") };
         _signer = new PrinterAssertionSigner(_certificate, Options.Create(options), _time);
     }

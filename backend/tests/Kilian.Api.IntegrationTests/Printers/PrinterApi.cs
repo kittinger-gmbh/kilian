@@ -68,7 +68,7 @@ internal sealed class PrinterApi(KilianFactory factory)
     public async Task<SeededPrinter> SeedPrinter(string name, bool isDefault = false, bool withCertificate = true, Guid? fixedId = null)
     {
         var id = fixedId ?? Guid.CreateVersion7();
-        var certificate = withCertificate ? TestCertificates.Create(id) : null;
+        var certificate = withCertificate ? TestCertificates.Create(id, now: factory.Time.GetUtcNow()) : null;
         var now = factory.Time.GetUtcNow();
 
         using var scope = factory.Services.CreateScope();

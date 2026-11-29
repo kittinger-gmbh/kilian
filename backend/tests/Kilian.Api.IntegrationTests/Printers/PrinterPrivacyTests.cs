@@ -126,7 +126,7 @@ public sealed class PrinterPrivacyTests : IDisposable
         using var created = await CreatePrinter(admin, name);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = await IdOf(created);
-        var certificate = TestCertificates.Create(id);
+        var certificate = TestCertificates.Create(id, now: _factory.Time.GetUtcNow());
         using var uploaded = await UploadCertificate(admin, id, await EtagOf(admin, id), certificate);
         Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
 
@@ -180,7 +180,7 @@ public sealed class PrinterPrivacyTests : IDisposable
         bodies.Add(await created.Content.ReadAsStringAsync());
         var id = await IdOf(created);
 
-        var certificate = TestCertificates.Create(id);
+        var certificate = TestCertificates.Create(id, now: _factory.Time.GetUtcNow());
         using (var uploaded = await UploadCertificate(admin, id, await EtagOf(admin, id), certificate))
         {
             Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);

@@ -71,7 +71,7 @@ public sealed class PrinterHistoryTests : IDisposable
     public async Task History_CertificateValueIsTheExpiryAsIso8601DateTime()
     {
         var printer = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
         var etag = (await Send(client, HttpMethod.Get, $"{Url}/{printer.Id:D}")).Headers.ETag!.Tag;
         var body = Json(new { certificate = Convert.ToBase64String(TestCertificates.Der(certificate)) });
