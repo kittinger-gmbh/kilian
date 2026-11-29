@@ -22,7 +22,7 @@ Windows queue name (`-PrinterName`). Run the command in an administrator PowerSh
 
 The script:
 
-1. reuses a valid certificate of the printer or creates one (non-exportable, 2 years);
+1. reuses a valid certificate of the printer or creates one (CNG key, non-exportable, 2 years);
 2. copies the program files if they are missing or older;
 3. creates the service (automatic start, virtual account `NT SERVICE\KilianPrinter_<printerId>`, which alone may read the key);
 4. writes the configuration and `kilian-printer-<printerId>.cer` to the current directory.
@@ -49,6 +49,14 @@ attempt on its details page).
 A new certificate is created next to the old one. The script asks whether the new `.cer` file has been uploaded in KILIAN
 ("Zugang erneuern"). Answer `j` to switch the configuration to the new certificate and restart the service; answer `n` to keep
 the configuration unchanged (the new certificate stays in `LocalMachine\My`, and running the command again creates another one).
+
+## Troubleshooting
+
+- **"The private key file was not found" while granting read access to the key.** This happened with version 1.0.0, whose
+  certificate key is a legacy CAPI key, and the 1.0.0 script looked for it in the wrong folder. Re-run the newer
+  `install.ps1` with the same `-PrinterId` and parameters: it reuses the existing certificate, finds its key in
+  `%ProgramData%\Microsoft\Crypto\RSA\MachineKeys` and grants the service account read access. No new certificate is needed,
+  so the upload in KILIAN stays valid.
 
 ## Removing one printer
 
