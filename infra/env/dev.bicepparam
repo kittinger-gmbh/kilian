@@ -27,7 +27,7 @@ param sqlTier = 'Basic'
 param deployLabelRelay = true
 // SumUp card payments (feature 013). Set sumUpMerchantCode and sumUpEnabled (true) only after the Key Vault secrets sumup-api-key and
 // sumup-affiliate-key exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
-param sumUpEnabled = false
-param sumUpMerchantCode = ''
+param sumUpEnabled = true
+param sumUpMerchantCode = 'M35NRZA7' // SumUp sandbox merchant (Virtual Solo tests)
 param deployAlerts = false
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')
