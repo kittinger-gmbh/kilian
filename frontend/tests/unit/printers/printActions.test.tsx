@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePrintAvailability } from "../../../src/sections/printers/usePrintAvailability";
@@ -249,7 +249,8 @@ describe("Quick print in the delivery editor", () => {
     await openEditor([DEFAULT_READY, KELLER_READY]);
     const button = await screen.findByRole("button", { name: QUICK });
     expect(button.getAttribute("title")).toBe(QUICK);
-    expect(isDisabled(button)).toBe(false);
+    // Enabled only once the printers poll has answered.
+    await waitFor(() => expect(isDisabled(button)).toBe(false));
 
     await userEvent.click(button);
 
@@ -264,8 +265,11 @@ describe("Quick print in the delivery editor", () => {
     await openEditor([DEFAULT_OFF, KELLER_READY]);
     const button = await screen.findByRole("button", { name: QUICK });
 
+    // The status comes from the printers poll: wait for it before checking the state.
+    await waitFor(() =>
+      expect(button.getAttribute("title")).toBe("Standarddrucker „Laden“ ausgeschaltet."),
+    );
     expect(isDisabled(button)).toBe(true);
-    expect(button.getAttribute("title")).toBe("Standarddrucker „Laden“ ausgeschaltet.");
     expect(isDisabled(quickButton(FIRST))).toBe(false);
   });
 
@@ -273,8 +277,8 @@ describe("Quick print in the delivery editor", () => {
     await openEditor([]);
     const first = await screen.findByRole("button", { name: FIRST });
 
+    await waitFor(() => expect(first.getAttribute("title")).toBe(NO_PRINTER));
     expect(isDisabled(first)).toBe(true);
-    expect(first.getAttribute("title")).toBe(NO_PRINTER);
     const quick = quickButton(`2 Etiketten für Liefermenge drucken für „${CANDLE_NAME}“`);
     expect(isDisabled(quick)).toBe(true);
     expect(quick.getAttribute("title")).toBe(NO_PRINTER);
@@ -284,7 +288,7 @@ describe("Quick print in the delivery editor", () => {
     await openEditor([DEFAULT_OFF]);
     const first = await screen.findByRole("button", { name: FIRST });
 
+    await waitFor(() => expect(first.getAttribute("title")).toBe(NONE_CONNECTED));
     expect(isDisabled(first)).toBe(true);
-    expect(first.getAttribute("title")).toBe(NONE_CONNECTED);
   });
 });

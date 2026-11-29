@@ -135,12 +135,13 @@ describe("Finalized delivery: Alle Etiketten drucken (US3, T065)", () => {
     renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
     await screen.findByRole("heading", { level: 1, name: /^Lieferung vom/ });
 
+    // Enabled only once the mocked /api/printers poll has answered (usePrintAvailability).
+    await waitFor(() => expect((actionOf() as HTMLButtonElement).disabled).toBe(false));
     const action = actionOf() as HTMLButtonElement;
     expect(action).toBeTruthy();
     expect(action.textContent).toBe(ACTION);
     expect(action.querySelector("svg")).not.toBeNull();
     expect(action.getAttribute("aria-disabled")).not.toBe("true");
-    expect(action.disabled).toBe(false);
   });
 
   it.each([

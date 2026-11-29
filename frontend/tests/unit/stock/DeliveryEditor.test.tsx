@@ -454,7 +454,8 @@ describe("Delivery editor (US2)", () => {
     const print = await screen.findByRole("button", {
       name: "Etiketten drucken für „Geschenkpapier“",
     });
-    expect(print.getAttribute("aria-disabled")).not.toBe("true");
+    // Enabled only once the printers poll has answered.
+    await waitFor(() => expect(print.getAttribute("aria-disabled")).not.toBe("true"));
   });
 
   it("offers Alle Etiketten drucken on a draft, disabled while no line has an EAN", async () => {
@@ -467,7 +468,7 @@ describe("Delivery editor (US2)", () => {
     renderAt(`/start/lagerbewegungen/${MOVEMENT}`, printer);
 
     const action = await screen.findByRole("button", { name: "Alle Etiketten drucken" });
-    expect((action as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(action);
     expect(await screen.findByRole("dialog", { name: "Alle Etiketten drucken" })).toBeTruthy();
   });
