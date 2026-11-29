@@ -9802,6 +9802,51 @@
           }
         }
       },
+      "CardPaymentFigure": {
+        "required": [
+          "recordedAt",
+          "number",
+          "kind",
+          "amount",
+          "terminalName",
+          "transactionCode"
+        ],
+        "type": "object",
+        "properties": {
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "terminalName": {
+            "type": "string"
+          },
+          "transactionCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CashMovementInput": {
         "required": [
           "id",

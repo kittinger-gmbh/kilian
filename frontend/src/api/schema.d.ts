@@ -1511,6 +1511,17 @@ export interface components {
             article: components["schemas"]["BookingPreviewArticle"];
             lowestStock: components["schemas"]["Quantity"];
         };
+        CardPaymentFigure: {
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            number: number | string;
+            kind: string;
+            /** Format: double */
+            amount: number | string;
+            terminalName: string;
+            transactionCode: null | string;
+        };
         CashMovementInput: {
             /** Format: uuid */
             id: string;
@@ -2096,8 +2107,15 @@ export interface components {
             /** Format: int32 */
             count: number | string;
         };
+        PaymentMethodFigure: {
+            method: string;
+            /** Format: int32 */
+            count: number | string;
+            /** Format: double */
+            total: number | string;
+        };
         /** @enum {string} */
-        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage";
+        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage" | "cardTerminals.view" | "cardTerminals.manage" | "cardTerminals.pin.view";
         PosRefusal: {
             /** @enum {string} */
             code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict";

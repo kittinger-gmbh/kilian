@@ -79,19 +79,19 @@ internal static class RegisterLedger
     }
 
     /// <summary>
-    /// Takes the next number: <c>LastNumber + 1</c>, balance plus <paramref name="amount"/> (<c>insufficientCash</c> with the current balance
+    /// Takes the next number: <c>LastNumber + 1</c>, balance plus <paramref name="cashEffect"/> (<c>insufficientCash</c> with the current balance
     /// when that would be below 0,00), turnover plus <paramref name="turnoverDelta"/>. The state row is updated in the context.
     /// </summary>
-    public static Booking Book(RegisterState state, decimal amount, decimal turnoverDelta)
+    public static Booking Book(RegisterState state, decimal cashEffect, decimal turnoverDelta)
     {
-        if (state.Balance + amount < 0m)
+        if (state.Balance + cashEffect < 0m)
         {
             return new Booking(0, 0m, 0m, PosRefusal.Of(
                 PosRefusal.InsufficientCash,
                 new Dictionary<string, object?> { ["available"] = state.Balance }));
         }
 
-        state.Balance += amount;
+        state.Balance += cashEffect;
         state.TurnoverTotal += turnoverDelta;
         state.LastNumber++;
         return new Booking(state.LastNumber, state.Balance, state.TurnoverTotal, null);

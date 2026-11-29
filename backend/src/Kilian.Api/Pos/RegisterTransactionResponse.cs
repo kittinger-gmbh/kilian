@@ -125,7 +125,13 @@ public sealed record RegisterTransactionDetails(
                 : null,
             row.Total,
             taxTotals.Select(t => new TaxTotalResponse(t.TaxRate, t.Gross, t.Net, t.Tax)).ToList(),
-            row.PaymentMethod is null ? null : "cash",
+            row.PaymentMethod switch
+            {
+                null => null,
+                Pos.PaymentMethod.Card => "card",
+                Pos.PaymentMethod.CashAndCard => "cashAndCard",
+                _ => "cash",
+            },
             row.Given,
             row.Change,
             row.TurnoverAfter,

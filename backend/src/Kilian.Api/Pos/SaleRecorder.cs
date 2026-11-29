@@ -13,6 +13,9 @@ namespace Kilian.Api.Pos;
 /// <summary>The result of <see cref="SaleRecorder.RecordAsync"/>: a refusal, or the id of the stored sale and whether this call created it.</summary>
 internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0);
 
+/// <summary>The card part of a sale (feature 013): the amount paid by card and the card payment that paid it.</summary>
+internal sealed record CardPart(decimal Amount, Guid CardPaymentId);
+
 /// <summary>
 /// Finalizes a basket as a sale (research R6 to R8): one transaction inside the execution strategy (a deadlock runs it again), idempotent by
 /// the client's transaction id, in the lock order register, state, articles (by id), location. The server recomputes every amount with
@@ -67,7 +70,8 @@ internal static class SaleRecorder
         ShopClock clock,
         TimeProvider time,
         ILogger logger,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CardPart? card = null)
     {
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
@@ -146,17 +150,19 @@ internal static class SaleRecorder
             var discountAmount = input.Discount is { } discount ? DiscountAmount(discount, subtotal) : 0m;
             var shares = PosMath.Distribute(lineTotals, discountAmount);
             var total = subtotal - discountAmount;
-            if (input.Given is { } given && (total <= 0m || given < total))
+            var cardAmount = card?.Amount ?? 0m;
+            var cashPart = total - cardAmount;
+            if (input.Given is { } given && (cashPart <= 0m || given < cashPart))
             {
                 // Only reachable when the total differs from the one the request validation saw; the endpoint answers the same 400.
                 return new SaleOutcome(
-                    Results.ValidationProblem(new Dictionary<string, string[]> { ["given"] = [total <= 0m ? "notAllowed" : "belowTotal"] }),
+                    Results.ValidationProblem(new Dictionary<string, string[]> { ["given"] = [cashPart <= 0m ? "notAllowed" : "belowTotal"] }),
                     null,
                     false);
             }
 
             // 5. The next number and the new balance; below 0,00 is refused.
-            var booking = RegisterLedger.Book(state, total, total);
+            var booking = RegisterLedger.Book(state, cashEffect: cashPart, turnoverDelta: total);
             if (booking.Refusal is { } cashRefusal)
             {
                 return new SaleOutcome(cashRefusal, null, false);
@@ -204,16 +210,18 @@ internal static class SaleRecorder
                 RecordedAt = now,
                 RecordedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
                 RecordedByName = actor.DisplayName,
-                Amount = total,
+                Amount = cashPart,
                 BalanceAfter = booking.BalanceAfter,
                 Subtotal = subtotal,
                 DiscountKind = input.Discount is null ? null : (input.Discount.Kind == "percent" ? DiscountKind.Percent : DiscountKind.Amount),
                 DiscountValue = input.Discount?.Value,
                 DiscountAmount = input.Discount is null ? null : discountAmount,
                 Total = total,
-                PaymentMethod = PaymentMethod.Cash,
+                PaymentMethod = card is null ? PaymentMethod.Cash : (cashPart > 0m ? PaymentMethod.CashAndCard : PaymentMethod.Card),
+                CardAmount = card?.Amount,
+                CardPaymentId = card?.CardPaymentId,
                 Given = input.Given,
-                Change = input.Given is { } handedOver ? handedOver - total : null,
+                Change = input.Given is { } handedOver ? handedOver - cashPart : null,
                 TurnoverAfter = booking.TurnoverAfter,
                 StockMovementId = movement.Id,
             };
@@ -339,6 +347,12 @@ internal static class SaleRecorder
                     false);
             }
 
+            if (original.CardAmount is not null)
+            {
+                // Until the refund path exists (T071) a sale with a card part is never cancelled without refunding the card.
+                return new SaleOutcome(PosRefusal.CardRefundFailedBecause("notRefundable"), null, false);
+            }
+
             if (!register.IsActive)
             {
                 return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
@@ -369,7 +383,8 @@ internal static class SaleRecorder
 
             // 6. The next number and the balance after paying the total back; below 0,00 is refused.
             var amount = -original.Amount;
-            var booking = RegisterLedger.Book(state, amount, amount);
+            var cardAmount = -original.CardAmount;
+            var booking = RegisterLedger.Book(state, cashEffect: amount, turnoverDelta: amount + (cardAmount ?? 0m));
             if (booking.Refusal is { } cashRefusal)
             {
                 return new SaleOutcome(cashRefusal, null, false);
@@ -433,7 +448,8 @@ internal static class SaleRecorder
                 DiscountKind = original.DiscountKind,
                 DiscountValue = original.DiscountValue,
                 DiscountAmount = original.DiscountAmount,
-                Total = amount,
+                Total = amount + (cardAmount ?? 0m),
+                CardAmount = cardAmount,
                 TurnoverAfter = booking.TurnoverAfter,
                 CancelsTransactionId = transactionId,
                 StockMovementId = movement.Id,
