@@ -173,7 +173,7 @@ public static partial class SaleEndpoints
     /// Reads the body leniently: a missing member, <c>null</c> or a value of the wrong JSON type counts as absent. Returns the request and the
     /// shape errors that <see cref="SaleDocument.Validate"/> cannot see (<c>id</c>, <c>paymentMethod</c>, <c>articleId</c>, <c>ean</c>).
     /// </summary>
-    private static (SaleInput Input, Dictionary<string, string[]> Errors) Read(JsonElement root)
+    internal static (SaleInput Input, Dictionary<string, string[]> Errors) Read(JsonElement root, bool paymentMethodRequired = true)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var id = Guid.TryParse(JsonBody.GetString(root, "id"), out var parsedId) ? parsedId : Guid.Empty;
@@ -183,7 +183,12 @@ public static partial class SaleEndpoints
         }
 
         var payment = JsonBody.GetString(root, "paymentMethod");
-        if (payment is null)
+        if (!paymentMethodRequired)
+        {
+            // The sale inside a card payment start: the payment method and the amount given are ignored there.
+            payment = null;
+        }
+        else if (payment is null)
         {
             errors["paymentMethod"] = ["required"];
         }
@@ -236,7 +241,7 @@ public static partial class SaleEndpoints
             discount = new DiscountInput(JsonBody.GetString(discountElement, "kind"), JsonBody.GetDecimal(discountElement, "value"));
         }
 
-        return (new SaleInput(id, lines, discount, payment, JsonBody.GetDecimal(root, "given")), errors);
+        return (new SaleInput(id, lines, discount, payment, paymentMethodRequired ? JsonBody.GetDecimal(root, "given") : null), errors);
     }
 
     [GeneratedRegex("^[0-9]{13}$", RegexOptions.CultureInvariant)]

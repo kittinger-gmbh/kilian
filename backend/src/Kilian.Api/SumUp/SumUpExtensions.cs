@@ -1,5 +1,6 @@
 using Kilian.Api.CardTerminals;
 using Kilian.Api.Hosting.TestAuth;
+using Kilian.Api.Pos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -39,6 +40,10 @@ public static class SumUpExtensions
                 : provider.GetRequiredService<SumUpClient>();
         });
 
+        services.AddOptions<CardPaymentsOptions>().BindConfiguration(CardPaymentsOptions.SectionName);
+        services.AddScoped<CardPaymentService>();
+        services.AddSingleton<CardPaymentSweeper>();
+        services.AddHostedService(provider => provider.GetRequiredService<CardPaymentSweeper>());
         services.AddMemoryCache();
         services.AddScoped<CardTerminalStatusService>();
         services.AddScoped<MenuLockService>();

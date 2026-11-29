@@ -205,6 +205,16 @@ public static class OpenApiExtensions
                     return "CardTerminalRefusal";
                 }
 
+                if (type.Type == typeof(Pos.CardPaymentResponse))
+                {
+                    return "CardPayment";
+                }
+
+                if (type.Type == typeof(Pos.CardPartResponse))
+                {
+                    return "CardPart";
+                }
+
                 return OpenApiOptions.CreateDefaultSchemaReferenceId(type);
             };
             options.AddDocumentTransformer((document, _, _) =>
@@ -749,6 +759,7 @@ public static class OpenApiExtensions
                 ShapePosSchemas(document);
                 ShapePrinterSchemas(document);
                 ShapeCardTerminalSchemas(document);
+                ShapeCardPaymentSchemas(document);
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer(async (operation, context, cancellationToken) =>
@@ -1038,8 +1049,17 @@ public static class OpenApiExtensions
                 ["code"] = EnumSchema([
                     "registerInactive", "dayClosed", "dayNotClosed", "noOpenDay", "articleInactive", "articleDeleted", "insufficientCash",
                     "alreadyCancelled", "isCancellation", "notASale", "locationInactive", "countMismatch", "lastNumberChanged", "notReopenable",
-                    "idConflict",
+                    "idConflict", "noCardTerminal", "terminalInactive", "menuLockInactive", "terminalOffline", "terminalBusy", "cardPaymentRunning",
+                    "noCardPayment", "serviceUnavailable", "configuration", "abortNotPossible", "notUnclear", "cardRefundFailed",
                 ]),
+                ["detail"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["code"] = EnumSchema(["refundNotAllowed", "notRefundable", "serviceUnavailable"]),
+                    },
+                },
                 ["date"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date", Description = "dayNotClosed" },
                 ["article"] = new OpenApiSchema
                 {
@@ -1066,7 +1086,7 @@ public static class OpenApiExtensions
 
         foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations ?? []).Select(o => o.Value))
         {
-            if (operation.OperationId is "recordSale" or "closeDay" or "reopenDay" or "cancelSale" or "recordCashMovement"
+            if (operation.OperationId is "recordSale" or "closeDay" or "reopenDay" or "cancelSale" or "recordCashMovement" or "startCardPayment" or "abortCardPayment" or "resolveCardPayment"
                 && operation.Responses?.TryGetValue("409", out var conflict) == true && conflict is OpenApiResponse conflictResponse)
             {
                 conflictResponse.Content = new Dictionary<string, OpenApiMediaType>
@@ -1491,6 +1511,101 @@ public static class OpenApiExtensions
             {
                 shaped.Required = new HashSet<string>(required);
             }
+        }
+    }
+
+    /// <summary>
+    /// Card payments (feature 013, US1): the status and payment method are named enums, money members reference <c>Money</c>, the start body
+    /// names the sale and the cash part as required, <c>sale</c> of a payment is the recorded transaction or the stored request, and the card
+    /// part and amount of a transaction are added to the transaction schemas.
+    /// </summary>
+    private static void ShapeCardPaymentSchemas(OpenApiDocument document)
+    {
+        var schemas = document.Components!.Schemas!;
+        OpenApiSchemaReference Ref(string name) => new(name, document);
+
+        schemas["CardPaymentStatus"] = EnumSchema(["starting", "running", "timingOut", "unclear", "succeeded", "failed", "aborted", "timedOut", "resolvedFailed"]);
+        schemas["PaymentMethod"] = EnumSchema(["cash", "card", "cashAndCard"]);
+
+        if (schemas.TryGetValue("CardPaymentStart", out var start) && start is OpenApiSchema { Properties: { } startProperties } startSchema)
+        {
+            startSchema.Required = new HashSet<string> { "sale", "cashPart" };
+            startProperties["sale"] = Ref("SaleInput");
+            startProperties["cashPart"] = Ref("Money");
+            startProperties["given"] = new OpenApiSchema { OneOf = [Ref("Money"), new OpenApiSchema { Type = JsonSchemaType.Null }] };
+        }
+
+        if (schemas.TryGetValue("CardPayment", out var payment) && payment is OpenApiSchema { Properties: { } properties } paymentSchema)
+        {
+            paymentSchema.Required = new HashSet<string> { "id", "saleId", "status", "active", "total", "cashPart", "amount", "terminal", "startedAt", "deadline" };
+            properties["status"] = Ref("CardPaymentStatus");
+            properties["progress"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String | JsonSchemaType.Null,
+                Enum = [JsonValue.Create("waitingForCard"), JsonValue.Create("waitingForPin"), JsonValue.Create("waitingForSignature"), JsonValue.Create("processing"), null!],
+            };
+            foreach (var money in new[] { "total", "cashPart", "amount" })
+            {
+                properties[money] = Ref("Money");
+            }
+
+            foreach (var money in new[] { "given", "change" })
+            {
+                properties[money] = new OpenApiSchema { OneOf = [Ref("Money"), new OpenApiSchema { Type = JsonSchemaType.Null }] };
+            }
+
+            properties["failureCode"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String | JsonSchemaType.Null,
+                Enum =
+                [
+                    JsonValue.Create("declined"), JsonValue.Create("aborted"), JsonValue.Create("timedOut"), JsonValue.Create("terminalOffline"),
+                    JsonValue.Create("terminalBusy"), JsonValue.Create("serviceUnavailable"), JsonValue.Create("configuration"),
+                    JsonValue.Create("resolvedFailed"), null!,
+                ],
+            };
+            properties["terminal"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Object,
+                Required = new HashSet<string> { "name" },
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["id"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null, Format = "uuid" },
+                    ["name"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                },
+            };
+            properties["sale"] = new OpenApiSchema { OneOf = [Ref("RegisterTransactionDetails"), Ref("SaleInput")] };
+        }
+
+        if (schemas.TryGetValue("CardPart", out var part) && part is OpenApiSchema { Properties: { } partProperties } partSchema)
+        {
+            partSchema.Required = new HashSet<string> { "amount", "terminalName" };
+            partProperties["amount"] = Ref("Money");
+        }
+
+        foreach (var name in new[] { "RegisterTransaction", "RegisterTransactionDetails" })
+        {
+            if (schemas.TryGetValue(name, out var transaction) && transaction is OpenApiSchema { Properties: { } transactionProperties })
+            {
+                transactionProperties["paymentMethod"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String | JsonSchemaType.Null,
+                    Enum = [JsonValue.Create("cash"), JsonValue.Create("card"), JsonValue.Create("cashAndCard"), null!],
+                };
+            }
+        }
+
+        if (schemas.TryGetValue("RegisterTransactionDetails", out var details) && details is OpenApiSchema { Properties: { } detailProperties } detailSchema)
+        {
+            detailProperties["cardAmount"] = new OpenApiSchema { OneOf = [Ref("Money"), new OpenApiSchema { Type = JsonSchemaType.Null }] };
+            detailProperties["card"] = new OpenApiSchema { OneOf = [Ref("CardPart"), new OpenApiSchema { Type = JsonSchemaType.Null }] };
+            detailSchema.Required?.Remove("cardAmount");
+            detailSchema.Required?.Remove("card");
+        }
+
+        if (schemas.TryGetValue("RegisterTransaction", out var row) && row is OpenApiSchema rowSchema)
+        {
+            rowSchema.Required?.Remove("paymentMethod");
         }
     }
 

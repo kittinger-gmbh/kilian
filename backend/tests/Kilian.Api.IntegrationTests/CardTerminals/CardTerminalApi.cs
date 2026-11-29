@@ -30,6 +30,8 @@ internal sealed class CardTerminalApi(KilianFactory factory)
     {
         ["Testing:EnableTestAuth"] = "true",
         ["Testing:FakeLabelConnector"] = "false",
+        // The tests run one step of the sweeper themselves (CardPaymentSweeper.RunOnceAsync); the loop must not race them.
+        ["CardPayments:SweepIntervalSeconds"] = "0",
     });
 
     public static string UniqueName(string prefix) => $"{prefix} {Guid.NewGuid():N}";

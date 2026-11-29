@@ -30,6 +30,9 @@ public sealed record TaxTotalResponse(decimal TaxRate, decimal Gross, decimal Ne
 /// <summary>The transaction discount: how it was entered and the euros it resulted in.</summary>
 public sealed record TransactionDiscountResponse(string Kind, decimal Value, decimal Amount);
 
+/// <summary>The <c>CardPart</c> schema (feature 013): the card part of a sale or cancellation (negative on a cancellation) with the terminal and SumUp's receipt code.</summary>
+public sealed record CardPartResponse(decimal Amount, string TerminalName, string? TransactionCode, DateTimeOffset PaidAt);
+
 /// <summary>
 /// The <c>RegisterTransactionDetails</c> schema of the API contract (a <c>RegisterTransaction</c> plus the register, the business day and, for
 /// sales and cancellations, lines, totals, tax totals, payment and the stock movement). Sale-only members are <c>null</c> for cash movements.
@@ -56,9 +59,20 @@ public sealed record RegisterTransactionDetails(
     string? PaymentMethod,
     decimal? Given,
     decimal? Change,
+    decimal? CardAmount,
+    CardPartResponse? Card,
     decimal? TurnoverAfter,
     Guid? StockMovementId)
 {
+    /// <summary>The contract's <c>PaymentMethod</c> value of a stored payment method (<c>cash</c>, <c>card</c>, <c>cashAndCard</c>); <c>null</c> for cash movements.</summary>
+    public static string? PaymentMethodName(Pos.PaymentMethod? method) => method switch
+    {
+        null => null,
+        Pos.PaymentMethod.Card => "card",
+        Pos.PaymentMethod.CashAndCard => "cashAndCard",
+        _ => "cash",
+    };
+
     /// <summary>The contract's <c>TransactionKind</c> value.</summary>
     public static string KindName(TransactionKind kind) => kind switch
     {
@@ -102,6 +116,14 @@ public sealed record RegisterTransactionDetails(
                 .Select(t => new TransactionRef(t.Id, t.Number)).FirstOrDefaultAsync(cancellationToken);
         }
 
+        CardPartResponse? card = null;
+        if (row.CardPaymentId is { } cardPaymentId && row.CardAmount is { } cardAmount)
+        {
+            card = await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId)
+                .Select(p => new CardPartResponse(cardAmount, p.TerminalName, p.TransactionCode, p.EndedAt ?? row.RecordedAt))
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         var isSaleKind = row.Kind is TransactionKind.Sale or TransactionKind.Cancellation;
         return new RegisterTransactionDetails(
             row.Id,
@@ -125,15 +147,11 @@ public sealed record RegisterTransactionDetails(
                 : null,
             row.Total,
             taxTotals.Select(t => new TaxTotalResponse(t.TaxRate, t.Gross, t.Net, t.Tax)).ToList(),
-            row.PaymentMethod switch
-            {
-                null => null,
-                Pos.PaymentMethod.Card => "card",
-                Pos.PaymentMethod.CashAndCard => "cashAndCard",
-                _ => "cash",
-            },
+            PaymentMethodName(row.PaymentMethod),
             row.Given,
             row.Change,
+            row.CardAmount,
+            card,
             row.TurnoverAfter,
             row.StockMovementId);
     }
@@ -154,7 +172,8 @@ public sealed record RegisterTransactionSummary(
     string? Reason,
     int? LineCount,
     TransactionRef? CancelledBy,
-    TransactionRef? Cancels)
+    TransactionRef? Cancels,
+    string? PaymentMethod)
 {
     /// <summary>
     /// The rows of one page of a business day, in the given order, with the line count of each sale or cancellation and the links between a
@@ -192,7 +211,8 @@ public sealed record RegisterTransactionSummary(
             row.Reason,
             row.Kind is TransactionKind.Sale or TransactionKind.Cancellation ? lineCounts.GetValueOrDefault(row.Id) : null,
             cancelledBy.GetValueOrDefault(row.Id),
-            row.CancelsTransactionId is { } target ? cancels.GetValueOrDefault(target) : null))
+            row.CancelsTransactionId is { } target ? cancels.GetValueOrDefault(target) : null,
+            RegisterTransactionDetails.PaymentMethodName(row.PaymentMethod)))
             .ToList();
     }
 }

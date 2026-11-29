@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -98,6 +99,9 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
 
     public TestJwt Jwt { get; } = new();
 
+    /// <summary>A logger provider added to the host (set before the first request), to read the log lines the app writes.</summary>
+    public Microsoft.Extensions.Logging.ILoggerProvider? LogProvider { get; set; }
+
     /// <summary>The <see cref="TimeProvider"/> the app uses: fixed at <see cref="FixedNow"/>; call <see cref="FakeTimeProvider.Advance"/> to move it.</summary>
     public FakeTimeProvider Time { get; } = new(FixedNow);
 
@@ -129,6 +133,10 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
             });
             // The OIDC metadata probe must not hit the network in tests.
             services.AddSingleton<IOidcMetadataProbe, StubOidcMetadataProbe>();
+            if (LogProvider is { } logProvider)
+            {
+                services.AddLogging(logging => logging.AddProvider(logProvider).SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Trace));
+            }
         });
     }
 

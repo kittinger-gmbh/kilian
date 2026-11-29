@@ -95,7 +95,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [name], properties: { name: { type: string } } }
+            schema: { $ref: "#/components/schemas/NameInput" }
       responses:
         "200":
           description: Renamed
@@ -134,7 +134,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [isActive], properties: { isActive: { type: boolean } } }
+            schema: { $ref: "#/components/schemas/ActiveInput" }
       responses:
         "200":
           description: Changed

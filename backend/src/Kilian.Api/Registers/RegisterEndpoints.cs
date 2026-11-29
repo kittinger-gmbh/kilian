@@ -429,6 +429,12 @@ public static class RegisterEndpoints
 
             var state = await db.LockStateAsync(id, cancellationToken)
                 ?? throw new InvalidOperationException($"Register {id} has no state row.");
+            if (!isActive && await db.CardPayments.AnyAsync(p => p.RegisterId == id && Pos.CardPaymentStateMachine.ActiveStatuses.Contains(p.Status), cancellationToken))
+            {
+                logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, Pos.PosRefusal.CardPaymentRunning);
+                return Pos.PosRefusal.Of(Pos.PosRefusal.CardPaymentRunning);
+            }
+
             if (!isActive && state.OpenDayId is not null)
             {
                 logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "dayOpen");

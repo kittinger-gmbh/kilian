@@ -600,6 +600,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pos/registers/{id}/card-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The register's active card payment, or the latest one that ended in the last 10 minutes; 204 when there is none */
+        get: operations["getCurrentCardPayment"];
+        put?: never;
+        /** Check the sale, keep it on the server and send the open amount to the terminal (idempotent by sale id) */
+        post: operations["startCardPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pos/registers/{id}/card-terminal": {
         parameters: {
             query?: never;
@@ -1639,6 +1657,42 @@ export interface components {
             article: components["schemas"]["BookingPreviewArticle"];
             lowestStock: components["schemas"]["Quantity"];
         };
+        CardPart: {
+            amount: components["schemas"]["Money"];
+            terminalName: string;
+            transactionCode?: null | string;
+            /** Format: date-time */
+            paidAt?: string;
+        };
+        CardPayment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            saleId: string;
+            status: components["schemas"]["CardPaymentStatus"];
+            active: boolean;
+            /** @enum {null|string} */
+            progress?: "waitingForCard" | "waitingForPin" | "waitingForSignature" | "processing" | null;
+            total: components["schemas"]["Money"];
+            cashPart: components["schemas"]["Money"];
+            given?: components["schemas"]["Money"] | null;
+            change?: components["schemas"]["Money"] | null;
+            amount: components["schemas"]["Money"];
+            terminal: {
+                /** Format: uuid */
+                id?: null | string;
+                name: string;
+            };
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            deadline: string;
+            abortRequested?: boolean;
+            /** @enum {null|string} */
+            failureCode?: "declined" | "aborted" | "timedOut" | "terminalOffline" | "terminalBusy" | "serviceUnavailable" | "configuration" | "resolvedFailed" | null;
+            sale?: components["schemas"]["RegisterTransactionDetails"] | components["schemas"]["SaleInput"];
+            resolvable?: boolean;
+        };
         CardPaymentFigure: {
             /** Format: date-time */
             recordedAt: string;
@@ -1649,6 +1703,18 @@ export interface components {
             amount: number | string;
             terminalName: string;
             transactionCode: null | string;
+        };
+        CardPaymentStart: {
+            sale: components["schemas"]["SaleInput"];
+            cashPart: components["schemas"]["Money"];
+            given?: components["schemas"]["Money"] | null;
+        };
+        /** @enum {string} */
+        CardPaymentStatus: "starting" | "running" | "timingOut" | "unclear" | "succeeded" | "failed" | "aborted" | "timedOut" | "resolvedFailed";
+        CardPaymentTerminalRef: {
+            /** Format: uuid */
+            id: null | string;
+            name: string;
         };
         CardTerminal: {
             /** Format: uuid */
@@ -2290,6 +2356,8 @@ export interface components {
             /** Format: int32 */
             count: number | string;
         };
+        /** @enum {string} */
+        PaymentMethod: "cash" | "card" | "cashAndCard";
         PaymentMethodFigure: {
             method: string;
             /** Format: int32 */
@@ -2301,7 +2369,11 @@ export interface components {
         Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage" | "cardTerminals.view" | "cardTerminals.manage" | "cardTerminals.pin.view";
         PosRefusal: {
             /** @enum {string} */
-            code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict";
+            code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict" | "noCardTerminal" | "terminalInactive" | "menuLockInactive" | "terminalOffline" | "terminalBusy" | "cardPaymentRunning" | "noCardPayment" | "serviceUnavailable" | "configuration" | "abortNotPossible" | "notUnclear" | "cardRefundFailed";
+            detail?: {
+                /** @enum {string} */
+                code?: "refundNotAllowed" | "notRefundable" | "serviceUnavailable";
+            };
             /**
              * Format: date
              * @description dayNotClosed
@@ -2543,6 +2615,8 @@ export interface components {
             lineCount?: null | number | string;
             cancelledBy?: null | components["schemas"]["TransactionRef"];
             cancels?: null | components["schemas"]["TransactionRef"];
+            /** @enum {null|string} */
+            paymentMethod?: "cash" | "card" | "cashAndCard" | null;
         };
         RegisterTransactionDetails: {
             /** Format: uuid */
@@ -2570,11 +2644,14 @@ export interface components {
             /** Format: double */
             total?: null | number | string;
             taxTotals?: components["schemas"]["TaxTotal"][];
-            paymentMethod?: null | string;
+            /** @enum {null|string} */
+            paymentMethod?: "cash" | "card" | "cashAndCard" | null;
             /** Format: double */
             given?: null | number | string;
             /** Format: double */
             change?: null | number | string;
+            cardAmount?: components["schemas"]["Money"] | null;
+            card?: components["schemas"]["CardPart"] | null;
             /** Format: double */
             turnoverAfter?: null | number | string;
             /** Format: uuid */
@@ -6574,6 +6651,142 @@ export interface operations {
             };
         };
     };
+    getCurrentCardPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPayment"];
+                };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startCardPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardPaymentStart"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPayment"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardPayment"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PosRefusal"];
+                };
+            };
+        };
+    };
     getRegisterCardTerminal: {
         parameters: {
             query?: never;
@@ -8969,7 +9182,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -9134,7 +9351,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

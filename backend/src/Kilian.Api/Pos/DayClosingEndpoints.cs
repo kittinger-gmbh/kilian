@@ -227,6 +227,11 @@ public static class DayClosingEndpoints
                 return new CloseOutcome(PosRefusal.Of(PosRefusal.NoOpenDay), null, false, null);
             }
 
+            if (await db.CardPayments.AnyAsync(p => p.RegisterId == id && CardPaymentStateMachine.ActiveStatuses.Contains(p.Status), cancellationToken))
+            {
+                return new CloseOutcome(PosRefusal.Of(PosRefusal.CardPaymentRunning), null, false, null);
+            }
+
             var day = await db.RegisterDays.SingleAsync(d => d.Id == openId, cancellationToken);
             var figures = await DayFigures.LoadAsync(db, day.Id, cancellationToken);
             if (figures.LastNumber != last)
@@ -317,6 +322,11 @@ public static class DayClosingEndpoints
             if (closing is null)
             {
                 return new CloseOutcome(Preconditions.NotFound(), null, false, null);
+            }
+
+            if (await db.CardPayments.AnyAsync(p => p.RegisterId == id && CardPaymentStateMachine.ActiveStatuses.Contains(p.Status), cancellationToken))
+            {
+                return new CloseOutcome(PosRefusal.Of(PosRefusal.CardPaymentRunning), null, false, null);
             }
 
             var now = time.GetUtcNow();

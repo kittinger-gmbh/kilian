@@ -22,4 +22,7 @@ internal static partial class PosLog
 
     [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "RegisterDay {RegisterId} {Date} reopened")]
     public static partial void DayReopened(ILogger logger, Guid registerId, DateOnly date);
+
+    [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "RegisterTransaction {RegisterId} recorded after a card payment although {Reason} ({ArticleId})")]
+    public static partial void SettledDespite(ILogger logger, Guid registerId, string reason, Guid articleId);
 }

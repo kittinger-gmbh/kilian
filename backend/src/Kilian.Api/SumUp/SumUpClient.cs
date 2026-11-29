@@ -135,7 +135,10 @@ public sealed class SumUpClient : ISumUpClient
         return Read(outcome.Body, root =>
         {
             var data = root.GetProperty("data");
-            return new SumUpCheckoutState(ParseCheckoutStatus(data.GetProperty("status").GetString()), OptionalString(data, "payment_failure_reason"));
+            return new SumUpCheckoutState(
+                ParseCheckoutStatus(data.GetProperty("status").GetString()),
+                OptionalString(data, "payment_failure_reason"),
+                OptionalAmount(data, "total_amount"));
         });
     }
 
@@ -190,6 +193,30 @@ public sealed class SumUpClient : ISumUpClient
         "cancelled" => SumUpCheckoutStatus.Cancelled,
         _ => throw new InvalidOperationException("Unknown checkout status."),
     };
+
+    /// <summary>An amount as SumUp sends it, <c>{ value, minor_unit }</c> (or a plain number of euros), in euros; <c>null</c> when absent or not EUR-shaped.</summary>
+    private static decimal? OptionalAmount(JsonElement element, string name)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("value", out var cents) && cents.TryGetInt64(out var minor))
+            {
+                var unit = value.TryGetProperty("minor_unit", out var unitElement) && unitElement.TryGetInt32(out var parsed) ? parsed : MinorUnits.EuroMinorUnit;
+                return MinorUnits.FromSumUp(minor, unit);
+            }
+
+            return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var euros) ? MinorUnits.FromSumUp(euros) : null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
 
     private static string? OptionalString(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String

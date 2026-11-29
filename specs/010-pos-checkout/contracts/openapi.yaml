@@ -526,6 +526,7 @@ components:
         lineCount: { type: [integer, "null"] }
         cancelledBy: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
         cancels: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
+        paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null], description: "Feature 013: how the sale was paid; null for cash movements" }
     TransactionRef:
       type: object
       required: [id, number]
@@ -576,7 +577,9 @@ components:
                 - { type: "null" }
             total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             taxTotals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
-            paymentMethod: { type: [string, "null"], enum: [cash, null] }
+            paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null] }
+            cardAmount: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Feature 013: the card part of a sale (negative on a cancellation); null without one" }
+            card: { oneOf: [{ $ref: "#/components/schemas/CardPart" }, { type: "null" }], description: "Feature 013: terminal, SumUp receipt code and time of the card part" }
             given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             change: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             turnoverAfter: { type: [number, "null"] }

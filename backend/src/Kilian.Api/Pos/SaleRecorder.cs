@@ -16,6 +16,28 @@ internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool C
 /// <summary>The card part of a sale (feature 013): the amount paid by card and the card payment that paid it.</summary>
 internal sealed record CardPart(decimal Amount, Guid CardPaymentId);
 
+/// <summary>How <see cref="SaleRecorder.RecordAsync"/> treats the sale (feature 013, research R5).</summary>
+internal enum RecordMode
+{
+    /// <summary>A sale of the till: every refusal of 010 FR-028 applies.</summary>
+    Normal,
+
+    /// <summary>
+    /// The sale of a card payment that SumUp reported successful: the money is taken, so no refusal applies except idempotency (FR-025). The
+    /// sale is recorded on the business day of the payment and the payment moves to <c>succeeded</c> in the same transaction.
+    /// </summary>
+    CardSettled,
+}
+
+/// <summary>What <see cref="RecordMode.CardSettled"/> needs: the payment to settle, its day, and the SumUp identifiers to store on it.</summary>
+internal sealed record CardSettlement(Guid CardPaymentId, Guid DayId, string? SumUpTransactionId, string? TransactionCode);
+
+/// <summary>
+/// The read-only result of <see cref="SaleRecorder.CheckAsync"/>: a refusal, or the total of the basket and the day the sale would be
+/// recorded on (<see cref="DayId"/> is <c>null</c> when that day does not exist yet).
+/// </summary>
+internal sealed record SaleCheck(IResult? Refusal, decimal Total, Guid? DayId);
+
 /// <summary>
 /// Finalizes a basket as a sale (research R6 to R8): one transaction inside the execution strategy (a deadlock runs it again), idempotent by
 /// the client's transaction id, in the lock order register, state, articles (by id), location. The server recomputes every amount with
@@ -57,6 +79,83 @@ internal static class SaleRecorder
         return errors;
     }
 
+    /// <summary>The total of a valid basket after the transaction discount: what <see cref="RecordAsync"/> stores as <c>Total</c>.</summary>
+    public static decimal TotalOf(SaleInput input)
+    {
+        var subtotal = input.Lines!.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+        return subtotal - (input.Discount is { } discount ? DiscountAmount(discount, subtotal) : 0m);
+    }
+
+    /// <summary>
+    /// The read-only half of <see cref="RecordAsync"/> (feature 013 start): the register exists and is active, the day rules allow a sale now
+    /// (no day is created), every article exists and is active. Takes no lock and writes nothing; the answer can be outdated a moment later,
+    /// which is fine because the payment start repeats the register and day rules under the lock and the settled sale is never refused.
+    /// </summary>
+    public static async Task<SaleCheck> CheckAsync(
+        Guid registerId,
+        SaleInput input,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        var register = await db.Registers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == registerId, cancellationToken);
+        var state = await db.RegisterStates.AsNoTracking().FirstOrDefaultAsync(r => r.RegisterId == registerId, cancellationToken);
+        if (register is null || state is null)
+        {
+            return new SaleCheck(Preconditions.NotFound(), 0m, null);
+        }
+
+        if (!register.IsActive)
+        {
+            return new SaleCheck(PosRefusal.Of(PosRefusal.RegisterInactive), 0m, null);
+        }
+
+        DateOnly? openDate = null;
+        if (state.OpenDayId is { } openId)
+        {
+            openDate = await db.RegisterDays.AsNoTracking().Where(d => d.Id == openId).Select(d => (DateOnly?)d.Date).FirstOrDefaultAsync(cancellationToken);
+        }
+
+        var today = clock.Today(time.GetUtcNow());
+        var todayDay = await db.RegisterDays.AsNoTracking().Where(d => d.RegisterId == registerId && d.Date == today).FirstOrDefaultAsync(cancellationToken);
+        var decision = DayRules.Decide(new DayState(openDate, todayDay?.Status), today);
+        if (decision.Action == DayAction.Refuse)
+        {
+            return new SaleCheck(
+                decision.Refusal == DayRefusal.DayNotClosed
+                    ? PosRefusal.Of(PosRefusal.DayNotClosed, new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })
+                    : PosRefusal.Of(PosRefusal.DayClosed),
+                0m,
+                null);
+        }
+
+        var lines = input.Lines!;
+        var articleIds = lines.Select(l => l.ArticleId).Distinct().ToList();
+        var articles = await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id)).Select(a => new { a.Id, a.Name, a.IsActive }).ToListAsync(cancellationToken);
+        var deleted = lines.FirstOrDefault(l => articles.All(a => a.Id != l.ArticleId));
+        if (deleted is not null)
+        {
+            return new SaleCheck(
+                PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
+                0m,
+                null);
+        }
+
+        var inactive = articles.FirstOrDefault(a => !a.IsActive);
+        if (inactive is not null)
+        {
+            return new SaleCheck(
+                PosRefusal.Of(
+                    PosRefusal.ArticleInactive,
+                    new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
+                0m,
+                null);
+        }
+
+        return new SaleCheck(null, TotalOf(input), decision.Action == DayAction.UseDay ? todayDay!.Id : null);
+    }
+
     /// <summary>The discount in euros of a valid discount input for the subtotal.</summary>
     private static decimal DiscountAmount(DiscountInput discount, decimal subtotal) =>
         discount.Kind == "percent" ? PosMath.PercentDiscount(subtotal, discount.Value!.Value) : discount.Value!.Value;
@@ -71,7 +170,9 @@ internal static class SaleRecorder
         TimeProvider time,
         ILogger logger,
         CancellationToken cancellationToken,
-        CardPart? card = null)
+        CardPart? card = null,
+        RecordMode mode = RecordMode.Normal,
+        CardSettlement? settlement = null)
     {
         var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
@@ -96,16 +197,41 @@ internal static class SaleRecorder
                     : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
             }
 
-            if (!register.IsActive)
-            {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
-            }
-
             var now = time.GetUtcNow();
-            var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
-            if (day.Refusal is { } dayRefusal)
+            DayOutcome day;
+            if (mode == RecordMode.CardSettled)
             {
-                return new SaleOutcome(dayRefusal, null, false);
+                // Lock order register, state, card payment: the first writer settles, a loser records nothing (the payment is final then).
+                var settled = await db.CardPayments
+                    .Where(p => p.Id == settlement!.CardPaymentId && CardPaymentStateMachine.ActiveStatuses.Contains(p.Status))
+                    .ExecuteUpdateAsync(
+                        set => set
+                            .SetProperty(p => p.Status, CardPaymentStatus.Succeeded)
+                            .SetProperty(p => p.Progress, (CardPaymentProgress?)null)
+                            .SetProperty(p => p.FailureCode, (string?)null)
+                            .SetProperty(p => p.SumUpTransactionId, settlement!.SumUpTransactionId)
+                            .SetProperty(p => p.TransactionCode, settlement!.TransactionCode)
+                            .SetProperty(p => p.EndedAt, now),
+                        cancellationToken);
+                if (settled == 0)
+                {
+                    return new SaleOutcome(null, null, false);
+                }
+
+                day = new DayOutcome(await db.RegisterDays.AsNoTracking().FirstAsync(d => d.Id == settlement!.DayId, cancellationToken), null);
+            }
+            else
+            {
+                if (!register.IsActive)
+                {
+                    return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+                }
+
+                day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
+                if (day.Refusal is { } dayRefusal)
+                {
+                    return new SaleOutcome(dayRefusal, null, false);
+                }
             }
 
             // 3. Articles in id order (one statement), then the location: a deleted article is gone, a deactivated one is refused.
@@ -132,7 +258,7 @@ internal static class SaleRecorder
                     a.Category!.ProceedsAccount!.TaxRate!.Percentage))
                 .ToDictionaryAsync(a => a.Id, cancellationToken);
             var inactive = lines.Select(l => facts[l.ArticleId]).FirstOrDefault(a => !a.IsActive);
-            if (inactive is not null)
+            if (inactive is not null && mode == RecordMode.Normal)
             {
                 return new SaleOutcome(
                     PosRefusal.Of(
@@ -140,6 +266,12 @@ internal static class SaleRecorder
                         new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
                     null,
                     false);
+            }
+
+            if (inactive is not null)
+            {
+                // FR-025: the money is taken, so the sale is recorded anyway; the log names why a cash sale would have been refused.
+                PosLog.SettledDespite(logger, registerId, PosRefusal.ArticleInactive, inactive.Id);
             }
 
             await db.LockIdsAsync<StockLocation>([register.LocationId], cancellationToken);

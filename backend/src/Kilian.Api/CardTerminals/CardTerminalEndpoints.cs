@@ -71,7 +71,7 @@ public static class CardTerminalEndpoints
             .Produces<CardTerminalRefusalBody>(StatusCodes.Status409Conflict, ProblemJson)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
-            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new IfMatchDocumentation())
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(NameInput)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.CardTerminalsManage);
 
         group.MapDelete("/{id:guid}", RemoveTerminal)
@@ -98,7 +98,7 @@ public static class CardTerminalEndpoints
             .Produces<CardTerminalRefusalBody>(StatusCodes.Status409Conflict, ProblemJson)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
-            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new IfMatchDocumentation())
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ActiveInput)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.CardTerminalsManage);
 
         group.MapPost("/{id:guid}/menu-lock", RetryMenuLock)
@@ -354,17 +354,18 @@ public static class CardTerminalEndpoints
             return refusal;
         }
 
+        // A running payment is named first: it is the more urgent reason, and its terminal is assigned to a register anyway.
+        if (await db.CardPayments.AnyAsync(p => p.TerminalId == id && ActivePaymentStatuses.Contains(p.Status), cancellationToken))
+        {
+            return CardTerminalRefusal.Of(CardTerminalRefusal.CardPaymentRunning);
+        }
+
         var registers = await db.Registers.AsNoTracking().Where(r => r.CardTerminalId == id).OrderBy(r => r.Name).Select(r => r.Name)
             .ToListAsync(cancellationToken);
         if (registers.Count > 0)
         {
             logger.LogInformation("CardTerminalChanged {TerminalId} {Action} refused, {Code}", id, "Deleted", CardTerminalRefusal.TerminalAssigned);
             return CardTerminalRefusal.Assigned(registers);
-        }
-
-        if (await db.CardPayments.AnyAsync(p => p.TerminalId == id && ActivePaymentStatuses.Contains(p.Status), cancellationToken))
-        {
-            return CardTerminalRefusal.Of(CardTerminalRefusal.CardPaymentRunning);
         }
 
         // SumUp first; a reader SumUp no longer knows (404) counts as removed.

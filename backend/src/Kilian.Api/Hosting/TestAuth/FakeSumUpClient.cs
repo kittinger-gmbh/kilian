@@ -4,7 +4,7 @@ using Kilian.Api.SumUp;
 namespace Kilian.Api.Hosting.TestAuth;
 
 /// <summary>One call the fake SumUp client received: the operation, the reader it addressed and, for a checkout, its amount in cents.</summary>
-public sealed record FakeSumUpCall(SumUpOperation Operation, string? ReaderId, long? Cents);
+public sealed record FakeSumUpCall(SumUpOperation Operation, string? ReaderId, long? Cents, string? ForeignTransactionId = null);
 
 /// <summary>
 /// The test double of <see cref="ISumUpClient"/> (contracts/sumup.md#test-double). It keeps readers, checkouts, transactions and refunds in
@@ -37,6 +37,7 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
     private readonly Dictionary<string, FakeCheckout> _checkouts = [];
     private readonly Dictionary<string, FakeTransaction> _transactions = [];
     private readonly List<FakeSumUpCall> _calls = [];
+    private readonly Dictionary<SumUpOperation, int> _injected = [];
     private long _sequence;
 
     /// <summary>Every call received so far, in order (for the assertions of the tests).</summary>
@@ -119,6 +120,21 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
 
             checkout.Final = status;
             checkout.FailureReason = status == SumUpCheckoutStatus.Failed ? failureReason ?? DefaultFailureReason : null;
+            return true;
+        }
+    }
+
+    /// <summary>Makes the reader's current checkout report another total than the one requested (amount check of FR-029); <c>false</c> when none runs.</summary>
+    public bool OverrideReportedAmount(string readerId, long cents)
+    {
+        lock (_gate)
+        {
+            if (!_readers.TryGetValue(readerId, out var reader) || reader.Current is not { } checkout)
+            {
+                return false;
+            }
+
+            checkout.ReportedCents = cents;
             return true;
         }
     }
@@ -229,6 +245,11 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         lock (_gate)
         {
             Record(SumUpOperation.GetStatus, readerId, null);
+            if (IsInjected(SumUpOperation.GetStatus, out var injectedStatus))
+            {
+                return Task.FromResult(Fail<ReaderStatus>(SumUpOperation.GetStatus, injectedStatus));
+            }
+
             if (!_readers.TryGetValue(readerId, out var reader))
             {
                 return Task.FromResult(Fail<ReaderStatus>(SumUpOperation.GetStatus, 404));
@@ -244,7 +265,12 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
     {
         lock (_gate)
         {
-            Record(SumUpOperation.CreateCheckout, readerId, request.Cents);
+            Record(SumUpOperation.CreateCheckout, readerId, request.Cents, request.ForeignTransactionId);
+            if (IsInjected(SumUpOperation.CreateCheckout, out var injectedCreate))
+            {
+                return Task.FromResult(Fail<SumUpCheckout>(SumUpOperation.CreateCheckout, injectedCreate));
+            }
+
             if (!_readers.TryGetValue(readerId, out var reader))
             {
                 return Task.FromResult(Fail<SumUpCheckout>(SumUpOperation.CreateCheckout, 404));
@@ -281,6 +307,11 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         lock (_gate)
         {
             Record(SumUpOperation.GetCheckout, readerId, null);
+            if (IsInjected(SumUpOperation.GetCheckout, out var injectedGet))
+            {
+                return Task.FromResult(Fail<SumUpCheckoutState>(SumUpOperation.GetCheckout, injectedGet));
+            }
+
             if (!_readers.ContainsKey(readerId))
             {
                 return Task.FromResult(Fail<SumUpCheckoutState>(SumUpOperation.GetCheckout, 404));
@@ -326,6 +357,11 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         lock (_gate)
         {
             Record(SumUpOperation.FindTransaction, null, null);
+            if (IsInjected(SumUpOperation.FindTransaction, out var injectedFind))
+            {
+                return Task.FromResult(Fail<SumUpTransaction?>(SumUpOperation.FindTransaction, injectedFind));
+            }
+
             var checkout = _checkouts.Values.FirstOrDefault(c => c.ClientTransactionId == clientTransactionId);
             if (checkout is null || Outcome(checkout).Status != SumUpCheckoutStatus.Successful)
             {
@@ -384,12 +420,12 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
     {
         if (checkout.Cancelled)
         {
-            return new SumUpCheckoutState(SumUpCheckoutStatus.Cancelled, null);
+            return new SumUpCheckoutState(SumUpCheckoutStatus.Cancelled, null, Reported(checkout));
         }
 
         if (checkout.Final is { } final)
         {
-            return new SumUpCheckoutState(final, checkout.FailureReason);
+            return new SumUpCheckoutState(final, checkout.FailureReason, Reported(checkout));
         }
 
         if (checkout.Processing)
@@ -399,16 +435,38 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
 
         return checkout.Cents switch
         {
-            DeclinedCents or SecondDeclinedCents => new SumUpCheckoutState(SumUpCheckoutStatus.Failed, DefaultFailureReason),
+            DeclinedCents or SecondDeclinedCents => new SumUpCheckoutState(SumUpCheckoutStatus.Failed, DefaultFailureReason, Reported(checkout)),
             UnclearCents => PendingState,
             _ => time.GetUtcNow() >= checkout.CreatedAt + SuccessDelay
-                ? new SumUpCheckoutState(SumUpCheckoutStatus.Successful, null)
+                ? new SumUpCheckoutState(SumUpCheckoutStatus.Successful, null, Reported(checkout))
                 : PendingState,
         };
     }
 
-    private void Record(SumUpOperation operation, string? readerId, long? cents) =>
-        _calls.Add(new FakeSumUpCall(operation, readerId, cents));
+    private static decimal Reported(FakeCheckout checkout) => (checkout.ReportedCents ?? checkout.Cents) / 100m;
+
+    private void Record(SumUpOperation operation, string? readerId, long? cents, string? foreignTransactionId = null) =>
+        _calls.Add(new FakeSumUpCall(operation, readerId, cents, foreignTransactionId));
+
+    /// <summary>Makes every following call of <paramref name="operation"/> fail with the HTTP <paramref name="status"/> (for example 503), like SumUp being down.</summary>
+    public void InjectFailure(SumUpOperation operation, int status)
+    {
+        lock (_gate)
+        {
+            _injected[operation] = status;
+        }
+    }
+
+    /// <summary>Removes every failure set by <see cref="InjectFailure"/>.</summary>
+    public void ClearFailures()
+    {
+        lock (_gate)
+        {
+            _injected.Clear();
+        }
+    }
+
+    private bool IsInjected(SumUpOperation operation, out int status) => _injected.TryGetValue(operation, out status);
 
     private long NextNumber() => ++_sequence;
 
@@ -464,6 +522,8 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         public bool Cancelled { get; set; }
 
         public SumUpCheckoutStatus? Final { get; set; }
+
+        public long? ReportedCents { get; set; }
 
         public string? FailureReason { get; set; }
     }

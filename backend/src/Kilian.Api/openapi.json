@@ -4481,6 +4481,171 @@
         }
       }
     },
+    "/api/pos/registers/{id}/card-payment": {
+      "post": {
+        "tags": [
+          "CardPaymentEndpoints"
+        ],
+        "summary": "Check the sale, keep it on the server and send the open amount to the terminal (idempotent by sale id)",
+        "operationId": "startCardPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardPaymentStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardPayment"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardPayment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosRefusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "CardPaymentEndpoints"
+        ],
+        "summary": "The register's active card payment, or the latest one that ended in the last 10 minutes; 204 when there is none",
+        "operationId": "getCurrentCardPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardPayment"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/pos/registers/{id}/card-terminal": {
       "get": {
         "tags": [
@@ -7524,6 +7689,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameInput"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -7727,6 +7902,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveInput"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -10710,6 +10895,163 @@
           }
         }
       },
+      "CardPart": {
+        "required": [
+          "amount",
+          "terminalName"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "terminalName": {
+            "type": "string"
+          },
+          "transactionCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CardPayment": {
+        "required": [
+          "id",
+          "saleId",
+          "status",
+          "active",
+          "total",
+          "cashPart",
+          "amount",
+          "terminal",
+          "startedAt",
+          "deadline"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CardPaymentStatus"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "progress": {
+            "enum": [
+              "waitingForCard",
+              "waitingForPin",
+              "waitingForSignature",
+              "processing",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cashPart": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "given": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "terminal": {
+            "required": [
+              "name"
+            ],
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "abortRequested": {
+            "type": "boolean"
+          },
+          "failureCode": {
+            "enum": [
+              "declined",
+              "aborted",
+              "timedOut",
+              "terminalOffline",
+              "terminalBusy",
+              "serviceUnavailable",
+              "configuration",
+              "resolvedFailed",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sale": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RegisterTransactionDetails"
+              },
+              {
+                "$ref": "#/components/schemas/SaleInput"
+              }
+            ]
+          },
+          "resolvable": {
+            "type": "boolean"
+          }
+        }
+      },
       "CardPaymentFigure": {
         "required": [
           "recordedAt",
@@ -10752,6 +11094,64 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "CardPaymentStart": {
+        "required": [
+          "sale",
+          "cashPart"
+        ],
+        "type": "object",
+        "properties": {
+          "sale": {
+            "$ref": "#/components/schemas/SaleInput"
+          },
+          "cashPart": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "given": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CardPaymentStatus": {
+        "enum": [
+          "starting",
+          "running",
+          "timingOut",
+          "unclear",
+          "succeeded",
+          "failed",
+          "aborted",
+          "timedOut",
+          "resolvedFailed"
+        ],
+        "type": "string"
+      },
+      "CardPaymentTerminalRef": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -13375,6 +13775,14 @@
           }
         }
       },
+      "PaymentMethod": {
+        "enum": [
+          "cash",
+          "card",
+          "cashAndCard"
+        ],
+        "type": "string"
+      },
       "PaymentMethodFigure": {
         "required": [
           "method",
@@ -13466,9 +13874,34 @@
               "countMismatch",
               "lastNumberChanged",
               "notReopenable",
-              "idConflict"
+              "idConflict",
+              "noCardTerminal",
+              "terminalInactive",
+              "menuLockInactive",
+              "terminalOffline",
+              "terminalBusy",
+              "cardPaymentRunning",
+              "noCardPayment",
+              "serviceUnavailable",
+              "configuration",
+              "abortNotPossible",
+              "notUnclear",
+              "cardRefundFailed"
             ],
             "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "refundNotAllowed",
+                  "notRefundable",
+                  "serviceUnavailable"
+                ],
+                "type": "string"
+              }
+            }
           },
           "date": {
             "type": "string",
@@ -14424,6 +14857,18 @@
                 "$ref": "#/components/schemas/TransactionRef"
               }
             ]
+          },
+          "paymentMethod": {
+            "enum": [
+              "cash",
+              "card",
+              "cashAndCard",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14552,6 +14997,12 @@
             }
           },
           "paymentMethod": {
+            "enum": [
+              "cash",
+              "card",
+              "cashAndCard",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -14574,6 +15025,26 @@
               "string"
             ],
             "format": "double"
+          },
+          "cardAmount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "card": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CardPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "turnoverAfter": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",

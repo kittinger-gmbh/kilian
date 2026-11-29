@@ -27,8 +27,11 @@ public enum SumUpCheckoutStatus
     Cancelled,
 }
 
-/// <summary>A checkout's status with the free-text failure reason (logged only, never shown, research R11).</summary>
-public sealed record SumUpCheckoutState(SumUpCheckoutStatus Status, string? PaymentFailureReason);
+/// <summary>
+/// A checkout's status with the free-text failure reason (logged only, never shown, research R11) and the total SumUp reports for it in euros
+/// (<c>null</c> when the answer carries none); settling compares the total with the amount that was requested (FR-029).
+/// </summary>
+public sealed record SumUpCheckoutState(SumUpCheckoutStatus Status, string? PaymentFailureReason, decimal? TotalAmount = null);
 
 /// <summary>A transaction looked up by its client transaction id (the transaction code is shown in sale details).</summary>
 public sealed record SumUpTransaction(string Id, string? TransactionCode, string Status, decimal Amount, DateTimeOffset? Timestamp);
