@@ -24,6 +24,6 @@ param budgetAmountEur = 10
 param sqlTier = 'Basic'
 // Label printing relay (006): Azure Web PubSub Free_F1 (EUR 0). Switch on per environment with a shop connector;
 // check Free_F1 availability for the region and subscription first.
-param deployLabelRelay = false
+param deployLabelRelay = true
 param deployAlerts = false
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')
