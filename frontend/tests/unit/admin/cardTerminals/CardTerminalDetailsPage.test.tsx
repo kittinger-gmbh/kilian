@@ -243,6 +243,35 @@ describe("Kartenterminal details (admin)", () => {
     expect(await screen.findByText(reason)).toBeTruthy();
   });
 
+  it("says a device without menu lock support still takes payments, with no warning and no activation button", async () => {
+    serve(
+      standard({
+        ...locked,
+        status: "online",
+        menuLock: { active: false, error: "unsupportedModel" },
+      }),
+    );
+    renderAt("/admin/kartenterminals/t2");
+
+    const lock = await screen.findByRole("group", { name: "Menüsperre" });
+    expect(within(lock).getByText("Nicht unterstützt")).toBeTruthy();
+    expect(within(lock).getByText("Dieses Gerät unterstützt keine Menüsperre.")).toBeTruthy();
+    expect(
+      within(lock).getByText(
+        "Zahlungen sind trotzdem möglich. Das Menü des Geräts bleibt aber ohne PIN zugänglich.",
+      ),
+    ).toBeTruthy();
+    expect(within(lock).queryByText(t("cardTerminals.lock.notActive"))).toBeNull();
+    expect(
+      within(lock).queryByText(
+        "Ohne Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
+      ),
+    ).toBeNull();
+    expect(
+      within(lock).queryByRole("button", { name: t("cardTerminals.lock.activate") }),
+    ).toBeNull();
+  });
+
   it("turns the menu lock on with a retry and shows the PIN button afterwards", async () => {
     let current: Record<string, unknown> = locked;
     serve((method, path) => {
