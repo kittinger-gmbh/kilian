@@ -193,6 +193,18 @@ function Overview({
             />
             <Figure label={t("pos.overview.sales")} value={String(figures.salesCount)} />
             <Figure label={t("pos.overview.turnover")} value={formatEuro(figures.grossTurnover)} />
+            {figures.cardCount > 0 && (
+              <>
+                <Figure
+                  label={t("pos.overview.cashTurnover")}
+                  value={formatEuro(figures.cashTurnover)}
+                />
+                <Figure
+                  label={t("pos.overview.cardTurnover", { count: figures.cardCount })}
+                  value={formatEuro(figures.cardTurnover)}
+                />
+              </>
+            )}
             <Figure label={t("pos.overview.returns")} value={formatEuro(figures.returnsTotal)} />
             <Figure
               label={t("pos.overview.cancellations", { count: figures.cancellationsCount })}
@@ -205,7 +217,9 @@ function Overview({
             <Figure label={t("pos.overview.deposits")} value={formatEuro(figures.deposits)} />
             <Figure label={t("pos.overview.withdrawals")} value={formatEuro(figures.withdrawals)} />
             <Figure
-              label={t("pos.overview.expected")}
+              label={
+                figures.cardCount > 0 ? t("pos.overview.expectedCash") : t("pos.overview.expected")
+              }
               value={formatEuro(figures.expectedBalance)}
             />
           </dl>
@@ -265,6 +279,7 @@ function Overview({
             <col />
             <col className={styles.colAmount} />
             <col />
+            <col />
           </colgroup>
           <thead>
             <tr>
@@ -275,6 +290,7 @@ function Overview({
                 {t("pos.tx.amount")}
               </th>
               <th scope="col">{t("pos.tx.person")}</th>
+              <th scope="col">{t("pos.tx.paymentMethod")}</th>
             </tr>
           </thead>
           <tbody>
@@ -291,6 +307,20 @@ function Overview({
       </section>
     </section>
   );
+}
+
+/** The payment method of a transaction ("Zahlart"); a transaction without one (deposits, withdrawals) shows a dash. */
+function paymentMethodText(method: RegisterTransaction["paymentMethod"]): string {
+  switch (method) {
+    case "cash":
+      return t("pos.tx.paymentMethod.cash");
+    case "card":
+      return t("pos.tx.paymentMethod.card");
+    case "cashAndCard":
+      return t("pos.tx.paymentMethod.cashAndCard");
+    default:
+      return "–";
+  }
 }
 
 function Figure({ label, value }: { label: string; value: string }) {
@@ -339,6 +369,9 @@ function TransactionRow({
       </td>
       <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
         {transaction.recordedBy}
+      </td>
+      <td className={tableStyles.labelled} data-label={t("pos.tx.paymentMethod")}>
+        {paymentMethodText(transaction.paymentMethod)}
       </td>
     </tr>
   );

@@ -106,6 +106,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* "Offen für Karte" of the split payment (ui-routes.md "Bar + Karte": 1.5 rem). */
+.openCard {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
 /* The reason below the method control: muted when it only informs, warning when it blocks (design-guidelines 3r). */
 .reason,
 .reasonBlocking {

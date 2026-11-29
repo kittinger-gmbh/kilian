@@ -50,6 +50,9 @@ export interface PaymentStepProps {
 
 const euros = (cents: number) => formatEuro(cents / 100);
 
+/** Which amount the number pad enters: the cash sale's "Gegeben", the split's "Bar-Anteil" or the split's "Gegeben". */
+type PadTarget = "given" | "cashPart" | "splitGiven";
+
 /** yyyy-MM-dd as dd.MM.yyyy. */
 function germanDate(iso: string): string {
   const [year, month, day] = iso.split("-");
@@ -128,13 +131,16 @@ export function PaymentStep({
   const api = usePosApi();
   // Generated when the step opens and kept for every retry (cash or card), so a repeated request is answered with the same sale.
   const [saleId] = useState(() => resume?.saleId ?? newId());
-  const [chosen, setChosen] = useState<"cash" | "card">("cash");
+  const [chosen, setChosen] = useState<"cash" | "card" | "split">("cash");
   const [outcome, setOutcome] = useState<CardOutcome | null>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const terminal = useCardTerminal(registerId, cardTerminal);
   const card = useCardPayment(registerId, resume ?? null);
   const [givenCents, setGivenCents] = useState<number | null>(null);
-  const [padOpen, setPadOpen] = useState(false);
+  // "Bar + Karte" (US4): the cash part and its "Gegeben" are kept apart from the cash sale's amount.
+  const [cashPartCents, setCashPartCents] = useState<number | null>(null);
+  const [splitGivenCents, setSplitGivenCents] = useState<number | null>(null);
+  const [pad, setPad] = useState<PadTarget | null>(null);
   const [padValue, setPadValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -150,6 +156,19 @@ export function PaymentStep({
   const change = pays && givenCents !== null && givenCents >= total ? givenCents - total : null;
   // The amount handed over is optional (FR-024): only an entered amount below the total blocks the sale.
   const canFinalize = !busy && !belowTotal;
+  // Split (ui-routes.md "Bar + Karte"): the cash part is above zero and below the total; "Gegeben" is against it.
+  const cashPartValid = cashPartCents !== null && cashPartCents > 0 && cashPartCents < total;
+  const openCash = cashPartValid && cashPartCents !== null ? cashPartCents : null;
+  const cashPartTooHigh = pays && cashPartCents !== null && cashPartCents >= total;
+  const splitGivenBelow =
+    cashPartCents !== null && splitGivenCents !== null && splitGivenCents < cashPartCents;
+  const splitChange =
+    cashPartCents !== null &&
+    cashPartValid &&
+    splitGivenCents !== null &&
+    splitGivenCents >= cashPartCents
+      ? splitGivenCents - cashPartCents
+      : null;
 
   const cardOffered = terminal !== null && total > 0;
   const reason = terminal ? terminalReason(terminal.status) : null;
@@ -191,11 +210,16 @@ export function PaymentStep({
     if (outcome) bannerRef.current?.focus();
   }, [outcome]);
 
-  const startCard = async () => {
+  // A card payment with its cash part (0 for a pure card sale) and the amount handed over for that part (US4).
+  const startCard = async (cashCents: number, givenAmountCents: number | null) => {
     setOutcome(null);
     setFailed(false);
     try {
-      await card.start({ sale: toSale(saleId, state, null, "card"), cashPart: 0 });
+      await card.start({
+        sale: toSale(saleId, state, null, "card"),
+        cashPart: cashCents / 100,
+        given: givenAmountCents === null ? null : givenAmountCents / 100,
+      });
     } catch (error) {
       if (error instanceof SessionExpiredError) return;
       if (error instanceof ConflictError) {
@@ -250,12 +274,23 @@ export function PaymentStep({
     return false;
   };
 
+  const openPad = (target: PadTarget) => {
+    setPadValue("");
+    setPad(target);
+  };
+
   const closePad = () => {
     const parsed = parseGivenCents(padValue);
     if (parsed !== null) {
-      setGivenCents(parsed);
+      if (pad === "cashPart") {
+        setCashPartCents(parsed);
+      } else if (pad === "splitGiven") {
+        setSplitGivenCents(parsed);
+      } else {
+        setGivenCents(parsed);
+      }
     }
-    setPadOpen(false);
+    setPad(null);
   };
 
   const finalize = async () => {
@@ -353,13 +388,16 @@ export function PaymentStep({
         options={[
           { value: "cash", label: t("pos.pay.cash") },
           ...(cardOffered
-            ? [{ value: "card", label: t("pos.pay.card"), disabled: !cardUsable }]
+            ? [
+                { value: "card", label: t("pos.pay.card"), disabled: !cardUsable },
+                { value: "split", label: t("pos.pay.split"), disabled: !cardUsable },
+              ]
             : []),
         ]}
         value={method}
         onChange={(value) => {
           setOutcome(null);
-          setChosen(value === "card" ? "card" : "cash");
+          setChosen(value === "card" ? "card" : value === "split" ? "split" : "cash");
         }}
       />
       {cardOffered && reason && (
@@ -377,10 +415,7 @@ export function PaymentStep({
               type="button"
               tabIndex={0}
               className={styles.givenButton}
-              onClick={() => {
-                setPadValue("");
-                setPadOpen(true);
-              }}
+              onClick={() => openPad("given")}
             >
               <span>{t("pos.pay.given")}</span>
               <span className={styles.givenValue}>
@@ -413,6 +448,71 @@ export function PaymentStep({
           )}
         </>
       )}
+      {method === "split" && pays && (
+        <>
+          <div className={styles.given}>
+            <button
+              type="button"
+              tabIndex={0}
+              className={styles.givenButton}
+              onClick={() => openPad("cashPart")}
+            >
+              <span>{t("pos.pay.cashPart")}</span>
+              <span className={styles.givenValue}>
+                {cashPartCents === null ? "" : euros(cashPartCents)}
+              </span>
+            </button>
+          </div>
+          {openCash !== null && (
+            <>
+              <div className={styles.given}>
+                <button
+                  type="button"
+                  tabIndex={0}
+                  className={styles.givenButton}
+                  onClick={() => openPad("splitGiven")}
+                >
+                  <span>{t("pos.pay.given")}</span>
+                  <span className={styles.givenValue}>
+                    {splitGivenCents === null ? "" : euros(splitGivenCents)}
+                  </span>
+                </button>
+              </div>
+              <div className={styles.quick}>
+                {quickSelectsCents(openCash).map((cents, index) => (
+                  <button
+                    key={cents}
+                    type="button"
+                    tabIndex={0}
+                    className={styles.quickButton}
+                    data-touch="primary"
+                    aria-pressed={splitGivenCents === cents}
+                    onClick={() => setSplitGivenCents(cents)}
+                  >
+                    {index === 0 ? t("pos.pay.exact") : t("pos.pay.quick", { amount: cents / 100 })}
+                  </button>
+                ))}
+              </div>
+              <p className={styles.change} aria-live="polite">
+                {splitChange !== null ? t("pos.pay.change", { amount: euros(splitChange) }) : ""}
+              </p>
+              <p className={styles.openCard}>
+                {t("pos.pay.openForCard", { amount: euros(total - openCash) })}
+              </p>
+            </>
+          )}
+          {cashPartTooHigh && (
+            <p className={styles.error} role="status">
+              {t("pos.pay.cashPartTooHigh")}
+            </p>
+          )}
+          {splitGivenBelow && (
+            <p className={styles.error} role="status">
+              {t("pos.pay.givenBelowCashPart")}
+            </p>
+          )}
+        </>
+      )}
       {failed && (
         <p className={styles.error} role="alert">
           {t("pos.pay.networkFailed")}
@@ -435,9 +535,20 @@ export function PaymentStep({
             className={styles.finalize}
             data-touch="primary"
             disabled={!cardUsable}
-            onClick={() => void startCard()}
+            onClick={() => void startCard(0, null)}
           >
             {t("pos.pay.cardStart")}
+          </button>
+        ) : method === "split" ? (
+          <button
+            type="button"
+            tabIndex={0}
+            className={styles.finalize}
+            data-touch="primary"
+            disabled={!cardUsable || openCash === null || splitGivenBelow}
+            onClick={() => void startCard(openCash ?? 0, splitGivenCents)}
+          >
+            {t("pos.pay.splitStart")}
           </button>
         ) : (
           <button
@@ -453,8 +564,8 @@ export function PaymentStep({
         )}
       </div>
       <NumberPad
-        open={padOpen}
-        title={t("pos.pay.given")}
+        open={pad !== null}
+        title={pad === "cashPart" ? t("pos.pay.cashPart") : t("pos.pay.given")}
         value={padValue}
         onChange={setPadValue}
         onClose={closePad}
