@@ -112,7 +112,7 @@ public sealed class PrinterAccessTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, sanity.StatusCode);
 
         using var renewal = Admin();
-        var newCertificate = TestCertificates.Create(printer.Id);
+        var newCertificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var replaced = await Send(renewal, HttpMethod.Put, CertificateUrl(printer.Id), await ETagOf(renewal, printer.Id), CertificateBody(TestCertificates.Der(newCertificate)));
         Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
 
@@ -132,10 +132,10 @@ public sealed class PrinterAccessTests : IDisposable
     {
         var printer = await _api.SeedPrinter("Lager Keller", isDefault: true, withCertificate: false);
         using var admin = Admin();
-        var first = TestCertificates.Create(printer.Id);
+        var first = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var uploaded = await Send(admin, HttpMethod.Put, CertificateUrl(printer.Id), await ETagOf(admin, printer.Id), CertificateBody(TestCertificates.Der(first)));
         Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
-        var second = TestCertificates.Create(printer.Id, validity: TimeSpan.FromDays(400));
+        var second = TestCertificates.Create(printer.Id, validity: TimeSpan.FromDays(400), now: _factory.Time.GetUtcNow());
         using var replaced = await Send(admin, HttpMethod.Put, CertificateUrl(printer.Id), await ETagOf(admin, printer.Id), CertificateBody(TestCertificates.Der(second)));
         Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
 
@@ -153,7 +153,7 @@ public sealed class PrinterAccessTests : IDisposable
     {
         var printer = await _api.SeedPrinter("Lager Keller", isDefault: true, withCertificate: false);
         using var admin = Admin();
-        using var uploaded = await Send(admin, HttpMethod.Put, CertificateUrl(printer.Id), await ETagOf(admin, printer.Id), CertificateBody(TestCertificates.Der(TestCertificates.Create(printer.Id))));
+        using var uploaded = await Send(admin, HttpMethod.Put, CertificateUrl(printer.Id), await ETagOf(admin, printer.Id), CertificateBody(TestCertificates.Der(TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow()))));
         Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
         var displayName = $"kilian-printer-{printer.Id:D}";
         Assert.Contains(Store.Last, k => k.DisplayName == displayName);
@@ -189,7 +189,7 @@ public sealed class PrinterAccessTests : IDisposable
     public async Task RefusedConnectorAttempt_SetsRefusedAttemptAt_ShownToAdminsOnly()
     {
         var printer = await _api.SeedPrinter("Lager Keller", isDefault: true);
-        var intruder = new SeededPrinter(printer.Id, printer.Name, TestCertificates.Create(printer.Id));
+        var intruder = new SeededPrinter(printer.Id, printer.Name, TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow()));
         using var client = _api.ConnectorClient(intruder);
 
         using var refused = await client.GetAsync(PingUrl);

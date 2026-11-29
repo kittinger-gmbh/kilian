@@ -89,7 +89,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_StoresThumbprintNotAfterAndUploadedAt()
     {
         var printer = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         using var response = await Upload(client, printer.Id, TestCertificates.Der(certificate));
@@ -112,7 +112,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_AcceptsPem()
     {
         var printer = await _api.SeedPrinter("Laden", withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         using var response = await Upload(client, printer.Id, Encoding.ASCII.GetBytes(TestCertificates.Pem(certificate)));
@@ -124,7 +124,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_ChangesTheETag()
     {
         var printer = await _api.SeedPrinter("Laden", withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
         var before = await ETagOf(client, printer.Id);
 
@@ -203,7 +203,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_WithPrivateKey_IsCertificateInvalid()
     {
         var printer = await _api.SeedPrinter("Laden", withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         using var response = await Upload(client, printer.Id, certificate.Export(X509ContentType.Pfx));
@@ -244,7 +244,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_OfAnotherPrintersSubject_IsCertificateWrongPrinter()
     {
         var printer = await _api.SeedPrinter("Laden", withCertificate: false);
-        using var certificate = TestCertificates.Create(Guid.NewGuid());
+        using var certificate = TestCertificates.Create(Guid.NewGuid(), now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         using var response = await Upload(client, printer.Id, TestCertificates.Der(certificate));
@@ -274,7 +274,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
         var second = await _api.SeedPrinter("Lager", withCertificate: false);
 
         // The certificate is named for the second printer but its thumbprint is already stored at the first one.
-        using var certificate = TestCertificates.Create(second.Id);
+        using var certificate = TestCertificates.Create(second.Id, now: _factory.Time.GetUtcNow());
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
@@ -296,7 +296,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_Unknown_Is404()
     {
         using var client = Admin();
-        using var certificate = TestCertificates.Create(Guid.NewGuid());
+        using var certificate = TestCertificates.Create(Guid.NewGuid(), now: _factory.Time.GetUtcNow());
 
         using var response = await Put(client, Guid.NewGuid(), "\"AAAAAAAAAAA=\"", Body(certificate.RawData));
 
@@ -307,7 +307,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_WithoutIfMatch_Is428()
     {
         var printer = await _api.SeedPrinter("Laden", withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         using var response = await Put(client, printer.Id, null, Body(certificate.RawData));
@@ -320,7 +320,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_WithStaleIfMatch_Is412()
     {
         var printer = await _api.SeedPrinter("Laden", withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
         var stale = await ETagOf(client, printer.Id);
         using var first = await Put(client, printer.Id, stale, Body(certificate.RawData));
@@ -337,9 +337,9 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
         var first = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
         var second = await _api.SeedPrinter("Lager", withCertificate: false);
         using var client = Admin();
-        using var certificate1 = TestCertificates.Create(first.Id);
-        using var certificate1Renewed = TestCertificates.Create(first.Id);
-        using var certificate2 = TestCertificates.Create(second.Id);
+        using var certificate1 = TestCertificates.Create(first.Id, now: _factory.Time.GetUtcNow());
+        using var certificate1Renewed = TestCertificates.Create(first.Id, now: _factory.Time.GetUtcNow());
+        using var certificate2 = TestCertificates.Create(second.Id, now: _factory.Time.GetUtcNow());
 
         (await Upload(client, first.Id, certificate1.RawData)).Dispose();
         Assert.Equal([$"kilian-printer-{first.Id:D}"], Store.Last.Select(c => c.DisplayName));
@@ -363,7 +363,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
         // The seeded printer has a certificate the store has never seen: the write must still contain it (desired state).
         var existing = await _api.SeedPrinter("Laden", isDefault: true);
         var target = await _api.SeedPrinter("Lager", withCertificate: false);
-        using var certificate = TestCertificates.Create(target.Id);
+        using var certificate = TestCertificates.Create(target.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         (await Upload(client, target.Id, certificate.RawData)).Dispose();
@@ -378,7 +378,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
         var printer = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
         _api.SetConnected(printer.Id, true);
         await _api.ReportState(printer, PrinterReportedStatus.Ready);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
         var etag = await ETagOf(client, printer.Id);
         var before = await Load(printer.Id);
@@ -420,7 +420,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        using var replacement = TestCertificates.Create(printer.Id);
+        using var replacement = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
         (await Upload(client, printer.Id, replacement.RawData)).Dispose();
 
@@ -437,7 +437,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     {
         var printer = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
         _api.SetConnected(printer.Id, true);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         using var response = await Upload(client, printer.Id, certificate.RawData);
@@ -452,7 +452,7 @@ public sealed class PrinterCertificateEndpointTests : IDisposable
     public async Task Upload_WritesAChangedHistoryEntryWithTheExpiryAsIso8601()
     {
         var printer = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
-        using var certificate = TestCertificates.Create(printer.Id);
+        using var certificate = TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow());
         using var client = Admin();
 
         (await Upload(client, printer.Id, certificate.RawData)).Dispose();

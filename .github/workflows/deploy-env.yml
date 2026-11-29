@@ -28,6 +28,8 @@ jobs:
       ACR_NAME: ${{ vars.ACR_NAME }}
       AUTH_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
+      LABEL_CONNECTOR_OBJECT_ID: ${{ vars.LABEL_CONNECTOR_OBJECT_ID }}
+      LABEL_CONNECTOR_CLIENT_ID: ${{ vars.LABEL_CONNECTOR_CLIENT_ID }}
       ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
       CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
       RELEASE_VERSION: ${{ inputs.tag }}

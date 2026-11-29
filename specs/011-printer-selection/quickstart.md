@@ -48,7 +48,12 @@ As Admin unless stated.
 Once per environment, by the maintainer (Entra "Application Administrator" and "Privileged Role Administrator" for the
 Graph app role assignment):
 
-1. Deploy `infra/identity.bicep` with the new parameter `appIdentityPrincipalId` (KILIAN's managed identity): it becomes an
+1. Deploy `infra/identity.bicep` (verified on dev):
+   `az deployment group create -g rg-kilian-dev -n identity-011 -f infra/identity.bicep -p environmentName=dev appHost=kilian-dev.kittinger.at selfClientId=<kilian-dev client id> appIdentityPrincipalId=<principalId of id-kilian-dev>`
+   (`appHost` is the custom domain when one is configured; `selfClientId` is required once the app registration exists).
+   Registrations created by hand or by `identity-fallback.sh` need their `uniqueName` (`kilian-<env>`,
+   `kilian-label-connector-<env>`) set first, otherwise the extension tries to create a new app and fails with
+   `InvalidIdentifierUri` (see the header of `identity.bicep`). With the new parameter `appIdentityPrincipalId` (KILIAN's managed identity) it becomes an
    owner of `kilian-label-connector-<env>` and gets Graph `Application.ReadWrite.OwnedBy`. Note the output
    `labelConnectorObjectId` and pass it to `main.bicep` (`Printers__ConnectorApplicationObjectId`).
 2. **Before prod**, in dev: add a printer and upload a certificate, then redeploy `identity.bicep` and check with

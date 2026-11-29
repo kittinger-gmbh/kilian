@@ -1,6 +1,16 @@
 // Entra app registration as code (T076, research R8) using the Microsoft Graph Bicep extension.
 // Deployed by the maintainer (Entra "Application Administrator"); CI holds no directory rights.
-//   az deployment group create -g rg-kilian-dev -f infra/identity.bicep -p environmentName=dev appHost=<container-app-fqdn>
+//   az deployment group create -g rg-kilian-dev -n identity-<n> -f infra/identity.bicep -p environmentName=dev \
+//     appHost=kilian-dev.kittinger.at selfClientId=<clientId of kilian-dev> appIdentityPrincipalId=<principalId of id-kilian-dev>
+// appHost is the custom domain when one is configured, otherwise the container app fqdn. selfClientId is required once the
+// app registration exists (see below). Verified against dev (idempotent, leaves roles, redirect URIs, pre-authorisation, owners
+// and the connector's keyCredentials unchanged).
+// The extension finds an existing registration ONLY by uniqueName (kilian-<env>, kilian-label-connector-<env>). A registration
+// created in the portal or by identity-fallback.sh has no uniqueName: the extension then creates a NEW application with another
+// appId and Graph rejects identifierUris api://<selfClientId> with InvalidIdentifierUri (the URI must carry the new app's own
+// appId). Fix once per such registration by setting the uniqueName:
+//   az rest --method PATCH --uri "https://graph.microsoft.com/beta/applications/<objectId>" --body '{"uniqueName":"kilian-dev"}'
+// (and likewise for the connector registration); afterwards this template updates the existing registration.
 // Label printing (006 research R7, feature 011 research R1/R3): app role LabelConnector, a second app registration
 // for the connector in the shop (one for all printers) and its role assignment. This template declares NO keyCredentials
 // on it: KILIAN itself writes one certificate credential per printer (kilian-printer-<id>) through Microsoft Graph, and a

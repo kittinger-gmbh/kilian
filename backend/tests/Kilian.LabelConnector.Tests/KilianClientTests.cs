@@ -15,14 +15,15 @@ public sealed class KilianClientTests
     private static readonly Guid PrinterId = Guid.Parse("01930000-0000-7000-8000-000000000001");
     private static readonly Guid JobId = Guid.Parse("6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01");
 
-    private readonly System.Security.Cryptography.X509Certificates.X509Certificate2 _certificate = Kilian.TestSupport.TestCertificates.Create(PrinterId);
     private readonly FakeHttpHandler _handler = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero));
+    private readonly System.Security.Cryptography.X509Certificates.X509Certificate2 _certificate;
     private readonly FakeTokenCredential _credential;
     private readonly KilianClient _client;
 
     public KilianClientTests()
     {
+        _certificate = Kilian.TestSupport.TestCertificates.Create(PrinterId, now: _time.GetUtcNow());
         _credential = new FakeTokenCredential(_time, TimeSpan.FromHours(1));
         var options = new ConnectorOptions
         {
@@ -281,7 +282,7 @@ public sealed class KilianClientTests
     public async Task Two_clients_in_one_process_assert_their_own_printer_on_the_job_calls()
     {
         var otherId = Guid.Parse("01930000-0000-7000-8000-000000000002");
-        using var otherCertificate = Kilian.TestSupport.TestCertificates.Create(otherId);
+        using var otherCertificate = Kilian.TestSupport.TestCertificates.Create(otherId, now: _time.GetUtcNow());
         var otherHandler = new FakeHttpHandler { Respond = _ => new HttpResponseMessage(HttpStatusCode.Gone) };
         var otherOptions = new ConnectorOptions
         {

@@ -87,7 +87,7 @@ public sealed class PrinterConnectorAuthTests : IDisposable
     public async Task UnknownPrinterId_IsRefused_AndNothingIsWritten()
     {
         var known = await _api.SeedPrinter("Known");
-        var stranger = TestCertificates.Create(Guid.NewGuid());
+        var stranger = TestCertificates.Create(Guid.NewGuid(), now: _factory.Time.GetUtcNow());
         using var client = ConnectorWithHeader(PrinterApi.Assertion(Guid.NewGuid(), stranger, _factory.Time.GetUtcNow()));
         using var response = await client.GetAsync(PingUrl);
         await AssertRefused(response);

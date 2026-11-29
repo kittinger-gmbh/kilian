@@ -237,7 +237,7 @@ public sealed class PrinterConnectorStateTests : IDisposable
         _api.SetConnected(printer.Id, true);
         using var client = _factory.CreateClientAs(Caller.LabelConnector);
         client.DefaultRequestHeaders.TryAddWithoutValidation(
-            PrinterApi.AssertionHeader, PrinterApi.Assertion(printer.Id, TestCertificates.Create(printer.Id), _factory.Time.GetUtcNow()));
+            PrinterApi.AssertionHeader, PrinterApi.Assertion(printer.Id, TestCertificates.Create(printer.Id, now: _factory.Time.GetUtcNow()), _factory.Time.GetUtcNow()));
 
         using var response = await client.PutAsync(State, Json("{\"status\":\"ready\",\"queue\":[]}"));
 

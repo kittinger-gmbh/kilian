@@ -14,10 +14,20 @@ public static class TestCertificates
     /// <c>CN=kilian-printer-&lt;printerId&gt;</c>, the naming used by the credential store (lower-case <c>D</c> format).
     /// </summary>
     /// <param name="printerId">Printer the certificate belongs to.</param>
-    /// <param name="validity">Validity from now; defaults to two years.</param>
+    /// <param name="validity">Validity from <paramref name="now"/>; defaults to two years.</param>
     /// <param name="keySize">RSA key size; defaults to 2048.</param>
     /// <param name="subject">Overrides the subject, e.g. to test a certificate of another printer.</param>
-    public static X509Certificate2 Create(Guid printerId, TimeSpan? validity = null, int keySize = 2048, string? subject = null)
+    /// <param name="now">
+    /// The base time of the test. The certificate is valid from one day before it until <c>validity</c> after it. Tests with a
+    /// fixed clock must pass that clock here: a certificate built from the real clock is not yet valid at a fixed time in the past,
+    /// and the validator then refuses the assertion before it reaches the check under test. Defaults to the real clock.
+    /// </param>
+    public static X509Certificate2 Create(
+        Guid printerId,
+        TimeSpan? validity = null,
+        int keySize = 2048,
+        string? subject = null,
+        DateTimeOffset? now = null)
     {
         using var rsa = RSA.Create(keySize);
         var request = new CertificateRequest(
@@ -26,8 +36,8 @@ public static class TestCertificates
             HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1);
 
-        var now = DateTimeOffset.UtcNow;
-        using var created = request.CreateSelfSigned(now.AddDays(-1), now.Add(validity ?? TimeSpan.FromDays(730)));
+        var baseTime = now ?? DateTimeOffset.UtcNow;
+        using var created = request.CreateSelfSigned(baseTime.AddDays(-1), baseTime.Add(validity ?? TimeSpan.FromDays(730)));
 
         // Re-import with the private key so the certificate can sign, and is exportable for tests that need PFX data.
         return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), password: null, X509KeyStorageFlags.Exportable);
