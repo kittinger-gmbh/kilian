@@ -24,6 +24,34 @@ public sealed class SumUpErrorTests
         Assert.Equal(expected, SumUpError.Map(operation, status, body).Code);
     }
 
+    // The documented legacy shape of the reader endpoints (developer.sumup.com/api/readers, 2026-11-29): an `errors` OBJECT with
+    // `type` and `detail`; dev answered SetMenuLock with this shape and the code was not recognised.
+    [Theory]
+    [InlineData(SumUpOperation.CreateCheckout, """{"errors":{"detail":"The device is offline.","type":"READER_OFFLINE"}}""", "terminalOffline")]
+    [InlineData(SumUpOperation.SetMenuLock, """{"errors":{"detail":"The device is offline.","type":"READER_OFFLINE"}}""", "terminalOffline")]
+    [InlineData(SumUpOperation.Terminate, """{"errors":{"detail":"The device is offline.","type":"READER_OFFLINE"}}""", "terminalOffline")]
+    [InlineData(SumUpOperation.CreateCheckout, """{"errors":{"detail":"There is a pending checkout for the device.","type":"READER_BUSY"}}""", "terminalBusy")]
+    [InlineData(SumUpOperation.CreateCheckout, """{"errors":{"detail":"Payment method not allowed.","type":"PAYMENT_METHOD_NOT_ALLOWED"}}""", "configuration")]
+    [InlineData(SumUpOperation.SetMenuLock, """{"errors":{"detail":"too old","type":"UNSUPPORTED_FIRMWARE_VERSION"}}""", "unsupportedFirmware")]
+    public void LegacyErrorsObject_IsRecognised(SumUpOperation operation, string body, string expected) =>
+        Assert.Equal(expected, SumUpError.Map(operation, 422, body).Code);
+
+    [Fact]
+    public void ProblemTitleReaderOffline_WithStatus422_IsTerminalOffline() =>
+        Assert.Equal("terminalOffline", SumUpError.Map(SumUpOperation.SetMenuLock, 422,
+            """{"detail":"The device is offline.","status":422,"title":"Reader Offline","type":"https://developer.sumup.com/problem/reader-offline"}""").Code);
+
+    // SumUp documents the 422 of the settings endpoint as invalid settings, offline, unsupported model or firmware, or "could not
+    // apply the update", with READER_OFFLINE as the only code. Any other 422 is a refusal by the reader, not an outage.
+    [Fact]
+    public void MenuLockUnknown422_IsActionFailed() =>
+        Assert.Equal("actionFailed", SumUpError.Map(SumUpOperation.SetMenuLock, 422,
+            """{"errors":{"detail":"The reader could not apply the update.","type":"SOMETHING_SUMUP_DID_NOT_DOCUMENT"}}""").Code);
+
+    [Fact]
+    public void Describe_NamesTheSumUpCode_ForTheLog() =>
+        Assert.Equal("READER_BUSY", SumUpError.Describe("""{"errors":{"detail":"x","type":"READER_BUSY"}}"""));
+
     [Fact]
     public void ProblemTypeReaderOffline_IsTerminalOffline() =>
         Assert.Equal("terminalOffline", SumUpError.Map(SumUpOperation.Terminate, 422, OfflineProblem).Code);

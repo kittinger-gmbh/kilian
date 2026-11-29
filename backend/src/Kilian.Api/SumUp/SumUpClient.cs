@@ -85,15 +85,20 @@ public sealed class SumUpClient : ISumUpClient
             return SumUpResult<ReaderStatus>.Fail(outcome.Failure);
         }
 
-        return Read(outcome.Body, root => new ReaderStatus(
-            root.GetProperty("status").GetString()!,
-            OptionalString(root, "state"),
-            OptionalString(root, "firmware_version"),
-            root.TryGetProperty("battery_level", out var battery) && battery.ValueKind == JsonValueKind.Number ? battery.GetDecimal() : null,
-            OptionalString(root, "connection_type"),
-            root.TryGetProperty("last_activity", out var activity) && activity.ValueKind == JsonValueKind.String
-                ? DateTimeOffset.Parse(activity.GetString()!, System.Globalization.CultureInfo.InvariantCulture)
-                : null));
+        // The status is wrapped in `data`; battery_level is a percentage (0–100).
+        return Read(outcome.Body, root =>
+        {
+            var data = root.TryGetProperty("data", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object ? wrapped : root;
+            return new ReaderStatus(
+                data.GetProperty("status").GetString()!,
+                OptionalString(data, "state"),
+                OptionalString(data, "firmware_version"),
+                data.TryGetProperty("battery_level", out var battery) && battery.ValueKind == JsonValueKind.Number ? battery.GetDecimal() : null,
+                OptionalString(data, "connection_type"),
+                data.TryGetProperty("last_activity", out var activity) && activity.ValueKind == JsonValueKind.String
+                    ? DateTimeOffset.Parse(activity.GetString()!, System.Globalization.CultureInfo.InvariantCulture)
+                    : null);
+        });
     }
 
     public async Task<SumUpResult<SumUpCheckout>> CreateCheckoutAsync(string readerId, CheckoutRequest request, CancellationToken cancellationToken)
@@ -152,20 +157,20 @@ public sealed class SumUpClient : ISumUpClient
     {
         var path = $"/v2.1/merchants/{Uri.EscapeDataString(_options.MerchantCode ?? string.Empty)}/transactions?client_transaction_id={Uri.EscapeDataString(clientTransactionId)}";
         var outcome = await ExecuteAsync(SumUpOperation.FindTransaction, HttpMethod.Get, path, null, cancellationToken);
+        if (outcome.Status == 404)
+        {
+            // {"error_code":"NOT_FOUND"}: SumUp has no transaction for this id (yet). Not an unpaired reader.
+            return SumUpResult<SumUpTransaction?>.Ok(null);
+        }
+
         if (outcome.Failure is not null)
         {
             return SumUpResult<SumUpTransaction?>.Fail(outcome.Failure);
         }
 
-        return Read<SumUpTransaction?>(outcome.Body, root =>
+        // "Retrieve a transaction" answers with the transaction object itself (developer.sumup.com/api/transactions/get).
+        return Read<SumUpTransaction?>(outcome.Body, item =>
         {
-            var items = root.GetProperty("items");
-            if (items.GetArrayLength() == 0)
-            {
-                return null;
-            }
-
-            var item = items[0];
             return new SumUpTransaction(
                 item.GetProperty("id").GetString()!,
                 OptionalString(item, "transaction_code"),
@@ -304,6 +309,12 @@ public sealed class SumUpClient : ISumUpClient
             }
 
             LogCall(operation, status, failure.Code, started);
+            if (status > 0 && SumUpError.Describe(text) is { } sumUpCode)
+            {
+                // SumUp's own error code (not its text) shows which refusal it was when the mapping does not know it.
+                _logger.LogWarning("SumUpError {Operation} {StatusCode} {SumUpCode}", operation, status, sumUpCode);
+            }
+
             if (failure.Unpaired)
             {
                 _logger.LogWarning("SumUp reports the reader as not paired (operation {Operation})", operation);

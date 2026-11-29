@@ -125,6 +125,8 @@ public sealed class SumUpClientTests
         Assert.Equal("ONLINE", result.Value!.Status);
         Assert.Equal("IDLE", result.Value.State);
         Assert.Equal("3.3.44.0", result.Value.FirmwareVersion);
+        Assert.Equal(82.5m, result.Value.BatteryLevel); // percent, as documented
+        Assert.Equal("Wi-Fi", result.Value.ConnectionType);
     }
 
     [Fact]
@@ -226,7 +228,7 @@ public sealed class SumUpClientTests
     }
 
     [Fact]
-    public async Task FindTransaction_QueriesByClientTransactionId_AndParsesTheFirstItem()
+    public async Task FindTransaction_QueriesByClientTransactionId_AndParsesTheTransaction()
     {
         var handler = new ScriptedHandler();
         handler.Reply(HttpStatusCode.OK, Fixture("transactions-by-ctid.json"));
@@ -240,6 +242,31 @@ public sealed class SumUpClientTests
         Assert.Equal("TLAB1234XY", result.Value.TransactionCode);
         Assert.Equal("SUCCESSFUL", result.Value.Status);
         Assert.Equal(47.30m, result.Value.Amount);
+    }
+
+    // The single-transaction GET answers 404 {"error_code":"NOT_FOUND"} when SumUp has no transaction for the id: that is "none
+    // yet", never an unpaired reader.
+    [Fact]
+    public async Task FindTransaction_NotFound_IsNoTransaction()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.NotFound, Fixture("transactions-not-found.json"));
+
+        var result = await Client(handler).FindTransactionAsync("ctid_TEST0001", CancellationToken.None);
+
+        Assert.Null(result.Failure);
+        Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public async Task SetMenuLock_Unknown422_IsActionFailed()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.UnprocessableEntity, Fixture("settings-422-unknown.json"));
+
+        var result = await Client(handler).SetMenuLockAsync(ReaderId, "4821", CancellationToken.None);
+
+        Assert.Equal("actionFailed", result.Failure!.Code);
     }
 
     [Fact]

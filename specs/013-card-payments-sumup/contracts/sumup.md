@@ -41,6 +41,13 @@ Mapping of reader `state` to `Progress`: `WAITING_FOR_CARD` → `waitingForCard`
 
 SumUp texts (`detail`, `message`, `failure_reason`, `payment_failure_reason`) are logged and never returned.
 
+**Response shapes (checked against developer.sumup.com/api on 2026-11-29, after the first dev run with Virtual Solo):** reader
+endpoints answer errors as `{"errors":{"type":"READER_OFFLINE","detail":"…"}}` (an object with `type`, not an array) or as
+problem+json (`type` URI, `title`, `status`, `detail`); refunds use an `errors` array with `code`; transactions use
+`{"error_code":"NOT_FOUND"}`. `GET …/readers/{id}/status` wraps its fields in `data` and `battery_level` is a percentage.
+`GET /v2.1/merchants/{mc}/transactions?client_transaction_id=…` returns the transaction object itself, and 404 when there is
+none. Every failure logs `SumUpError {Operation} {StatusCode} {SumUpCode}` with SumUp's code (never its text).
+
 | SumUp response | Operation(s) | KILIAN code |
 |---|---|---|
 | 404 "no pending reader for the pairing code", 409 "not in a pending state", 400 validation | `PairReader` | `pairingCodeInvalid` |
@@ -49,8 +56,9 @@ SumUp texts (`detail`, `message`, `failure_reason`, `payment_failure_reason`) ar
 | `PAYMENT_METHOD_NOT_ALLOWED`, `INVALID_AFFILIATE_KEY` | `CreateCheckout` | `configuration` |
 | 422 `UNSUPPORTED_FIRMWARE_VERSION` | `SetMenuLock` | `unsupportedFirmware` |
 | 422 `UNSUPPORTED_DEVICE_MODEL` | `SetMenuLock` | `unsupportedModel` |
-| 422 `READER_ACTION_FAILED` | `SetMenuLock` | `actionFailed` |
+| 422 `READER_ACTION_FAILED`, or any other 422 (SumUp documents only `READER_OFFLINE` for this endpoint) | `SetMenuLock` | `actionFailed` |
 | 504 `READER_ACTION_TIMEOUT` | `SetMenuLock` | `timeout` |
+| 404 `NOT_FOUND` | `FindTransaction` | no transaction (not an error) |
 | 404 reader not found | any reader call | `terminalOffline` + log Warning "reader unpaired at SumUp" (Admin sees "Am Terminal nicht mehr gekoppelt" on the details page) |
 | `GetCheckout` `status = failed` | payment | `declined` (or `aborted`/`timedOut` by context); never more specific (lost/stolen guidance) |
 | `GetCheckout` `status = cancelled` | payment | `aborted` / `timedOut` |

@@ -62,6 +62,13 @@ public static class SumUpError
                 return new SumUpFailure("timeout");
         }
 
+        // SumUp documents the settings 422 as invalid settings, offline, unsupported model or firmware, or "could not apply the
+        // update", with READER_OFFLINE (handled above) as the only code: any other 422 is a refusal by the reader, not an outage.
+        if (operation == SumUpOperation.SetMenuLock && status == 422)
+        {
+            return new SumUpFailure("actionFailed");
+        }
+
         if (status == 404)
         {
             return new SumUpFailure("terminalOffline", Unpaired: true);
@@ -85,6 +92,13 @@ public static class SumUpError
             : new SumUpFailure("serviceUnavailable");
     }
 
+    /// <summary>The SumUp error code or problem type of a response body, for the log (never shown to users).</summary>
+    public static string? Describe(string? body)
+    {
+        var (code, problemType) = ParseBody(body);
+        return code ?? problemType;
+    }
+
     /// <summary>The first error code (<c>errors[0].code</c> or <c>code</c>) and the last segment of the problem <c>type</c>, if any.</summary>
     private static (string? Code, string? ProblemType) ParseBody(string? body)
     {
@@ -102,15 +116,33 @@ public static class SumUpError
                 return (null, null);
             }
 
+            // Three documented shapes (developer.sumup.com/tools/errors): the reader endpoints' legacy `errors` OBJECT with `type`
+            // (READER_OFFLINE, READER_BUSY, …), an `errors` ARRAY with `code` (refunds), and top-level `code` / `error_code`.
             string? code = null;
-            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0
-                && errors[0].TryGetProperty("code", out var errorCode) && errorCode.ValueKind == JsonValueKind.String)
+            if (root.TryGetProperty("errors", out var errors))
             {
-                code = errorCode.GetString();
+                if (errors.ValueKind == JsonValueKind.Object && errors.TryGetProperty("type", out var legacyType)
+                    && legacyType.ValueKind == JsonValueKind.String)
+                {
+                    code = legacyType.GetString();
+                }
+                else if (errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0 && errors[0].ValueKind == JsonValueKind.Object
+                    && errors[0].TryGetProperty("code", out var errorCode) && errorCode.ValueKind == JsonValueKind.String)
+                {
+                    code = errorCode.GetString();
+                }
             }
-            else if (root.TryGetProperty("code", out var topCode) && topCode.ValueKind == JsonValueKind.String)
+
+            if (code is null)
             {
-                code = topCode.GetString();
+                foreach (var name in new[] { "code", "error_code" })
+                {
+                    if (root.TryGetProperty(name, out var topCode) && topCode.ValueKind == JsonValueKind.String)
+                    {
+                        code = topCode.GetString();
+                        break;
+                    }
+                }
             }
 
             string? problemType = null;
