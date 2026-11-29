@@ -291,6 +291,7 @@ jobs:
             -e Testing__EnableTestAuth=true \
             -e LabelPrinting__Relay=Test \
             -e Printers__CredentialStore=Test \
+            -e CardPayments__TimeoutSeconds=5 \
             -e Auth__TenantId=00000000-0000-0000-0000-000000000000 \
             -e Auth__ClientId=00000000-0000-0000-0000-000000000001 \
             kilian:ci
