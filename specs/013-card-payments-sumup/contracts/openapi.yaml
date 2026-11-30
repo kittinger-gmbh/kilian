@@ -1,0 +1,588 @@
+openapi: 3.1.0
+info:
+  title: kilian API – card payments
+  version: 0.13.0
+  description: |
+    Endpoints added or changed by feature 013. Extends the contracts of 001–011 (and 012 if it lands first); the contract test
+    merges `paths` and `components` of all features in folder order, and a later feature wins for a schema or path defined twice.
+
+    Redefined here: `Permission` (+ `cardTerminals.view`, `cardTerminals.manage`, `cardTerminals.pin.view`), `PosRefusal`
+    (+ card codes, data-model "Refusal codes"), `PaymentMethod`.
+    Amended in their own contract files in the implementing PR (010): `Register` (+ `cardTerminal`), `RegisterInput`
+    (+ `cardTerminalId`), `RegisterTransaction` (+ `paymentMethod`), `RegisterTransactionDetails` (+ `cardAmount`, `card`,
+    `paymentMethod` enum from `PaymentMethod`), `DayFigures` (+ `cashTurnover`, `cardTurnover`, `cardCount`, `paymentMethods`,
+    `cardPayments`; `grossTurnover` = Σ totals), `HistoryEntityType` (+ `cardTerminal`).
+    Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `IfMatch`, `ETag`, `Location`,
+    `PreconditionRequired`, `MasterDataNotFound`, `MasterDataPreconditionFailed`, `ItemId`, `Money`, `SaleInput`,
+    `RegisterTransactionDetails`, `TransactionRef`, `ChangeStamp`, `PosValidationProblem`, `PosConflict`.
+
+    Permissions (research R12): `cardTerminals.view` (User, Admin) → terminal summary; `cardTerminals.manage` (Admin) → every
+    terminal operation and `resolve`; `cardTerminals.pin.view` (Admin) → `GET …/pin`; card payments → `pos.sell`.
+    No response for a caller without `cardTerminals.pin.view` ever contains a PIN (SC-008).
+
+    Concurrency (constitution): `GET /api/card-terminals/{id}` returns `ETag`; `PUT`, `DELETE`, `…/active`, `…/menu-lock`,
+    `POST …/pin` require `If-Match` (428/412). Status refreshes do not change the ETag. Card payments: start is idempotent by
+    `sale.id`; `GET …/card-payment` returns an `ETag` built from the payment id, `Status` and `AbortRequestedAt` only (polling
+    progress and check times do not change it); abort and resolve require `If-Match` (428 missing, 412 stale) and are also
+    guarded by the status (409, research R9).
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ------------------------------------------------------------------ card terminals (admin)
+  /api/card-terminals:
+    get:
+      operationId: listCardTerminals
+      summary: All card terminals by name with effective status and assigned registers
+      description: Permission `cardTerminals.manage`. Status from the 10 s cache (research R8). Query `includeInactive` (default false).
+      parameters:
+        - { name: includeInactive, in: query, schema: { type: boolean, default: false } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Terminals
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CardTerminal" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: addCardTerminal
+      summary: Pair a SumUp Solo with its pairing code, generate a PIN and turn on the menu lock
+      description: |
+        Permission `cardTerminals.manage`. Pairs (SumUp create reader), then runs the PIN sequence of research R3. A failed lock
+        still creates the terminal (201) with `menuLock.active = false` and `menuLock.error`. A failed pairing creates nothing
+        (409 `pairingCodeInvalid`, `terminalOffline`, `serviceUnavailable`, `configuration`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CardTerminalInput" }
+      responses:
+        "201":
+          description: Paired
+          headers: { Location: { $ref: "#/components/headers/Location" }, ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalDetails" }
+        "400": { $ref: "#/components/responses/CardTerminalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/CardTerminalConflict" }
+  /api/card-terminals/{id}:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getCardTerminal
+      summary: One terminal with status, menu lock, assigned registers
+      description: Permission `cardTerminals.manage`. Never contains the PIN.
+      responses:
+        "200":
+          description: The terminal
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: renameCardTerminal
+      summary: Rename (also at SumUp)
+      description: Permission `cardTerminals.manage`. Body `{ name }`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NameInput" }
+      responses:
+        "200":
+          description: Renamed
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalDetails" }
+        "400": { $ref: "#/components/responses/CardTerminalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CardTerminalConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: removeCardTerminal
+      summary: Unpair at SumUp, delete the PIN secret and the terminal
+      description: Permission `cardTerminals.manage`. 409 `terminalAssigned` (with `registers`), `cardPaymentRunning`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CardTerminalConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/card-terminals/{id}/active:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    put:
+      operationId: setCardTerminalActive
+      summary: Deactivate or reactivate
+      description: Permission `cardTerminals.manage`. Deactivation refused with `cardPaymentRunning` while a payment runs.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Changed
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalDetails" }
+        "400": { $ref: "#/components/responses/CardTerminalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CardTerminalConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/card-terminals/{id}/menu-lock:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: activateMenuLock
+      summary: Retry turning on the menu lock ("Menüsperre aktivieren")
+      description: |
+        Permission `cardTerminals.manage`. Uses the stored PIN if one exists, else generates one (research R3). Result in
+        `menuLock`; a SumUp failure answers 200 with `menuLock.active = false` and `menuLock.error`, not an HTTP error.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "200":
+          description: Attempted
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/card-terminals/{id}/pin:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: revealCardTerminalPin
+      summary: Read the menu PIN ("PIN anzeigen"); recorded in the history
+      description: "Permission `cardTerminals.pin.view`. `Cache-Control: no-store`. 409 `pinUnavailable` when no lock was ever set."
+      responses:
+        "200":
+          description: The PIN
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalPin" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CardTerminalConflict" }
+    post:
+      operationId: renewCardTerminalPin
+      summary: Generate a new PIN and set it on the terminal ("PIN neu erzeugen")
+      description: Permission `cardTerminals.pin.view` and `cardTerminals.manage`. 409 `pinUnavailable` when offline (old PIN stays).
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "200":
+          description: New PIN set
+          headers: { ETag: { $ref: "#/components/headers/ETag" }, Cache-Control: { schema: { type: string, const: no-store } } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardTerminalPin" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CardTerminalConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/card-terminals/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getCardTerminalHistory
+      summary: History of the terminal (existing history schema, type `cardTerminal`)
+      description: Permission `cardTerminals.manage`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+  # ------------------------------------------------------------------ card payments (register)
+  /api/pos/registers/{id}/card-terminal:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getRegisterCardTerminal
+      summary: The register's terminal summary for the payment screen (polled every 10 s)
+      description: Permission `cardTerminals.view`. `null` body field `terminal` when none is assigned.
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [terminal]
+                properties:
+                  terminal: { oneOf: [{ $ref: "#/components/schemas/CardTerminalSummary" }, { type: "null" }] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+  /api/pos/registers/{id}/card-payment:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: startCardPayment
+      summary: Check the sale, keep it on the server and send the open amount to the terminal
+      description: |
+        Permission `pos.sell`. Research R5: validates `sale` like `recordSale`, checks every 010 refusal and the card refusals,
+        inserts the card payment, calls SumUp create checkout. Same `sale.id` again while the payment exists → 200 with it.
+        A SumUp refusal at create (`terminalBusy`, `terminalOffline`, `serviceUnavailable`, `configuration`) → 409, the payment
+        row ends `failed` and nothing else changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CardPaymentStart" }
+      responses:
+        "201":
+          description: Running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardPayment" }
+        "200":
+          description: Repeat; the existing payment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardPayment" }
+        "400": { $ref: "#/components/responses/PosValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+    get:
+      operationId: getCurrentCardPayment
+      summary: The register's active payment, or the latest one that ended in the last 10 minutes (polled every 1 s)
+      description: |
+        Permission `pos.sell`. Refreshes from SumUp at most every 2 s per payment and applies timeout transitions (research R4,
+        R10). 204 when there is none. Opening the sales screen calls it first to resume (FR-026).
+      responses:
+        "200":
+          description: The payment
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardPayment" }
+        "204": { description: No active or recent payment }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    delete:
+      operationId: abortCardPayment
+      summary: Ask the terminal to abort the active payment ("Zahlung abbrechen")
+      description: |
+        Permission `pos.sell`. Sets `abortRequestedAt`, calls SumUp terminate; 202 with the payment (still `running` until SumUp
+        confirms). 409 `abortNotPossible` when the device is processing; 409 `noCardPayment` when nothing is active.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "202":
+          description: Abort requested
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardPayment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/pos/registers/{id}/card-payments/{cardPaymentId}/resolve:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: cardPaymentId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: resolveCardPayment
+      summary: Admin marks an unclear payment as failed after checking SumUp
+      description: |
+        Permission `cardTerminals.manage`. Only `unclear` payments started at least 5 minutes ago (else 409 `notUnclear`). SumUp is
+        asked once more: `successful` → the sale is recorded and returned with `status = succeeded`; otherwise `resolvedFailed`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardPayment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/pos/registers/{id}/transactions/{transactionId}/cancel:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelSale
+      summary: Record the cancellation of a sale; a card part is refunded through SumUp first (research R7)
+      description: |
+        Changed from 010: for a sale with a card part, the full card part is refunded through SumUp before the cancellation is
+        recorded; only the cash part is checked against the balance (`insufficientCash`). Refund failure → 409
+        `cardRefundFailed` with `detail.code`, nothing recorded. A repeat with the same `id` resumes a pending refund.
+        A running card payment on the register does not block it (a refund does not use the terminal).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid }
+      responses:
+        "201": { description: Recorded, content: { application/json: { schema: { $ref: "#/components/schemas/RegisterTransactionDetails" } } } }
+        "200": { description: Already recorded (repeat), content: { application/json: { schema: { $ref: "#/components/schemas/RegisterTransactionDetails" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/PosConflict" }
+components:
+  responses:
+    CardTerminalValidationProblem:
+      description: Invalid input; nothing saved (field → codes)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    CardTerminalConflict:
+      description: Refused (data-model "Refusal codes")
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CardTerminalRefusal" }
+  schemas:
+    Permission:
+      type: string
+      description: 001–011 values plus the three of research R12 (feature 013).
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print
+        - sections.inventory.view
+        - inventory.view
+        - inventory.count
+        - inventory.manage
+        - sections.pos.view
+        - pos.sell
+        - registers.view
+        - registers.manage
+        - printers.view
+        - printers.queue.clear
+        - printers.manage
+        - cardTerminals.view
+        - cardTerminals.manage
+        - cardTerminals.pin.view
+    PaymentMethod:
+      type: string
+      enum: [cash, card, cashAndCard]
+    HistoryEvent:
+      type: string
+      description: Redefined here (feature 013 adds the card terminal events; the values of 007 come first, append only).
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized, Closed, Reopened, Booked, MenuLockActivated, MenuLockFailed, PinViewed, PinRenewed]
+    CardTerminalStatus:
+      type: string
+      description: Effective status (research R8); the UI shows it in text.
+      enum: [online, offline, busy, busyUnclear, lockInactive, inactive]
+    CardTerminalInput:
+      type: object
+      required: [name, pairingCode]
+      properties:
+        name: { type: string, description: Trimmed 1–60, unique ignoring case }
+        pairingCode: { type: string, description: 8–9 letters/digits as shown on the device; spaces ignored }
+    CardTerminalSummary:
+      type: object
+      required: [id, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/CardTerminalStatus" }
+    CardTerminal:
+      allOf:
+        - { $ref: "#/components/schemas/CardTerminalSummary" }
+        - type: object
+          required: [isActive, menuLock, registers, etag]
+          properties:
+            isActive: { type: boolean }
+            menuLock: { $ref: "#/components/schemas/MenuLock" }
+            registers: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } } }
+            etag: { type: string }
+    CardTerminalDetails:
+      allOf:
+        - { $ref: "#/components/schemas/CardTerminal" }
+        - type: object
+          required: [deviceModel, created, lastChanged]
+          properties:
+            deviceModel: { type: string, enum: [solo, virtual-solo] }
+            deviceIdentifier: { type: [string, "null"] }
+            firmwareVersion: { type: [string, "null"] }
+            batteryLevel: { type: [integer, "null"], minimum: 0, maximum: 100 }
+            connectionType: { type: [string, "null"] }
+            lastActivity: { type: [string, "null"], format: date-time }
+            unpairedAtSumUp: { type: boolean, description: SumUp answered 404 for the reader }
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
+    MenuLock:
+      type: object
+      required: [active]
+      properties:
+        active: { type: boolean }
+        error:
+          type: [string, "null"]
+          enum: [readerOffline, unsupportedFirmware, unsupportedModel, actionFailed, timeout, serviceUnavailable, configuration, null]
+    CardTerminalPin:
+      type: object
+      required: [pin]
+      properties:
+        pin: { type: string, pattern: "^[0-9]{4}$" }
+    CardTerminalRefusal:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [pairingCodeInvalid, terminalOffline, serviceUnavailable, configuration, terminalAssigned, cardPaymentRunning, pinUnavailable]
+        registers: { type: array, items: { type: string }, description: terminalAssigned }
+    CardPaymentStart:
+      type: object
+      required: [sale, cashPart]
+      properties:
+        sale: { $ref: "#/components/schemas/SaleInput", description: "As recordSale; `paymentMethod` and `given` inside are ignored" }
+        cashPart: { $ref: "#/components/schemas/Money", description: "0 ≤ cashPart < total, two decimals" }
+        given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: Amount handed over for the cash part; ≥ cashPart }
+    CardPaymentStatus:
+      type: string
+      enum: [starting, running, timingOut, unclear, succeeded, failed, aborted, timedOut, resolvedFailed]
+    CardPayment:
+      type: object
+      required: [id, saleId, status, active, total, cashPart, amount, terminal, startedAt, deadline]
+      properties:
+        id: { type: string, format: uuid }
+        saleId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/CardPaymentStatus" }
+        active: { type: boolean, description: "starting, running, timingOut, unclear" }
+        progress: { type: [string, "null"], enum: [waitingForCard, waitingForPin, waitingForSignature, processing, null] }
+        total: { $ref: "#/components/schemas/Money" }
+        cashPart: { $ref: "#/components/schemas/Money" }
+        given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+        change: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+        amount: { $ref: "#/components/schemas/Money", description: Charged on the terminal }
+        terminal: { type: object, required: [name], properties: { id: { type: [string, "null"], format: uuid }, name: { type: string } } }
+        startedAt: { type: string, format: date-time }
+        deadline: { type: string, format: date-time }
+        abortRequested: { type: boolean }
+        failureCode:
+          type: [string, "null"]
+          enum: [declined, aborted, timedOut, terminalOffline, terminalBusy, serviceUnavailable, configuration, resolvedFailed, null]
+        sale:
+          description: With `status = succeeded` the recorded sale (for the confirmation); otherwise the stored request so the screen can restore the basket.
+          oneOf:
+            - { $ref: "#/components/schemas/RegisterTransactionDetails" }
+            - { $ref: "#/components/schemas/SaleInput" }
+        resolvable: { type: boolean, description: "unclear for ≥ 5 min; shown to Admins" }
+    CardPart:
+      description: Added to RegisterTransactionDetails as `card` (010 file amended).
+      type: object
+      required: [amount, terminalName]
+      properties:
+        amount: { $ref: "#/components/schemas/Money", description: Negative on a cancellation (refund) }
+        terminalName: { type: string }
+        transactionCode: { type: [string, "null"] }
+        paidAt: { type: string, format: date-time }
+    DayCardPayment:
+      description: One row of `DayFigures.cardPayments`.
+      type: object
+      required: [recordedAt, number, kind, amount, terminalName]
+      properties:
+        recordedAt: { type: string, format: date-time }
+        number: { type: integer }
+        kind: { type: string, enum: [sale, cancellation] }
+        amount: { $ref: "#/components/schemas/Money" }
+        terminalName: { type: string }
+        transactionCode: { type: [string, "null"] }
+    PaymentMethodFigure:
+      description: One row of `DayFigures.paymentMethods`.
+      type: object
+      required: [method, count, total]
+      properties:
+        method: { type: string, enum: [cash, card] }
+        count: { type: integer }
+        total: { $ref: "#/components/schemas/Money" }
+    PosRefusal:
+      type: object
+      required: [code]
+      description: 010 codes plus the card codes of data-model "Refusal codes".
+      properties:
+        code:
+          type: string
+          enum:
+            - registerInactive
+            - dayClosed
+            - dayNotClosed
+            - noOpenDay
+            - articleInactive
+            - articleDeleted
+            - insufficientCash
+            - alreadyCancelled
+            - isCancellation
+            - notASale
+            - locationInactive
+            - countMismatch
+            - lastNumberChanged
+            - notReopenable
+            - idConflict
+            - noCardTerminal
+            - terminalInactive
+            - menuLockInactive
+            - terminalOffline
+            - terminalBusy
+            - cardPaymentRunning
+            - noCardPayment
+            - serviceUnavailable
+            - configuration
+            - abortNotPossible
+            - notUnclear
+            - cardRefundFailed
+        detail: { type: object, properties: { code: { type: string, enum: [refundNotAllowed, notRefundable, serviceUnavailable] } } }
+        date: { type: string, format: date }
+        article: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        available: { $ref: "#/components/schemas/Money" }
+        expected: { $ref: "#/components/schemas/Money" }
+        counted: { $ref: "#/components/schemas/Money" }
+        difference: { $ref: "#/components/schemas/Money" }
+        cancellation: { $ref: "#/components/schemas/TransactionRef" }
+        location: { type: string }
+        overview: { $ref: "#/components/schemas/RegisterOverview" }

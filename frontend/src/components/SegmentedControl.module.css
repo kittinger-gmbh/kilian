@@ -1,0 +1,65 @@
+/* Segmented single choice: 44 px targets, wraps onto further lines on narrow screens. */
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.caption {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.segment {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+.segment:hover {
+  background: var(--color-row-alt);
+}
+
+/* Checked: bold, tinted, rust border and a thick underline, so it does not rely on colour. */
+.segment[aria-checked="true"] {
+  border-color: var(--color-brand);
+  border-bottom-width: 4px;
+  background: var(--color-brand-bg);
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+}
+
+.segment[aria-checked="true"]:hover {
+  background: var(--color-brand-bg);
+}
+
+.segment:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.segment:disabled:hover {
+  background: var(--color-surface);
+}
+
+.segment[aria-checked="true"]:disabled:hover {
+  background: var(--color-brand-bg);
+}

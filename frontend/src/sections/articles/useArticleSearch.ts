@@ -238,13 +238,43 @@ interface Answer {
 }
 
 /**
- * The advanced article search. The criteria live in the address (`replace`); the results are only
- * fetched once a search was submitted (`run=1`), so a bare address or one without `run` shows the
- * form alone. The form's drafts are not sent until "Suchen".
+ * Where the search keeps its state: the query of the criteria (with `run=1` once a search was
+ * submitted). The page keeps it in the address, the dialog in memory (research R12).
  */
-export function useArticleSearch() {
-  const { api } = useResourceApi("/api/articles");
+export interface SearchStore {
+  readonly query: URLSearchParams;
+  /** Replaces the whole query; `run=1` is part of the query the hook writes. */
+  replaceQuery(query: URLSearchParams): void;
+}
+
+/** The store of the search page: the query is the address (`replace`, so back and forward stay with the page). */
+export function useUrlSearchStore(): SearchStore {
   const [searchParams, setSearchParams] = useSearchParams();
+  return useMemo(
+    () => ({
+      query: searchParams,
+      replaceQuery: (query: URLSearchParams) => setSearchParams(query, { replace: true }),
+    }),
+    [searchParams, setSearchParams],
+  );
+}
+
+/** The store of the search dialog: the query lives in component state, starting from `initial`. */
+export function useMemorySearchStore(initial: URLSearchParams): SearchStore {
+  const [query, setQuery] = useState(initial);
+  return useMemo(() => ({ query, replaceQuery: setQuery }), [query]);
+}
+
+export type ArticleSearch = ReturnType<typeof useArticleSearch>;
+
+/**
+ * The advanced article search. The criteria live in the store's query (`replaceQuery`); the results are only
+ * fetched once a search was submitted (`run=1`), so a query without `run` shows the form alone. The form's
+ * drafts are not sent until "Suchen".
+ */
+export function useArticleSearch(store: SearchStore) {
+  const { api } = useResourceApi("/api/articles");
+  const { query: searchParams, replaceQuery } = store;
   const criteria = useMemo(() => parseSearch(searchParams), [searchParams]);
   const ran = searchParams.get("run") === "1";
   const urlKey = searchParams.toString();
@@ -267,9 +297,9 @@ export function useArticleSearch() {
     (params: URLSearchParams) => {
       params.set("run", "1");
       setSync((current) => ({ ...current, ownUrl: params.toString() }));
-      setSearchParams(params, { replace: true });
+      replaceQuery(params);
     },
-    [setSearchParams],
+    [replaceQuery],
   );
 
   // Every submit counts, also one that repeats the criteria of the address.
@@ -295,8 +325,8 @@ export function useArticleSearch() {
     setDrafts(EMPTY_DRAFTS);
     setErrors({});
     setSync((current) => ({ ...current, ownUrl: "" }));
-    setSearchParams(new URLSearchParams(), { replace: true });
-  }, [setSearchParams]);
+    replaceQuery(new URLSearchParams());
+  }, [replaceQuery]);
 
   const setPage = useCallback(
     (page: number) => writeAddress(toSearchParams({ ...criteria, page })),

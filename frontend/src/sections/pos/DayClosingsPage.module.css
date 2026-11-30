@@ -1,0 +1,29 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+}
+
+.page > table {
+  max-width: 72rem;
+}
+
+.title {
+  margin: 0;
+}
+
+.colDate {
+  width: 12rem;
+}
+
+.colAmount {
+  width: 8rem;
+}
+
+/* Touch target of 44 px (guideline 3p: other targets) inside the table. */
+.reopen {
+  composes: button secondary from "../../components/Button.module.css";
+  margin-top: var(--space-1);
+}

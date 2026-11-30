@@ -29,15 +29,20 @@ public static class ProceedsAccountHistory
     private static IReadOnlyList<HistoryChange> IsActiveChange(ProceedsAccount before, ProceedsAccount after) =>
         HistoryChange.Changed(Snapshot(before), Snapshot(after)).Where(change => change.Field == "isActive").ToList();
 
-    private static (string Field, JsonNode? Value)[] Snapshot(ProceedsAccount account) =>
-    [
-        ("accountNumber", JsonValue.Create((int)account.AccountNumber)),
-        ("name", JsonValue.Create(account.Name)),
-        ("taxRate", new JsonObject
+    /// <summary>Asset accounts (2000 to 2999) have no tax rate, so the field is left out for them.</summary>
+    private static (string Field, JsonNode? Value)[] Snapshot(ProceedsAccount account)
+    {
+        var attributes = new List<(string Field, JsonNode? Value)>
         {
-            ["id"] = account.TaxRateId,
-            ["percentage"] = account.TaxRate!.Percentage,
-        }),
-        ("isActive", JsonValue.Create(account.IsActive)),
-    ];
+            ("accountNumber", JsonValue.Create((int)account.AccountNumber)),
+            ("name", JsonValue.Create(account.Name)),
+        };
+        if (account.TaxRate is { } rate)
+        {
+            attributes.Add(("taxRate", new JsonObject { ["id"] = account.TaxRateId, ["percentage"] = rate.Percentage }));
+        }
+
+        attributes.Add(("isActive", JsonValue.Create(account.IsActive)));
+        return [.. attributes];
+    }
 }

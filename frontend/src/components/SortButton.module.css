@@ -1,0 +1,44 @@
+/* A neutral outline icon button: its own square shape; radius, border colour, hover and disabled
+   follow Button.module.css. The sorted column takes the accent border and tint. */
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  padding: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-row-alt);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The active column: accent colour plus the arrow shape; colour is never the only cue. */
+.button[data-state="asc"],
+.button[data-state="desc"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-bg);
+  color: var(--color-brand);
+}
+
+/* The filter row of a table header: 32 px square, the one place the 44 px target of the guidelines is relaxed. */
+.compact {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+}

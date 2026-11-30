@@ -1,27 +1,24 @@
 .field {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .label {
-  font-weight: 600;
+  composes: label from "../../components/Field.module.css";
 }
 
 .row {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
+/* Basis and width 0: the input takes the free space but never reports its built-in width (about 20 characters) as
+   its minimum, which would widen the grid column of .field beyond a phone screen next to the camera and "Suchen". */
 .input {
-  flex: 1 1 auto;
+  composes: input from "../../components/Field.module.css";
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  font: inherit;
-  background: var(--color-bg);
-  color: var(--color-text);
 }
 
 .input:disabled {
@@ -29,36 +26,17 @@
 }
 
 .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+  composes: button secondary from "../../components/Button.module.css";
+  min-width: var(--control-height);
 }
 
 .hint,
 .status {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.9rem;
+  composes: hint from "../../components/Field.module.css";
 }
 
 .error {
-  margin: 0;
-  color: var(--color-danger);
-  font-size: 0.9rem;
+  composes: error from "../../components/Field.module.css";
 }
 
 .error a {

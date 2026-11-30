@@ -125,10 +125,17 @@ public static class MovementFinalizer
                 return new Outcome(stockRefusal);
             }
 
-            db.StockEntries.AddRange(LedgerFor(movement));
+            var ledger = LedgerFor(movement);
+            foreach (var row in ledger)
+            {
+                row.EffectiveAt = now;
+            }
+
+            db.StockEntries.AddRange(ledger);
             var changes = MovementLedger.FinalizedChanges(movement);
             movement.Status = MovementStatus.Finalized;
             movement.FinalizedAt = now;
+            movement.EffectiveAt = now;
             movement.FinalizedByName = actor.DisplayName;
             movement.LastChangedAt = now;
             movement.LastChangedById = actor.Id;

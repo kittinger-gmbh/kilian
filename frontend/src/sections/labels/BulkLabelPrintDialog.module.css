@@ -1,0 +1,179 @@
+/* Wide variant like the lookup preview: the table has three columns. */
+.dialog {
+  box-sizing: border-box;
+  width: min(56rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-3);
+}
+
+.dialog::backdrop {
+  background: var(--color-overlay);
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+}
+
+.scroll {
+  overflow-x: auto;
+  max-height: 50vh;
+}
+
+.table {
+  table-layout: fixed;
+}
+
+.table th,
+.table td {
+  vertical-align: middle;
+}
+
+.table td {
+  overflow-wrap: anywhere;
+}
+
+.table th:first-child {
+  width: auto;
+}
+
+.table th.numeric,
+.table td.numeric {
+  width: 9rem;
+}
+
+.muted {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* The count field and its marker, on one line; the marker follows the field. */
+.count {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+  max-width: 100%;
+}
+
+.count input {
+  box-sizing: border-box;
+  width: 5rem;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: inherit;
+  background: var(--color-surface);
+}
+
+.count input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.error {
+  composes: error from "../../components/Field.module.css";
+}
+
+.count .error {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.total {
+  margin: var(--space-3) 0 0;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.total + .error {
+  margin-top: var(--space-2);
+}
+
+.dialog form > .error {
+  margin-top: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* Buttons through an element selector cannot compose Button.module.css: these are its declarations
+   (secondary, and primary for `.primary`). */
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-brand);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--color-brand-bg);
+}
+
+.actions button.primary {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.actions button.primary:hover:not(:disabled) {
+  border-color: var(--color-brand-hover);
+  background: var(--color-brand-hover);
+}
+
+.actions button.primary:active:not(:disabled) {
+  border-color: var(--color-brand-active);
+  background: var(--color-brand-active);
+}
+
+.actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 767.98px) {
+  .dialog {
+    padding: var(--space-4);
+  }
+
+  .scroll {
+    max-height: none;
+  }
+
+  .count {
+    justify-content: flex-start;
+  }
+
+  .count .error {
+    text-align: left;
+  }
+
+  .actions button {
+    flex: 1 1 auto;
+  }
+}

@@ -1,0 +1,276 @@
+openapi: 3.1.0
+info:
+  title: kilian API – label printing
+  version: 0.6.0
+  description: |
+    Endpoints added by feature 006. Extends the contracts of 001–005; the contract test merges `paths` and
+    `components` of all features in folder order, and a later feature wins for a schema defined twice.
+    Redefined here: `ArticleEan` (+ `isMain`), `ArticleInput` (+ `mainEan`), `LineArticle` (+ `mainEan`),
+    `LookupArticle` (+ `mainEan`), `HistoryChange` (+ `mainEan`), `Permission` (+ `labels.print`). Reused:
+    `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`.
+
+    Changed operations of earlier features (added to their contract files in the implementing PR):
+    `createArticle` / `updateArticle` take `mainEan` and may answer `400` with `mainEan: notInList`;
+    `getArticle`, `createArticle`, `updateArticle` list `eans` main first, then in the order they were added;
+    `getStockMovement` and the movement save return `mainEan` per line article; `lookupArticle` returns `mainEan`.
+
+    Permissions: user operations need `labels.print` (User and Admin). Connector operations need an
+    app-only token with the app role `LabelConnector` (security scheme `entraApp`); a user token there → 403,
+    a connector token on any user operation → 403. No token → 401.
+
+    Bodies: `application/json` (else 415); at most 64 KB for `createLabelPrint`, 1 KB for the connector
+    result (else 413). Unknown body properties are ignored. Validation errors are codes
+    ([data-model.md](../data-model.md#validation-codes)).
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  /api/label-prints:
+    post:
+      operationId: createLabelPrint
+      summary: Print labels for one or more articles as one job and wait for the outcome
+      description: |
+        Permission `labels.print`, from any device (FR-016a). Order of checks: body (400), articles
+        exist (404 `articleNotFound`), each has a main EAN (409 `noEan`), each gross selling price is at most 9.999,99 (409 `priceTooHigh`), `jobId` reuse (see below). Then the
+        main EAN and gross selling price of each article are read and snapshotted, the job is stored and the
+        connector is rung. The request waits for the outcome (research R9): at most about 20 s.
+
+        Idempotent by `jobId`: the same `jobId` with the same items returns the outcome of the first request
+        and never prints again; with other items → 409 `jobIdReused`.
+
+        All three outcomes are `200`. `failed` means nothing was printed (reasons: `printerOffline` when the
+        connector is not connected or no relay is configured, `notReached` when it did not take the job within 5 s, or the printer
+        status reported by the connector). `unknown` means the connector took the job but did not report
+        back in time; labels may or may not have been printed.
+
+        No `If-Match`: nothing existing is changed. Printing writes no history and changes no article,
+        stock or movement (FR-017).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabelPrintRequest" }
+      responses:
+        "200":
+          description: Processed; see `outcome`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelPrintResult" }
+        "400":
+          description: Invalid body; nothing printed
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`articleNotFound`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/LabelPrintRefusal" }
+        "409":
+          description: "`noEan`, `priceTooHigh` or `jobIdReused`; nothing printed"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/LabelPrintRefusal" }
+        "413": { description: Body larger than 64 KB }
+        "415": { description: Content type is not application/json }
+
+components:
+  securitySchemes:
+    entraApp:
+      type: oauth2
+      description: App-only token (client credentials, certificate) of the connector app registration, app role `LabelConnector`
+      flows:
+        clientCredentials:
+          tokenUrl: https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token
+          scopes:
+            api://{clientId}/.default: The app roles assigned to the connector
+
+  schemas:
+    # ------------------------------------------------------------------ new
+    LabelPrintRequest:
+      type: object
+      required: [jobId, items]
+      properties:
+        jobId: { type: string, format: uuid, description: Made by the client per confirmed action; idempotency key }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Printed in this order; each `articleId` at most once
+          items:
+            type: object
+            required: [articleId, count]
+            properties:
+              articleId: { type: string, format: uuid }
+              count: { type: integer, minimum: 1, maximum: 50 }
+    LabelPrintResult:
+      type: object
+      required: [outcome, articleCount, labelCount]
+      properties:
+        outcome: { type: string, enum: [sent, failed, unknown] }
+        reason:
+          type: string
+          enum: [printerOffline, notReached, printerPaused, paperOut, printerError]
+          description: Only with `failed`
+        articleCount: { type: integer, minimum: 1 }
+        labelCount: { type: integer, minimum: 1 }
+    LabelPrintRefusal:
+      allOf:
+        - $ref: "#/components/schemas/ProblemDetails"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, enum: [articleNotFound, noEan, priceTooHigh, jobIdReused] }
+            articleId: { type: string, format: uuid, description: "`articleNotFound`, `noEan`, `priceTooHigh`: the first such article in request order" }
+    LabelJobDocument:
+      type: object
+      required: [format, labels]
+      properties:
+        format:
+          type: object
+          required: [widthMm, heightMm, dpi]
+          description: The label format (S0929120); images are exactly widthMm × heightMm at dpi
+          properties:
+            widthMm: { type: number, const: 25.4 }
+            heightMm: { type: number, const: 25.4 }
+            dpi: { type: integer, const: 300 }
+        labels:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: Print in this order, each `copies` times
+          items:
+            type: object
+            required: [copies, image]
+            properties:
+              copies: { type: integer, minimum: 1, maximum: 50 }
+              image: { type: string, contentEncoding: base64, description: "Binary PBM (`P4`), 300 × 300 px, 1 = black" }
+    ConnectorJobResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [sent, failed] }
+        reason: { type: string, enum: [printerOffline, printerPaused, paperOut, printerError], description: Required with `failed` }
+
+    # ------------------------------------------------------------------ redefined from 004 / 005
+    ArticleEan:
+      type: object
+      required: [ean, isCustom, isMain]
+      properties:
+        ean: { type: string, example: "4006381333931", description: Normalised, 8 or 13 digits }
+        isCustom: { type: boolean }
+        isMain: { type: boolean, description: Exactly one `true` per article with EANs; listed first }
+    ArticleInput:
+      type: object
+      required: [name, vendorId, categoryId, buyingPrice, sellingPrice, eans]
+      properties:
+        name: { type: string, maxLength: 200, example: Stumpenkerze rot }
+        manufacturerNumber:
+          type: [string, "null"]
+          maxLength: 50
+          description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
+        vendorId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
+        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        eans:
+          type: array
+          maxItems: 20
+          description: The complete EAN list after the save, in the order the client shows them (new EANs get their insertion order from it). 8, 12 (UPC-A) or 13 digits; spaces and hyphens allowed.
+          items: { type: string, example: "4006381333931" }
+        generateCustomEan:
+          type: boolean
+          default: false
+          description: Assign the next custom EAN (2100000…) in addition, after the listed EANs; refused if `eans` already holds a custom EAN.
+        mainEan:
+          type: [string, "null"]
+          example: "4006381333931"
+          description: |
+            The main EAN after the save; must be in `eans` (400 `notInList`). Absent or `null`: the current main
+            EAN if kept, else the earliest added kept EAN, else the first EAN of the list (data-model "Main EAN rule").
+    LineArticle:
+      type: object
+      required: [id, name, isActive, mainEan]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isActive: { type: boolean }
+        mainEan: { type: [string, "null"], description: "`null`: the article has no EAN; labels cannot be printed" }
+    LookupArticle:
+      type: object
+      required: [id, name, vendor, isActive, eans, mainEan, sellingPrice, stockTotal]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        manufacturerNumber: { type: [string, "null"] }
+        vendor: { $ref: "#/components/schemas/VendorRef" }
+        categoryDisplayName: { type: string }
+        isActive: { type: boolean }
+        eans: { type: array, items: { type: string }, description: Main first, then in the order added }
+        mainEan: { type: [string, "null"], description: The current main EAN, also when another EAN matched }
+        sellingPrice: { type: [number, "null"], description: "Feature 010 (research R9): VK brutto in euros; `null` without one" }
+        stockTotal: { $ref: "#/components/schemas/Quantity" }
+        stockAtLocation: { $ref: "#/components/schemas/Quantity" }
+    HistoryChange:
+      type: object
+      required: [field, old, new]
+      properties:
+        field:
+          type: string
+          enum:
+            - name
+            - calculationFactor
+            - isActive
+            - percentage
+            - accountNumber
+            - taxRate
+            - parent
+            - proceedsAccount
+            - vendor
+            - category
+            - buyingPrice
+            - sellingPrice
+            - manufacturerNumber
+            - ean
+            - mainEan
+            - locations
+            - sourceLocation
+            - destinationLocation
+            - reason
+            - reverts
+            - line
+            - lineCount
+            - totalQuantity
+        old:
+          description: "Value before; `null` for `Created` and for an added line or EAN. `mainEan`: EAN string or `null`."
+          type: [string, number, boolean, object, array, "null"]
+        new:
+          description: "Value after; `null` for `Deleted` and for a removed line or EAN. `mainEan`: EAN string or `null`."
+          type: [string, number, boolean, object, array, "null"]
+    Permission:
+      type: string
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print

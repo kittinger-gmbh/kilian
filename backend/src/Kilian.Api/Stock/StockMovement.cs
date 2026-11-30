@@ -36,6 +36,12 @@ public sealed class StockMovement
 
     public string? FinalizedByName { get; set; }
 
+    /// <summary>The effective time (research R3): the finalization time, or the booking time of an inventory. <c>null</c> for drafts.</summary>
+    public DateTimeOffset? EffectiveAt { get; set; }
+
+    /// <summary>Set on the correction that an inventory booking created; at most one per run.</summary>
+    public Guid? InventoryRunId { get; set; }
+
     /// <summary>SQL Server <c>rowversion</c>; concurrency token and source of the ETag.</summary>
     public byte[] RowVersion { get; set; } = [];
 
@@ -50,6 +56,9 @@ public enum MovementType : byte
     Delivery = 1,
     Transfer = 2,
     Correction = 3,
+
+    /// <summary>A sale or cancellation at a register (feature 010); created finalized, never a draft, not revertable.</summary>
+    Sale = 4,
 }
 
 /// <summary>The state of a movement. Stored as <c>tinyint</c>.</summary>
@@ -114,6 +123,19 @@ public sealed class StockMovementLineCount
     public decimal Quantity { get; set; }
 }
 
+/// <summary>
+/// The stock of one article at one location: the sum of its ledger rows (indexed view <c>ArticleLocationStock</c>, kept by SQL Server
+/// on every ledger write). A pair whose rows cancel out is present with 0.
+/// </summary>
+public sealed class ArticleLocationStock
+{
+    public Guid ArticleId { get; set; }
+
+    public Guid LocationId { get; set; }
+
+    public decimal Quantity { get; set; }
+}
+
 /// <summary>One row of the stock ledger, written when a movement is finalized. Table <c>StockEntries</c>.</summary>
 public sealed class StockEntry
 {
@@ -127,4 +149,7 @@ public sealed class StockEntry
 
     /// <summary>Never zero; the stock of a pair is the sum of its deltas.</summary>
     public decimal Delta { get; set; }
+
+    /// <summary>The effective time of the ledger row: the movement's <c>EffectiveAt</c>. Stock at a moment is the sum of the rows effective before it (research R3).</summary>
+    public DateTimeOffset EffectiveAt { get; set; }
 }

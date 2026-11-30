@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -31,9 +32,14 @@ async function signInAs(page: Page, path: string, persona = "user") {
 
 async function expectNoAxeViolations(page: Page) {
   // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // A transition that is reversed or cancelled (a hover that ends under the opening dialog) rejects `finished`; only the settling matters.
+  await page.evaluate(async () => {
+    while (document.getAnimations().length > 0) {
+      await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+    }
+  });
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
 }
@@ -80,7 +86,7 @@ async function createAccount(
 ) {
   let response = await request.post("/api/proceeds-accounts", {
     headers,
-    data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+    data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
   });
   for (
     let attempt = 1;
@@ -89,7 +95,7 @@ async function createAccount(
   ) {
     response = await request.post("/api/proceeds-accounts", {
       headers,
-      data: { accountNumber: 4000 + Math.floor(Math.random() * 1000), name, taxRateId },
+      data: { accountNumber: await freeAccountNumber(request, headers), name, taxRateId },
     });
   }
   expect(response.status(), "/api/proceeds-accounts").toBe(201);

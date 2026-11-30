@@ -11,7 +11,8 @@ namespace Kilian.Api.StockLocations;
 
 /// <summary>
 /// Stock location endpoints (<c>/api/stock-locations</c>; US1; FR-002–FR-006; research R4, R5, R7). Deactivation locks the
-/// location row (<see cref="RowLocks"/>) and refuses while any article has stock there; deletion refuses while a movement refers to it.
+/// location row (<see cref="RowLocks"/>) and refuses while an active register uses it (<c>usedByRegisters</c>) or any article has stock there; deletion refuses while a movement refers to it
+/// (<c>inUse</c>) or an inventory run does (<c>hasInventoryRuns</c>, any status).
 /// </summary>
 public static class StockLocationEndpoints
 {
@@ -87,7 +88,7 @@ public static class StockLocationEndpoints
 
         group.MapDelete("/{id:guid}", DeleteStockLocation)
             .WithName("deleteStockLocation")
-            .WithSummary("Permanently delete a location that no movement refers to")
+            .WithSummary("Permanently delete a location that no movement or inventory run refers to")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -343,6 +344,20 @@ public static class StockLocationEndpoints
 
         if (!isActive)
         {
+            // The location row is locked: a register created on or moved to it in parallel waits, and one that committed before is seen here.
+            var registerNames = await db.Registers.AsNoTracking()
+                .Where(r => r.LocationId == id && r.IsActive)
+                .OrderBy(r => r.Name)
+                .Select(r => r.Name)
+                .ToListAsync(cancellationToken);
+            if (registerNames.Count > 0)
+            {
+                logger.LogInformation("StockLocation {StockLocationId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "usedByRegisters");
+                return Results.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "usedByRegisters", ["names"] = registerNames });
+            }
+
             var articles = await CountArticlesWithStockAsync(db, id, cancellationToken);
             if (articles > 0)
             {
@@ -410,10 +425,9 @@ public static class StockLocationEndpoints
             }
 
             var logger = loggers.CreateLogger(LoggerName);
-            var movements = await MovementReferences.CountForLocation(db, id, cancellationToken);
-            if (movements > 0)
+            if (await ReferenceRefusal(db, logger, id, HistoryEvent.Deleted, cancellationToken) is { } referenced)
             {
-                return InUse(logger, id, HistoryEvent.Deleted, movements);
+                return referenced;
             }
 
             var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
@@ -440,15 +454,14 @@ public static class StockLocationEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
-                // A movement referred to the location between the count and the delete: the foreign key refuses and nothing is written.
+                // A movement or a run referred to the location between the count and the delete: the foreign key refuses and nothing is written.
                 db.ChangeTracker.Clear();
-                var count = await MovementReferences.CountForLocation(db, id, cancellationToken);
-                if (count == 0)
+                if (await ReferenceRefusal(db, logger, id, HistoryEvent.Deleted, cancellationToken) is { } raced)
                 {
-                    throw;
+                    return raced;
                 }
 
-                return InUse(logger, id, HistoryEvent.Deleted, count);
+                throw;
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -457,13 +470,9 @@ public static class StockLocationEndpoints
         });
     }
 
-    /// <summary>Articles whose stock at the location is not zero (the sum of the ledger per article).</summary>
+    /// <summary>Articles whose stock at the location is not zero (the ledger sum per article, from the indexed view).</summary>
     private static Task<int> CountArticlesWithStockAsync(KilianDbContext db, Guid locationId, CancellationToken cancellationToken) =>
-        db.StockEntries.AsNoTracking()
-            .Where(e => e.LocationId == locationId)
-            .GroupBy(e => e.ArticleId)
-            .Where(group => group.Sum(e => e.Delta) != 0)
-            .CountAsync(cancellationToken);
+        db.ArticleLocationStocks.CountAsync(s => s.LocationId == locationId && s.Quantity != 0, cancellationToken);
 
     private static async Task<StockLocationDetails> DetailsAsync(
         StockLocation location,
@@ -490,12 +499,39 @@ public static class StockLocationEndpoints
         return Results.Ok(body);
     }
 
+    /// <summary>
+    /// The refusal of a delete while the location is referred to: movements (<c>inUse</c>) first, then inventory runs of the location
+    /// (<c>hasInventoryRuns</c>, any status). <c>null</c> when nothing refers to it.
+    /// </summary>
+    private static async Task<IResult?> ReferenceRefusal(KilianDbContext db, ILogger logger, Guid id, HistoryEvent @event, CancellationToken cancellationToken)
+    {
+        // Registers (any status) and movements both make the location "in use".
+        var movements = await MovementReferences.CountForLocation(db, id, cancellationToken)
+            + await db.Registers.AsNoTracking().CountAsync(r => r.LocationId == id, cancellationToken);
+        if (movements > 0)
+        {
+            return InUse(logger, id, @event, movements);
+        }
+
+        var runs = await db.InventoryRuns.AsNoTracking().CountAsync(r => r.LocationId == id, cancellationToken);
+        return runs > 0 ? HasInventoryRuns(logger, id, @event, runs) : null;
+    }
+
     private static IResult InUse(ILogger logger, Guid id, HistoryEvent @event, int count)
     {
         logger.LogInformation("StockLocation {StockLocationId} {Event} refused, {Code}", id, @event, "inUse");
         return Results.Problem(
             statusCode: StatusCodes.Status409Conflict,
             extensions: new Dictionary<string, object?> { ["code"] = "inUse", ["count"] = count });
+    }
+
+    /// <summary>409 <c>hasInventoryRuns</c> with the number of inventory runs of the location, any status (contract <c>MasterDataRefusal</c>).</summary>
+    private static IResult HasInventoryRuns(ILogger logger, Guid id, HistoryEvent @event, int count)
+    {
+        logger.LogInformation("StockLocation {StockLocationId} {Event} refused, {Code}", id, @event, "hasInventoryRuns");
+        return Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "hasInventoryRuns", ["count"] = count });
     }
 
     private static IResult DuplicateName(ILogger logger, string name)

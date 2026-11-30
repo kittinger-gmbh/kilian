@@ -30,6 +30,7 @@ import {
 import { useResourceApi } from "../../../api/useResourceApi";
 import type { NamedItem } from "./useNamedItems";
 import notes from "./NamedItems.module.css";
+import { Badge } from "../../../components/Badge";
 
 /** A single item as the details endpoint returns it. */
 export interface NamedItemDetails extends NamedItem {
@@ -147,12 +148,15 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
     } else if (
       result.kind === "inUse" ||
       result.kind === "hasStock" ||
-      result.kind === "fixedReason"
+      result.kind === "fixedReason" ||
+      result.kind === "hasInventoryRuns" ||
+      result.kind === "usedByRegisters"
     ) {
       const count = "count" in result ? result.count : undefined;
+      const names = "names" in result ? result.names : undefined;
       setMessage({
         tone: "error",
-        text: refusalText(config, result.kind, item.name, count) ?? t("common.saveFailed"),
+        text: refusalText(config, result.kind, item.name, count, names) ?? t("common.saveFailed"),
       });
     } else {
       setMessage({ tone: "error", text: t("common.saveFailed") });
@@ -165,7 +169,7 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
       {back}
       <DetailsHeader headingId={headingId} title={item.name} isActive={item.isActive}>
         {fixed ? (
-          <span className={styles.badge}>{text(config, "fixed.badge")}</span>
+          <Badge>{text(config, "fixed.badge")}</Badge>
         ) : (
           <>
             <RowActionButton

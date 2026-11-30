@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +17,7 @@ public sealed record ArticleMovementPage(IReadOnlyList<ArticleMovementRow> Items
 
 /// <summary>
 /// <c>GET /api/articles/{id}/stock-movements</c> (change plan C8): the ledger rows of one article, one row per movement and location
-/// with the summed change, newest finalization first (ties by movement, then by the newest ledger row). Drafts have no ledger rows.
+/// with the summed change, newest effective time first (ties by movement, then by the newest ledger row). Drafts have no ledger rows.
 /// </summary>
 public static class ArticleMovements
 {
@@ -41,13 +42,15 @@ public static class ArticleMovements
             return Preconditions.NotFound();
         }
 
+        // IX_StockEntries_ArticleId_LocationId covers the article's rows (movement and delta included), so the only other reads are one
+        // primary-key seek per movement for its status and effective time (Azure SQL Basic).
         var rows = db.StockEntries.AsNoTracking()
             .Where(e => e.ArticleId == id)
             .Join(
                 db.StockMovements.Where(m => m.Status == MovementStatus.Finalized),
                 e => e.MovementId,
                 m => m.Id,
-                (e, m) => new { e.Id, e.MovementId, e.LocationId, e.Delta, FinalizedAt = m.FinalizedAt!.Value })
+                (e, m) => new { e.Id, e.MovementId, e.LocationId, e.Delta, FinalizedAt = m.EffectiveAt!.Value })
             .GroupBy(x => new { x.MovementId, x.LocationId, x.FinalizedAt })
             .Select(g => new { g.Key.MovementId, g.Key.LocationId, g.Key.FinalizedAt, Change = g.Sum(x => x.Delta), LastEntryId = g.Max(x => x.Id) });
 
@@ -60,8 +63,9 @@ public static class ArticleMovements
         var movementIds = pageRows.Select(r => r.MovementId).Distinct().ToList();
         var locationIds = pageRows.Select(r => r.LocationId).Distinct().ToList();
         var movements = await db.StockMovements.AsNoTracking().Where(m => movementIds.Contains(m.Id))
-            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.ReasonId })
+            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt, m.InventoryRunId, m.ReasonId })
             .ToDictionaryAsync(m => m.Id, cancellationToken);
+        var runs = await InventoryRunRef.LoadAsync(db, movements.Values.Select(m => m.InventoryRunId), cancellationToken);
         var reasonIds = movements.Values.Select(m => m.ReasonId).OfType<Guid>().Distinct().ToList();
         var reasons = await db.MovementReasons.AsNoTracking().Where(r => reasonIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, r => new ReasonRef(r.Id, r.Name, MovementReasonResponse.FixedKindName(r.FixedKind)), cancellationToken);
@@ -72,7 +76,7 @@ public static class ArticleMovements
         {
             var movement = movements[r.MovementId];
             return new ArticleMovementRow(
-                new MovementRef(movement.Id, MovementResponse.TypeName(movement.Type), MovementResponse.StatusName(movement.Status), movement.CreatedAt),
+                MovementRef.Of(movement.Id, movement.Type, movement.Status, movement.CreatedAt, movement.EffectiveAt, runs.GetValueOrDefault(movement.InventoryRunId ?? Guid.Empty)),
                 r.FinalizedAt,
                 reasons[movement.ReasonId!.Value],
                 locations[r.LocationId],

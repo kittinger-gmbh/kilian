@@ -68,6 +68,22 @@ const locations = [
   { id: ALTLAGER, name: "Altlager", isActive: false, etag: '"l3"' },
 ];
 
+/** The default label printer of the last poll (feature 011): the print actions are available. */
+const printers = [
+  {
+    id: "0195f6a0-0000-7000-8000-0000000000c1",
+    name: "Laden",
+    model: "LW450",
+    type: "label",
+    isDefault: true,
+    status: "ready",
+    statusMessage: null,
+    statusReportedAt: null,
+    available: true,
+    certificateNotAfter: null,
+  },
+];
+
 const articleRef = (id: string, name: string, isActive = true) => ({
   id,
   name,
@@ -123,6 +139,7 @@ function serve(
     const method = init?.method ?? "GET";
     const path = url.split("?")[0] ?? url;
     if (method === "GET" && path === "/api/vendors") return Promise.resolve(json(200, vendors));
+    if (method === "GET" && path === "/api/printers") return Promise.resolve(json(200, printers));
     if (method === "GET" && path === "/api/stock-locations")
       return Promise.resolve(json(200, locations));
     if (method === "GET" && path === "/api/stock-movements/open-count")
@@ -292,7 +309,7 @@ describe("Delivery editor (US2)", () => {
   it("the action bar offers Verwerfen only once the draft is saved; Abschließen waits for a complete draft", async () => {
     serve();
     renderAt("/start/lieferung", user);
-    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(headerVendor().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect(finalizeButton().disabled).toBe(true);
     expect(finalizeHint()).toBe("Bitte Lieferant wählen.");
@@ -308,7 +325,7 @@ describe("Delivery editor (US2)", () => {
   it("Abschließen is disabled while the header is incomplete, and the hint names the first gap", async () => {
     serve();
     renderAt("/start/lieferung", user);
-    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(headerVendor().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect(finalizeButton().disabled).toBe(true);
     expect(finalizeHint()).toBe("Bitte Lieferant wählen.");
@@ -416,6 +433,46 @@ describe("Delivery editor (US2)", () => {
     await waitFor(() => expect(document.activeElement).toBe(count));
   });
 
+  it("?addArticle takes the main EAN of the new article, so its labels can be printed", async () => {
+    const candle = articleRef(CANDLE, "Stumpenkerze rot");
+    serve({
+      draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 2]])]),
+      article: {
+        id: PAPER,
+        name: "Geschenkpapier",
+        vendor: { id: DEKOWELT, name: "Dekowelt", isActive: true },
+        isActive: true,
+        eans: [{ ean: "4006381333931", isMain: true, isCustom: false }],
+        etag: '"a1"',
+      },
+    });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}?addArticle=${PAPER}`, {
+      ...user,
+      permissions: [...user.permissions, "labels.print"] as CurrentUser["permissions"],
+    });
+
+    const print = await screen.findByRole("button", {
+      name: "Etiketten drucken für „Geschenkpapier“",
+    });
+    // Enabled only once the printers poll has answered.
+    await waitFor(() => expect(print.getAttribute("aria-disabled")).not.toBe("true"));
+  });
+
+  it("offers Alle Etiketten drucken on a draft, disabled while no line has an EAN", async () => {
+    const printer = {
+      ...user,
+      permissions: [...user.permissions, "labels.print"] as CurrentUser["permissions"],
+    };
+    const candle = { ...articleRef(CANDLE, "Stumpenkerze rot"), mainEan: "4006381333931" };
+    serve({ draft: draftOf([line(LINE_CANDLE, candle, [[REGAL, 2]])]) });
+    renderAt(`/start/lagerbewegungen/${MOVEMENT}`, printer);
+
+    const action = await screen.findByRole("button", { name: "Alle Etiketten drucken" });
+    await waitFor(() => expect((action as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(action);
+    expect(await screen.findByRole("dialog", { name: "Alle Etiketten drucken" })).toBeTruthy();
+  });
+
   it("on phones the lines are cards, not a table", async () => {
     const candle = articleRef(CANDLE, "Stumpenkerze rot");
     setViewport(true);
@@ -430,7 +487,7 @@ describe("Delivery editor (US2)", () => {
   it("has no accessibility violations on a new delivery", async () => {
     serve();
     renderAt("/start/lieferung", user);
-    await waitFor(() => expect((headerVendor() as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect(headerVendor().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect((await axe(document.body)).violations).toEqual([]);
   });

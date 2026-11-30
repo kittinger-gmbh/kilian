@@ -26,9 +26,14 @@ async function signInAs(page: Page, persona: string, path: string) {
 
 async function expectNoAxeViolations(page: Page) {
   // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // A transition that is reversed or cancelled (a hover that ends under the opening dialog) rejects `finished`; only the settling matters.
+  await page.evaluate(async () => {
+    while (document.getAnimations().length > 0) {
+      await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+    }
+  });
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
 }
@@ -369,7 +374,7 @@ test.describe("Categories US3: maintain categories in two levels", () => {
     await expectNoAxeViolations(page);
 
     await page.getByRole("link", { name: t("categories.toAccounts") }).click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/erloeskonten");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/konten");
   });
 
   test("a User gets Kein Zugriff on /admin/kategorien and no category request is sent", async ({

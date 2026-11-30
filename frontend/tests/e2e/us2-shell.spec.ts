@@ -8,6 +8,8 @@ import { de, t } from "../../src/i18n/de";
 const ADMIN_NAME = "Test Admin";
 const SECTIONS = [
   { path: "/start", label: t("nav.start"), title: t("nav.start") },
+  // The Kassa section (feature 010) follows Start for both roles.
+  { path: "/kassa", label: t("nav.pos"), title: t("pos.select.title") },
   // The tab says "Artikelverwaltung"; the section opens on the article list, whose title the
   // document title and the phone header show (ui-routes "Routes").
   {
@@ -15,6 +17,8 @@ const SECTIONS = [
     label: t("nav.articles"),
     title: t("articles.list.title"),
   },
+  // The inventory section (feature 007) sits between Artikelverwaltung and Admin.
+  { path: "/inventur", label: t("nav.inventory"), title: t("inventory.list.title") },
   { path: "/admin", label: t("nav.admin"), title: t("nav.admin") },
 ] as const;
 
@@ -82,7 +86,7 @@ async function expectNoHorizontalScroll(page: Page) {
 
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
 }
@@ -94,6 +98,8 @@ async function expectOnlyGermanTexts(page: Page) {
     t("user.signedInAs", { name: ADMIN_NAME }),
     t("start.welcome", { name: ADMIN_NAME }),
     ADMIN_NAME,
+    // The empty printer card shows the sentence and the set-up link inline, so they read as one line.
+    `${t("printers.start.empty")} ${t("printers.start.setUp")}`,
   ]);
   // Table rows and page buttons hold data that earlier specs seeded (article names, prices, page numbers), not UI text.
   const pagination = t("pagination.label");
@@ -101,6 +107,14 @@ async function expectOnlyGermanTexts(page: Page) {
     const body = document.body.cloneNode(true) as HTMLElement;
     body
       .querySelectorAll(`tbody, nav[aria-label="${paginationLabel}"]`)
+      .forEach((data) => data.remove());
+    // The register tiles of the Kassa selection show data of earlier specs: the name and the location (the first two lines).
+    body
+      .querySelectorAll('[role="group"] > button > span:nth-child(-n+2)')
+      .forEach((data) => data.remove());
+    // The printer card of the start page names the printers (data that earlier specs created).
+    body
+      .querySelectorAll('a[href^="/drucker/"] > span:first-child')
       .forEach((data) => data.remove());
     document.body.after(body);
     const visible = body.innerText;
@@ -119,7 +133,12 @@ async function expectOnlyGermanTexts(page: Page) {
   // The admin tiles show counts ("{count} aktiv") and so does the start tile of the movements ("{count} offen"),
   // with any number: other tests may hold drafts open at the same time.
   const countTexts = Object.entries(de)
-    .filter(([key]) => key.startsWith("adminTiles.") || key.startsWith("stock.tile."))
+    .filter(
+      ([key]) =>
+        key.startsWith("adminTiles.") ||
+        key.startsWith("stock.tile.") ||
+        key.startsWith("printers.tile."),
+    )
     .map(([, text]) => text.replace("{count}", "\\d+"));
   // The article list counts its rows ("130 von 131 Artikeln · Seite 1 von 3"); its column filters are labelled
   // "Filter {column}" for screen readers.
@@ -128,7 +147,13 @@ async function expectOnlyGermanTexts(page: Page) {
     .map((key) => number(de[key as keyof typeof de]))
     .join("|")})(?: · ${number(de["articles.count.page"])})?`;
   const filterLabel = t("filter.label", { name: ".+" });
-  const countLine = new RegExp(`^(?:${[...countTexts, articleCount, filterLabel].join("|")})$`);
+  // The register tiles state the balance and the status of the day with an amount, a time or a date.
+  const registerTexts = (
+    ["pos.select.balance", "pos.status.open", "pos.status.closingMissing"] as const
+  ).map((key) => de[key].replace(/\{\w+\}/g, ".+"));
+  const countLine = new RegExp(
+    `^(?:${[...countTexts, ...registerTexts, articleCount, filterLabel].join("|")})$`,
+  );
   const unknown = lines.filter(
     (line) => !allowed.has(line) && !versionLine.test(line) && !countLine.test(line),
   );
@@ -136,7 +161,7 @@ async function expectOnlyGermanTexts(page: Page) {
 }
 
 test.describe("US2 shell", () => {
-  test("desktop shows the three section tabs with the active one marked", async ({ page }) => {
+  test("desktop shows the section tabs with the active one marked", async ({ page }) => {
     test.skip(isPhone(page), "desktop only");
     await signInAs(page, "/start");
 
@@ -309,10 +334,10 @@ test.describe("US2 shell", () => {
     // Admin is left out on purpose: its index tiles load their counts.
     expect(Date.now() - started).toBeLessThan(2000);
     // Switching itself loads nothing; only the article list fetches its own data (the list, the
-    // vendor and category filters), the Start tiles their counts (open movements, locations) and the
+    // vendor and category filters), the Start tiles their counts (open movements, locations), the printer card its printers and the
     // test-auth adapter its tokens for those calls.
     const ownData =
-      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count)(\?|$)|\/test-auth\/token\?/;
+      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count|printers)(\?|$)|\/test-auth\/token\?/;
     expect(requests.filter((url) => !ownData.test(url))).toEqual([]);
   });
 

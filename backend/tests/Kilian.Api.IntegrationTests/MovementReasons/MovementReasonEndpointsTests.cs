@@ -20,6 +20,7 @@ public sealed class MovementReasonEndpointsTests : IClassFixture<KilianFactory>
     private static readonly Guid SaleId = Guid.Parse("00000000-0000-7000-8000-000000000002");
     private static readonly Guid TransferId = Guid.Parse("00000000-0000-7000-8000-000000000003");
     private static readonly Guid ReversalId = Guid.Parse("00000000-0000-7000-8000-000000000004");
+    private static readonly Guid InventoryId = Guid.Parse("00000000-0000-7000-8000-000000000005");
 
     private readonly KilianFactory _factory;
 
@@ -195,7 +196,7 @@ public sealed class MovementReasonEndpointsTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public async Task List_ReturnsTheFourFixedReasonsWithTheirKinds()
+    public async Task List_ReturnsTheFiveFixedReasonsWithTheirKinds()
     {
         var response = await Admin().GetAsync(Url);
 
@@ -212,6 +213,8 @@ public sealed class MovementReasonEndpointsTests : IClassFixture<KilianFactory>
         Assert.Equal("transfer", fixedReasons[TransferId].Kind);
         Assert.Equal("Storno", fixedReasons[ReversalId].Name);
         Assert.Equal("reversal", fixedReasons[ReversalId].Kind);
+        Assert.Equal("Inventur", fixedReasons[InventoryId].Name);
+        Assert.Equal("inventory", fixedReasons[InventoryId].Kind);
         Assert.All(fixedReasons.Values, reason => Assert.True(reason.IsActive));
     }
 
@@ -414,6 +417,7 @@ public sealed class MovementReasonEndpointsTests : IClassFixture<KilianFactory>
     [InlineData("Verkauf", "00000000-0000-7000-8000-000000000002")]
     [InlineData("Umlagerung", "00000000-0000-7000-8000-000000000003")]
     [InlineData("Storno", "00000000-0000-7000-8000-000000000004")]
+    [InlineData("Inventur", "00000000-0000-7000-8000-000000000005")]
     public async Task FixedReason_CannotBeRenamed_DeactivatedOrDeleted_AndNothingChanges(string name, string id)
     {
         using var client = Admin();

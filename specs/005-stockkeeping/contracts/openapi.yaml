@@ -26,6 +26,11 @@ info:
     is not 0 (checked in the transaction, under the article lock); `deleteArticle` gains `409 ArticleRefusal`
     code `hasStockMovements`; `deleteVendor`'s `409 MasterDataRefusal` may carry `hasStockMovements`.
 
+    Amended by 007 (2026-11-07): `listStockMovements` orders and dates the finalized section by `effectiveAt`;
+    `listArticleStockMovements` orders by `effectiveAt` and its `finalizedAt` carries the effective time;
+    `saveStockMovement` accepts up to the original's line count and 4 MB for the revert draft of an inventory
+    booking (research R8 of 007). `listArticles` `stock=negative` is described in 004's contract.
+
     Permissions (research R1): locations need `stockLocations.view` to read and `stockLocations.manage` for
     everything else, reasons `movementReasons.view` / `.manage`, movements and the lookup
     `stockMovements.view` to read and `stockMovements.edit` to change. No token → 401, missing permission →
@@ -142,7 +147,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
     put:
       operationId: setStockLocationActive
-      description: Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+      description: |
+        Permission `stockLocations.manage`. Deactivating while any article has stock there → 409 `hasStock` (count = articles).
+        Deactivating while an active register (010) uses the location → 409 `usedByRegisters` (count and `names`); the location is
+        locked first, so a register cannot be linked meanwhile.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       requestBody:
         required: true
@@ -330,10 +338,12 @@ paths:
       description: |
         Permission `stockMovements.view` (research R11). Filters apply to both sections. `open`: every
         matching draft (at most 200), newest created first, ties by id (descending). `finalized`: newest
-        finalization first, ties by id (descending), 50 per page; a `page` beyond the last returns the last.
+        `effectiveAt` first, ties by id (descending), 50 per page; a `page` beyond the last returns the last.
+        Amended by 007: the finalized section is ordered and dated by `effectiveAt` (the effective time; for
+        inventory bookings the run's cutoff), not by the time of finalization.
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [all, open, finalized], default: all }, description: "Kept for other clients; the Lagerbewegungen page does not send it (it shows both sections)" }
-        - { name: type, in: query, schema: { $ref: "#/components/schemas/MovementType" } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/MovementType" }, description: "`sale` (feature 010): the sales and cancellations of the registers, each with its `registerTransaction`" }
         - { name: reasonId, in: query, schema: { type: string, format: uuid } }
         - { name: fromLocationId, in: query, schema: { type: string, format: uuid }, description: "Von: the transfer source, or a correction location whose line decreases stock (the `sources` of the list item)" }
         - { name: fromVendorId, in: query, schema: { type: string, format: uuid }, description: "Von: the vendor of a delivery; 400 `invalidValue` together with `fromLocationId`" }
@@ -409,6 +419,9 @@ paths:
         Permission `stockMovements.edit`. Replaces header and lines with the document; the server writes only
         the differences (by line id) and records them in the history, merged into the caller's open entry
         when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`. A delivery line whose article belongs to another vendor → 409 `vendorMismatch` (`lineIds`); while the stored draft has lines and the document has lines, a changed transfer source or destination, or a changed correction reason or location → 409 `headerLocked` (`fields`).
+        Amended by 007: the line limit (500, see `StockMovementDocument`) does not apply to the revert draft of an
+        inventory booking. That draft may carry as many lines as the original booking (research R8 of 007), and its
+        body limit is 4 MB instead of 512 KB. Other drafts keep the 500-line and 512 KB limits.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       requestBody:
         required: true
@@ -426,7 +439,7 @@ paths:
         "404": { $ref: "#/components/responses/MovementNotFound" }
         "409": { $ref: "#/components/responses/MovementConflict" }
         "412": { $ref: "#/components/responses/MovementPreconditionFailed" }
-        "413": { description: Body larger than 512 KB }
+        "413": { description: "Body larger than 512 KB; 4 MB for the revert draft of an inventory booking (amended by 007)" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
     delete:
       operationId: discardStockMovement
@@ -466,7 +479,7 @@ paths:
       summary: Create the "Storno" correction draft
       description: |
         Permission `stockMovements.edit`. The original must be finalized (`notFinalized`) and not already
-        have a revert draft or revert (`alreadyReverted`). Returns the new draft.
+        have a revert draft or revert (`alreadyReverted`). A sale movement (feature 010) answers `notRevertable`. Returns the new draft.
       responses:
         "201":
           description: Revert draft created
@@ -524,9 +537,10 @@ paths:
       summary: Finalized movements that changed the stock of the article
       description: |
         Permission `stockMovements.view` (not `articles.view`: the rows are movements). One item per ledger row
-        (movement and location) of the article, newest finalization first, ties by ledger id descending; drafts
+        (movement and location) of the article, newest `effectiveAt` first, ties by ledger id descending; drafts
         never appear. 50 per page; a `page` beyond the last returns no items; `page` below 1 → 400 `outOfRange`.
-        Unknown article → 404 (`MasterDataNotFound`).
+        Unknown article → 404 (`MasterDataNotFound`). Amended by 007: the order and each row's `finalizedAt`
+        carry the effective time of the movement (`effectiveAt`), not the time of finalization.
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       responses:
@@ -666,7 +680,7 @@ components:
         name: { type: string }
         fixedKind: { $ref: "#/components/schemas/FixedKind" }
 
-    MovementType: { type: string, enum: [delivery, transfer, correction] }
+    MovementType: { type: string, enum: [delivery, transfer, correction, sale] }
     MovementStatus: { type: string, enum: [draft, finalized] }
     Quantity:
       type: number
@@ -721,7 +735,7 @@ components:
         by: { type: string }
     StockMovement:
       type: object
-      required: [id, type, status, reason, lines, created, lastChanged, etag]
+      required: [id, type, status, reason, lines, created, lastChanged, registerTransaction, etag]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/MovementType" }
@@ -746,6 +760,11 @@ components:
         created: { $ref: "#/components/schemas/MovementStamp" }
         lastChanged: { $ref: "#/components/schemas/MovementStamp" }
         finalized: { $ref: "#/components/schemas/MovementStamp" }
+        registerTransaction:
+          oneOf:
+            - $ref: "#/components/schemas/RegisterTransactionLink"
+            - type: "null"
+          description: "Feature 010: the sale or cancellation a sale movement was written with; `null` for every other movement"
         etag: { type: string }
     StockMovementDocument:
       type: object
@@ -790,7 +809,7 @@ components:
         - $ref: "#/components/schemas/StockMovementDocument"
     StockMovementListItem:
       type: object
-      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity]
+      required: [id, type, status, createdAt, date, reason, sources, destinations, totalQuantity, registerTransaction]
       properties:
         id: { type: string, format: uuid }
         type: { $ref: "#/components/schemas/MovementType" }
@@ -841,7 +860,7 @@ components:
           properties:
             code:
               type: string
-              enum: [notDraft, notFinalized, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
+              enum: [notDraft, notFinalized, notRevertable, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
             fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields; `headerLocked`: the locked fields that changed (`sourceLocationId`, `destinationLocationId`, `reasonId`, `locationId`)" }
             lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`" }
             direction: { $ref: "#/components/schemas/CorrectionDirection", description: "`directionNotAllowed`: the direction the reason allows (`increase` or `decrease`)" }
@@ -863,7 +882,7 @@ components:
 
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, stockTotal]
+      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -872,6 +891,7 @@ components:
         categoryDisplayName: { type: string }
         isActive: { type: boolean }
         eans: { type: array, items: { type: string } }
+        sellingPrice: { type: [number, "null"], description: "Feature 010 (research R9): VK brutto in euros, the price a register adds to a basket; `null` without one" }
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
     ArticleLookupResult:
@@ -893,7 +913,7 @@ components:
       required: [movement, finalizedAt, reason, location, change]
       properties:
         movement: { $ref: "#/components/schemas/MovementRef" }
-        finalizedAt: { type: string, format: date-time }
+        finalizedAt: { type: string, format: date-time, description: "Amended by 007: the effective time (`effectiveAt`) of the movement, which for inventory bookings is the run's cutoff" }
         reason: { $ref: "#/components/schemas/ReasonRef" }
         location: { $ref: "#/components/schemas/LocationRef" }
         change: { $ref: "#/components/schemas/Quantity", description: "Signed change of the article's stock at the location" }
@@ -979,8 +999,8 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [eanAssigned, customRangeExhausted, manufacturerNumberAssigned, hasStock, hasStockMovements] }
-            count: { type: integer, description: "`hasStockMovements`: finalized movements of the article" }
+            code: { type: string, enum: [eanAssigned, customRangeExhausted, manufacturerNumberAssigned, hasStock, hasStockMovements, hasInventoryEntries] }
+            count: { type: integer, description: "`hasStockMovements`: finalized movements of the article; `hasInventoryEntries` (007): count entries of inventory runs" }
             stockTotal: { $ref: "#/components/schemas/Quantity", description: "`hasStock`: the article's total stock (not 0); deactivation refused" }
             ean: { type: string, description: "`eanAssigned`: the normalised EAN" }
             manufacturerNumber: { type: string, description: "`manufacturerNumberAssigned`: the number as stored by the article that holds it" }
@@ -997,12 +1017,19 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive] }
             count:
               type: integer
               description: |
                 As in 004, plus: `inUse` for locations and reasons = movements referring to it; `hasStock` =
-                articles with stock at the location; `hasStockMovements` = deliveries of the vendor.
+                articles with stock at the location; `hasStockMovements` = deliveries of the vendor;
+                `hasInventoryRuns` (007) = inventory runs of the location, any status. 010: `inUse` of an account also counts
+                registers and sale lines, of a location also registers; `usedByRegisters` (deactivating a location) lists the
+                register `names`; `hasRegisterTransactions`, `dayOpen`, `accountLocked` refuse register writes; `locationInactive`
+                (reactivating a register) names the inactive location in `name`.
+            names:
+              type: array
+              items: { type: string }
             blockedBy:
               type: object
               required: [type, id]
@@ -1031,6 +1058,8 @@ components:
             - taxRate
             - parent
             - proceedsAccount
+            - location
+            - account
             - vendor
             - category
             - buyingPrice

@@ -37,7 +37,7 @@ async function expectTabs(page: Page, labels: string[]) {
 
 async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
 }
@@ -50,7 +50,13 @@ async function expectForbidden(page: Page) {
 test.describe("US3 roles", () => {
   test("admin sees all three tabs and every section", async ({ page }) => {
     await signInAs(page, "admin", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.articles"), t("nav.admin")]);
+    await expectTabs(page, [
+      t("nav.start"),
+      t("nav.pos"),
+      t("nav.articles"),
+      t("nav.inventory"),
+      t("nav.admin"),
+    ]);
 
     for (const path of ["/artikelverwaltung/artikel", "/admin"]) {
       await page.goto(path);
@@ -62,14 +68,14 @@ test.describe("US3 roles", () => {
 
   test("user sees the Start and Artikelverwaltung tabs and the greeting", async ({ page }) => {
     await signInAs(page, "user", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
+    await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
     await expect(page.getByText(t("start.welcome", { name: "Test User" }))).toBeVisible();
   });
 
   test('user gets "Kein Zugriff" on /admin inside the shell', async ({ page }) => {
     await signInAs(page, "user", "/admin");
     await expectForbidden(page);
-    await expectTabs(page, [t("nav.start"), t("nav.articles")]);
+    await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
   });
 
   test("user sees the article list on /artikelverwaltung", async ({ page }) => {
@@ -83,12 +89,14 @@ test.describe("US3 roles", () => {
       isPhone(page)
         ? [
             t("nav.start"),
+            t("nav.pos"),
             t("nav.articles"),
             t("nav.articles.list"),
             t("nav.articles.new"),
             t("nav.articles.search"),
+            t("nav.inventory"),
           ]
-        : [t("nav.start"), t("nav.articles")],
+        : [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")],
     );
   });
 
@@ -155,6 +163,21 @@ test.describe("US3 roles", () => {
           "movementReasons.manage",
           "stockMovements.view",
           "stockMovements.edit",
+          "labels.print",
+          "inventory.count",
+          "inventory.manage",
+          "inventory.view",
+          "sections.inventory.view",
+          "sections.pos.view",
+          "pos.sell",
+          "registers.view",
+          "registers.manage",
+          "printers.view",
+          "printers.queue.clear",
+          "printers.manage",
+          "cardTerminals.view",
+          "cardTerminals.manage",
+          "cardTerminals.pin.view",
         ],
       },
       user: {
@@ -172,6 +195,16 @@ test.describe("US3 roles", () => {
           "movementReasons.view",
           "stockMovements.view",
           "stockMovements.edit",
+          "labels.print",
+          "inventory.count",
+          "inventory.view",
+          "sections.inventory.view",
+          "sections.pos.view",
+          "pos.sell",
+          "registers.view",
+          "printers.view",
+          "printers.queue.clear",
+          "cardTerminals.view",
         ],
       },
       norole: { role: null, permissions: [] },

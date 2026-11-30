@@ -4,7 +4,15 @@ import { t } from "../../../i18n/de";
 import styles from "../../../components/ListPage.module.css";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ListToolbar } from "../../../components/ListToolbar";
-import { PauseCircleIcon, PencilIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import {
+  BookmarkIcon,
+  MapPinIcon,
+  PauseCircleIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  TrashIcon,
+} from "../../../components/Icons";
 import { RowActionButton } from "../../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { NamedItemFormDialog, type FormOutcome } from "./NamedItemFormDialog";
@@ -19,6 +27,7 @@ import {
   type NamedItemConfirmKind,
 } from "./namedItemConfig";
 import { useNamedItems, type NamedItem } from "./useNamedItems";
+import { ViewState } from "../../../components/ViewState";
 
 /** The list page of one name-only master-data kind (`/admin/lagerorte`, `/admin/bewegungsgruende`). */
 export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
@@ -106,10 +115,13 @@ export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
     } else if (
       result.kind === "inUse" ||
       result.kind === "hasStock" ||
-      result.kind === "fixedReason"
+      result.kind === "fixedReason" ||
+      result.kind === "hasInventoryRuns" ||
+      result.kind === "usedByRegisters"
     ) {
       const count = "count" in result ? result.count : undefined;
-      failure(refusalText(config, result.kind, item.name, count) ?? t("common.saveFailed"));
+      const names = "names" in result ? result.names : undefined;
+      failure(refusalText(config, result.kind, item.name, count, names) ?? t("common.saveFailed"));
     } else {
       failure(t("common.saveFailed"));
     }
@@ -183,24 +195,31 @@ export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
             : text(config, "resultCount.other", { count: visible.length })
           : ""}
       </div>
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (all.length === 0 ? (
-          <p>{text(config, "empty")}</p>
+          <ViewState
+            kind="empty"
+            icon={config.prefix === "stockLocations" ? MapPinIcon : BookmarkIcon}
+            text={text(config, "empty")}
+          />
         ) : visible.length === 0 ? (
-          <p>{term !== "" ? text(config, "noResults") : text(config, "onlyInactive")}</p>
+          <ViewState
+            kind="noMatch"
+            icon={SearchIcon}
+            text={term !== "" ? text(config, "noResults") : text(config, "onlyInactive")}
+          />
         ) : (
           <NamedItemList
             config={config}

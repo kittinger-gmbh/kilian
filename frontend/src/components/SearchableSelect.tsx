@@ -18,6 +18,8 @@ export interface SelectOption {
   label: string;
   /** `false`: shown as "{label} (deaktiviert)". */
   isActive?: boolean;
+  /** Shown muted with `aria-disabled`; found by search, but skipped by the keyboard and not choosable. */
+  disabled?: boolean;
 }
 
 export interface SelectGroup {
@@ -27,14 +29,14 @@ export interface SelectGroup {
 }
 
 export interface SearchableSelectProps {
-  /** Id of the button (a visible `<label htmlFor>` can point to it). */
+  /** Id of the combobox element (a visible `<label htmlFor>` can point to it). */
   id?: string;
   /** Plain-text name of the control; it is the accessible name unless `labelledBy` names a visible label. */
   label: string;
-  /** Id of a visible label element; the button is named by it plus the current choice. */
+  /** Id of a visible label element; the combobox is named by it plus the current choice. */
   labelledBy?: string;
   describedBy?: string;
-  /** Marks the button `aria-invalid` (a red border); forms set it for a field with an error. */
+  /** Marks the combobox `aria-invalid` (a red border); forms set it for a field with an error. */
   invalid?: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -54,6 +56,7 @@ export interface SearchableSelectProps {
 interface Entry {
   value: string;
   text: string;
+  disabled?: boolean;
 }
 
 interface Placement {
@@ -67,14 +70,41 @@ const MAX_HEIGHT = 384;
 /** Text for matching: a no-break space counts as a space (formatted rates and amounts contain one). */
 const foldForSearch = (text: string) => text.replace(/\u00a0/g, " ").toLocaleLowerCase("de");
 
+/** The index of the nearest enabled entry from `from` in `direction` (steps of `step`, clamped); `from` when none. */
+function moveActive(entries: readonly Entry[], from: number, direction: 1 | -1, step = 1): number {
+  const target = Math.min(Math.max(from + direction * step, 0), entries.length - 1);
+  if (!entries[target]?.disabled) return target;
+  for (let i = target + direction; i >= 0 && i < entries.length; i += direction) {
+    if (!entries[i]?.disabled) return i;
+  }
+  for (let i = target - direction; i !== from && i >= 0 && i < entries.length; i -= direction) {
+    if (!entries[i]?.disabled) return i;
+  }
+  return from;
+}
+
+const firstEnabled = (entries: readonly Entry[]) =>
+  Math.max(
+    entries.findIndex((entry) => !entry.disabled),
+    0,
+  );
+const lastEnabled = (entries: readonly Entry[]) => {
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (!entries[i]?.disabled) return i;
+  }
+  return 0;
+};
+
 const labelOf = (option: SelectOption) =>
   option.isActive === false ? t("select.option.inactive", { name: option.label }) : option.label;
 
 /**
  * A drop-down with a search box at the top that filters the options (case-insensitive substring).
- * A select-only combobox button (`aria-haspopup="listbox"`) opens a popup with a text field and a listbox
- * (WAI-ARIA APG: arrows, Home/End with an empty search, Enter, Escape returns focus to the button,
- * typing on the button starts a search). The popup is positioned fixed and kept inside the viewport.
+ * A select-only combobox (`aria-haspopup="listbox"`) opens a popup with a text field and a listbox
+ * (WAI-ARIA APG: arrows, Home/End with an empty search, Enter, Escape returns focus to the combobox,
+ * typing on it starts a search). The trigger is a `div` with `tabindex="0"`, not a `<button>`: Safari
+ * leaves native buttons out of the Tab order by default. Because a `<label for>` cannot focus a `div`,
+ * a click on the label named by `labelledBy` is forwarded to the trigger. The popup is positioned fixed and kept inside the viewport.
  */
 export function SearchableSelect({
   id,
@@ -98,7 +128,7 @@ export function SearchableSelect({
   const hiddenLabelId = `${uid}-label`;
   const valueId = `${uid}-value`;
   const rootRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -127,7 +157,11 @@ export function SearchableSelect({
         .map((group) => ({
           label: group.label,
           entries: group.options
-            .map((option) => ({ value: option.value, text: labelOf(option) }))
+            .map((option) => ({
+              value: option.value,
+              text: labelOf(option),
+              disabled: option.disabled,
+            }))
             .filter((entry) => needle === "" || foldForSearch(entry.text).includes(needle)),
         }))
         .filter((group) => group.entries.length > 0),
@@ -142,6 +176,8 @@ export function SearchableSelect({
     ],
     [showAll, allValue, allLabel, visibleGroups],
   );
+  /** The highlighted entry: `active`, or the first choosable one when `active` is disabled (a new search starts at 0). */
+  const current = flat[active]?.disabled ? firstEnabled(flat) : active;
   const optionId = (index: number) => `${uid}-option-${index}`;
 
   const openPopup = useCallback(
@@ -151,7 +187,11 @@ export function SearchableSelect({
           ? [{ value: allValue, text: allLabel }]
           : []),
         ...allGroups.flatMap((group) =>
-          group.options.map((option) => ({ value: option.value, text: labelOf(option) })),
+          group.options.map((option) => ({
+            value: option.value,
+            text: labelOf(option),
+            disabled: option.disabled,
+          })),
         ),
       ];
       const index = initialQuery === "" ? entries.findIndex((entry) => entry.value === value) : 0;
@@ -173,6 +213,7 @@ export function SearchableSelect({
   );
 
   const choose = (entry: Entry) => {
+    if (entry.disabled) return;
     onChange(entry.value);
     close(true);
   };
@@ -228,11 +269,22 @@ export function SearchableSelect({
   }, [open, close]);
 
   useEffect(() => {
-    if (open) document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
+    if (open) document.getElementById(optionId(current))?.scrollIntoView?.({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, active]);
+  }, [open, current]);
 
-  const onButtonKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+  // `<label for>` only focuses labelable elements; forward a click on the visible label to the combobox.
+  useEffect(() => {
+    if (labelledBy === undefined || disabled) return;
+    const labelElement = document.getElementById(labelledBy);
+    if (!labelElement) return;
+    const onLabelClick = () => buttonRef.current?.focus();
+    labelElement.addEventListener("click", onLabelClick);
+    return () => labelElement.removeEventListener("click", onLabelClick);
+  }, [labelledBy, disabled]);
+
+  const onButtonKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
     if (
       event.key === "ArrowDown" ||
       event.key === "ArrowUp" ||
@@ -248,39 +300,38 @@ export function SearchableSelect({
   };
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const last = flat.length - 1;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        setActive((current) => Math.min(current + 1, last));
+        setActive(moveActive(flat, current, 1));
         break;
       case "ArrowUp":
         event.preventDefault();
-        setActive((current) => Math.max(current - 1, 0));
+        setActive(moveActive(flat, current, -1));
         break;
       case "PageDown":
         event.preventDefault();
-        setActive((current) => Math.min(current + 10, last));
+        setActive(moveActive(flat, current, 1, 10));
         break;
       case "PageUp":
         event.preventDefault();
-        setActive((current) => Math.max(current - 10, 0));
+        setActive(moveActive(flat, current, -1, 10));
         break;
       case "Home":
         if (query === "") {
           event.preventDefault();
-          setActive(0);
+          setActive(firstEnabled(flat));
         }
         break;
       case "End":
         if (query === "") {
           event.preventDefault();
-          setActive(Math.max(last, 0));
+          setActive(lastEnabled(flat));
         }
         break;
       case "Enter": {
         event.preventDefault();
-        const entry = flat[active];
+        const entry = flat[current];
         if (entry) choose(entry);
         break;
       }
@@ -307,9 +358,12 @@ export function SearchableSelect({
         id={optionId(position)}
         role="option"
         aria-selected={selected}
-        className={`${styles.option} ${position === active ? styles.active : ""}`}
+        aria-disabled={entry.disabled ? true : undefined}
+        className={`${styles.option} ${position === current ? styles.active : ""} ${entry.disabled ? styles.optionDisabled : ""}`}
         onMouseDown={(event) => event.preventDefault()}
-        onMouseMove={() => setActive(position)}
+        onMouseMove={() => {
+          if (!entry.disabled) setActive(position);
+        }}
         onClick={() => choose(entry)}
         // Focus stays in the search field (aria-activedescendant); the handler only satisfies the role.
         tabIndex={-1}
@@ -338,11 +392,13 @@ export function SearchableSelect({
           {label}
         </span>
       )}
-      <button
+      {/* A disabled combobox is left out of the Tab order on purpose (no tabindex, aria-disabled). */}
+      {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+      <div
         ref={buttonRef}
         id={buttonId}
-        type="button"
         role="combobox"
+        tabIndex={disabled ? undefined : 0}
         className={styles.button}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -350,15 +406,19 @@ export function SearchableSelect({
         aria-labelledby={`${labelId} ${valueId}`}
         aria-describedby={describedBy}
         aria-invalid={invalid ? true : undefined}
-        disabled={disabled}
-        onClick={() => (open ? close(false) : openPopup(""))}
+        aria-disabled={disabled ? true : undefined}
+        onClick={() => {
+          if (disabled) return;
+          if (open) close(false);
+          else openPopup("");
+        }}
         onKeyDown={onButtonKeyDown}
       >
         <span id={valueId} className={styles.value}>
           {selectedText}
         </span>
         <ChevronDownIcon size={18} />
-      </button>
+      </div>
       {open && (
         <div ref={popupRef} className={styles.popup} style={placement?.style}>
           <input
@@ -368,7 +428,7 @@ export function SearchableSelect({
             autoComplete="off"
             aria-label={t("select.search", { label })}
             aria-controls={listId}
-            aria-activedescendant={flat.length > 0 ? optionId(active) : undefined}
+            aria-activedescendant={flat.length > 0 ? optionId(current) : undefined}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

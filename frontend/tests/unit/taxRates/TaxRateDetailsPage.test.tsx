@@ -14,8 +14,14 @@ import { at, json, notFound, plainUser, renderAt, text } from "../detailsTestUti
 // formatPercentage puts a no-break space before the percent sign.
 const P20 = "20\u00a0%";
 const id = "00000000-0000-0000-0000-0000000000a1";
-const accountA = { id: "a-1", accountNumber: 4020, name: "Erlöse 20 %", isActive: true };
-const accountB = { id: "a-2", accountNumber: 4010, name: "Alt", isActive: false };
+const accountA = {
+  id: "a-1",
+  accountNumber: 4020,
+  kind: "proceeds",
+  name: "Erlöse 20 %",
+  isActive: true,
+};
+const accountB = { id: "a-2", accountNumber: 4010, kind: "proceeds", name: "Alt", isActive: false };
 const rate = {
   id,
   percentage: 20,
@@ -101,9 +107,7 @@ describe("Tax rate details page (US5)", () => {
       "4020 – Erlöse 20 %",
       `4010 – Alt ${t("common.status.inactive")}`,
     ]);
-    expect(within(items[0]!).getByRole("link").getAttribute("href")).toBe(
-      "/admin/erloeskonten/a-1",
-    );
+    expect(within(items[0]!).getByRole("link").getAttribute("href")).toBe("/admin/konten/a-1");
 
     const heading = screen.getByRole("heading", { level: 2, name: t("common.history.title") });
     const rows = await within(heading.closest("section")!).findAllByRole("listitem");

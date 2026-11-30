@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -29,9 +30,14 @@ async function openList(page: Page, query = "") {
 
 async function expectNoAxeViolations(page: Page) {
   // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // A transition that is reversed or cancelled (a hover that ends under the opening dialog) rejects `finished`; only the settling matters.
+  await page.evaluate(async () => {
+    while (document.getAnimations().length > 0) {
+      await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+    }
+  });
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
 }
@@ -91,7 +97,7 @@ async function seedCatalog(request: APIRequestContext, tag: string): Promise<Cat
   let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountNumber = await freeAccountNumber(request, headers);
     accountName = `E2E Erlöse Liste ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,
@@ -257,35 +263,34 @@ test.describe("Articles US3: list, search, filters, paging and return from detai
     await expectNoAxeViolations(page);
 
     if (desktop) {
-      // The column widths of the contract (rem at the default 16 px): Lieferant 10, Kategorie 11, VK brutto 9 (the
-      // "von" and "bis" filters stacked), Bestand 8.5, Aktionen 7.5 without the delete action of Admins (11 with it).
+      // The column widths of the contract (rem at the default 16 px): Lieferant 10.5, Kategorie 11.5, VK brutto 9.5 (the
+      // "von" and "bis" filters stacked), Bestand 9.5 (each with a 32 px sort button, feature 008), Aktionen 11 for three buttons
+      // (Users with the print action). Four buttons (Admins who can print) wrap in two rows below 1280 px.
       // There is no column "Hersteller-Nr.": the number is the second line of the Lieferant cell.
       const width = async (name: string) =>
         (await page.getByRole("columnheader", { name, exact: true }).boundingBox())?.width ?? 0;
       await expect(
         page.getByRole("columnheader", { name: t("articles.column.manufacturerNumber") }),
       ).toHaveCount(0);
-      expect(await width("Lieferant")).toBeCloseTo(10 * 16, -1);
-      expect(await width("Kategorie")).toBeCloseTo(11 * 16, -1);
-      expect(await width("VK brutto")).toBeCloseTo(9 * 16, -1);
-      expect(await width("Bestand")).toBeCloseTo(8.5 * 16, -1);
-      expect(await width("Aktionen")).toBeCloseTo(7.5 * 16, -1);
-      // This list is read as a User: 62 rem of content less 46 rem of fixed columns leaves 16 rem for the name
-      // (an Admin has 12.5 rem).
-      expect(await width("Name")).toBeGreaterThanOrEqual(15 * 16);
+      expect(await width("Lieferant")).toBeCloseTo(10.5 * 16, -1);
+      expect(await width("Kategorie")).toBeCloseTo(11.5 * 16, -1);
+      expect(await width("VK brutto")).toBeCloseTo(9.5 * 16, -1);
+      expect(await width("Bestand")).toBeCloseTo(9.5 * 16, -1);
+      expect(await width("Aktionen")).toBeCloseTo(11 * 16, -1);
+      // This list is read as a User: 62 rem of content less 52 rem of fixed columns leaves 10 rem for the name.
+      expect(await width("Name")).toBeGreaterThanOrEqual(9.5 * 16);
 
-      // The "von" and "bis" filters stand one above the other, each as wide as the cell.
-      const from = await page.getByRole("textbox", { name: "Filter VK von" }).boundingBox();
-      const to = await page.getByRole("textbox", { name: "Filter VK bis" }).boundingBox();
-      expect(to?.y ?? 0).toBeGreaterThan((from?.y ?? 0) + (from?.height ?? 0) - 1);
-      expect(from?.width ?? 0).toBeCloseTo(9 * 16 - 24, -1);
+      // The price range is one field as wide as the cell less the sort button; a click opens a popover with "von" and "bis".
+      const price = await page.getByRole("button", { name: /^Filter VK/ }).boundingBox();
+      expect(price?.width ?? 0).toBeCloseTo(9.5 * 16 - 24 - 36, -1);
 
-      // The column filters stand in the header row, directly under their column (cell padding 12 px).
+      // The column filters stand in the header row, directly under their column (cell padding 12 px), with the sort
+      // button (32 px and a 4 px gap) after them.
       for (const name of ["Lieferant", "Kategorie"]) {
         const header = await page.getByRole("columnheader", { name, exact: true }).boundingBox();
         const control = await page.getByRole("combobox", { name }).boundingBox();
         expect(Math.abs((control?.x ?? 0) - ((header?.x ?? 0) + 12))).toBeLessThan(2);
-        expect(control?.width ?? 0).toBeCloseTo((header?.width ?? 0) - 24, -1);
+        expect(control?.width ?? 0).toBeCloseTo((header?.width ?? 0) - 24 - 36, -1);
       }
     }
   });

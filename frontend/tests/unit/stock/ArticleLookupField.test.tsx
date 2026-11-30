@@ -26,6 +26,44 @@ import {
 //   - an EAN with a wrong check digit (`invalidEan`) → inline "{input} ist keine gültige EAN.", no prompt, text kept.
 //   - an article number of another vendor (text result with `otherVendor`) → inline error with link, no preview, no prompt.
 
+// Camera (feature 007, US7; contracts/ui-routes.md "Camera scanner", research R17): the field renders
+// CameraScanButton in mode "once". The camera module is replaced by this stub with the same props: "Mit Kamera
+// scannen" opens a dialog "Kamera-Scanner" whose "Code 4006381333931 erkennen" delivers the code (onCode) and closes
+// it (onClose("code")). The real dialog is covered by tests/unit/camera.
+vi.mock("../../../src/components/camera/CameraScanButton", async () => {
+  const { useState } = await import("react");
+  return {
+    CameraScanButton: function CameraScanButtonStub(props: {
+      mode: "once" | "continuous" | "session";
+      onCode: (digits: string) => void;
+      onClose?: (reason?: "code" | "user") => void;
+    }) {
+      const [open, setOpen] = useState(false);
+      if (!open) {
+        return (
+          <button type="button" onClick={() => setOpen(true)}>
+            Mit Kamera scannen
+          </button>
+        );
+      }
+      return (
+        <div role="dialog" aria-label="Kamera-Scanner" data-mode={props.mode}>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              props.onCode("4006381333931");
+              props.onClose?.("code");
+            }}
+          >
+            Code 4006381333931 erkennen
+          </button>
+        </div>
+      );
+    },
+  };
+});
+
 beforeEach(() => setViewport(false));
 
 function renderField(
@@ -379,5 +417,33 @@ describe("ArticleLookupField", () => {
     const { container } = renderField();
 
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  describe("camera", () => {
+    it("opens the camera in mode once next to the field", async () => {
+      renderField();
+
+      await userEvent.click(screen.getByRole("button", { name: "Mit Kamera scannen" }));
+
+      expect(screen.getByRole("dialog", { name: "Kamera-Scanner" }).getAttribute("data-mode")).toBe(
+        "once",
+      );
+    });
+
+    it("a camera code runs the same handler as typing and Enter, and the camera closes", async () => {
+      const onLookup = vi.fn(async (): Promise<ArticleLookupResult> => ({
+        kind: "ean",
+        match: CANDLE,
+      }));
+      const { input, props } = renderField({ onLookup });
+
+      await userEvent.click(screen.getByRole("button", { name: "Mit Kamera scannen" }));
+      await userEvent.click(screen.getByRole("button", { name: `Code ${CANDLE_EAN} erkennen` }));
+
+      await waitFor(() => expect(onLookup).toHaveBeenCalledWith(CANDLE_EAN));
+      await waitFor(() => expect(props.onAdd).toHaveBeenCalledWith(CANDLE));
+      expect((input as HTMLInputElement).value).toBe("");
+      expect(screen.queryByRole("dialog", { name: "Kamera-Scanner" })).toBeNull();
+    });
   });
 });

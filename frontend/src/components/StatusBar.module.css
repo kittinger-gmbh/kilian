@@ -3,10 +3,11 @@
   right: 0;
   bottom: var(--status-bar-offset, 0px);
   left: 0;
-  z-index: 20;
+  /* Above the camera layer (--z-overlay), so scan messages stay visible while the camera is open. */
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
-  padding: 0 1rem;
+  padding: 0 var(--space-4);
   padding-bottom: env(safe-area-inset-bottom, 0);
   /* Clicks pass through the empty strip around the message. */
   pointer-events: none;
@@ -20,20 +21,20 @@
 .message {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
   box-sizing: border-box;
   width: 100%;
   max-width: 48rem;
-  margin: 0 auto 0.75rem;
-  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  margin: 0 auto var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border: 1px solid var(--tone);
   border-left-width: 0.375rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   background: var(--tone-bg);
   color: var(--color-text);
-  box-shadow: 0 2px 8px rgb(46 29 20 / 0.2);
+  box-shadow: var(--shadow-2);
   pointer-events: auto;
-  animation: slide-in 0.2s ease-out;
+  animation: slide-in var(--duration-slow) var(--ease-out);
 }
 
 .message[data-tone="success"] {
@@ -63,23 +64,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A quiet icon button in the text colour. */
 .close {
-  display: inline-flex;
+  composes: button quiet iconOnly from "./Button.module.css";
+  --tone: var(--color-text);
+  --tone-bg: var(--color-overlay-hover);
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.close:hover {
-  background: rgb(46 29 20 / 0.08);
+  width: var(--control-md);
+  height: var(--control-md);
 }
 
 @keyframes slide-in {
@@ -103,7 +95,7 @@
 /* A link inside a message keeps the body colour (contrast on every tint) and is told apart by underline and weight. */
 .text a {
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

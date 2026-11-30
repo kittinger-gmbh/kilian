@@ -11,6 +11,9 @@ public enum Caller
     NoRole,
     User,
     Admin,
+
+    /// <summary>The label connector: an app-only token (no scope, <c>idtyp = app</c>) with the app role <c>LabelConnector</c>.</summary>
+    LabelConnector,
 }
 
 /// <summary>Options for a minted test token. Defaults produce a valid token for the given factory ids.</summary>
@@ -21,6 +24,9 @@ public sealed record TokenOptions
     public string? PreferredUsername { get; init; } = "test.person@example.com";
     public IReadOnlyList<string> Roles { get; init; } = [];
     public string? Scope { get; init; } = "access_as_user";
+
+    /// <summary>The <c>idtyp</c> claim; Entra sets <c>app</c> on app-only tokens.</summary>
+    public string? IdentityType { get; init; }
     public string Audience { get; init; } = KilianFactory.ClientId;
     public string Issuer { get; init; } = KilianFactory.Issuer;
     public TimeSpan Lifetime { get; init; } = TimeSpan.FromMinutes(30);
@@ -57,6 +63,7 @@ public sealed class TestJwt : IDisposable
         Add("name", options.Name);
         Add("preferred_username", options.PreferredUsername);
         Add("scp", options.Scope);
+        Add("idtyp", options.IdentityType);
         if (options.Roles.Count > 0)
         {
             // Entra emits app roles as a JSON array, even for a single role.
@@ -83,6 +90,15 @@ public sealed class TestJwt : IDisposable
     {
         Caller.User => new TokenOptions { Roles = ["User"] },
         Caller.Admin => new TokenOptions { Roles = ["Admin"] },
+        Caller.LabelConnector => new TokenOptions
+        {
+            Oid = null,
+            Name = null,
+            PreferredUsername = null,
+            Scope = null,
+            IdentityType = "app",
+            Roles = ["LabelConnector"],
+        },
         _ => new TokenOptions(),
     };
 

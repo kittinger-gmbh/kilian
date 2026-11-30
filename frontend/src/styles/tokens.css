@@ -1,25 +1,115 @@
-/* Design tokens from specs/001-app-foundation/research.md (R11). Contrast values are measured
-   against the surface each colour sits on. */
+/* Kittinger design tokens (see .specify/memory/design-system/kittinger.md, sections 2 to 5). This is
+   the only file with literal colours, font names, shadows and durations. Contrast is measured
+   (WCAG relative luminance) on the canvas / on the surface; colourTokens.test.ts checks the pairs. */
 :root {
-  --color-brand: rgb(150, 68, 27); /* active tab marker, primary buttons, links, focus ring */
-  --color-brand-hover: rgb(122, 55, 22); /* hover and pressed primary; white text 8.80 : 1 */
-  --color-bg: rgb(248, 246, 245); /* header and page background */
-  --color-surface-sidebar: rgb(238, 233, 229); /* sidebar background */
-  --color-border: rgb(215, 207, 201); /* header and sidebar separators (decorative) */
-  --color-text: rgb(46, 29, 20); /* body text; 14.97 : 1 on the page background */
-  --color-text-muted: rgb(107, 88, 78); /* secondary text; 6.23 : 1 on the page background */
-  --color-on-brand: rgb(255, 255, 255); /* text on rust buttons; 6.69 : 1 */
-  --color-danger: rgb(178, 34, 34); /* errors; 6.20 : 1 */
-  --color-success: rgb(46, 107, 62); /* success, add, reactivate; 5.93 : 1; white on it 6.39 : 1 */
-  --color-success-hover: rgb(34, 84, 48); /* hover and pressed add button; white on it 8.83 : 1 */
-  --color-warning: rgb(138, 90, 0); /* warnings; 5.50 : 1 */
-  --color-info: rgb(30, 84, 160); /* info, edit actions; 6.89 : 1 */
-  /* Tints for banding and message backgrounds. Body text on each is >= 13.5 : 1, the matching
-     tone colour >= 5.0 : 1, so text and icons in the tone colour pass AA (4.5 : 1 / 3 : 1). */
-  --color-row-alt: rgb(240, 236, 233); /* zebra rows; text 13.73 : 1, muted text 5.71 : 1 */
-  --color-brand-bg: rgb(250, 232, 222); /* rust button hover tint; rust on it 5.63 : 1 */
-  --color-danger-bg: rgb(252, 232, 230); /* danger on it 5.67 : 1 */
-  --color-success-bg: rgb(228, 242, 231); /* success on it 5.52 : 1 */
-  --color-warning-bg: rgb(255, 240, 208); /* warning on it 5.26 : 1 */
-  --color-info-bg: rgb(226, 236, 250); /* info on it 6.22 : 1 */
+  /* Primitives: never used in components. */
+  --kt-sand-0: rgb(255, 253, 251);
+  --kt-sand-50: rgb(248, 246, 245);
+  --kt-sand-100: rgb(246, 242, 239);
+  --kt-sand-200: rgb(238, 233, 229);
+  --kt-sand-300: rgb(215, 207, 201);
+  --kt-sand-500: rgb(143, 128, 120);
+  --kt-sand-700: rgb(107, 88, 78);
+  --kt-sand-900: rgb(46, 29, 20);
+  --kt-rust-100: rgb(250, 232, 222);
+  --kt-rust-600: rgb(150, 68, 27);
+  --kt-rust-700: rgb(122, 55, 22);
+  --kt-rust-800: rgb(95, 42, 16);
+  --kt-green-100: rgb(228, 242, 231);
+  --kt-green-600: rgb(46, 107, 62);
+  --kt-green-700: rgb(34, 84, 48);
+  --kt-blue-100: rgb(226, 236, 250);
+  --kt-blue-600: rgb(30, 84, 160);
+  --kt-amber-100: rgb(255, 240, 208);
+  --kt-amber-600: rgb(138, 90, 0);
+  --kt-red-100: rgb(252, 232, 230);
+  --kt-red-600: rgb(178, 34, 34);
+  --kt-red-700: rgb(142, 27, 27);
+
+  /* Semantic colours: the only colours components use. */
+  --color-bg: var(--kt-sand-50); /* canvas: the page behind everything */
+  --color-surface: var(--kt-sand-0); /* tables, cards, tiles, dialogs, popovers, form fields */
+  --color-surface-sunken: var(--kt-sand-200); /* sidebar, table header, read-only blocks */
+  --color-row-alt: var(--kt-sand-100); /* banding of every second row */
+  --color-border: var(--kt-sand-300); /* separators, outlines; decorative, 1.4 : 1 */
+  --color-border-control: var(--kt-sand-500); /* control boundary; 3.5 / 3.7 : 1 */
+  --color-text: var(--kt-sand-900); /* text; 15.0 / 15.9 : 1 */
+  --color-text-muted: var(--kt-sand-700); /* secondary text; 6.2 / 6.6 : 1 */
+  --color-brand: var(--kt-rust-600); /* accent: primary buttons, links, focus; 6.2 / 6.6 : 1 */
+  --color-brand-hover: var(--kt-rust-700); /* hover of filled accent; white on it 8.8 : 1 */
+  --color-brand-active: var(--kt-rust-800); /* pressed filled accent; white on it 11.5 : 1 */
+  --color-brand-bg: var(--kt-rust-100); /* accent tint; accent on it 5.6 : 1 */
+  --color-on-brand: rgb(255, 255, 255); /* on filled accent, green and red; 6.7 : 1 on rust */
+  --color-info: var(--kt-blue-600); /* information; 6.9 / 7.3 : 1 */
+  --color-success: var(--kt-green-600); /* success, positive status; 5.9 / 6.3 : 1 */
+  --color-success-hover: var(--kt-green-700); /* hover of filled green; white on it 8.8 : 1 */
+  --color-warning: var(--kt-amber-600); /* warning, conflict; 5.5 / 5.8 : 1 */
+  --color-danger: var(--kt-red-600); /* error, destructive action; 6.2 / 6.6 : 1 */
+  --color-danger-hover: var(--kt-red-700); /* hover of filled red; white on it 9.0 : 1 */
+  --color-info-bg: var(--kt-blue-100); /* tint; info on it >= 5.2 : 1 */
+  --color-success-bg: var(--kt-green-100); /* tint; success on it >= 5.2 : 1 */
+  --color-warning-bg: var(--kt-amber-100); /* tint; warning on it >= 5.2 : 1 */
+  --color-danger-bg: var(--kt-red-100); /* tint; danger on it >= 5.2 : 1 */
+  --color-overlay: rgb(46 29 20 / 0.4); /* backdrop behind dialogs */
+  --color-overlay-hover: rgb(46 29 20 / 0.08); /* hover of a transparent control on a tint */
+
+  /* Typography */
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Fraunces Variable", Georgia, "Times New Roman", serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.5rem;
+  --leading-xs: 1.35;
+  --leading-sm: 1.45;
+  --leading-md: 1.5;
+  --leading-lg: 1.35;
+  --leading-xl: 1.25;
+  --leading-2xl: 1.2;
+  --leading-3xl: 1.1;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* Space, size, shape */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --control-sm: 2.25rem;
+  --control-md: 2.75rem;
+  --control-lg: 3.5rem;
+  --control-height: var(--control-md);
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 999px;
+  --shadow-1: 0 1px 2px rgb(46 29 20 / 0.08);
+  --shadow-2: 0 4px 12px rgb(46 29 20 / 0.14);
+  --shadow-3: 0 12px 32px rgb(46 29 20 / 0.22);
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-popover: 30;
+  --z-overlay: 40;
+  --z-toast: 50;
+
+  /* Motion */
+  --duration-fast: 100ms;
+  --duration-base: 160ms;
+  --duration-slow: 240ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Touch-first screens (the counter) set data-density="touch" on their root. */
+[data-density="touch"] {
+  --control-height: var(--control-lg);
 }

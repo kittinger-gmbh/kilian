@@ -129,7 +129,7 @@ export default function TaxRateDetailsPage() {
         heading={t("taxRates.related.heading")}
         items={rate.proceedsAccounts.map((account) => ({
           id: account.id,
-          to: `/admin/erloeskonten/${account.id}`,
+          to: `/admin/konten/${account.id}`,
           label: formatAccountLabel(Number(account.accountNumber), account.name),
           isActive: account.isActive,
         }))}

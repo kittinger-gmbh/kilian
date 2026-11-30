@@ -29,9 +29,10 @@ import {
   type EditableCategory,
 } from "./CategoryFormDialog";
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
+import { Badge } from "../../../components/Badge";
 
 type Dto = components["schemas"]["CategoryDetails"];
-type AccountDto = components["schemas"]["ProceedsAccountRef"];
+type AccountDto = components["schemas"]["AccountRef"];
 
 const LIST = "/admin/kategorien";
 
@@ -100,12 +101,9 @@ export default function CategoryDetailsPage() {
   const gone = () => leave({ tone: "error", text: t("categories.gone") });
 
   const loadAccounts = useCallback(async (): Promise<AccountOption[]> => {
-    const accounts =
-      await api.getJson<(AccountDto & { accountNumber: number | string })[]>(
-        "/api/proceeds-accounts",
-      );
+    const accounts = await api.getJson<AccountDto[]>("/api/proceeds-accounts");
     return accounts
-      .filter((a) => a.isActive)
+      .filter((a) => a.isActive && a.kind === "proceeds")
       .map((a) => ({ id: a.id, accountNumber: Number(a.accountNumber), name: a.name }))
       .sort((a, b) => a.accountNumber - b.accountNumber);
   }, [api]);
@@ -200,7 +198,7 @@ export default function CategoryDetailsPage() {
         text: (
           <>
             {t("categories.reactivationBlocked.before")}
-            <Link to={`/admin/erloeskonten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
+            <Link to={`/admin/konten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
             {t("categories.reactivationBlocked.after")}
           </>
         ),
@@ -230,14 +228,14 @@ export default function CategoryDetailsPage() {
   const badge = (
     <>
       {" "}
-      <span className={styles.badge}>{t("common.status.inactive")}</span>
+      <Badge>{t("common.status.inactive")}</Badge>
     </>
   );
   const extra: (readonly [string, ReactNode])[] = [
     [
       t("categories.details.account"),
       <>
-        <Link to={`/admin/erloeskonten/${account.id}`}>
+        <Link to={`/admin/konten/${account.id}`}>
           {formatAccountLabel(Number(account.accountNumber), account.name)}
         </Link>
         {!account.isActive && badge}

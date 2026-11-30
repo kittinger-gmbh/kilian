@@ -45,6 +45,27 @@ export const sections: readonly Section[] = [
     ],
   },
   {
+    path: "/kassa",
+    label: "nav.pos",
+    requiredPermission: "sections.pos.view",
+    // Shown only inside a register (`/kassa/:id`); `:id` is filled in by `useSectionLinks`.
+    links: [
+      { path: "/kassa/:id", label: "nav.pos.sale", requiredPermission: "pos.sell" },
+      { path: "/kassa/:id/uebersicht", label: "nav.pos.overview", requiredPermission: "pos.sell" },
+      {
+        path: "/kassa/:id/tagesabschluesse",
+        label: "nav.pos.closings",
+        requiredPermission: "pos.sell",
+      },
+      {
+        path: "/kassa/:id/tagesabschluss",
+        label: "nav.pos.closing",
+        requiredPermission: "pos.sell",
+      },
+      { path: "/kassa", label: "nav.pos.switch", requiredPermission: "pos.sell" },
+    ],
+  },
+  {
     path: "/artikelverwaltung",
     label: "nav.articles",
     requiredPermission: "sections.articles.view",
@@ -67,6 +88,18 @@ export const sections: readonly Section[] = [
     ],
   },
   {
+    path: "/inventur",
+    label: "nav.inventory",
+    requiredPermission: "sections.inventory.view",
+    links: [
+      {
+        path: "/inventur",
+        label: "nav.inventory.list",
+        requiredPermission: "inventory.view",
+      },
+    ],
+  },
+  {
     path: "/admin",
     label: "nav.admin",
     requiredPermission: "sections.admin.view",
@@ -82,9 +115,19 @@ export const sections: readonly Section[] = [
         requiredPermission: "taxRates.manage",
       },
       {
-        path: "/admin/erloeskonten",
-        label: "nav.admin.proceedsAccounts",
+        path: "/admin/konten",
+        label: "nav.admin.accounts",
         requiredPermission: "proceedsAccounts.manage",
+      },
+      {
+        path: "/admin/kassen",
+        label: "nav.admin.registers",
+        requiredPermission: "registers.manage",
+      },
+      {
+        path: "/admin/kartenterminals",
+        label: "nav.admin.cardTerminals",
+        requiredPermission: "cardTerminals.manage",
       },
       {
         path: "/admin/kategorien",
@@ -100,6 +143,11 @@ export const sections: readonly Section[] = [
         path: "/admin/bewegungsgruende",
         label: "nav.admin.movementReasons",
         requiredPermission: "movementReasons.manage",
+      },
+      {
+        path: "/admin/drucker",
+        label: "printers.title",
+        requiredPermission: "printers.manage",
       },
     ],
   },

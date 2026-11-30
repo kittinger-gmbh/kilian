@@ -1,0 +1,26 @@
+/* Shared body parts of the inventory confirmation dialogs (ReopenDialog, BookingDialog). */
+.text {
+  margin: 0;
+}
+
+.warning {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.warning p {
+  margin: 0 0 var(--space-2);
+}
+
+.warning ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.note {
+  margin: var(--space-3) 0 0;
+  font-weight: var(--weight-semibold);
+}

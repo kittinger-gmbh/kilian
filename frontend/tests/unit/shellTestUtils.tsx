@@ -44,6 +44,10 @@ export const allPermissions: CurrentUser["permissions"] = [
   "articles.view",
   "articles.edit",
   "articles.delete",
+  "sections.pos.view",
+  "pos.sell",
+  "registers.view",
+  "registers.manage",
 ] as CurrentUser["permissions"];
 
 export function renderApp(path: string, overrides: Partial<CurrentUser> = {}) {

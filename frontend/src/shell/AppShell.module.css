@@ -10,14 +10,33 @@
   min-width: 0;
 }
 
+/* --page-padding is the padding of the page: the sticky action bars pull themselves out by it to run
+   from edge to edge, so everything that depends on it reads the property. */
 .main {
+  --page-padding: var(--space-4);
   flex: 1 1 auto;
   min-width: 0;
-  padding: 1rem;
+  padding: var(--page-padding);
+}
+
+/* Content is at most 96 rem wide and sits at the left; zero specificity, so a page can be narrower. */
+:where(.main) > * {
+  max-width: 96rem;
+}
+
+.main:has([data-sticky-bar]) {
+  scroll-padding-bottom: var(--sticky-clearance);
 }
 
 .main:focus {
   outline: none;
+}
+
+/* 1.5 rem page padding only from 1440 px: at 1280 px the fixed columns of the article list need the room. */
+@media (min-width: 90rem) {
+  .main {
+    --page-padding: var(--space-6);
+  }
 }
 
 /* Desktop: the header and the sidebar stay in place; only <main> scrolls (it is the scroll container, so
@@ -40,17 +59,15 @@
   }
 }
 
-/* Visible only while focused, so keyboard users can jump past the header. */
+/* Visible only while focused, so keyboard users can jump past the header. It looks like a primary button. */
 .skip {
+  composes: button primary from "../components/Button.module.css";
   position: absolute;
-  left: 0.5rem;
+  left: var(--space-2);
   top: -4rem;
-  z-index: 20;
-  padding: 0.5rem 1rem;
-  background: var(--color-brand);
-  color: var(--color-on-brand);
+  z-index: var(--z-header);
 }
 
 .skip:focus {
-  top: 0.5rem;
+  top: var(--space-2);
 }

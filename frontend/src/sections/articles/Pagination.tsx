@@ -40,6 +40,7 @@ export function Pagination({ page, pageCount, onPageChange }: PaginationProps) {
         <li>
           <button
             type="button"
+            tabIndex={0}
             className={styles.step}
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
@@ -56,6 +57,7 @@ export function Pagination({ page, pageCount, onPageChange }: PaginationProps) {
             <li key={item}>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.page}
                 aria-current={item === page ? "page" : undefined}
                 onClick={() => onPageChange(item)}
@@ -68,6 +70,7 @@ export function Pagination({ page, pageCount, onPageChange }: PaginationProps) {
         <li>
           <button
             type="button"
+            tabIndex={0}
             className={styles.step}
             disabled={page >= pageCount}
             onClick={() => onPageChange(page + 1)}

@@ -15,7 +15,7 @@ table.tree th.account {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.5rem;
+  gap: var(--space-1) var(--space-2);
 }
 
 .toggle {
@@ -28,7 +28,7 @@ table.tree th.account {
   margin: -0.625rem 0 -0.625rem -0.75rem;
   padding: 0;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
@@ -49,8 +49,8 @@ table.tree th.account {
 
 .collapsedCount {
   color: var(--color-text-muted);
-  font-weight: 400;
-  font-size: 0.875rem;
+  font-weight: var(--weight-regular);
+  font-size: var(--text-sm);
 }
 
 /* Subcategory names start 1.5 rem to the right of their parent's name. */
@@ -59,13 +59,13 @@ table.tree th.account {
 }
 
 .sub .nameCell {
-  gap: 0 0.5rem;
+  gap: 0 var(--space-2);
 }
 
 @media (max-width: 767.98px) {
   /* Cards: 1 rem indentation and a 3 px left border; the toggle width is not reserved. */
   .sub {
-    margin-left: 1rem;
+    margin-left: var(--space-4);
     border-left: 3px solid var(--color-border);
   }
 

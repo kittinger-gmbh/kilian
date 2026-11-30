@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { TrashIcon } from "../../components/Icons";
+import { PrinterIcon, PrinterStackIcon, TrashIcon } from "../../components/Icons";
+import { RowActionButton } from "../../components/RowActionButton";
+import type { StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
+import { useSession } from "../../session/sessionContext";
+import { LabelPrintDialog } from "../labels/LabelPrintDialog";
+import {
+  labelFailureText,
+  labelNetworkErrorText,
+  labelSentToText,
+  labelSuccessText,
+  labelUnknownText,
+} from "../labels/labelTexts";
+import { useLabelPrint } from "../labels/useLabelPrint";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { formatQuantity } from "./formatQuantity";
 import {
@@ -18,6 +31,8 @@ import {
 } from "./movementDocument";
 import type { MovementType } from "./types";
 import styles from "./MovementLines.module.css";
+import { Badge } from "../../components/Badge";
+import { readAnyPrintDialog } from "../labels/printDialogRestore";
 
 export interface MovementLinesProps {
   state: EditorState;
@@ -31,6 +46,19 @@ export interface MovementLinesProps {
   /** A field was left or Enter was pressed in it; the editor asks for the confirmation of a decimal value. */
   onCellCommit: (lineId: string, column: string, input: HTMLInputElement) => void;
   onRemove: (lineId: string) => void;
+  /** Where the outcome of a direct label print goes (the status bar). Without it, deliveries offer no print buttons. */
+  onPrintMessage?: (message: StatusMessage) => void;
+}
+
+/** The most labels one print request may carry. */
+const MAX_LABELS = 50;
+
+/** What the quantity dialog of a line starts with. */
+interface PrintDialog {
+  articleId: string;
+  prefill: number;
+  hint?: string;
+  limitMessage?: string;
 }
 
 interface Message {
@@ -49,6 +77,23 @@ export function MovementLines(props: MovementLinesProps) {
   const inputs = useRef(new Map<string, HTMLInputElement>());
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const handled = useRef(0);
+  const session = useSession();
+  const { print } = useLabelPrint();
+  const availability = usePrintAvailability();
+  // A line's quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
+  const [restoredLine] = useState(() => {
+    const entry = readAnyPrintDialog("article");
+    return entry && state.lines.some((line) => line.article?.id === entry.target) ? entry : null;
+  });
+  const [dialog, setDialog] = useState<PrintDialog | null>(() =>
+    restoredLine ? { articleId: restoredLine.target, prefill: 1 } : null,
+  );
+  const [printingLine, setPrintingLine] = useState<string | null>(null);
+  const { onPrintMessage } = props;
+  const canPrint =
+    state.type === "delivery" &&
+    onPrintMessage !== undefined &&
+    session.hasPermission("labels.print");
 
   // Moves the focus to the first field of the requested line, once per request.
   useEffect(() => {
@@ -238,9 +283,112 @@ export function MovementLines(props: MovementLinesProps) {
     );
   };
 
+  /** Prints the whole line total at once (1-50, whole), or opens the dialog with the rounded-up total. */
+  const printTotal = async (line: EditorLine, total: number) => {
+    const article = line.article;
+    if (!article || !onPrintMessage) return;
+    const count = Math.ceil(total);
+    if (!Number.isInteger(total) || count > MAX_LABELS) {
+      setDialog({
+        articleId: article.id,
+        prefill: count,
+        ...(Number.isInteger(total)
+          ? { limitMessage: t("labels.dialog.error.limit") }
+          : { hint: t("labels.dialog.rounded", { total: formatQuantity(total), count }) }),
+      });
+      return;
+    }
+    // The quick print goes to the default printer of the last poll (ui-routes "Print actions (changed)").
+    const printer = availability.defaultPrinter;
+    if (!printer) return;
+    setPrintingLine(line.id);
+    const name = line.articleName;
+    const failed = (text: string): StatusMessage => ({
+      tone: "error",
+      text: t("labels.line.failed", { name, text }),
+    });
+    try {
+      const outcome = await print([{ articleId: article.id, count }], printer.id);
+      if (!outcome) return;
+      switch (outcome.status) {
+        case "sent":
+          onPrintMessage({ tone: "success", text: labelSuccessText(count, name) });
+          break;
+        case "failed":
+          onPrintMessage(failed(labelFailureText(outcome.reason)));
+          break;
+        case "unknown":
+          onPrintMessage(failed(labelUnknownText()));
+          break;
+        case "noEan":
+          onPrintMessage(failed(t("labels.line.noEan")));
+          break;
+        case "priceTooHigh":
+          onPrintMessage(failed(t("labels.priceTooHigh")));
+          break;
+        default:
+          onPrintMessage(failed(labelNetworkErrorText()));
+      }
+    } finally {
+      setPrintingLine(null);
+    }
+  };
+
+  /** The two print buttons of a delivery line. */
+  const printButtons = (line: EditorLine) => {
+    if (!canPrint) return null;
+    const name = line.articleName;
+    const total = lineTotal(line, state.locationIds);
+    const rounded = Math.ceil(total);
+    const noEan = !line.article?.mainEan;
+    const running = printingLine === line.id;
+    const { hint, defaultHint, defaultPrinter, defaultAvailable, anyAvailable } = availability;
+    const reason = noEan ? t("labels.line.noEan") : undefined;
+    const describedBy = noEan ? eanHintId(line) : undefined;
+    return (
+      <>
+        <RowActionButton
+          label={t("labels.line.printLabel", { name })}
+          tone="info"
+          icon={<PrinterIcon />}
+          disabled={noEan || running || !anyAvailable}
+          disabledReason={reason ?? hint ?? undefined}
+          describedBy={describedBy}
+          onClick={() =>
+            line.article && setDialog({ articleId: line.article.id, prefill: Math.max(1, rounded) })
+          }
+        />
+        <RowActionButton
+          label={
+            running
+              ? t("labels.line.printing")
+              : defaultPrinter
+                ? t("labels.quick.title", { count: rounded, printer: defaultPrinter.name, name })
+                : t("labels.line.printTotalLabel", { count: rounded, name })
+          }
+          tone="info"
+          icon={<PrinterStackIcon />}
+          disabled={noEan || running || total <= 0 || !defaultAvailable}
+          disabledReason={reason ?? hint ?? defaultHint ?? undefined}
+          describedBy={describedBy}
+          onClick={() => void printTotal(line, total)}
+        />
+      </>
+    );
+  };
+
+  /** The visible hint of a delivery line without a main EAN (ui-routes "No main EAN"); the print buttons describe themselves by it. */
+  const noEanHint = (line: EditorLine) =>
+    canPrint && !line.article?.mainEan ? (
+      <p id={eanHintId(line)} className={styles.noEanHint}>
+        {t("labels.line.noEan")}
+      </p>
+    ) : null;
+
   const removeButton = (line: EditorLine) => (
     <button
       type="button"
+      tabIndex={0}
       className={styles.remove}
       aria-label={t("stock.lines.remove", { name: line.articleName })}
       title={t("stock.lines.remove", { name: line.articleName })}
@@ -254,7 +402,7 @@ export function MovementLines(props: MovementLinesProps) {
     <>
       <span className={styles.name}>{line.articleName}</span>
       {line.article && !line.article.isActive && (
-        <span className={styles.badge}>{t("stock.badge.inactive")}</span>
+        <Badge className={styles.badgeGap}>{t("stock.badge.inactive")}</Badge>
       )}
     </>
   );
@@ -277,9 +425,25 @@ export function MovementLines(props: MovementLinesProps) {
   // The columns between the article and the actions, per type: the header and the table cells.
   const headers = columnHeaders(state, locationName);
 
+  const printDialog = dialog && onPrintMessage && (
+    <LabelPrintDialog
+      {...dialog}
+      restoring={restoredLine !== null && dialog.articleId === restoredLine.target}
+      onClose={() => setDialog(null)}
+      onPrinted={({ labelCount, articleName, printerName }) => {
+        setDialog(null);
+        onPrintMessage({
+          tone: "success",
+          text: labelSentToText(labelCount, articleName, printerName),
+        });
+      }}
+    />
+  );
+
   if (phone) {
     return (
       <div>
+        {printDialog}
         <ul className={styles.cards} aria-label={t("stock.lines.caption")}>
           {state.lines.map((line) => {
             const messageId = `${line.id}-messages`;
@@ -287,8 +451,14 @@ export function MovementLines(props: MovementLinesProps) {
             return (
               <li key={line.id} className={styles.card}>
                 <div className={styles.cardHead}>
-                  <div className={styles.cardTitle}>{articleName(line)}</div>
-                  {removeButton(line)}
+                  <div className={styles.cardTitle}>
+                    {articleName(line)}
+                    {noEanHint(line)}
+                  </div>
+                  <div className={styles.cardActions}>
+                    {printButtons(line)}
+                    {removeButton(line)}
+                  </div>
                 </div>
                 <div className={styles.cardCounts}>
                   {cardFields(state, line, locationName, stockText).map((item, index) => (
@@ -322,6 +492,7 @@ export function MovementLines(props: MovementLinesProps) {
 
   return (
     <div className={styles.wrap}>
+      {printDialog}
       <table className={styles.table}>
         <caption className={styles.hidden}>{t("stock.lines.caption")}</caption>
         <thead>
@@ -336,7 +507,7 @@ export function MovementLines(props: MovementLinesProps) {
                 {header.label}
               </th>
             ))}
-            <th scope="col" className={styles.actions}>
+            <th scope="col" className={canPrint ? styles.actionsPrint : styles.actions}>
               <span className={styles.hidden}>{t("stock.lines.column.actions")}</span>
             </th>
           </tr>
@@ -350,6 +521,7 @@ export function MovementLines(props: MovementLinesProps) {
               <tr key={line.id}>
                 <td className={styles.article}>
                   {articleName(line)}
+                  {noEanHint(line)}
                   {list}
                 </td>
                 {state.type === "delivery" &&
@@ -375,7 +547,12 @@ export function MovementLines(props: MovementLinesProps) {
                     <td>{field(line, "quantity", 1, describedBy)}</td>
                   </>
                 )}
-                <td className={styles.actions}>{removeButton(line)}</td>
+                <td className={canPrint ? styles.actionsPrint : styles.actions}>
+                  <div className={styles.rowActions}>
+                    {printButtons(line)}
+                    {removeButton(line)}
+                  </div>
+                </td>
               </tr>
             );
           })}
@@ -390,6 +567,11 @@ export function MovementLines(props: MovementLinesProps) {
       </table>
     </div>
   );
+}
+
+/** The id of the visible "no main EAN" hint of a line. */
+function eanHintId(line: EditorLine): string {
+  return `${line.id}-no-ean`;
 }
 
 /** The header cells between the article and the actions, per type. */

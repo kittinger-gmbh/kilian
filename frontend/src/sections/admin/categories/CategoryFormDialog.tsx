@@ -13,6 +13,7 @@ import styles from "../../../components/FormDialog.module.css";
 import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
+import { ViewState } from "../../../components/ViewState";
 
 /** What the form submits: the parent only when adding a subcategory. */
 export interface CategoryFormValues {
@@ -304,14 +305,12 @@ function EditCategory({
           {t("categories.form.editTitle")}
         </h2>
         {loadFailed ? (
-          <p role="alert" className={styles.error}>
-            {t("error.network.body")}
-          </p>
+          <ViewState kind="error" alert text={t("error.network.body")} />
         ) : (
-          <p>{t("loading")}</p>
+          <ViewState kind="loading" />
         )}
         <div className={styles.actions}>
-          <button type="button" onClick={onClose}>
+          <button type="button" tabIndex={0} onClick={onClose}>
             {t("common.cancel")}
           </button>
         </div>
@@ -633,10 +632,10 @@ function CategoryForm({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>
+        <button type="submit" tabIndex={0} className={styles.primary} disabled={saving}>
           {t(saving ? "categories.form.saving" : "categories.form.save")}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" tabIndex={0} onClick={onCancel}>
           {t("common.cancel")}
         </button>
       </div>

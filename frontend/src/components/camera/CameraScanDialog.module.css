@@ -1,0 +1,123 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.button {
+  composes: button secondary from "../Button.module.css";
+  min-width: var(--control-height);
+}
+
+/* On: filled accent, and it stays filled under the pointer. */
+.button[aria-pressed="true"],
+.button[aria-pressed="true"]:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+.status {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  /* The picture area is dark whatever the page theme: neutral overlay of the text colour. */
+  background: var(--color-text);
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frame {
+  position: absolute;
+  width: min(80%, 22rem);
+  aspect-ratio: 3 / 2;
+  border: 3px solid var(--color-on-brand);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 100vmax rgb(46 29 20 / 0.45);
+  pointer-events: none;
+}
+
+.frame[data-flash="pending"] {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.frame[data-flash="ok"] {
+  border-color: var(--color-success);
+  background: rgb(46 107 62 / 0.25);
+}
+
+.frame[data-flash="error"] {
+  border-color: var(--color-danger);
+  background: rgb(178 34 34 / 0.25);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-border);
+}
+
+.footer p {
+  margin: 0;
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.recognised {
+  min-height: 1.5em;
+  font-weight: var(--weight-semibold);
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: var(--weight-semibold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame {
+    transition: none;
+  }
+}

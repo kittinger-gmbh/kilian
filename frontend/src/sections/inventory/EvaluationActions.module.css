@@ -1,0 +1,27 @@
+/* Action row of the evaluation page: the admin actions of the run and the link to its correction. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.action {
+  composes: button secondary from "../../components/Button.module.css";
+}
+
+.action[data-tone="success"] {
+  --tone: var(--color-success);
+  --tone-bg: var(--color-success-bg);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.link {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

@@ -30,7 +30,13 @@ const user: CurrentUser = {
   permissions: allPermissions,
 };
 
-const proceedsAccount = { id: "acc-1", accountNumber: 4020, name: "Erlöse 20 %", isActive: true };
+const proceedsAccount = {
+  id: "acc-1",
+  accountNumber: 4020,
+  kind: "proceeds",
+  name: "Erlöse 20 %",
+  isActive: true,
+};
 const fetchMock = vi.fn();
 
 function makeCategories() {

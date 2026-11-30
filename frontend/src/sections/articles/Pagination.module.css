@@ -2,7 +2,7 @@
 .nav {
   display: flex;
   justify-content: center;
-  margin-block-start: 1rem;
+  margin-block-start: var(--space-4);
 }
 
 .list {
@@ -10,7 +10,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -23,32 +23,37 @@
   justify-content: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--color-brand);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-brand);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    color var(--duration-fast);
 }
 
 .step:hover:not(:disabled),
 .page:hover:not(:disabled) {
-  background: var(--color-brand-bg);
+  background: var(--color-row-alt);
 }
 
 .step:disabled {
-  border-color: currentColor;
-  color: var(--color-text-muted);
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.page[aria-current="page"] {
+/* The current page: filled accent; the weight and aria-current carry it without colour. */
+.page[aria-current="page"],
+.page[aria-current="page"]:hover:not(:disabled) {
+  border-color: var(--color-brand);
   background: var(--color-brand);
   color: var(--color-on-brand);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .step:focus-visible,

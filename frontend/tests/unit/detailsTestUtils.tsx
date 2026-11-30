@@ -21,6 +21,9 @@ export const admin: CurrentUser = {
     "categories.manage",
     "stockLocations.manage",
     "movementReasons.manage",
+    "printers.manage",
+    "cardTerminals.manage",
+    "cardTerminals.pin.view",
   ] as CurrentUser["permissions"],
 };
 

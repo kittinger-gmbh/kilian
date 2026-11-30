@@ -1,0 +1,147 @@
+.scanRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-8);
+}
+
+.scanField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+.scanInputRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Basis and width 0: the input never reports its built-in width as a minimum next to the camera button. */
+.scanInputRow input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+.scanField label {
+  font-weight: var(--weight-medium);
+}
+
+/* Element selectors cannot compose: the declarations of Field.module.css `.input`. */
+.scanField input {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.auto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: 1.75rem;
+}
+
+.autoLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  font-weight: var(--weight-semibold);
+}
+
+.autoLabel input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.pending {
+  margin: 0;
+  min-height: 1.5rem;
+  color: var(--color-text-muted);
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.entries h2 {
+  margin: 0;
+}
+
+.count {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.count:focus {
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.newBadge {
+  margin-left: var(--space-2);
+}
+
+.note {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.link {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (min-width: 768px) {
+  /* Fixed widths sum to 51.5rem (824 px): 9.5 EAN + 7.5 + 6.5 + 9.5 + 5.5 + 13 (Aktionen). */
+  th.ean {
+    width: 9.5rem;
+  }
+
+  th.vendor {
+    width: 7.5rem;
+  }
+
+  th.price {
+    width: 6.5rem;
+  }
+
+  th.valuation {
+    width: 9.5rem;
+  }
+
+  th.quantity {
+    width: 5.5rem;
+  }
+
+  /* Numeric headers stay on one line instead of breaking mid-word. */
+  th.price,
+  th.valuation,
+  th.quantity {
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,58 @@
+/* Deposit and withdrawal dialog (feature 010, guideline 3p): touch-sized amount field, suggestions and save button. */
+
+.amount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.amountValue {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.suggestion {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.suggestion:hover:not(:disabled) {
+  background: var(--color-row-alt);
+}
+
+.reason {
+  min-height: var(--control-height);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.save {
+  min-height: var(--control-height);
+  min-width: 8rem;
+}

@@ -10,6 +10,7 @@ import {
   createApiClient,
 } from "../../../api/client";
 import { useAuth } from "../../../auth/authContext";
+import type { components } from "../../../api/schema";
 import type { CategoryListItem } from "./buildTree";
 import type { AccountOption, CategorySubmitResult, EditableCategory } from "./CategoryFormDialog";
 
@@ -39,12 +40,8 @@ export interface CategoryCreateInput {
   parentId?: string;
 }
 
-interface AccountDto {
-  id: string;
-  accountNumber: number | string;
-  name: string;
-  isActive: boolean;
-}
+/** Asset accounts (2000 to 2999) are never offered for categories (filter by `kind`). */
+type AccountDto = components["schemas"]["AccountRef"];
 
 type CategoryDto = CategoryListItem & {
   parent?: { id: string; displayName: string; isActive: boolean } | null;
@@ -84,7 +81,7 @@ export function useCategories() {
   /** The active proceeds accounts by number; also keeps `hasActiveAccount` current. */
   const loadAccounts = useCallback(async (): Promise<AccountOption[]> => {
     const accounts = (await api.getJson<AccountDto[]>("/api/proceeds-accounts"))
-      .filter((a) => a.isActive)
+      .filter((a) => a.isActive && a.kind === "proceeds")
       .map((a) => ({ id: a.id, accountNumber: Number(a.accountNumber), name: a.name }))
       .sort((a, b) => a.accountNumber - b.accountNumber);
     if (active.current) {

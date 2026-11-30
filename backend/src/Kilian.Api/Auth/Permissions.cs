@@ -29,17 +29,45 @@ public static class Permissions
     public const string StockMovementsView = "stockMovements.view";
     public const string StockMovementsEdit = "stockMovements.edit";
 
+    public const string LabelsPrint = "labels.print";
+    public const string InventorySectionView = "sections.inventory.view";
+    public const string InventoryView = "inventory.view";
+    public const string InventoryCount = "inventory.count";
+    public const string InventoryManage = "inventory.manage";
+
+    public const string PosSectionView = "sections.pos.view";
+    public const string PosSell = "pos.sell";
+    public const string RegistersView = "registers.view";
+    public const string RegistersManage = "registers.manage";
+
+    public const string PrintersView = "printers.view";
+    public const string PrintersQueueClear = "printers.queue.clear";
+    public const string PrintersManage = "printers.manage";
+
+    public const string CardTerminalsView = "cardTerminals.view";
+    public const string CardTerminalsManage = "cardTerminals.manage";
+    public const string CardTerminalsPinView = "cardTerminals.pin.view";
+
     public static readonly IReadOnlyList<string> All =
     [
         StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, ArticlesDelete, AdminView, VendorsView, VendorsManage,
         TaxRatesView, TaxRatesManage, ProceedsAccountsView, ProceedsAccountsManage, CategoriesView, CategoriesManage,
         StockLocationsView, StockLocationsManage, MovementReasonsView, MovementReasonsManage, StockMovementsView, StockMovementsEdit,
+        LabelsPrint,
+        InventorySectionView, InventoryView, InventoryCount, InventoryManage,
+        PosSectionView, PosSell, RegistersView, RegistersManage,
+        PrintersView, PrintersQueueClear, PrintersManage,
+        CardTerminalsView, CardTerminalsManage, CardTerminalsPinView,
     ];
 
     public static readonly IReadOnlyList<string> UserGrants =
         [
             StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, VendorsView, TaxRatesView, ProceedsAccountsView, CategoriesView,
-            StockLocationsView, MovementReasonsView, StockMovementsView, StockMovementsEdit,
+            StockLocationsView, MovementReasonsView, StockMovementsView, StockMovementsEdit, LabelsPrint,
+            InventorySectionView, InventoryView, InventoryCount,
+            PosSectionView, PosSell, RegistersView,
+            PrintersView, PrintersQueueClear,
+            CardTerminalsView,
         ];
 
     /// <summary><c>has(user, p) = role == Admin || (role == User &amp;&amp; p ∈ UserGrants)</c>.</summary>

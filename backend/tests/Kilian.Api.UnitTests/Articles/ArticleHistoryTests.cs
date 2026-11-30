@@ -355,4 +355,87 @@ public sealed class ArticleHistoryTests
         Assert.False(changes[6].GetProperty("old").GetProperty("isCustom").GetBoolean());
         Assert.Equal("96385074", changes[7].GetProperty("old").GetProperty("ean").GetString());
     }
+
+    /// <summary>Marks the EAN as the main one, or none when null; the database sets the flag, so the test sets it directly.</summary>
+    private static Article WithMain(Article article, string? ean)
+    {
+        foreach (var entry in article.Eans)
+        {
+            entry.IsMain = entry.Ean == ean;
+        }
+
+        return article;
+    }
+
+    [Fact]
+    public void Changed_MainEanUnchanged_HasNoMainEanLine()
+    {
+        var before = WithMain(Create("4006381333931", "96385074"), "4006381333931");
+        var after = Copy(before);
+        after.Eans.Add(new ArticleEan { Ean = "5012345678900", ArticleId = after.Id });
+        WithMain(after, "4006381333931");
+
+        var changes = Wire(ArticleHistory.Changed(before, after));
+
+        Assert.DoesNotContain("mainEan", changes.Select(c => c.GetProperty("field").GetString()!));
+    }
+
+    [Fact]
+    public void Changed_SwitchOfTheMainEan_WritesOneMainEanLine_WithTheEanStrings()
+    {
+        var before = WithMain(Create("4006381333931", "96385074"), "4006381333931");
+        var after = WithMain(Copy(before), "96385074");
+
+        var change = Assert.Single(Wire(ArticleHistory.Changed(before, after)));
+
+        Assert.Equal("mainEan", change.GetProperty("field").GetString());
+        Assert.Equal("4006381333931", change.GetProperty("old").GetString());
+        Assert.Equal("96385074", change.GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public void Changed_FirstEanOnAnArticleWithoutEans_WritesTheEanLineThenOneMainEanLineWithOldNull()
+    {
+        var before = Create();
+        var after = Copy(before);
+        after.Eans.Add(new ArticleEan { Ean = "4006381333931", ArticleId = after.Id });
+        WithMain(after, "4006381333931");
+
+        var changes = Wire(ArticleHistory.Changed(before, after));
+
+        Assert.Equal(["ean", "mainEan"], changes.Select(c => c.GetProperty("field").GetString()!));
+        var line = changes[1];
+        Assert.Equal(JsonValueKind.Null, line.GetProperty("old").ValueKind);
+        Assert.Equal("4006381333931", line.GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public void Changed_RemovalOfTheMainEan_WritesOneMainEanLine_ToTheNewMain_AfterTheEanLine()
+    {
+        var before = WithMain(Create("4006381333931", "96385074"), "4006381333931");
+        var after = Copy(before);
+        after.Eans.RemoveAll(ean => ean.Ean == "4006381333931");
+        WithMain(after, "96385074");
+
+        var changes = Wire(ArticleHistory.Changed(before, after));
+
+        Assert.Equal(["ean", "mainEan"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal("4006381333931", changes[1].GetProperty("old").GetString());
+        Assert.Equal("96385074", changes[1].GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public void Changed_MainEanSetToNull_WritesOneMainEanLine_WithNewNull()
+    {
+        var before = WithMain(Create("4006381333931"), "4006381333931");
+        var after = Copy(before);
+        after.Eans.Clear();
+        WithMain(after, null);
+
+        var changes = Wire(ArticleHistory.Changed(before, after));
+
+        Assert.Equal(["ean", "mainEan"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal("4006381333931", changes[1].GetProperty("old").GetString());
+        Assert.Equal(JsonValueKind.Null, changes[1].GetProperty("new").ValueKind);
+    }
 }

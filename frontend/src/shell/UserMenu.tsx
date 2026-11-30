@@ -13,7 +13,7 @@ export function UserMenu({ displayName, onSignOut, variant = "inline" }: UserMen
   return (
     <div className={`${styles.menu} ${variant === "stacked" ? styles.stacked : ""}`}>
       <span className={styles.name}>{t("user.signedInAs", { name: displayName })}</span>
-      <button type="button" className={styles.signOut} onClick={onSignOut}>
+      <button type="button" tabIndex={0} className={styles.signOut} onClick={onSignOut}>
         {t("auth.signOut")}
       </button>
     </div>

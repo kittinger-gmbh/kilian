@@ -1,0 +1,141 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+}
+
+.page > * {
+  max-width: 100%;
+}
+
+.title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  color: var(--color-brand-hover);
+  text-decoration-thickness: 2px;
+}
+
+/* Term above value; the header of the record block, max width 48 rem (guideline 3a). */
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4) var(--space-8);
+  width: 100%;
+  max-width: 48rem;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.fields > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.fields dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Totals: the amount of the sale in 2.5 rem semibold (guideline 3p), the other figures as the record block. */
+.totals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--space-8);
+  width: 100%;
+  max-width: 48rem;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.totals dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals .sum dd {
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}
+
+.block {
+  width: 100%;
+}
+
+.block h2 {
+  margin: 0 0 var(--space-2);
+}
+
+.block table {
+  max-width: 72rem;
+}
+
+.discount {
+  color: var(--color-danger);
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .fields,
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The cancellation action of a sale: a danger button (guideline 3p, secondary action). */
+.cancelAction {
+  composes: button danger from "../../components/Button.module.css";
+}

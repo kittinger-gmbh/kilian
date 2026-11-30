@@ -6,7 +6,7 @@
 /* The strip scrolls sideways only when the tabs do not fit; otherwise no scrollbar shows. */
 .list {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   overflow-x: auto;
@@ -18,9 +18,16 @@
   flex: none;
 }
 
+/* Section icon before the label: decorative, sits on the text line. */
+.link svg {
+  display: inline-block;
+  margin-inline-end: 0.375rem;
+  vertical-align: -0.25em;
+}
+
 .link {
   display: block;
-  padding: 0.75rem 0.75rem 0.625rem;
+  padding: var(--space-3) var(--space-3) 0.625rem;
   border-bottom: 3px solid transparent;
   color: var(--color-text);
   text-decoration: none;
@@ -35,17 +42,17 @@
 .active {
   border-bottom-color: var(--color-brand);
   color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
-/* Desktop: first tab label lines up with the section content (main has 1rem padding). */
+/* Desktop: the tab strip is inset like the section content. */
 @media (min-width: 768px) {
   .nav {
-    padding-inline-start: 0.5rem;
+    padding-inline-start: var(--space-2);
   }
 
   .link {
-    padding-inline: 1rem;
+    padding-inline: var(--space-4);
   }
 }
 
@@ -57,11 +64,24 @@
 }
 
 .menu .link {
-  padding: 0.75rem 0.75rem;
+  padding: var(--space-3) var(--space-3);
   border-bottom: 0;
   border-left: 3px solid transparent;
 }
 
-.menu .active {
+.menu .link {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+/* The current entry: the tint, the accent text and the marker on the left; hover is the tint alone. */
+.menu .link:hover {
+  background: var(--color-brand-bg);
+  color: var(--color-text);
+}
+
+.menu .active,
+.menu .active:hover {
   border-left-color: var(--color-brand);
+  background: var(--color-brand-bg);
+  color: var(--color-brand);
 }

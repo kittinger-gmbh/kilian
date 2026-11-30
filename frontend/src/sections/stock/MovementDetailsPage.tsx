@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import { readPrintDialog } from "../labels/printDialogRestore";
 import {
   ConflictError,
   NetworkError,
@@ -12,16 +13,22 @@ import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import tableStyles from "../../components/ListTable.module.css";
 import detailsStyles from "../../components/DetailsPage.module.css";
+import { PrinterIcon } from "../../components/Icons";
 import { HistorySection, type Stamp } from "../../components/HistoryList";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
+import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { useSession } from "../../session/sessionContext";
+import { runName } from "../inventory/inventoryTexts";
 import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
-import { movementName } from "./movementName";
-import type { LocationRef, MovementRef, StockMovement, StockMovementLine } from "./types";
+import { movementRefName, type MovementNameSource } from "./movementName";
+import type { LocationRef, StockMovement, StockMovementLine } from "./types";
+import { labelBulkSentToText } from "../labels/labelTexts";
 import styles from "./MovementDetailsPage.module.css";
+import { Badge } from "../../components/Badge";
 
 const LIST = "/start/lagerbewegungen";
 
@@ -37,14 +44,28 @@ function stampText(stamp: Stamp): string {
 const namesOf = (locations: readonly LocationRef[] | null | undefined) =>
   locations && locations.length > 0 ? locations.map((location) => location.name).join(", ") : "—";
 
-/** The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time. */
+/**
+ * The title of a movement: "{Typ} vom {dd.MM.yyyy}, {HH:mm}" from its creation time; an inventory booking is titled
+ * "Korrektur vom {effectiveAt}" by its effective time (feature 007, `movementRefName`).
+ */
 export function movementTitle(movement: StockMovement): string {
-  return movementName(movement.type, movement.created.at);
+  // A sale is named by its booking time: it is created and finalized in one step at the register (feature 010).
+  const createdAt =
+    movement.type === "sale" && movement.finalized ? movement.finalized.at : movement.created.at;
+  return movementRefName({
+    type: movement.type,
+    createdAt,
+    effectiveAt: movement.effectiveAt,
+    inventoryRun: movement.inventoryRun,
+  });
 }
 
 /** The name of another movement (a revert link). */
-const refTitle = (ref: Pick<MovementRef, "type" | "createdAt">) =>
-  movementName(ref.type, ref.createdAt);
+const refTitle = (ref: MovementNameSource) => movementRefName(ref);
+
+/** The line total of a delivery: the sum of its counts over all locations. */
+const lineTotal = (line: StockMovementLine) =>
+  (line.counts ?? []).reduce((sum, count) => sum + Number(count.quantity), 0);
 
 /** One line of the read-only table: the article and the quantities the line's type shows. */
 function LineCells({ movement, line }: { movement: StockMovement; line: StockMovementLine }) {
@@ -53,7 +74,7 @@ function LineCells({ movement, line }: { movement: StockMovement; line: StockMov
     const counts = new Map(
       (line.counts ?? []).map((count) => [count.locationId, Number(count.quantity)]),
     );
-    const total = [...counts.values()].reduce((sum, quantity) => sum + quantity, 0);
+    const total = lineTotal(line);
     return (
       <>
         {article}
@@ -132,8 +153,33 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<StatusMessage | null>(null);
   const [conflict, setConflict] = useState<ClientMovementRef | null>(null);
+  // "Alle Etiketten drucken" left for the printer page is opened again on return (printDialogRestore.ts).
+  const { pathname } = useLocation();
+  const [restoringBulk] = useState(() => readPrintDialog("bulk", pathname) !== null);
+  const [printingAll, setPrintingAll] = useState(restoringBulk);
+  const printHintId = useId();
+  const printAvailability = usePrintAvailability();
   const dismiss = useCallback(() => setMessage(null), []);
-  const canRevert = hasPermission("stockMovements.edit") && !movement.revertedBy;
+  // A sale is reversed at the register (a Storno there), never as a stock movement (feature 010).
+  const canRevert =
+    hasPermission("stockMovements.edit") && !movement.revertedBy && movement.type !== "sale";
+  // FR-021a: a finalized delivery (also after revert) offers the bulk print; transfers and corrections never do.
+  const canPrintAll =
+    movement.type === "delivery" &&
+    movement.status === "finalized" &&
+    hasPermission("labels.print");
+  const printLines = movement.lines.map((line) => ({
+    id: line.id,
+    articleId: line.article?.id ?? "",
+    articleName: line.articleName,
+    quantity: lineTotal(line),
+    mainEan: line.article?.mainEan ?? null,
+  }));
+  const anyEan = printLines.some((line) => line.mainEan !== null);
+  // ui-routes "Print actions (changed)": no EAN or no printer that can print says why.
+  const printHint = !anyEan ? t("labels.bulk.noEan") : printAvailability.hint;
+  // The evaluation of an inventory is for Admins (inventory.manage); other users read the name only.
+  const canEvaluate = hasPermission("inventory.manage");
 
   useEffect(() => {
     document.title = `${movementTitle(movement)} – KILIAN`;
@@ -181,17 +227,40 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
       <div className={detailsStyles.titleRow}>
         <h1 id={headingId} className={detailsStyles.title}>
           <span>{movementTitle(movement)}</span>{" "}
-          <span className={detailsStyles.badge}>
-            {t(
-              movement.revertedBy?.status === "finalized"
-                ? "stock.status.reverted"
-                : "stock.status.finalized",
-            )}
-          </span>
+          {movement.revertedBy?.status === "finalized" ? (
+            <Badge tone="danger">{t("stock.status.reverted")}</Badge>
+          ) : (
+            <Badge tone="success">{t("stock.status.finalized")}</Badge>
+          )}
         </h1>
         <div className={detailsStyles.actions}>
+          {canPrintAll && (
+            <div className={styles.printAll}>
+              <button
+                type="button"
+                tabIndex={0}
+                className={styles.outline}
+                disabled={!anyEan || !printAvailability.anyAvailable}
+                aria-describedby={printHint ? printHintId : undefined}
+                onClick={() => setPrintingAll(true)}
+              >
+                <PrinterIcon size={20} />
+                {t("labels.bulk.action")}
+              </button>
+              {printHint && (
+                <p id={printHintId} className={styles.hint}>
+                  {printHint}
+                </p>
+              )}
+            </div>
+          )}
           {canRevert && (
-            <button type="button" className={styles.storno} onClick={() => setConfirming(true)}>
+            <button
+              type="button"
+              tabIndex={0}
+              className={styles.storno}
+              onClick={() => setConfirming(true)}
+            >
               {t("stock.details.storno")}
             </button>
           )}
@@ -272,6 +341,39 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
         )}
       </dl>
 
+      {movement.inventoryRun && (
+        <p>
+          {canEvaluate ? (
+            <Link
+              to={`/inventur/${encodeURIComponent(movement.inventoryRun.id)}/auswertung`}
+              className={styles.link}
+            >
+              {t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })}
+            </Link>
+          ) : (
+            t("stock.details.fromInventory", { name: runName(movement.inventoryRun) })
+          )}
+        </p>
+      )}
+
+      {movement.registerTransaction && (
+        <p>
+          <Link
+            to={`/kassa/${encodeURIComponent(movement.registerTransaction.registerId)}/buchungen/${encodeURIComponent(movement.registerTransaction.transactionId)}`}
+            className={styles.link}
+          >
+            {movement.registerTransaction.kind === "cancellation"
+              ? t("stock.details.fromCancellation", {
+                  number: movement.registerTransaction.number,
+                })
+              : t("stock.details.fromSale", {
+                  number: movement.registerTransaction.number,
+                  register: movement.registerTransaction.registerName,
+                })}
+          </Link>
+        </p>
+      )}
+
       <section className={styles.lines} aria-label={t("stock.lines.caption")}>
         <div className={styles.tableWrap}>
           <table className={tableStyles.table}>
@@ -330,6 +432,20 @@ export function MovementDetailsPage({ movement }: { movement: StockMovement }) {
         onCancel={() => setConfirming(false)}
         onConfirm={revert}
       />
+      {printingAll && (
+        <BulkLabelPrintDialog
+          restoring={restoringBulk}
+          lines={printLines}
+          onClose={() => setPrintingAll(false)}
+          onPrinted={({ labelCount, articleCount, printerName }) => {
+            setPrintingAll(false);
+            setMessage({
+              tone: "success",
+              text: labelBulkSentToText(labelCount, articleCount, printerName),
+            });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismiss} />
     </section>
   );

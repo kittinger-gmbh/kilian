@@ -1,13 +1,19 @@
+import { PackageIcon } from "../../components/Icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { readAnyPrintDialog } from "../labels/printDialogRestore";
 import { useResourceApi } from "../../api/useResourceApi";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ListToolbar } from "../../components/ListToolbar";
 import listStyles from "../../components/ListPage.module.css";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import tableStyles from "../../components/ListTable.module.css";
+import { useSortAnnouncement } from "../../components/useSortAnnouncement";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { useIsPhone } from "../../shell/useIsPhone";
+import { LabelPrintDialog } from "../labels/LabelPrintDialog";
+import { labelSentToText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
 import { formatQuantity } from "../stock/formatQuantity";
 import { handedOver } from "./handedOver";
@@ -18,6 +24,7 @@ import {
   useReferenceLists,
 } from "./ArticleFilters";
 import { ArticleTable } from "./ArticleTable";
+import type { ArticleSortKey } from "./articleQuery";
 import {
   articleConfirmTexts,
   articleDoneText,
@@ -28,6 +35,7 @@ import { Pagination } from "./Pagination";
 import { useArticleList } from "./useArticleList";
 import type { Article } from "./types";
 import styles from "./ArticleListPage.module.css";
+import { ViewState } from "../../components/ViewState";
 
 const NEW_ARTICLE = "/artikelverwaltung/artikel/neu";
 
@@ -69,6 +77,8 @@ export function ArticleListPage() {
   }, [location, navigate]);
 
   const { data, loading, error, criteria } = list;
+  const sortColumn = useCallback((key: ArticleSortKey) => t(`articles.column.${key}`), []);
+  const sortMessage = useSortAnnouncement(criteria.sort, sortColumn, loading);
   useEffect(() => {
     if (focusCount.current && !loading && data) {
       focusCount.current = false;
@@ -79,6 +89,10 @@ export function ArticleListPage() {
 
   const canEdit = hasPermission("articles.edit");
   const canDelete = hasPermission("articles.delete");
+  const canPrint = hasPermission("labels.print");
+  // The quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
+  const [restoredPrintId] = useState(() => readAnyPrintDialog("article")?.target ?? null);
+  const [printingId, setPrintingId] = useState<string | null>(restoredPrintId);
 
   /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
   const confirmPending = async (): Promise<boolean> => {
@@ -93,7 +107,8 @@ export function ArticleListPage() {
       result.kind !== "conflict" &&
       result.kind !== "gone" &&
       result.kind !== "hasStock" &&
-      result.kind !== "hasStockMovements"
+      result.kind !== "hasStockMovements" &&
+      result.kind !== "hasInventoryEntries"
     ) {
       return true;
     }
@@ -116,6 +131,14 @@ export function ArticleListPage() {
           { name: article.name, count: result.count },
         ),
       });
+    } else if (result.kind === "hasInventoryEntries") {
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
+          { name: article.name, count: result.count },
+        ),
+      });
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("articles.conflict") });
     } else {
@@ -133,7 +156,7 @@ export function ArticleListPage() {
   const noMatchesText = noMatches && (criteria.inactive || list.onlyInactiveMatch === false);
 
   const resetButton = (
-    <button type="button" className={styles.reset} onClick={list.reset}>
+    <button type="button" tabIndex={0} className={styles.reset} onClick={list.reset}>
       {t("articles.filter.reset")}
     </button>
   );
@@ -153,6 +176,8 @@ export function ArticleListPage() {
         searchPlaceholder={t("articles.list.search.placeholder")}
         search={list.drafts.q}
         onSearchChange={(value) => list.setDraft("q", value)}
+        // A camera code is typed into the search, like the digits themselves.
+        onCode={(digits) => list.setDraft("q", digits)}
         showInactive={criteria.inactive === true}
         onShowInactiveChange={(value) => list.apply({ inactive: value || undefined })}
         addLabel={canEdit ? t("articles.add") : undefined}
@@ -165,6 +190,7 @@ export function ArticleListPage() {
               vendors={lists.vendors}
               categories={lists.categories}
               onDraftChange={list.setDraft}
+              onPriceClose={list.normalizePrice}
               onApply={list.apply}
               filterCount={list.filterCount}
               extra={showReset ? resetButton : undefined}
@@ -177,6 +203,7 @@ export function ArticleListPage() {
               vendors={lists.vendors}
               categories={lists.categories}
               onDraftChange={list.setDraft}
+              onPriceClose={list.normalizePrice}
               onApply={list.apply}
             />
           ) : undefined
@@ -184,31 +211,35 @@ export function ArticleListPage() {
         extraButtons={!phone && showReset ? resetButton : undefined}
       />
       {error ? (
-        <div className={listStyles.error}>
-          <p>
-            {error.network
+        <ViewState
+          kind="error"
+          text={
+            error.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={list.retry}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: error.traceId ?? "-" })
+          }
+          onRetry={list.retry}
+        />
       ) : !ready ? (
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       ) : noArticles ? (
-        <>
-          <p>{t("articles.empty")}</p>
-          {canEdit && (
-            <p>
+        <ViewState
+          kind="empty"
+          icon={PackageIcon}
+          text={t("articles.empty")}
+          action={
+            canEdit ? (
               <Link to={NEW_ARTICLE} className={styles.link}>
                 {t("articles.empty.add")}
               </Link>
-            </p>
-          )}
-        </>
+            ) : undefined
+          }
+        />
       ) : (
         <>
+          <p role="status" className={tableStyles.visuallyHidden}>
+            {sortMessage}
+          </p>
           <p ref={countRef} role="status" tabIndex={-1} className={styles.count}>
             {countText(data.matchCount, data.totalCount, data.page, data.pageCount)}
           </p>
@@ -216,7 +247,9 @@ export function ArticleListPage() {
             articles={data.items}
             mode="list"
             withDelete={canDelete}
+            withPrint={canPrint}
             busy={loading}
+            sort={criteria.sort}
             filterRow={
               phone ? undefined : (
                 <ArticleFilterRow
@@ -225,16 +258,24 @@ export function ArticleListPage() {
                   vendors={lists.vendors}
                   categories={lists.categories}
                   onDraftChange={list.setDraft}
+                  onPriceClose={list.normalizePrice}
                   onApply={list.apply}
                 />
               )
             }
             renderActions={
-              canEdit
+              canEdit || canPrint
                 ? (article) => (
                     <ArticleActionButtons
                       article={article}
                       canDelete={canDelete}
+                      canEdit={canEdit}
+                      // The list rows do not carry the EAN: the dialog reads the article and says when it has none.
+                      print={
+                        canPrint
+                          ? { hasMainEan: true, onPrint: () => setPrintingId(article.id) }
+                          : undefined
+                      }
                       onAction={(kind) => setPending({ kind, article })}
                     />
                   )
@@ -246,6 +287,7 @@ export function ArticleListPage() {
               <p>{t("articles.onlyInactive")}</p>
               <button
                 type="button"
+                tabIndex={0}
                 className={styles.reset}
                 onClick={() => list.apply({ inactive: true })}
               >
@@ -269,6 +311,21 @@ export function ArticleListPage() {
         onCancel={() => setPending(null)}
         onConfirm={confirmPending}
       />
+      {printingId !== null && (
+        <LabelPrintDialog
+          articleId={printingId}
+          prefill={1}
+          restoring={printingId === restoredPrintId}
+          onClose={() => setPrintingId(null)}
+          onPrinted={({ labelCount, articleName, printerName }) => {
+            setPrintingId(null);
+            setMessage({
+              tone: "success",
+              text: labelSentToText(labelCount, articleName, printerName),
+            });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

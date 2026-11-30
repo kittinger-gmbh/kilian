@@ -10,8 +10,19 @@ import { setReleaseVersion } from "./config/releaseVersion";
 import { t } from "./i18n/de";
 import { ErrorFallback } from "./pages/ErrorFallback";
 import { ErrorBoundary } from "./shell/ErrorBoundary";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/fraunces/wght.css";
+import interLatinUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import "./styles/tokens.css";
 import "./styles/global.css";
+
+const fontPreload = document.createElement("link");
+fontPreload.rel = "preload";
+fontPreload.as = "font";
+fontPreload.type = "font/woff2";
+fontPreload.crossOrigin = "anonymous";
+fontPreload.href = interLatinUrl;
+document.head.appendChild(fontPreload);
 
 const root = createRoot(document.getElementById("root")!);
 

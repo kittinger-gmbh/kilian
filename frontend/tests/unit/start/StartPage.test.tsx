@@ -49,6 +49,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("Kassa tile (T010)", () => {
+  const cashier: CurrentUser = {
+    ...admin,
+    role: "User",
+    permissions: ["sections.start.view", "sections.pos.view"] as CurrentUser["permissions"],
+  };
+
+  it("shows the Kassa tile with its line, linking to the selection page", async () => {
+    renderAt("/start", cashier);
+
+    const tile = await page().findByRole("link", { name: /Kassa/ });
+    expect(tile.getAttribute("href")).toBe("/kassa");
+    expect(text(tile)).toContain("Verkaufen und Kassa abschließen");
+  });
+
+  it("hides the Kassa tile without sections.pos.view", async () => {
+    renderAt("/start", {
+      ...cashier,
+      permissions: ["sections.start.view"] as CurrentUser["permissions"],
+    });
+
+    expect(await page().findByRole("heading", { level: 1, name: /Willkommen/ })).toBeTruthy();
+    expect(page().queryByRole("link", { name: /Kassa/ })).toBeNull();
+  });
+});
+
 describe("Start page tiles (US7)", () => {
   it("shows the welcome line and the four tiles with their lines", async () => {
     serve();

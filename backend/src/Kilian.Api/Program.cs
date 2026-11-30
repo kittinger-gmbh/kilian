@@ -1,13 +1,20 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
+using Kilian.Api.Inventory;
+using Kilian.Api.Labels;
 using Kilian.Api.MovementReasons;
+using Kilian.Api.Pos;
+using Kilian.Api.Printers;
 using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.Registers;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
+using Kilian.Api.SumUp;
 using Kilian.Api.TaxRates;
 using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
@@ -21,11 +28,20 @@ builder.AddKilianTelemetry();
 builder.Services.AddKilianAuth();
 builder.Services.AddKilianHealth();
 builder.Services.AddKilianData();
+builder.Services.AddOptions<ShopOptions>().BindConfiguration(ShopOptions.SectionName);
+builder.Services.AddSingleton<ShopClock>();
 builder.Services.AddKilianOpenApi();
 builder.Services.AddClientErrorReporting();
 var testAuthEnabled = TestAuthExtensions.AddTestAuth(builder.Services, builder.Configuration, builder.Environment.EnvironmentName);
+builder.Services.AddLabelPrintingOptions(testAuthEnabled);
+builder.Services.AddLabelPrinting();
+builder.Services.AddPrinters(testAuthEnabled);
+builder.Services.AddCardPayments(testAuthEnabled);
 
 var app = builder.Build();
+
+// Fail fast: an unknown Shop:TimeZone stops the application at start.
+_ = app.Services.GetRequiredService<ShopClock>();
 
 // Fail fast: if migration throws, the process exits and the previous revision keeps serving.
 await app.Services.MigrateKilianDataAsync();
@@ -54,8 +70,16 @@ app.MapProceedsAccounts();
 app.MapCategories();
 app.MapArticles();
 app.MapStockLocations();
+app.MapRegisters();
+app.MapPos();
 app.MapMovementReasons();
 app.MapStockMovements();
+app.MapLabelPrinting();
+app.MapPrinters();
+app.MapCardTerminals();
+app.MapPrinterConnector();
+app.MapInventoryRuns();
+app.MapInventoryEntries();
 app.MapClientErrors();
 if (testAuthEnabled)
 {

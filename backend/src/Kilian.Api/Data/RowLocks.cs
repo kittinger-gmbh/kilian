@@ -1,3 +1,5 @@
+using Kilian.Api.Pos;
+using Kilian.Api.Registers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Data;
@@ -8,6 +10,10 @@ namespace Kilian.Api.Data;
 /// <para>
 /// <b>Lock order</b> (always acquire in this order, to rule out deadlocks): tax rate, then proceeds account, then
 /// parent category, then subcategory.
+/// </para>
+/// <para>
+/// <b>Lock order of the point of sale</b> (feature 010, research R6): register, then register state, then articles (by id, see
+/// <see cref="LockIdsAsync{TEntity}"/>), then locations. Taxes and accounts are not locked by sales.
 /// </para>
 /// Because the context uses a retrying execution strategy, a user transaction must run inside
 /// <c>db.Database.CreateExecutionStrategy().ExecuteAsync(...)</c>.
@@ -73,5 +79,46 @@ public static class RowLocks
             .SqlQueryRaw<Guid>($"SELECT [{key}] AS [Value] FROM {qualified} WITH (UPDLOCK, ROWLOCK) WHERE [{key}] IN ({placeholders}) ORDER BY [{key}]", ids.Cast<object>().ToArray())
             .ToListAsync(cancellationToken);
 #pragma warning restore EF1002
+    }
+
+    /// <summary>
+    /// Locks the register row <c>WITH (UPDLOCK, ROWLOCK)</c> (first in the point-of-sale lock order) and returns it, or <c>null</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active on <paramref name="db"/>.</exception>
+    public static Task<Register?> LockRegisterAsync(this KilianDbContext db, Guid registerId, CancellationToken cancellationToken) =>
+        db.LockAsync<Register>(registerId, cancellationToken);
+
+    /// <summary>
+    /// Locks the cash state of a register <c>WITH (UPDLOCK, ROWLOCK)</c> (after the register row, before the articles) and returns it, or
+    /// <c>null</c>. The state is keyed by <c>RegisterId</c>; every sale, deposit, withdrawal, closing and reopening serialises on this row.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active on <paramref name="db"/>.</exception>
+    public static Task<RegisterState?> LockStateAsync(this KilianDbContext db, Guid registerId, CancellationToken cancellationToken) =>
+        db.LockAsync<RegisterState>(registerId, cancellationToken);
+
+    /// <summary>
+    /// Takes the application lock <c>printers</c> (<c>sp_getapplock</c>, exclusive, transaction owner) that serialises every printer write, including
+    /// the Microsoft Graph call inside the transaction (feature 011, research R3). Released when the transaction ends; waits for
+    /// <paramref name="timeout"/> (default 30 s).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active, or the lock was not granted in time.</exception>
+    public static async Task LockPrintersAsync(this KilianDbContext db, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("The printers lock needs an active transaction; begin one before locking.");
+        }
+
+        var milliseconds = (int)(timeout ?? TimeSpan.FromSeconds(30)).TotalMilliseconds;
+        var result = new Microsoft.Data.SqlClient.SqlParameter("@result", System.Data.SqlDbType.Int) { Direction = System.Data.ParameterDirection.Output };
+        await db.Database.ExecuteSqlRawAsync(
+            "EXEC @result = sp_getapplock @Resource = 'printers', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = @timeout",
+            [result, new Microsoft.Data.SqlClient.SqlParameter("@timeout", milliseconds)],
+            cancellationToken);
+
+        if (result.Value is not int code || code < 0)
+        {
+            throw new InvalidOperationException("The printers lock could not be taken (sp_getapplock returned " + result.Value + ").");
+        }
     }
 }

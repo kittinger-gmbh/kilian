@@ -1,20 +1,10 @@
-/* Quick filters of the article list: the price pair (stacked) in its column, the phone disclosure. */
-.pair {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.pair > * {
-  min-width: 0;
-}
-
+/* Quick filters of the article list: the toolbar row of the error state and the phone disclosure. */
 /* The toolbar row of the desktop error state: the controls wrap instead of widening the page. */
 .toolbarFilters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .disclosure {
@@ -22,29 +12,17 @@
   flex: 1 1 100%;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
-/* Outline button in the rust accent, 44 px high. */
 .toggle {
-  min-height: 2.75rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--color-brand);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--color-brand);
-  font: inherit;
-  cursor: pointer;
-}
-
-.toggle:hover {
-  background: var(--color-brand-bg);
+  composes: button secondary from "../../components/Button.module.css";
 }
 
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
   width: 100%;
 }
 

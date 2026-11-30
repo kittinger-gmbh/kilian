@@ -114,13 +114,14 @@ export function CreateArticlePrompt({
                 key={action.label}
                 ref={index === 0 ? firstRef : undefined}
                 type="button"
+                tabIndex={0}
                 className={action.className}
                 onClick={action.onClick}
               >
                 {action.label}
               </button>
             ))}
-            <button type="button" onClick={onCancel}>
+            <button type="button" tabIndex={0} className={styles.cancel} onClick={onCancel}>
               {t("common.cancel")}
             </button>
           </div>

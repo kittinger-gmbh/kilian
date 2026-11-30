@@ -2,8 +2,11 @@ import type { ReactNode } from "react";
 import {
   BookIcon,
   BookmarkIcon,
+  CashRegisterIcon,
+  CreditCardIcon,
   MapPinIcon,
   PercentIcon,
+  PrinterIcon,
   TagIcon,
   TruckIcon,
 } from "../../components/Icons";
@@ -18,6 +21,8 @@ interface TileConfig {
   icon: ReactNode;
   /** List endpoint whose active items are counted. */
   api: string;
+  /** Every item counts (items without `isActive`), with its own count text. */
+  countAll?: { textKey: MessageKey };
 }
 
 /** Icon and count of the admin sidebar links, by link path; the links themselves come from `sections`. */
@@ -30,9 +35,17 @@ const tiles: Record<string, TileConfig> = {
     icon: <PercentIcon size={32} />,
     api: "/api/tax-rates",
   },
-  "/admin/erloeskonten": {
+  "/admin/konten": {
     icon: <BookIcon size={32} />,
     api: "/api/proceeds-accounts",
+  },
+  "/admin/kassen": {
+    icon: <CashRegisterIcon size={32} />,
+    api: "/api/registers",
+  },
+  "/admin/kartenterminals": {
+    icon: <CreditCardIcon size={32} />,
+    api: "/api/card-terminals",
   },
   "/admin/kategorien": {
     icon: <TagIcon size={32} />,
@@ -46,18 +59,22 @@ const tiles: Record<string, TileConfig> = {
     icon: <BookmarkIcon size={32} />,
     api: "/api/movement-reasons",
   },
+  "/admin/drucker": {
+    icon: <PrinterIcon size={32} />,
+    api: "/api/printers",
+    countAll: { textKey: "printers.tile.count" },
+  },
 };
 
 function Tile({ path, label, config }: { path: string; label: MessageKey; config: TileConfig }) {
-  const count = useActiveCount(config.api);
-  return (
-    <IndexTile
-      to={path}
-      icon={config.icon}
-      title={t(label)}
-      countText={count === null ? null : t("adminTiles.count", { count })}
-    />
-  );
+  const count = useActiveCount(config.api, config.countAll !== undefined);
+  const countText =
+    count === null
+      ? null
+      : config.countAll
+        ? t(config.countAll.textKey, { count })
+        : t("adminTiles.count", { count });
+  return <IndexTile to={path} icon={config.icon} title={t(label)} countText={countText} />;
 }
 
 /** Index of the admin section: one tile per maintenance page the user may open. */

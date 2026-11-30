@@ -30,6 +30,7 @@ const user: CurrentUser = {
 interface Acc {
   id: string;
   accountNumber: number;
+  kind: "asset" | "proceeds";
   name: string;
   isActive: boolean;
 }
@@ -57,7 +58,13 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
     headers: { "Content-Type": "application/json", ...headers },
   });
 
-const okAccount: Acc = { id: "a20", accountNumber: 4020, name: "Erlöse 20 %", isActive: true };
+const okAccount: Acc = {
+  id: "a20",
+  accountNumber: 4020,
+  kind: "proceeds",
+  name: "Erlöse 20 %",
+  isActive: true,
+};
 
 function cat(
   id: string,
@@ -300,7 +307,7 @@ describe("CategoriesPage status (US4)", () => {
         `${t("categories.reactivationBlocked.before")}4010 – Alt${t("categories.reactivationBlocked.after")}`,
       ),
     );
-    expect(within(alert).getByRole("link").getAttribute("href")).toBe("/admin/erloeskonten/a10");
+    expect(within(alert).getByRole("link").getAttribute("href")).toBe("/admin/konten/a10");
   });
 
   it("shows the conflict warning and refreshes the list on 412", async () => {

@@ -1,3 +1,4 @@
+import { freeAccountNumber } from "./support/accounts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
@@ -19,9 +20,14 @@ async function signInAs(page: Page, persona: string, path: string) {
 
 async function expectNoAxeViolations(page: Page) {
   // Wait for running animations (the status bar fades in) so axe never measures a half-transparent colour.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // A transition that is reversed or cancelled (a hover that ends under the opening dialog) rejects `finished`; only the settling matters.
+  await page.evaluate(async () => {
+    while (document.getAnimations().length > 0) {
+      await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+    }
+  });
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations).toEqual([]);
 }
@@ -104,7 +110,7 @@ async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = 4000 + Math.floor(Math.random() * 1000);
+    accountNumber = await freeAccountNumber(request, headers);
     accountName = `E2E Erlöse Artikel ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,
@@ -246,7 +252,7 @@ test.describe("Articles US2: EANs of an article", () => {
       // The details page shows the EANs as printed; the custom one carries its badge.
       const id = await articleIdOf(request, seeded.vendorId, "Stumpenkerze rot");
       await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
-      await expect(page.getByText(printed(ownEan), { exact: true })).toBeVisible();
+      await expect(page.getByRole("listitem").filter({ hasText: printed(ownEan) })).toBeVisible();
       const customEan = page.getByRole("listitem").filter({ hasText: /^2 100000 \d{6}/ });
       await expect(customEan).toBeVisible();
       await expect(customEan.getByText(t("articles.ean.custom"), { exact: true })).toBeVisible();

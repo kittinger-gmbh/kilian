@@ -68,4 +68,10 @@ All tests must pass locally first, including the Playwright e2e tests: frontend 
 
 ## Design
 
-UI work (colours, tables, dialogs, feedback, German texts, accessibility) MUST follow `.specify/memory/design-guidelines.md`; the vendor page is the reference implementation.
+UI work (colours, typography, tables, dialogs, feedback, German texts, accessibility) MUST follow the design system, in this order of precedence:
+
+1. `.specify/memory/design-system/kittinger.md`: the company layer (brand, tokens, components, language, accessibility).
+2. `.specify/memory/design-system/kilian.md`: the product layer (shell, colour mapping, page patterns, glossary, named exceptions, open gaps).
+3. `.specify/memory/design-guidelines.md`: the pattern reference with the implemented detail of every page and component.
+
+The vendor page is the reference implementation.

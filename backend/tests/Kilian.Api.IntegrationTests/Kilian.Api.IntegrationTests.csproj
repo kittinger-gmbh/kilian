@@ -9,11 +9,15 @@
     <PackageReference Include="YamlDotNet" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Kilian.Api/Kilian.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Kilian.Api.UnitTests\Support\TestCertificates.cs" Link="Support\TestCertificates.cs" />
   </ItemGroup>
 </Project>

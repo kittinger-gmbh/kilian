@@ -1,7 +1,7 @@
 .label,
 .full {
   color: var(--color-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 .label {
@@ -9,6 +9,6 @@
 }
 
 .full {
-  margin-top: 1rem;
+  margin-top: var(--space-4);
   overflow-wrap: anywhere;
 }

@@ -126,6 +126,7 @@ describe("Article details page (US1)", () => {
       t("common.status"),
       t("articles.form.buyingPrice"),
       t("articles.form.sellingPrice"),
+      t("articles.form.valuation"),
       t("common.details.created"),
       t("common.details.lastChanged"),
     ]);
@@ -136,6 +137,7 @@ describe("Article details page (US1)", () => {
       t("common.status.active"),
       "3,98 €",
       "10,00 €",
+      t("articles.details.noValuation"),
       "01.03.2026, 09:00 von Erika Muster",
       "04.03.2026, 14:05 von Max Beispiel",
     ]);
@@ -163,7 +165,11 @@ describe("Article details page (US1)", () => {
       within(groupOf(t("articles.details.group.prices")))
         .getAllByRole("term")
         .map(text),
-    ).toEqual([t("articles.form.buyingPrice"), t("articles.form.sellingPrice")]);
+    ).toEqual([
+      t("articles.form.buyingPrice"),
+      t("articles.form.sellingPrice"),
+      t("articles.form.valuation"),
+    ]);
     expect(
       within(groupOf(t("articles.ean.label")))
         .getAllByRole("listitem")

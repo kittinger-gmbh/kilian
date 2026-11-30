@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 1rem;
+  gap: var(--space-4);
   /* Room for the sticky action bar and the status bar above it. */
   padding-bottom: 6rem;
 }
@@ -14,7 +14,7 @@
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .error {
@@ -27,7 +27,7 @@
   display: grid;
   /* minmax(0, …): a select as wide as its longest option must not widen the page. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 @media (min-width: 768px) {
@@ -38,31 +38,31 @@
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  composes: field from "../../components/Field.module.css";
   min-width: 0;
+  margin-bottom: 0;
 }
 
 .field label,
 .fieldset legend {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 
+/* Element selectors cannot compose: the declarations of Field.module.css `.input`. */
 .field select {
   width: 100%;
   max-width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
-  background: transparent;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
 }
 
 .field select:disabled {
-  opacity: 0.7;
+  opacity: 0.5;
 }
 
 .field select[aria-invalid="true"] {
@@ -78,23 +78,23 @@
 
 .fieldset legend {
   padding: 0;
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-1);
 }
 
 .checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }
 
 .check {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   min-height: 2.75rem;
-  padding: 0 0.75rem;
+  padding: 0 var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
@@ -110,37 +110,36 @@
 }
 
 .hint {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
+  composes: hint from "../../components/Field.module.css";
 }
 
 .field .error,
 .fieldset .error {
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 
 /* Sticky bottom bar: autosave status left, actions right; full width on phones. */
 .actionBar {
   position: sticky;
   bottom: 0;
-  z-index: 10;
+  z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin: 0 -1rem;
-  padding: 0.75rem 1rem;
-  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  gap: var(--space-3);
+  margin-inline: calc(-1 * var(--page-padding, var(--space-4)));
+  padding: var(--space-3) var(--page-padding, var(--space-4));
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--color-border);
   background: var(--color-bg);
+  box-shadow: var(--shadow-1);
 }
 
 .autosave {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
   min-height: 2.75rem;
   color: var(--color-text-muted);
 }
@@ -150,8 +149,8 @@
 }
 
 .retry {
-  min-height: 2.75rem;
-  padding: 0 0.5rem;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
   border: 0;
   background: transparent;
   color: var(--color-danger);
@@ -162,42 +161,22 @@
 
 .actions {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.actions button {
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  border-radius: 0.25rem;
-  font: inherit;
-  cursor: pointer;
+/* Print is secondary, discard danger, finalize primary (Button.module.css); the disabled finalize
+   button is greyed out and the hint below says what is missing (section 3h). */
+.printAll {
+  composes: button secondary from "../../components/Button.module.css";
 }
 
 .discard {
-  border: 1px solid var(--color-danger);
-  background: transparent;
-  color: var(--color-danger);
-}
-
-.discard:hover {
-  background: var(--color-danger-bg);
+  composes: button danger from "../../components/Button.module.css";
 }
 
 .finalize {
-  border: 1px solid var(--color-success);
-  background: var(--color-success);
-  color: var(--color-on-brand);
-}
-
-.finalize:hover:not(:disabled) {
-  border-color: var(--color-success-hover);
-  background: var(--color-success-hover);
-}
-
-/* Disabled while the draft is incomplete or invalid (section 3h): greyed out, the hint below says what is missing. */
-.finalize:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  composes: button primary from "../../components/Button.module.css";
 }
 
 /* The buttons and the hint under them: the hint sits below the buttons, right-aligned on desktop. */
@@ -205,7 +184,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.25rem;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -213,7 +192,7 @@
 .finalizeHint {
   margin: 0;
   max-width: 24rem;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
   text-align: end;
   overflow-wrap: anywhere;
@@ -240,14 +219,14 @@
   }
 
   .actions button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
   }
 }
 
 /* The draft stamp line under the heading (muted, drafts only). */
 .stamp {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 

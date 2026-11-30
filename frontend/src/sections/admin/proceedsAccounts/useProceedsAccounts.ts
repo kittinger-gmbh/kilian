@@ -17,8 +17,8 @@ import type {
   TaxRateOption,
 } from "./ProceedsAccountFormDialog";
 import type { ProceedsAccountListItem } from "./ProceedsAccountList";
+import type { AccountDto } from "./types";
 
-type AccountDto = components["schemas"]["ProceedsAccount"];
 type TaxRateDto = components["schemas"]["TaxRate"];
 
 export type ProceedsAccountsState =
@@ -42,10 +42,11 @@ export type WriteResult =
   | { kind: "inUse"; count: number }
   | { kind: "blocked"; blockedBy: Blocker };
 
+/** Asset accounts (2000 to 2999) take no tax rate; proceeds accounts (4000 to 4999) need one. */
 export interface ProceedsAccountCreateInput {
   accountNumber: number;
   name: string;
-  taxRateId: string;
+  taxRateId?: string;
 }
 
 function toItem(account: AccountDto): ProceedsAccountListItem {
@@ -53,7 +54,9 @@ function toItem(account: AccountDto): ProceedsAccountListItem {
     ...account,
     accountNumber: Number(account.accountNumber),
     categoryCount: Number(account.categoryCount),
-    taxRate: { ...account.taxRate, percentage: Number(account.taxRate.percentage) },
+    taxRate: account.taxRate
+      ? { ...account.taxRate, percentage: Number(account.taxRate.percentage) }
+      : null,
   };
 }
 
@@ -95,7 +98,9 @@ export function useProceedsAccounts() {
         setState({ status: "loading" });
       }
       try {
-        const accounts = (await api.getJson<AccountDto[]>("/api/proceeds-accounts")).map(toItem);
+        const accounts = (await api.getJson<AccountDto[]>("/api/proceeds-accounts"))
+          .map(toItem)
+          .sort((a, b) => a.accountNumber - b.accountNumber);
         if (active.current) {
           setState({ status: "ready", accounts });
         }
@@ -132,6 +137,7 @@ export function useProceedsAccounts() {
       return {
         accountNumber: item.accountNumber,
         name: item.name,
+        kind: item.kind,
         taxRate: item.taxRate,
         etag: item.etag,
       };

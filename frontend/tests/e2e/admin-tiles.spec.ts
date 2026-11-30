@@ -18,7 +18,8 @@ test.describe("Admin index tiles", () => {
     for (const label of [
       t("nav.admin.vendors"),
       t("nav.admin.taxRates"),
-      t("nav.admin.proceedsAccounts"),
+      t("accounts.title"),
+      t("nav.admin.registers"),
       t("nav.admin.categories"),
     ]) {
       await expect(main.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
@@ -36,7 +37,7 @@ test.describe("Admin index tiles", () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
     expect(results.violations).toEqual([]);
 

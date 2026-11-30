@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Vendors;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,9 @@ public sealed record StockMovementListItem(
     IReadOnlyList<LocationRef> Destinations,
     decimal TotalQuantity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MovementRef? RevertedBy,
+    DateTimeOffset? EffectiveAt,
+    InventoryRunRef? InventoryRun,
+    RegisterTransactionLink? RegisterTransaction,
     string Etag);
 
 /// <summary>The finalized section of the list: one page of at most 50 movements (<see cref="PageCount"/> is at least 1).</summary>
@@ -57,7 +61,7 @@ public static class MovementPage
         var open = criteria.Status is "all" or "open"
             ? await ItemsAsync(
                 db,
-                await Filter(db.StockMovements.AsNoTracking().Where(m => m.Status == MovementStatus.Draft), criteria)
+                await Filter(db, db.StockMovements.AsNoTracking().Where(m => m.Status == MovementStatus.Draft), criteria)
                     .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
                     .Take(OpenLimit)
                     .ToListAsync(cancellationToken),
@@ -65,7 +69,7 @@ public static class MovementPage
             : [];
 
         var finalized = criteria.Status is "all" or "finalized"
-            ? Filter(db.StockMovements.AsNoTracking().Where(m => m.Status == MovementStatus.Finalized), criteria)
+            ? Filter(db, db.StockMovements.AsNoTracking().Where(m => m.Status == MovementStatus.Finalized), criteria)
             : null;
         var matchCount = finalized is null ? 0 : await finalized.CountAsync(cancellationToken);
         var pageCount = FinalizedMovementPage.PageCountOf(matchCount);
@@ -73,16 +77,35 @@ public static class MovementPage
         var page = finalized is null ? 1 : Math.Min(criteria.Page, pageCount);
         var items = finalized is null
             ? []
-            : await ItemsAsync(
-                db,
-                await finalized
-                    .OrderByDescending(m => m.FinalizedAt).ThenByDescending(m => m.Id)
-                    .Skip((page - 1) * FinalizedMovementPage.Size)
-                    .Take(FinalizedMovementPage.Size)
-                    .ToListAsync(cancellationToken),
-                cancellationToken);
+            : await ItemsAsync(db, await PageAsync(db, finalized, page, cancellationToken), cancellationToken);
 
         return new StockMovementList(open, new FinalizedMovementPage(items, page, FinalizedMovementPage.Size, pageCount, matchCount));
+    }
+
+    /// <summary>
+    /// One page of the finalized movements in list order. The page is cut from the ids alone (so deep pages run on the covering index
+    /// instead of sorting whole rows); then the page's entities are loaded by id and put back in that order.
+    /// </summary>
+    private static async Task<IReadOnlyList<StockMovement>> PageAsync(
+        KilianDbContext db,
+        IQueryable<StockMovement> finalized,
+        int page,
+        CancellationToken cancellationToken)
+    {
+        var pageIds = await finalized
+            .OrderByDescending(m => m.EffectiveAt).ThenByDescending(m => m.Id)
+            .Skip((page - 1) * FinalizedMovementPage.Size)
+            .Take(FinalizedMovementPage.Size)
+            .Select(m => m.Id)
+            .ToListAsync(cancellationToken);
+        if (pageIds.Count == 0)
+        {
+            return [];
+        }
+
+        var byId = await db.StockMovements.AsNoTracking().Where(m => pageIds.Contains(m.Id))
+            .ToDictionaryAsync(m => m.Id, cancellationToken);
+        return pageIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
     }
 
     /// <summary>
@@ -90,7 +113,7 @@ public static class MovementPage
     /// for the Von and Nach columns (delivery: vendor and locations; transfer: source and destination; correction: the locations
     /// of lines that decrease and increase stock).
     /// </summary>
-    private static IQueryable<StockMovement> Filter(IQueryable<StockMovement> query, MovementCriteria criteria)
+    private static IQueryable<StockMovement> Filter(KilianDbContext db, IQueryable<StockMovement> query, MovementCriteria criteria)
     {
         if (criteria.Type is { } type)
         {
@@ -107,19 +130,21 @@ public static class MovementPage
             query = query.Where(m => m.Type == MovementType.Delivery && m.VendorId == vendorId);
         }
 
+        // Each location filter is an IN over a union of small, index-backed id sets (not an OR of correlated EXISTS over all movements).
+        // Only corrections have lines with a location, and only deliveries have StockMovementLocations. A sale decreases stock at its register's location.
         if (criteria.FromLocationId is { } fromId)
         {
-            query = query.Where(m =>
-                (m.Type == MovementType.Transfer && m.SourceLocationId == fromId)
-                || (m.Type == MovementType.Correction && m.Lines.Any(l => l.LocationId == fromId && l.Quantity < 0)));
+            var ids = db.StockMovements.Where(m => (m.Type == MovementType.Transfer || m.Type == MovementType.Sale) && m.SourceLocationId == fromId).Select(m => m.Id)
+                .Concat(db.StockMovementLines.Where(l => l.LocationId == fromId && l.Quantity < 0).Select(l => l.MovementId));
+            query = query.Where(m => ids.Contains(m.Id));
         }
 
         if (criteria.ToLocationId is { } toId)
         {
-            query = query.Where(m =>
-                (m.Type == MovementType.Delivery && m.Locations.Any(l => l.LocationId == toId))
-                || (m.Type == MovementType.Transfer && m.DestinationLocationId == toId)
-                || (m.Type == MovementType.Correction && m.Lines.Any(l => l.LocationId == toId && l.Quantity > 0)));
+            var ids = db.StockMovementLocations.Where(l => l.LocationId == toId).Select(l => l.MovementId)
+                .Concat(db.StockMovements.Where(m => m.Type == MovementType.Transfer && m.DestinationLocationId == toId).Select(m => m.Id))
+                .Concat(db.StockMovementLines.Where(l => l.LocationId == toId && l.Quantity > 0).Select(l => l.MovementId));
+            query = query.Where(m => ids.Contains(m.Id));
         }
 
         return query;
@@ -174,9 +199,9 @@ public static class MovementPage
 
         var reverts = (await db.StockMovements.AsNoTracking()
                 .Where(m => m.RevertsMovementId.HasValue && ids.Contains(m.RevertsMovementId.Value))
-                .Select(m => new { Original = m.RevertsMovementId, m.Id, m.Type, m.Status, m.CreatedAt })
+                .Select(m => new { Original = m.RevertsMovementId, m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt })
                 .ToListAsync(cancellationToken))
-            .ToDictionary(r => r.Original!.Value, r => new MovementRef(r.Id, MovementResponse.TypeName(r.Type), MovementResponse.StatusName(r.Status), r.CreatedAt));
+            .ToDictionary(r => r.Original!.Value, r => MovementRef.Of(r.Id, r.Type, r.Status, r.CreatedAt, r.EffectiveAt, null));
 
         var locationIds = deliveryLocations.Select(l => l.LocationId)
             .Concat(lineLocations.Where(l => l.LocationId is not null).Select(l => l.LocationId!.Value))
@@ -193,6 +218,9 @@ public static class MovementPage
         var reasons = await db.MovementReasons.AsNoTracking().Where(r => reasonIds.Contains(r.Id))
             .ToDictionaryAsync(r => r.Id, r => new ReasonRef(r.Id, r.Name, MovementReasonResponse.FixedKindName(r.FixedKind)), cancellationToken);
 
+        var inventoryRuns = await InventoryRunRef.LoadAsync(db, movements.Select(m => m.InventoryRunId), cancellationToken);
+        var registers = await RegisterTransactionLink.LoadAsync(db, ids, cancellationToken);
+
         var rows = new List<StockMovementListItem>(movements.Count);
         foreach (var movement in movements)
         {
@@ -204,6 +232,13 @@ public static class MovementPage
                 case MovementType.Delivery:
                     destinations = deliveryLocations.Where(l => l.MovementId == id).OrderBy(l => l.Position)
                         .Select(l => locations[l.LocationId]).ToList();
+                    break;
+                case MovementType.Sale:
+                    if (movement.SourceLocationId is { } register)
+                    {
+                        sources.Add(locations[register]);
+                    }
+
                     break;
                 case MovementType.Transfer:
                     if (movement.SourceLocationId is { } source)
@@ -229,7 +264,7 @@ public static class MovementPage
             var total = movement.Type switch
             {
                 MovementType.Delivery => counts.GetValueOrDefault(id),
-                MovementType.Transfer => lineTotals.GetValueOrDefault(id).Plain,
+                MovementType.Transfer or MovementType.Sale => lineTotals.GetValueOrDefault(id).Plain,
                 _ => lineTotals.GetValueOrDefault(id).Absolute,
             };
             var isDraft = movement.Status == MovementStatus.Draft;
@@ -239,13 +274,16 @@ public static class MovementPage
                 MovementResponse.TypeName(movement.Type),
                 MovementResponse.StatusName(movement.Status),
                 movement.CreatedAt,
-                isDraft ? movement.CreatedAt : movement.FinalizedAt!.Value,
+                isDraft ? movement.CreatedAt : movement.EffectiveAt!.Value,
                 movement.ReasonId is { } reasonId && reasons.TryGetValue(reasonId, out var reason) ? reason : null,
                 movement.Type == MovementType.Delivery && movement.VendorId is { } vendorId && vendors.TryGetValue(vendorId, out var vendor) ? vendor : null,
                 sources,
                 destinations,
                 MovementResponse.Plain(total),
                 reverts.GetValueOrDefault(id),
+                movement.EffectiveAt,
+                movement.InventoryRunId is { } runId ? inventoryRuns.GetValueOrDefault(runId) : null,
+                registers.GetValueOrDefault(id),
                 ETags.Format(movement.RowVersion)));
         }
 

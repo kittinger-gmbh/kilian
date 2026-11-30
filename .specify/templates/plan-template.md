@@ -42,7 +42,7 @@
 
 [Gates determined based on constitution file]
 
-[For UI work: confirm compliance with `.specify/memory/design-guidelines.md` (palette, list/dialog/feedback patterns, German texts, accessibility) or record each deviation in Complexity Tracking.]
+[For UI work: confirm compliance with the design system (`.specify/memory/design-system/kittinger.md`, `.specify/memory/design-system/kilian.md`) and the pattern reference `.specify/memory/design-guidelines.md` (tokens, page patterns, feedback, German texts, accessibility) or record each deviation in Complexity Tracking.]
 
 ## Project Structure
 

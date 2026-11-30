@@ -8,6 +8,9 @@ param image = readEnvironmentVariable('IMAGE', 'crkiliandev0000.azurecr.io/kilia
 param releaseVersion = readEnvironmentVariable('RELEASE_VERSION', 'dev')
 param tenantId = readEnvironmentVariable('AUTH_TENANT_ID', '00000000-0000-0000-0000-000000000000')
 param clientId = readEnvironmentVariable('AUTH_CLIENT_ID', '00000000-0000-0000-0000-000000000000')
+// Printer management (011): outputs of infra/identity.bicep; empty until it has been deployed.
+param labelConnectorObjectId = readEnvironmentVariable('LABEL_CONNECTOR_OBJECT_ID', '')
+param labelConnectorClientId = readEnvironmentVariable('LABEL_CONNECTOR_CLIENT_ID', '')
 param alertEmail = readEnvironmentVariable('ALERT_EMAIL', 'alerts@example.invalid')
 
 // Cost-relevant settings, explicit (research R6): scale to zero, smallest size, capped logs, EUR 10 budget.
@@ -19,5 +22,12 @@ param logDailyCapGb = '0.5'
 param budgetAmountEur = 10
 // Database (research R1): Basic 5 DTU as in prod. The free serverless offer is not available in Austria East.
 param sqlTier = 'Basic'
+// Label printing relay (006): Azure Web PubSub Free_F1 (EUR 0). Switch on per environment with a shop connector;
+// check Free_F1 availability for the region and subscription first.
+param deployLabelRelay = true
+// SumUp card payments (feature 013). Set sumUpMerchantCode and sumUpEnabled (true) only after the Key Vault secrets sumup-api-key and
+// sumup-affiliate-key exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
+param sumUpEnabled = true
+param sumUpMerchantCode = 'M35NRZA7' // SumUp sandbox merchant (Virtual Solo tests)
 param deployAlerts = false
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')

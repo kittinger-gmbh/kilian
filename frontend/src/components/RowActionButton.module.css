@@ -1,25 +1,15 @@
+/* A quiet icon button (kittinger.md 7.1): no border at rest, the icon in the tone colour, the tone
+   tint on hover, focus and press. 44 px square even on touch-density pages (--control-md). */
 .button {
-  display: inline-flex;
+  composes: button quiet iconOnly from "./Button.module.css";
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--tone);
-  cursor: pointer;
+  width: var(--control-md);
+  min-height: var(--control-md);
+  height: var(--control-md);
 }
 
-.button:hover {
+.button:focus-visible {
   background: var(--tone-bg);
-}
-
-.button:active {
-  background: var(--tone-bg);
-  filter: brightness(0.95);
 }
 
 .button[data-tone="info"] {
@@ -48,26 +38,11 @@
   --tone-bg: var(--color-row-alt);
 }
 
-/* Unavailable but focusable; the reason is the tooltip. */
-.button[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.button[aria-disabled="true"]:hover,
-.button[aria-disabled="true"]:active {
+/* Unavailable but focusable; the reason is the tooltip. Button.module.css dims it and stops the hover. */
+.button[aria-disabled="true"]:focus-visible {
   background: transparent;
-  filter: none;
 }
 
 .visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+  composes: visually-hidden from global;
 }

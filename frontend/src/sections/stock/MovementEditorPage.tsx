@@ -26,11 +26,13 @@ import {
 } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import detailsStyles from "../../components/DetailsPage.module.css";
+import { PrinterIcon } from "../../components/Icons";
 import { formatDate } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { ArticleLookupField } from "./ArticleLookupField";
 import type { ArticlePrefill } from "./CreateArticlePrompt";
 import { FinalizeDialog } from "./FinalizeDialog";
@@ -41,6 +43,7 @@ import {
   cellKey,
   countsAt,
   emptyState,
+  lineTotal,
   newLine,
   problemText,
   problemsFromServer,
@@ -67,22 +70,26 @@ import type {
   LookupArticle,
   MovementReason,
   MovementStamp,
-  MovementType,
+  EditableMovementType,
   StockMovement,
   StockMovementDocument,
   VendorRef,
 } from "./types";
 import { useAutosave } from "./useAutosave";
 import { useDecimalConfirm } from "./useDecimalConfirm";
+import { labelBulkSentToText } from "../labels/labelTexts";
 import { useMovement } from "./useMovement";
 import styles from "./MovementEditorPage.module.css";
+import { ViewState } from "../../components/ViewState";
+import { Badge } from "../../components/Badge";
+import { readPrintDialog } from "../labels/printDialogRestore";
 
 const LIST = "/start/lagerbewegungen";
 /** The status bar sits above the sticky action bar. */
 const STATUS_BAR_OFFSET = "4.5rem";
 
 /** Which type an entry route (`/start/lieferung`, …) starts. */
-function typeOfPath(pathname: string): MovementType {
+function typeOfPath(pathname: string): EditableMovementType {
   if (pathname.startsWith("/start/umlagern")) return "transfer";
   if (pathname.startsWith("/start/korrektur")) return "correction";
   return "delivery";
@@ -190,9 +197,7 @@ export function MovementEditorPage() {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p role="alert" className={styles.error}>
-          {t("stock.gone")}
-        </p>
+        <ViewState kind="error" alert text={t("stock.gone")} />
       </>
     );
   } else if (state.status === "ready" && state.movement.status === "finalized") {
@@ -202,16 +207,14 @@ export function MovementEditorPage() {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p role="alert" className={styles.error}>
-          {t("error.network.body")}
-        </p>
+        <ViewState kind="error" alert text={t("error.network.body")} />
       </>
     );
   } else if (state.status === "loading" || lists.status === "loading") {
     body = (
       <>
         <h1>{t("stock.movement.title")}</h1>
-        <p>{t("loading")}</p>
+        <ViewState kind="loading" />
       </>
     );
   } else {
@@ -247,7 +250,7 @@ export function MovementEditorPage() {
 interface MovementEditorProps {
   api: ApiClient;
   /** The type of a movement that was not saved yet; a stored movement brings its own. */
-  type: MovementType;
+  type: EditableMovementType;
   movement: StockMovement | null;
   vendors: VendorRef[];
   locations: LocationRef[];
@@ -267,7 +270,12 @@ interface MovementEditorProps {
  * A typed field of a transfer or correction line. A correction keeps its two values in step: a typed new count gives the change
  * from the stock it is entered against, a typed change gives the new count.
  */
-function typeField(type: MovementType, line: EditorLine, column: string, text: string): EditorLine {
+function typeField(
+  type: EditableMovementType,
+  line: EditorLine,
+  column: string,
+  text: string,
+): EditorLine {
   if (type === "transfer") return { ...line, quantity: text };
   const base = line.available ?? line.baseStock;
   if (column === "newCount") {
@@ -339,6 +347,12 @@ function MovementEditor({
   /** The hint under "Abschließen" that names what is still missing. */
   const finalizeHintId = useId();
   const [discardOpen, setDiscardOpen] = useState(false);
+  // "Alle Etiketten drucken" left for the printer page is opened again on return (printDialogRestore.ts).
+  const location = useLocation();
+  const [restoringBulk] = useState(() => readPrintDialog("bulk", location.pathname) !== null);
+  const [printingAll, setPrintingAll] = useState(restoringBulk);
+  const printHintId = useId();
+  const printAvailability = usePrintAvailability();
   const [refusal, setRefusal] = useState<StockRefusal | null>(null);
   /** Field errors of the last refused save or finalize; any change of the document clears them. */
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
@@ -522,15 +536,19 @@ function MovementEditor({
     if (addId === null || handledAdd.current === addId) return;
     handledAdd.current = addId;
     api
-      .getJson<{ id: string; name: string; isActive: boolean }>(
-        `/api/articles/${encodeURIComponent(addId)}`,
-      )
+      .getJson<{
+        id: string;
+        name: string;
+        isActive: boolean;
+        eans: { ean: string; isMain: boolean }[];
+      }>(`/api/articles/${encodeURIComponent(addId)}`)
       .then(
         (article) => {
           addArticle({
             id: article.id,
             name: article.name,
             isActive: article.isActive,
+            mainEan: article.eans.find((e) => e.isMain)?.ean ?? null,
           });
           setMessage({ tone: "success", text: t("stock.articleCreated", { name: article.name }) });
         },
@@ -859,6 +877,24 @@ function MovementEditor({
 
   const { Header } = kind;
   const status = autosave.status;
+  // FR-021a: the bulk print is also offered while the delivery is still a draft, with the counts as entered.
+  const canPrintAll = state.type === "delivery" && session.hasPermission("labels.print");
+  const printLines = state.lines.flatMap((line) =>
+    line.article
+      ? [
+          {
+            id: line.id,
+            articleId: line.article.id,
+            articleName: line.articleName,
+            quantity: lineTotal(line, state.locationIds),
+            mainEan: line.article.mainEan ?? null,
+          },
+        ]
+      : [],
+  );
+  const anyEan = printLines.some((line) => line.mainEan !== null);
+  // ui-routes "Print actions (changed)": no EAN or no printer that can print says why.
+  const printHint = !anyEan ? t("labels.bulk.noEan") : printAvailability.hint;
 
   return (
     <div ref={rootRef} className={styles.editor}>
@@ -873,7 +909,7 @@ function MovementEditor({
         {draftId !== null && stamps && (
           <>
             {" "}
-            <span className={detailsStyles.badge}>{t("stock.status.draft")}</span>
+            <Badge tone="info">{t("stock.status.draft")}</Badge>
           </>
         )}
       </h1>
@@ -908,6 +944,7 @@ function MovementEditor({
               id: article.id,
               name: article.name,
               isActive: article.isActive,
+              mainEan: article.mainEan,
             },
             article.stockAtLocation ?? null,
           )
@@ -929,16 +966,17 @@ function MovementEditor({
         onCellChange={changeCell}
         onCellCommit={commitCell}
         onRemove={removeLine}
+        onPrintMessage={setMessage}
       />
 
-      <div className={styles.actionBar}>
+      <div className={styles.actionBar} data-sticky-bar="">
         <div role="status" className={styles.autosave} data-status={status}>
           {status === "saving" && t("stock.autosave.saving")}
           {status === "saved" && t("stock.autosave.saved")}
           {status === "error" && (
             <>
               <span>{t("stock.autosave.error")}</span>
-              <button type="button" className={styles.retry} onClick={autosave.retry}>
+              <button type="button" tabIndex={0} className={styles.retry} onClick={autosave.retry}>
                 {t("stock.autosave.retry")}
               </button>
             </>
@@ -946,13 +984,32 @@ function MovementEditor({
         </div>
         <div className={styles.finalizeGroup}>
           <div className={styles.actions}>
+            {canPrintAll && (
+              <button
+                type="button"
+                tabIndex={0}
+                className={styles.printAll}
+                disabled={!anyEan || !printAvailability.anyAvailable}
+                aria-describedby={printHint ? printHintId : undefined}
+                onClick={() => setPrintingAll(true)}
+              >
+                <PrinterIcon size={20} />
+                {t("labels.bulk.action")}
+              </button>
+            )}
             {draftId !== null && (
-              <button type="button" className={styles.discard} onClick={() => setDiscardOpen(true)}>
+              <button
+                type="button"
+                tabIndex={0}
+                className={styles.discard}
+                onClick={() => setDiscardOpen(true)}
+              >
                 {t("stock.action.discard")}
               </button>
             )}
             <button
               type="button"
+              tabIndex={0}
               className={styles.finalize}
               disabled={blocking.length > 0}
               aria-describedby={finalizeHint !== null ? finalizeHintId : undefined}
@@ -961,6 +1018,11 @@ function MovementEditor({
               {t("stock.action.finalize")}
             </button>
           </div>
+          {canPrintAll && printHint && (
+            <p id={printHintId} className={styles.finalizeHint}>
+              {printHint}
+            </p>
+          )}
           {finalizeHint !== null && (
             <p id={finalizeHintId} className={styles.finalizeHint}>
               {finalizeHint}
@@ -970,6 +1032,20 @@ function MovementEditor({
       </div>
 
       {decimals.dialog}
+      {printingAll && (
+        <BulkLabelPrintDialog
+          restoring={restoringBulk}
+          lines={printLines}
+          onClose={() => setPrintingAll(false)}
+          onPrinted={({ labelCount, articleCount, printerName }) => {
+            setPrintingAll(false);
+            setMessage({
+              tone: "success",
+              text: labelBulkSentToText(labelCount, articleCount, printerName),
+            });
+          }}
+        />
+      )}
       <ConfirmDialog
         open={blocker.state === "blocked"}
         title={t("stock.leave.title")}

@@ -1,11 +1,24 @@
 import { useState, type FormEvent } from "react";
 import { MemoryRouter } from "react-router";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../../src/i18n/de";
 import { EanListField, type EanFieldError } from "../../../src/sections/articles/EanListField";
+
+// Camera (the real CameraScanButton and dialog, as tests/unit/camera does): the detector is replaced, the browser is
+// given a secure page, getUserMedia and a video input. A code the detector "sees" is what the dialog delivers.
+const scene = vi.hoisted(() => ({ visible: null as string | null }));
+
+vi.mock("../../../src/components/camera/loadDetector", () => ({
+  loadDetector: async () => ({
+    detect: async () => (scene.visible ? [{ rawValue: scene.visible, format: "ean_13" }] : []),
+  }),
+  DetectorLoadError: class DetectorLoadError extends Error {
+    code = "detector-load-failed";
+  },
+}));
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "EAN list field"):
 //   - label "EANs", input (placeholder "EAN eingeben oder scannen") and button "Hinzufügen"; Enter in the
@@ -240,6 +253,80 @@ describe("EanListField", () => {
   it("shows a server exhausted error at the field", () => {
     render(<Harness serverError={{ kind: "text", key: "articles.ean.error.exhausted" }} />);
     expect(screen.getByText(t("articles.ean.error.exhausted"))).toBeTruthy();
+  });
+
+  describe("camera", () => {
+    const cameraButton = () => screen.queryByRole("button", { name: "Mit Kamera scannen" });
+
+    beforeEach(() => {
+      scene.visible = null;
+      Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: vi.fn(async () => {
+            const track = { kind: "video", stop: vi.fn(), getCapabilities: () => ({}) };
+            return { getTracks: () => [track], getVideoTracks: () => [track] };
+          }),
+          enumerateDevices: vi.fn(async () => [{ kind: "videoinput" }]),
+        },
+      });
+      HTMLMediaElement.prototype.play = vi.fn(async () => {});
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+    });
+
+    it("shows the camera button right of the input, before Hinzufügen, when a camera exists", async () => {
+      render(<Harness />);
+
+      const camera = await screen.findByRole("button", { name: "Mit Kamera scannen" });
+      expect(
+        input().compareDocumentPosition(camera) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        camera.compareDocumentPosition(addButton()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("hides the camera button without a camera", async () => {
+      Reflect.deleteProperty(navigator, "mediaDevices");
+      render(<Harness />);
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(cameraButton()).toBeNull();
+      expect(addButton()).toBeTruthy();
+    });
+
+    it("a camera code adds the EAN like typing it, and focus returns to the input", async () => {
+      const onSubmit = vi.fn();
+      render(<Harness onSubmit={onSubmit} />);
+      await userEvent.click(await screen.findByRole("button", { name: "Mit Kamera scannen" }));
+
+      scene.visible = VALID;
+
+      await waitFor(() => expect(within(list()).getByText("4 006381 333931")).toBeTruthy());
+      expect(input()).toHaveProperty("value", "");
+      expect(screen.queryByRole("dialog", { name: "Kamera-Scanner" })).toBeNull();
+      expect(document.activeElement).toBe(input());
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("a camera code with a wrong check digit gets the same refusal as typed input", async () => {
+      render(<Harness />);
+      await userEvent.click(await screen.findByRole("button", { name: "Mit Kamera scannen" }));
+
+      scene.visible = "4006381333932";
+
+      await waitFor(() =>
+        expect(description(input())).toContain(t("articles.ean.error.checkDigit")),
+      );
+      expect(input().getAttribute("aria-invalid")).toBe("true");
+      expect(input()).toHaveProperty("value", "4006381333932");
+      expect(screen.getByText(t("articles.ean.empty"))).toBeTruthy();
+      expect(document.activeElement).toBe(input());
+    });
   });
 
   it("has no axe violations, empty, with EANs and with an error", async () => {

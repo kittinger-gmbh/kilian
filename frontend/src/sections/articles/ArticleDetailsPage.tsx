@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { readPrintDialog } from "../labels/printDialogRestore";
 import { useResourceApi } from "../../api/useResourceApi";
 import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -17,6 +18,9 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { useDetails } from "../../components/useDetails";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
+import { LabelPrintDialog } from "../labels/LabelPrintDialog";
+import { usePrintAvailability } from "../printers/usePrintAvailability";
+import { labelSentToText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
 import { ArticleMovements } from "./ArticleMovements";
 import {
@@ -33,6 +37,7 @@ import { formatEuro } from "./formatEuro";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
+import { Badge } from "../../components/Badge";
 
 const LIST = "/artikelverwaltung/artikel";
 
@@ -69,6 +74,11 @@ export function ArticleDetailsPage() {
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
   const dismissMessage = useCallback(() => setMessage(null), []);
   const [pending, setPending] = useState<ArticleConfirmKind | null>(null);
+  // A quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
+  const [restoringPrint] = useState(() => readPrintDialog("article", id) !== null);
+  const [printing, setPrinting] = useState(restoringPrint);
+  // The print action polls the printers every 30 s while visible (ui-routes "Print actions (changed)").
+  const availability = usePrintAvailability();
   // The movements are read on the first expansion only.
   const [movementsOpened, setMovementsOpened] = useState(false);
 
@@ -98,6 +108,17 @@ export function ArticleDetailsPage() {
         tone: "error",
         text: t(
           result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
+          { name: article.name, count: result.count },
+        ),
+      });
+      return false;
+    }
+    if (result.kind === "hasInventoryEntries") {
+      setPending(null);
+      setMessage({
+        tone: "error",
+        text: t(
+          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
           { name: article.name, count: result.count },
         ),
       });
@@ -152,19 +173,37 @@ export function ArticleDetailsPage() {
   const canEdit = hasPermission("articles.edit");
   const canDelete = hasPermission("articles.delete");
   const canViewMovements = hasPermission("stockMovements.view");
+  const canPrint = hasPermission("labels.print");
+  const hasMainEan = article.eans.some((ean) => ean.isMain);
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
       <BackLink fallback={LIST} />
       <DetailsHeader headingId={headingId} title={article.name} isActive={article.isActive}>
-        {canEdit && (
+        {(canEdit || canPrint) && (
           <ArticleActionButtons
             article={{ id, name: article.name, isActive: article.isActive }}
             canDelete={canDelete}
+            canEdit={canEdit}
             onAction={setPending}
+            print={
+              canPrint
+                ? {
+                    hasMainEan,
+                    unavailable: availability.hint,
+                    onPrint: () => setPrinting(true),
+                  }
+                : undefined
+            }
           />
         )}
       </DetailsHeader>
+      {canPrint && !hasMainEan && (
+        <p className={articleStyles.muted}>{t("labels.unavailable.noEan")}</p>
+      )}
+      {canPrint && hasMainEan && availability.hint && (
+        <p className={articleStyles.muted}>{availability.hint}</p>
+      )}
       <div className={articleStyles.groups}>
         <Group title={t("articles.details.group.article")}>
           <Terms
@@ -198,6 +237,12 @@ export function ArticleDetailsPage() {
             items={[
               [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
               [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
+              [
+                t("articles.form.valuation"),
+                article.valuation === null || article.valuation === undefined
+                  ? t("articles.details.noValuation")
+                  : formatEuro(Number(article.valuation)),
+              ],
             ]}
           />
         </Group>
@@ -206,17 +251,26 @@ export function ArticleDetailsPage() {
             <p className={articleStyles.none}>{t("common.none")}</p>
           ) : (
             <ul className={articleStyles.eans}>
-              {article.eans.map((ean) => (
-                <li key={ean.ean}>
-                  {formatForDisplay(ean.ean)}
-                  {ean.isCustom && (
-                    <>
-                      {" "}
-                      <span className={styles.badge}>{t("articles.ean.custom")}</span>
-                    </>
-                  )}
-                </li>
-              ))}
+              {/* The main EAN first; the others keep the order they were added in (the sort is stable). */}
+              {[...article.eans]
+                .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+                .map((ean) => (
+                  <li key={ean.ean}>
+                    {formatForDisplay(ean.ean)}
+                    {ean.isMain && (
+                      <>
+                        {" "}
+                        <Badge>{t("articles.ean.main.badge")}</Badge>
+                      </>
+                    )}
+                    {ean.isCustom && (
+                      <>
+                        {" "}
+                        <Badge>{t("articles.ean.custom")}</Badge>
+                      </>
+                    )}
+                  </li>
+                ))}
             </ul>
           )}
         </Group>
@@ -251,6 +305,21 @@ export function ArticleDetailsPage() {
         onCancel={() => setPending(null)}
         onConfirm={confirmPending}
       />
+      {printing && (
+        <LabelPrintDialog
+          articleId={id}
+          prefill={1}
+          restoring={restoringPrint}
+          onClose={() => setPrinting(false)}
+          onPrinted={({ labelCount, articleName, printerName }) => {
+            setPrinting(false);
+            setMessage({
+              tone: "success",
+              text: labelSentToText(labelCount, articleName, printerName),
+            });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

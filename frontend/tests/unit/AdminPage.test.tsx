@@ -33,9 +33,12 @@ describe("Admin index page", () => {
       "/api/vendors": items(12, 3),
       "/api/tax-rates": items(1, 2),
       "/api/proceeds-accounts": items(0, 1),
+      "/api/registers": items(2, 1),
+      "/api/card-terminals": [{ isActive: true }, { isActive: false }],
       "/api/categories": items(7),
       "/api/stock-locations": items(2, 1),
       "/api/movement-reasons": items(4),
+      "/api/printers": [{ isActive: true }, { isActive: true }],
     });
     renderAt("/admin");
 
@@ -47,19 +50,49 @@ describe("Admin index page", () => {
     ).toEqual([
       "/admin/lieferanten",
       "/admin/steuersaetze",
-      "/admin/erloeskonten",
+      "/admin/konten",
+      "/admin/kassen",
+      "/admin/kartenterminals",
       "/admin/kategorien",
       "/admin/lagerorte",
       "/admin/bewegungsgruende",
+      "/admin/drucker",
     ]);
     expect(await within(main).findByRole("link", { name: /Lieferanten.*12 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Steuersätze.*1 aktiv/ })).toBeTruthy();
-    expect(await within(main).findByRole("link", { name: /Erlöskonten.*0 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Konten.*0 aktiv/ })).toBeTruthy();
+    expect(await within(main).findByRole("link", { name: /Kassen.*2 aktiv/ })).toBeTruthy();
+    expect(
+      await within(main).findByRole("link", { name: /Kartenterminals.*1 aktiv/ }),
+    ).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Kategorien.*7 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Lagerorte.*2 aktiv/ })).toBeTruthy();
     expect(
       await within(main).findByRole("link", { name: /Bewegungsgründe.*4 aktiv/ }),
     ).toBeTruthy();
+  });
+
+  it("shows the Drucker tile with the number of printers set up, for Admins", async () => {
+    serve({
+      "/api/printers": [{ isActive: true }, { isActive: true }, { isActive: true }],
+    });
+    renderAt("/admin");
+
+    const main = screen.getByRole("main");
+    const tile = await within(main).findByRole("link", { name: /Drucker.*3 eingerichtet/ });
+    expect(tile.getAttribute("href")).toBe("/admin/drucker");
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toContain("/api/printers");
+  });
+
+  it("hides the Drucker tile without printers.manage and sends no request for it", async () => {
+    serve({ "/api/printers": items(2) });
+    renderAt("/admin", {
+      ...admin,
+      permissions: ["sections.start.view", "sections.admin.view", "printers.view"],
+    });
+    const main = screen.getByRole("main");
+    expect(within(main).queryByRole("link", { name: /Drucker/ })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("only offers the pages the user may manage", async () => {

@@ -4,7 +4,7 @@ import { cascadeTexts, successText } from "../../../src/sections/admin/categorie
 
 // FR-029 confirmation texts (contracts/ui-routes.md "Kategorien"), built from the loaded list.
 
-const account = { id: "a", accountNumber: 4020, name: "Erlöse", isActive: true };
+const account = { id: "a", accountNumber: 4020, kind: "proceeds", name: "Erlöse", isActive: true };
 
 function cat(
   id: string,

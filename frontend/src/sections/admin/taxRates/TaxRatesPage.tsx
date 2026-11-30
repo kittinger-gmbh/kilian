@@ -4,7 +4,13 @@ import { t } from "../../../i18n/de";
 import styles from "../../../components/ListPage.module.css";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ListToolbar } from "../../../components/ListToolbar";
-import { PauseCircleIcon, RotateCcwIcon, TrashIcon } from "../../../components/Icons";
+import {
+  PauseCircleIcon,
+  PercentIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  TrashIcon,
+} from "../../../components/Icons";
 import { RowActionButton } from "../../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { TaxRateFormDialog, type TaxRateInput } from "./TaxRateFormDialog";
@@ -12,6 +18,7 @@ import { closedTexts, confirmTexts, type TaxRateConfirmKind } from "./confirmTex
 import { formatPercentage } from "./formatPercentage";
 import { TaxRateList, type TaxRateListItem } from "./TaxRateList";
 import { useTaxRates } from "./useTaxRates";
+import { ViewState } from "../../../components/ViewState";
 
 const searchable = (rate: TaxRateListItem) =>
   formatPercentage(rate.percentage)
@@ -140,24 +147,27 @@ export default function TaxRatesPage() {
             : t("taxRates.resultCount.other", { count: visible.length })
           : ""}
       </div>
-      {state.status === "loading" && <p>{t("loading")}</p>}
+      {state.status === "loading" && <ViewState kind="loading" />}
       {state.status === "error" && (
-        <div className={styles.error}>
-          <p>
-            {state.network
+        <ViewState
+          kind="error"
+          text={
+            state.network
               ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })}
-          </p>
-          <button type="button" onClick={() => void reload()}>
-            {t("error.retry")}
-          </button>
-        </div>
+              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
+          }
+          onRetry={() => void reload()}
+        />
       )}
       {state.status === "ready" &&
         (state.rates.length === 0 ? (
-          <p>{t("taxRates.empty")}</p>
+          <ViewState kind="empty" icon={PercentIcon} text={t("taxRates.empty")} />
         ) : visible.length === 0 ? (
-          <p>{term !== "" ? t("taxRates.noResults") : t("taxRates.onlyInactive")}</p>
+          <ViewState
+            kind="noMatch"
+            icon={SearchIcon}
+            text={term !== "" ? t("taxRates.noResults") : t("taxRates.onlyInactive")}
+          />
         ) : (
           <TaxRateList
             rates={visible}

@@ -584,7 +584,7 @@ describe("Correction editor (US6)", () => {
   it("has no accessibility violations on a new correction", async () => {
     serve();
     renderAt("/start/korrektur", user);
-    await waitFor(() => expect((reasonSelect() as HTMLSelectElement).disabled).toBe(false));
+    await waitFor(() => expect(reasonSelect().getAttribute("aria-disabled")).not.toBe("true"));
 
     expect((await axe(document.body)).violations).toEqual([]);
   });

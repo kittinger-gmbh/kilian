@@ -3,9 +3,11 @@ using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.Inventory;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.StockLocations;
 using Kilian.Api.Vendors;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +23,9 @@ public static class StockMovementEndpoints
 {
     /// <summary>Request size limit of the movement bodies (research R4).</summary>
     public const int MaxBodyBytes = 512 * 1024;
+
+    /// <summary>Request size limit of saving a revert draft: an inventory booking can have thousands of lines (research R8).</summary>
+    public const int MaxRevertBodyBytes = 4 * 1024 * 1024;
 
     private const string ProblemJson = "application/problem+json";
     private const string LogCategory = "Kilian.Api.Stock";
@@ -75,7 +80,7 @@ public static class StockMovementEndpoints
             .Produces<MovementResponse>(StatusCodes.Status412PreconditionFailed)
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(StockMovementDocument)), new IfMatchDocumentation())
+            .WithMetadata(new RequestSizeLimitAttribute(MaxRevertBodyBytes), new JsonRequestBodyDocumentation(typeof(StockMovementDocument)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.StockMovementsEdit);
 
         group.MapDelete("/{id:guid}", DiscardMovement)
@@ -316,10 +321,31 @@ public static class StockMovementEndpoints
             return refusal;
         }
 
-        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Type, m.Status }).FirstAsync(cancellationToken);
+        var stored = await db.StockMovements.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.Type, m.Status, m.RevertsMovementId }).FirstAsync(cancellationToken);
         if (stored.Status != MovementStatus.Draft)
         {
             return NotDraft();
+        }
+
+        // Only a revert draft may carry the lines of a large inventory booking: up to the original's line count and a 4 MB body (research R8).
+        var maxLines = MovementDocument.MaxLines;
+        if (stored.RevertsMovementId is { } revertedId)
+        {
+            var originalLines = await db.StockMovementLines.AsNoTracking().CountAsync(l => l.MovementId == revertedId, cancellationToken);
+            maxLines = Math.Max(maxLines, originalLines);
+        }
+        else
+        {
+            // The endpoint limit is the larger one; any other draft keeps the 512 KB of research R4.
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } sizeFeature)
+            {
+                sizeFeature.MaxRequestBodySize = MaxBodyBytes;
+            }
+
+            if (context.Request.ContentLength > MaxBodyBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
         }
 
         var request = context.Request;
@@ -333,7 +359,7 @@ public static class StockMovementEndpoints
             return JsonBody.InvalidBody();
         }
 
-        var parsed = MovementDocument.Parse(root, stored.Type);
+        var parsed = MovementDocument.Parse(root, stored.Type, maxLines);
         if (!parsed.IsValid)
         {
             return Results.ValidationProblem(parsed.Errors.ToDictionary(e => e.Key, e => e.Value));
@@ -587,6 +613,12 @@ public static class StockMovementEndpoints
                 return new RevertOutcome(Refusal: Preconditions.NotFound());
             }
 
+            // A sale or cancellation is recorded at a register; its correction is the register's, not a revert (feature 010, research R8).
+            if (original.Type == MovementType.Sale)
+            {
+                return new RevertOutcome(Refusal: Refusal("notRevertable"));
+            }
+
             if (original.Status != MovementStatus.Finalized)
             {
                 return new RevertOutcome(Refusal: Refusal("notFinalized"));
@@ -645,7 +677,7 @@ public static class StockMovementEndpoints
                 [],
                 null,
                 null,
-                new MovementRef(original.Id, MovementResponse.TypeName(original.Type), MovementResponse.StatusName(original.Status), original.CreatedAt));
+                MovementRef.Of(original.Id, original.Type, original.Status, original.CreatedAt, original.EffectiveAt, (await InventoryRunRef.LoadAsync(db, [original.InventoryRunId], cancellationToken)).GetValueOrDefault(original.InventoryRunId ?? Guid.Empty)));
             db.HistoryEntries.Add(NewEntry(actor, now, movement.Id, HistoryEvent.Created, MovementHistory.Created(MovementType.Correction, header, lines, names)));
 
             try
@@ -688,8 +720,8 @@ public static class StockMovementEndpoints
     private static async Task<MovementRef?> ExistingRevertAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken)
     {
         var row = await db.StockMovements.AsNoTracking().Where(m => m.RevertsMovementId == id)
-            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
-        return row is null ? null : new MovementRef(row.Id, MovementResponse.TypeName(row.Type), MovementResponse.StatusName(row.Status), row.CreatedAt);
+            .Select(m => new { m.Id, m.Type, m.Status, m.CreatedAt, m.EffectiveAt }).FirstOrDefaultAsync(cancellationToken);
+        return row is null ? null : MovementRef.Of(row.Id, row.Type, row.Status, row.CreatedAt, row.EffectiveAt, null);
     }
 
     private static IResult AlreadyReverted(MovementRef existing) =>

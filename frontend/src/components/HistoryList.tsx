@@ -3,6 +3,7 @@ import { t } from "../i18n/de";
 import { Collapsible } from "./Collapsible";
 import { formatDate, formatTime } from "./formatStamp";
 import styles from "./HistoryList.module.css";
+import { ViewState } from "./ViewState";
 
 export type HistoryValue = string | number | boolean | object | null;
 
@@ -195,14 +196,9 @@ export function HistorySection({
   const { state, loading, retry } = useHistory(true, loadHistory, refreshKey);
   const content = (
     <>
-      {loading && <p className={styles.status}>{t("loading")}</p>}
+      {loading && <ViewState kind="loading" />}
       {state.kind === "failed" && (
-        <div className={styles.status}>
-          <p>{t("common.history.loadFailed")}</p>
-          <button type="button" onClick={retry}>
-            {t("error.retry")}
-          </button>
-        </div>
+        <ViewState kind="error" text={t("common.history.loadFailed")} onRetry={retry} />
       )}
       {state.kind === "loaded" && <HistoryList entries={state.entries} {...format} />}
     </>

@@ -28,6 +28,8 @@ jobs:
       ACR_NAME: ${{ vars.ACR_NAME }}
       AUTH_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
+      LABEL_CONNECTOR_OBJECT_ID: ${{ vars.LABEL_CONNECTOR_OBJECT_ID }}
+      LABEL_CONNECTOR_CLIENT_ID: ${{ vars.LABEL_CONNECTOR_CLIENT_ID }}
       ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
       CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
       RELEASE_VERSION: ${{ inputs.tag }}
@@ -35,7 +37,7 @@ jobs:
       RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -74,14 +76,23 @@ jobs:
       - name: Smoke test /health/ready
         env:
           FQDN: ${{ steps.infra.outputs.fqdn }}
+        # The old revision keeps serving until the new one is ready (single revision mode), so a healthy answer alone
+        # proves nothing: wait until the app is healthy AND serves the new release version.
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS "https://${FQDN}/health/ready"; then
-              echo
-              curl -fsS "https://${FQDN}/app-config.json" | grep -q "$RELEASE_VERSION" || { echo "::error::releaseVersion mismatch"; exit 1; }
-              exit 0
+          healthy=false
+          for i in $(seq 1 60); do
+            if curl -fsS "https://${FQDN}/health/ready" > /dev/null; then
+              healthy=true
+              if curl -fsS "https://${FQDN}/app-config.json" | grep -q "$RELEASE_VERSION"; then
+                echo "Healthy and serving ${RELEASE_VERSION} after $((i * 10)) s"
+                exit 0
+              fi
             fi
             sleep 10
           done
-          echo "::error::/health/ready did not become healthy"
+          if [ "$healthy" = true ]; then
+            echo "::error::releaseVersion mismatch: the app is healthy but still serves another release after 10 minutes"
+          else
+            echo "::error::/health/ready did not become healthy"
+          fi
           exit 1
