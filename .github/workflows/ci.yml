@@ -151,8 +151,9 @@ jobs:
           fi
 
   backend-integration:
-    # Integration tests are split into shards that run in parallel; each shard has its own SQL Server.
-    # `rest` excludes every namespace of the other shards, so new namespaces land there.
+    # Integration tests are split into five shards that run in parallel; each shard has its own SQL Server. The shards are
+    # balanced by measured test time (Articles and Stock are the heaviest namespaces). `rest` excludes every namespace of
+    # the other four shards, so new namespaces land there. Keep the namespace lists in sync when a namespace moves.
     name: backend-integration (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.run_integration == 'true'
@@ -162,16 +163,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: stock-vendors
-            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Stock.|FullyQualifiedName~Kilian.Api.IntegrationTests.Vendors.|FullyQualifiedName~Kilian.Api.IntegrationTests.Telemetry.|FullyQualifiedName~Kilian.Api.IntegrationTests.Contract."
           - shard: articles
-            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Articles.|FullyQualifiedName~Kilian.Api.IntegrationTests.Auth.|FullyQualifiedName~Kilian.Api.IntegrationTests.MovementReasons."
-          - shard: inventory-labels
-            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Inventory.|FullyQualifiedName~Kilian.Api.IntegrationTests.Labels.|FullyQualifiedName~Kilian.Api.IntegrationTests.Hosting."
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Articles.|FullyQualifiedName~Kilian.Api.IntegrationTests.Auth.|FullyQualifiedName~Kilian.Api.IntegrationTests.Contract."
+          - shard: stock
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Stock.|FullyQualifiedName~Kilian.Api.IntegrationTests.Telemetry.|FullyQualifiedName~Kilian.Api.IntegrationTests.Hosting.|FullyQualifiedName~Kilian.Api.IntegrationTests.Data."
           - shard: pos-registers
-            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Pos.|FullyQualifiedName~Kilian.Api.IntegrationTests.Registers.|FullyQualifiedName~Kilian.Api.IntegrationTests.CardTerminals.|FullyQualifiedName~Kilian.Api.IntegrationTests.ProceedsAccounts."
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Pos.|FullyQualifiedName~Kilian.Api.IntegrationTests.Registers.|FullyQualifiedName~Kilian.Api.IntegrationTests.CardTerminals.|FullyQualifiedName~Kilian.Api.IntegrationTests.TaxRates."
+          - shard: inventory-vendors
+            filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Inventory.|FullyQualifiedName~Kilian.Api.IntegrationTests.Labels.|FullyQualifiedName~Kilian.Api.IntegrationTests.Vendors.|FullyQualifiedName~Kilian.Api.IntegrationTests.MovementReasons.|FullyQualifiedName~Kilian.Api.IntegrationTests.StockLocations."
           - shard: rest
-            filter: "FullyQualifiedName!~Kilian.Api.IntegrationTests.Stock.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Vendors.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Telemetry.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Contract.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Articles.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Auth.&FullyQualifiedName!~Kilian.Api.IntegrationTests.MovementReasons.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Inventory.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Labels.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Hosting.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Pos.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Registers.&FullyQualifiedName!~Kilian.Api.IntegrationTests.CardTerminals.&FullyQualifiedName!~Kilian.Api.IntegrationTests.ProceedsAccounts."
+            filter: "FullyQualifiedName!~Kilian.Api.IntegrationTests.Articles.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Auth.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Contract.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Stock.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Telemetry.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Hosting.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Data.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Pos.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Registers.&FullyQualifiedName!~Kilian.Api.IntegrationTests.CardTerminals.&FullyQualifiedName!~Kilian.Api.IntegrationTests.TaxRates.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Inventory.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Labels.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Vendors.&FullyQualifiedName!~Kilian.Api.IntegrationTests.MovementReasons.&FullyQualifiedName!~Kilian.Api.IntegrationTests.StockLocations."
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
