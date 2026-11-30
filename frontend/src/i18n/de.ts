@@ -1635,6 +1635,7 @@ export const de = {
   "cardTerminals.col.registers": "Kassen",
   "cardTerminals.lock.active": "Aktiv",
   "cardTerminals.lock.inactive": "Nicht aktiv",
+  "cardTerminals.lock.unsupported": "Nicht unterstützt",
   "cardTerminals.status.online": "Online",
   "cardTerminals.status.offline": "Nicht erreichbar",
   "cardTerminals.status.busy": "Beschäftigt",
@@ -1697,6 +1698,8 @@ export const de = {
   "cardTerminals.lock.reason.unsupportedFirmware":
     "Die Software des Kartenterminals ist zu alt für die Menüsperre. Bitte am Terminal aktualisieren und erneut versuchen.",
   "cardTerminals.lock.reason.unsupportedModel": "Dieses Gerät unterstützt keine Menüsperre.",
+  "cardTerminals.lock.unsupported.hint":
+    "Zahlungen sind trotzdem möglich. Das Menü des Geräts bleibt aber ohne PIN zugänglich.",
   "cardTerminals.lock.reason.actionFailed": "Das Terminal hat die Einstellung nicht übernommen.",
   "cardTerminals.lock.reason.serviceUnavailable": "SumUp ist gerade nicht erreichbar.",
   "cardTerminals.pin.show": "PIN anzeigen",

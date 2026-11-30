@@ -199,6 +199,35 @@ public sealed class CardPaymentStartTests : IDisposable
         Assert.Equal(0, await _api.PaymentRows(setup.RegisterId));
     }
 
+    // A device that cannot have a menu lock (SumUp: unsupported model, e.g. Virtual Solo) still takes payments; any other lock
+    // failure keeps blocking (maintainer decision 2026-11-29 after the first Virtual Solo test).
+    [Fact]
+    public async Task TerminalWhoseModelCannotLock_IsAllowed()
+    {
+        var setup = await _api.SeedAsync();
+        await PosTestData.ExecuteAsync(_factory,
+            "UPDATE CardTerminals SET MenuLockActive = 0, MenuLockError = 'unsupportedModel' WHERE Id = @id", ("@id", setup.TerminalId));
+
+        using var response = await _api.StartAsync(setup.RegisterId, CardPaymentApi.StartBody(Guid.CreateVersion7(), setup.ArticleId, 5.00m));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("unsupportedFirmware")]
+    [InlineData("actionFailed")]
+    [InlineData("terminalOffline")]
+    public async Task TerminalWithAnyOtherLockFailure_IsStillRefused(string lockError)
+    {
+        var setup = await _api.SeedAsync();
+        await PosTestData.ExecuteAsync(_factory,
+            "UPDATE CardTerminals SET MenuLockActive = 0, MenuLockError = @e WHERE Id = @id", ("@id", setup.TerminalId), ("@e", lockError));
+
+        using var response = await _api.StartAsync(setup.RegisterId, CardPaymentApi.StartBody(Guid.CreateVersion7(), setup.ArticleId, 5.00m));
+
+        await AssertRefusedAsync(response, "menuLockInactive");
+    }
+
     [Fact]
     public async Task OfflineReader_IsRefused_WithTerminalOffline_AndTheRowEndsFailed()
     {

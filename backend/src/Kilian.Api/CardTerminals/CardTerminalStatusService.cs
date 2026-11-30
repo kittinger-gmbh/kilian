@@ -86,7 +86,7 @@ public sealed class CardTerminalStatusService(KilianDbContext db, ISumUpClient s
             return CardTerminalStatuses.Inactive;
         }
 
-        if (!terminal.MenuLockActive)
+        if (!terminal.MenuLockSatisfied)
         {
             return CardTerminalStatuses.LockInactive;
         }
