@@ -133,7 +133,7 @@ public static class MasterDataWriter
             };
             context.Articles.Add(article);
 
-            var eans = planned.Eans.Select(ean => new ArticleEan { Ean = ean, ArticleId = planned.Id }).ToList();
+            var eans = planned.Eans.Select((ean, index) => new ArticleEan { Ean = ean, ArticleId = planned.Id, IsMain = index == 0 }).ToList();
             foreach (var ean in eans)
             {
                 context.ArticleEans.Add(ean);
