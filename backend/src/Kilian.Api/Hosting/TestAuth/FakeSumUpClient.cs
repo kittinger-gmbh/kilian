@@ -176,7 +176,7 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
                 PairingCode = pairingCode,
                 Firmware = _pairingFirmware.TryGetValue(pairingCode, out var firmware) ? firmware : DefaultFirmware,
             };
-            return Task.FromResult(SumUpResult<SumUpReader>.Ok(new SumUpReader(id, "FAKE-" + pairingCode, "solo")));
+            return Task.FromResult(SumUpResult<SumUpReader>.Ok(new SumUpReader(id, "FAKE-" + pairingCode, "virtual-solo")));
         }
     }
 

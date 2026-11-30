@@ -40,7 +40,7 @@ internal sealed class CardTerminalApi(KilianFactory factory)
     /// Inserts an active terminal. With <paramref name="lockActive"/> its menu PIN is generated, written to the PIN store as a new version,
     /// activated and the version stored in <c>PinVersion</c>; without it the lock is off and there is no PIN. The fake reader is online.
     /// </summary>
-    public async Task<SeededTerminal> SeedTerminal(string name, bool lockActive = true, bool active = true, string model = "solo")
+    public async Task<SeededTerminal> SeedTerminal(string name, bool lockActive = true, bool active = true)
     {
         var id = Guid.CreateVersion7();
         var readerId = "rdr_test_" + id.ToString("N")[..30];
@@ -64,7 +64,7 @@ internal sealed class CardTerminalApi(KilianFactory factory)
             Name = name,
             ReaderId = readerId,
             DeviceIdentifier = "FAKE-" + id.ToString("N")[..8],
-            DeviceModel = model,
+            DeviceModel = "virtual-solo",
             MenuLockActive = lockActive,
             PinVersion = pinVersion,
             IsActive = active,

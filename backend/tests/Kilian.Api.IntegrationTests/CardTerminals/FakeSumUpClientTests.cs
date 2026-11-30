@@ -73,7 +73,7 @@ public sealed class FakeSumUpClientTests : IClassFixture<CardTerminalFixture>
         var other = await _sumUp.PairReaderAsync("SOLO1234", "Solo Theke", CancellationToken.None);
 
         Assert.True(paired.IsSuccess);
-        Assert.Equal("solo", paired.Value!.DeviceModel);
+        Assert.Equal("virtual-solo", paired.Value!.DeviceModel);
         Assert.Equal("pairingCodeInvalid", twice.Failure?.Code);
         Assert.Equal("pairingCodeInvalid", other.Failure?.Code);
     }
