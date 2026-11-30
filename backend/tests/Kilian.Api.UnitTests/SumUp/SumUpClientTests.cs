@@ -429,6 +429,26 @@ public sealed class SumUpClientTests
         });
     }
 
+    // A 200 that does not match the expected shape used to vanish into "serviceUnavailable" without a trace (dev, Virtual Solo
+    // status): the log now names the operation and the SHAPE of the answer (field names and JSON kinds), never a value.
+    [Fact]
+    public async Task UnreadableAnswer_LogsItsShape_WithoutValues()
+    {
+        var logger = new CapturingLogger();
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.OK, """{"data":{"state":"SECRET-STATE","battery_level":"77","connection":{"kind":"SECRET-WIFI"}}}""");
+
+        var result = await Client(handler, logger).GetStatusAsync(ReaderId, CancellationToken.None);
+
+        Assert.Equal("serviceUnavailable", result.Failure!.Code);
+        var line = Assert.Single(logger.Entries, e => e.Message.StartsWith("SumUpUnreadable ", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Warning, line.Level);
+        Assert.Contains("GetStatus", line.Message, StringComparison.Ordinal);
+        Assert.Contains("data{state:String,battery_level:String,connection{kind:String}}", line.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET", line.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("77", line.Message, StringComparison.Ordinal);
+    }
+
     private static CheckoutRequest Checkout() => new(4730, "KILIAN Kassa 1 #3f2c", "3f2c0000-0000-7000-8000-000000000001");
 
     private static string Fixture(string name) =>

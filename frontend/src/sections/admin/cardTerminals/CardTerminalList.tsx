@@ -36,7 +36,9 @@ export function CardTerminalList({ terminals }: { terminals: readonly CardTermin
             <td data-label={t("cardTerminals.col.lock")}>
               {terminal.menuLock.active
                 ? t("cardTerminals.lock.active")
-                : t("cardTerminals.lock.inactive")}
+                : terminal.menuLock.error === "unsupportedModel"
+                  ? t("cardTerminals.lock.unsupported")
+                  : t("cardTerminals.lock.inactive")}
             </td>
             <td data-label={t("cardTerminals.col.registers")}>
               {terminal.registers.length > 0
