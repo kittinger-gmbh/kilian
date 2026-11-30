@@ -141,6 +141,37 @@ describe("DayClosingPage", () => {
     ]);
   });
 
+  it("Enter in the total field closes the day without the mouse", async () => {
+    const user = userEvent.setup();
+    const { fetchMock, router } = openClosing({
+      overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })],
+    });
+    await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await countTotal(user, "165,60{Enter}");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/kassa"));
+    expect(closeRequests(fetchMock)).toEqual([{ counted: 165.6, expectedLastNumber: 4 }]);
+  });
+
+  it("Enter in a denomination field closes the day once the count matches", async () => {
+    const user = userEvent.setup();
+    const { fetchMock, router } = openClosing({
+      overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })],
+    });
+    await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await user.click(modeRadio("Nach Stückelung"));
+    await user.type(countField("100 €"), "1{Enter}");
+    expect(closeRequests(fetchMock)).toEqual([]);
+
+    await user.type(countField("50 €"), "1");
+    await user.type(countField("5 €"), "3");
+    await user.type(countField("50 Cent"), "1");
+    await user.type(countField("10 Cent"), "1{Enter}");
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/kassa"));
+    expect(closeRequests(fetchMock)).toEqual([{ counted: 165.6, expectedLastNumber: 4 }]);
+  });
+
   it("lastNumberChanged: the dialog says so, the figures refresh, and the next closing uses the new number", async () => {
     const user = userEvent.setup();
     const before = overviewOf({ balance: 165.6, lastNumber: 4 });

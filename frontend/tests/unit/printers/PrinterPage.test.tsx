@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../../../src/session/sessionContext";
@@ -83,7 +83,8 @@ describe("Drucker page (Users and Admins)", () => {
     expect(screen.queryByRole("button", { name: "Umbenennen" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Verwalten" })).toBeNull();
     expect(text(document.body)).toMatch(/Zuletzt gemeldet: \d{2}\.\d{2}\.\d{4} 11:15:30/);
-    expect(document.title).toBe("Laden – KILIAN");
+    // The page sets the title in an effect after the details load, so wait for it rather than read it once.
+    await waitFor(() => expect(document.title).toBe("Laden – KILIAN"));
   });
 
   it("lists the queue entries", async () => {
