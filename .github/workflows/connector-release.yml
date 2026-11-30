@@ -1,6 +1,8 @@
 # Publishes the KILIAN label connector as a GitHub release.
 #
-# Cut a release by tagging the commit and pushing the tag:
+# Cut a release by merging a connector change to main: connector-auto-release.yml tags the next version and calls this
+# workflow (a tag pushed with GITHUB_TOKEN does not start other workflows, so it cannot be a plain tag trigger there).
+# The manual way is still available: tag the commit and push the tag:
 #   git tag connector-v1.0.0 && git push origin connector-v1.0.0
 # A tag with a suffix (connector-v1.1.0-rc.1) becomes a pre-release. To rebuild an existing tag, run this workflow
 # manually (Actions > connector-release > Run workflow) and enter the tag, for example connector-v1.0.0.
@@ -20,6 +22,12 @@ on:
         description: Existing tag to release, for example connector-v1.0.0
         required: true
         type: string
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to release, created by connector-auto-release.yml
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -27,25 +35,27 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
+    # The tag is the same for every trigger: a manual or called run has inputs.tag, a tag push has none.
     concurrency:
-      group: connector-release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      group: connector-release-${{ inputs.tag || github.ref_name }}
       cancel-in-progress: false
     steps:
       - name: Determine and validate the tag
         id: meta
         shell: bash
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
+          # Inside a called workflow, github.event_name is the caller's event (push), so branch on the input instead.
           INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "push" ]; then
-            tag="$REF_NAME"
-          else
+          if [ -n "$INPUT_TAG" ]; then
             tag="$INPUT_TAG"
+          else
+            tag="$REF_NAME"
           fi
           case "$tag" in
             connector-v*) ;;

@@ -26,6 +26,8 @@ for (const [device, viewport] of Object.entries(viewports)) {
       name,
       testMatch: `**/${file}.spec.ts`,
       grep: PRINTER_STATE,
+      // The tagged tests share one printer state per app instance: they run one at a time, in file order.
+      fullyParallel: false,
       dependencies: previous,
       use: { viewport },
     });
@@ -44,6 +46,9 @@ const cameraSpecs = /inventory-us7-camera\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Tests (not files) are the unit of work, so `--shard=N/M` splits the suite evenly. Every test seeds its own data under a
+  // unique tag; specs whose tests form a sequence say so with `test.describe.configure({ mode: "serial" })`.
+  fullyParallel: true,
   use: { baseURL: "http://localhost:8080" },
   projects: [
     {

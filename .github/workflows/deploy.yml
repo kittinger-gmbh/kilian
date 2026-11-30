@@ -25,8 +25,36 @@ env:
   ACR_NAME: ${{ vars.ACR_NAME }}
 
 jobs:
+  changes:
+    # A push that touches only docs, specs or other files outside the app image and infrastructure does not redeploy dev.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: filter
+        # A manual run always deploys (build condition), so there is nothing to diff.
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            app:
+              - "backend/src/Kilian.Api/**"
+              - "frontend/**"
+              - "Dockerfile"
+              - ".dockerignore"
+              - "infra/**"
+              - "global.json"
+              - "backend/Directory.*"
+              - ".github/workflows/deploy*.yml"
+              - ".nvmrc"
+
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
@@ -42,10 +70,11 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   build:
-    # Skipped on rollback: the image already exists in ACR.
-    if: inputs.image_tag == ''
-    needs: prepare
+    # Skipped on rollback: the image already exists in ACR. Skipped on a push that does not touch the app (see changes).
+    if: inputs.image_tag == '' && (needs.changes.outputs.app == 'true' || github.event_name == 'workflow_dispatch')
+    needs: [prepare, changes]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -73,7 +102,9 @@ jobs:
 
   deploy-dev:
     needs: [prepare, build]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    # Deploy after a successful build, or on a rollback (build skipped because image_tag is set). A skipped build on a push
+    # means nothing app-relevant changed, so there is nothing to deploy.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image_tag != '')) }}
     uses: ./.github/workflows/deploy-env.yml
     with:
       environment: dev

@@ -1,12 +1,18 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
+using Microsoft.Extensions.Logging.Debug;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -15,8 +21,12 @@ namespace Kilian.Api.IntegrationTests.Support;
 /// <summary>
 /// Hosts the real application. The JWT bearer handler is reconfigured to trust the test signing key,
 /// so tokens are validated by the real handler. Settings with a <c>null</c> value are removed.
-/// Every instance (one per test class through <c>IClassFixture</c>) creates its own uniquely named database on the
-/// server in <c>KILIAN_TEST_SQL</c>, lets the app apply the migrations at startup, and drops the database on dispose.
+/// Every instance (one per test class through <c>IClassFixture</c>) gets its own uniquely named database on the
+/// server in <c>KILIAN_TEST_SQL</c> and drops it on dispose. Migrating 16+ migrations per instance is slow, so once per
+/// test process a template database (named after a hash of the migration ids) is migrated to the latest migration and
+/// backed up (<c>BACKUP ... COPY_ONLY</c>); each instance <c>RESTORE</c>s that backup under its own name, and the migration
+/// the app runs at startup finds the database current and does nothing. A template of an earlier run with the same
+/// migrations is reused. The app logs at Warning and above to the console; <see cref="LogProvider"/> still receives all levels.
 /// Without <c>KILIAN_TEST_SQL</c> construction throws: the tests fail, they are never skipped.
 /// </summary>
 public sealed class KilianFactory : WebApplicationFactory<Program>
@@ -29,6 +39,9 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
     public static readonly DateTimeOffset FixedNow = new(2026, 3, 14, 9, 26, 53, TimeSpan.Zero);
 
     public static readonly string Issuer = $"https://login.microsoftonline.com/{TenantId}/v2.0";
+
+    private static readonly object TemplateLock = new();
+    private static TemplateInfo? _template;
 
     private readonly string _webRoot;
     private readonly string _environment;
@@ -117,6 +130,10 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
             builder.UseSetting(key, value);
         }
 
+        // The default providers log every EF command and request at Information: hundreds of thousands of lines per run.
+        builder.ConfigureLogging(logging => logging
+            .AddFilter<ConsoleLoggerProvider>(null, LogLevel.Warning)
+            .AddFilter<DebugLoggerProvider>(null, LogLevel.Warning));
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -172,14 +189,142 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
         }
     }
 
+    /// <summary>Restores the migrated template under this factory's database name.</summary>
     private void CreateDatabase()
     {
-        using var connection = new SqlConnection(_serverConnectionString);
+        var template = GetTemplate(_serverConnectionString);
+        var dataFile = Path.Combine(template.DataDirectory, _databaseName + ".mdf");
+        var logFile = Path.Combine(template.LogDirectory, _databaseName + "_log.ldf");
+        Execute(
+            _serverConnectionString,
+            $"RESTORE DATABASE [{_databaseName}] FROM DISK = @bak WITH MOVE @data TO @dataFile, MOVE @log TO @logFile, REPLACE",
+            ("@bak", template.BackupFile),
+            ("@data", template.DataLogicalName),
+            ("@log", template.LogLogicalName),
+            ("@dataFile", dataFile),
+            ("@logFile", logFile));
+    }
+
+    private static TemplateInfo GetTemplate(string serverConnectionString)
+    {
+        lock (TemplateLock)
+        {
+            return _template ??= BuildTemplate(serverConnectionString);
+        }
+    }
+
+    private static TemplateInfo BuildTemplate(string serverConnectionString)
+    {
+        // Named after the migration set, so a template made from other migrations is never reused.
+        using var probe = new KilianDbContext(new DbContextOptionsBuilder<KilianDbContext>().UseSqlServer(serverConnectionString).Options);
+        var migrations = string.Join('\n', probe.Database.GetMigrations());
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(migrations)))[..16].ToLowerInvariant();
+        var templateName = "kilian_template_" + hash;
+
+        using var connection = new SqlConnection(serverConnectionString);
+        connection.Open();
+        // Serializes concurrent test processes on the same server.
+        using var applock = connection.CreateCommand();
+        applock.CommandText = "EXEC sp_getapplock @Resource = @name, @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 600000";
+        applock.Parameters.AddWithValue("@name", templateName);
+        applock.ExecuteNonQuery();
+
+        string dataDirectory, logDirectory, backupDirectory;
+        using (var paths = connection.CreateCommand())
+        {
+            paths.CommandText = """
+                SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(512)),
+                       CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(512)),
+                       CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS nvarchar(512))
+                """;
+            using var reader = paths.ExecuteReader();
+            reader.Read();
+            dataDirectory = reader.GetString(0);
+            logDirectory = reader.GetString(1);
+            backupDirectory = reader.IsDBNull(2) ? dataDirectory : reader.GetString(2);
+        }
+
+        var backupFile = Path.Combine(backupDirectory, templateName + ".bak").Replace('\\', '/');
+        if (!TryReadFileList(connection, backupFile, out var logicalNames))
+        {
+            Execute(serverConnectionString, $"IF DB_ID('{templateName}') IS NOT NULL BEGIN ALTER DATABASE [{templateName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{templateName}]; END");
+            Execute(serverConnectionString, $"CREATE DATABASE [{templateName}]");
+            var options = new DbContextOptionsBuilder<KilianDbContext>()
+                .UseSqlServer(new SqlConnectionStringBuilder(serverConnectionString) { InitialCatalog = templateName }.ConnectionString)
+                .Options;
+            using (var db = new KilianDbContext(options))
+            {
+                db.Database.SetCommandTimeout(DataExtensions.MigrationCommandTimeout);
+                db.Database.Migrate();
+            }
+
+            SqlConnection.ClearAllPools();
+            Execute(serverConnectionString, $"BACKUP DATABASE [{templateName}] TO DISK = @bak WITH INIT, COPY_ONLY", ("@bak", backupFile));
+            Execute(serverConnectionString, $"ALTER DATABASE [{templateName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{templateName}]");
+            TryReadFileList(connection, backupFile, out logicalNames);
+        }
+
+        using var release = connection.CreateCommand();
+        release.CommandText = "EXEC sp_releaseapplock @Resource = @name, @LockOwner = 'Session'";
+        release.Parameters.AddWithValue("@name", templateName);
+        release.ExecuteNonQuery();
+
+        return new TemplateInfo(backupFile, logicalNames.Data, logicalNames.Log, dataDirectory, logDirectory);
+    }
+
+    private static bool TryReadFileList(SqlConnection connection, string backupFile, out (string Data, string Log) names)
+    {
+        names = default;
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "RESTORE FILELISTONLY FROM DISK = @bak";
+            command.Parameters.AddWithValue("@bak", backupFile);
+            using var reader = command.ExecuteReader();
+            string? data = null, log = null;
+            while (reader.Read())
+            {
+                var logical = reader.GetString(reader.GetOrdinal("LogicalName"));
+                if (string.Equals(reader.GetString(reader.GetOrdinal("Type")), "L", StringComparison.Ordinal))
+                {
+                    log = logical;
+                }
+                else
+                {
+                    data ??= logical;
+                }
+            }
+
+            if (data is null || log is null)
+            {
+                return false;
+            }
+
+            names = (data, log);
+            return true;
+        }
+        catch (SqlException)
+        {
+            return false;
+        }
+    }
+
+    private static void Execute(string connectionString, string sql, params (string Name, string Value)[] parameters)
+    {
+        using var connection = new SqlConnection(connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = $"CREATE DATABASE [{_databaseName}]";
+        command.CommandText = sql;
+        command.CommandTimeout = 600;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
         command.ExecuteNonQuery();
     }
+
+    private sealed record TemplateInfo(string BackupFile, string DataLogicalName, string LogLogicalName, string DataDirectory, string LogDirectory);
 
     private void DropDatabase()
     {
