@@ -103,7 +103,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
           cache: true
@@ -175,7 +175,7 @@ jobs:
             filter: "FullyQualifiedName!~Kilian.Api.IntegrationTests.Articles.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Auth.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Contract.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Stock.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Telemetry.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Hosting.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Data.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Pos.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Registers.&FullyQualifiedName!~Kilian.Api.IntegrationTests.CardTerminals.&FullyQualifiedName!~Kilian.Api.IntegrationTests.TaxRates.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Inventory.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Labels.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Vendors.&FullyQualifiedName!~Kilian.Api.IntegrationTests.MovementReasons.&FullyQualifiedName!~Kilian.Api.IntegrationTests.StockLocations."
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
           cache: true
