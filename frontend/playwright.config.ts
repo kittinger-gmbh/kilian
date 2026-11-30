@@ -49,6 +49,8 @@ export default defineConfig({
   // Tests (not files) are the unit of work, so `--shard=N/M` splits the suite evenly. Every test seeds its own data under a
   // unique tag; specs whose tests form a sequence say so with `test.describe.configure({ mode: "serial" })`.
   fullyParallel: true,
+  // The list reporter prints every test with its duration on CI too (Playwright's default there is `dot`).
+  reporter: "list",
   use: { baseURL: "http://localhost:8080" },
   projects: [
     {

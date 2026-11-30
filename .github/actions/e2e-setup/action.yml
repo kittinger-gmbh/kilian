@@ -1,11 +1,5 @@
 name: E2E stack setup
-description: Starts SQL Server, builds the image (with the Docker layer cache), starts the image in E2E mode and installs the Playwright browsers. Shared by the image-e2e jobs.
-
-inputs:
-  cache-write:
-    description: "true in exactly one job per workflow run, so parallel jobs do not race on the same cache scope. The other jobs only read it."
-    required: false
-    default: "false"
+description: Starts SQL Server, builds the image, starts the image in E2E mode and installs the Playwright browsers. Shared by the image-e2e jobs.
 
 runs:
   using: composite
@@ -31,9 +25,6 @@ runs:
         load: true
         tags: kilian:ci
         build-args: RELEASE_VERSION=${{ github.sha }}
-        cache-from: type=gha,scope=kilian-image
-        # An empty value writes no cache, so only the job with cache-write true saves it.
-        cache-to: ${{ inputs.cache-write == 'true' && 'type=gha,mode=max,scope=kilian-image' || '' }}
 
     - name: Wait for SQL Server
       # The app migrates at startup and would fail before SQL Server accepts logins.
