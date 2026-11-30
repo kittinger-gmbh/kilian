@@ -185,15 +185,7 @@ export default function CardTerminalDetailsPage() {
 
       <section className={styles.group} role="group" aria-labelledby={lockId}>
         <h2 id={lockId}>{t("cardTerminals.group.lock")}</h2>
-        {!menuLock.active && menuLock.error === "unsupportedModel" ? (
-          // The device cannot have a menu lock (SumUp: unsupported model, e.g. Virtual Solo): payments are allowed anyway
-          // (maintainer decision 2026-11-29), so this is information, not a warning, and there is nothing to activate.
-          <>
-            <p>{t("cardTerminals.lock.unsupported")}</p>
-            <p>{t("cardTerminals.lock.reason.unsupportedModel")}</p>
-            <p>{t("cardTerminals.lock.unsupported.hint")}</p>
-          </>
-        ) : menuLock.active ? (
+        {menuLock.active ? (
           <>
             <p>{t("cardTerminals.lock.active")}</p>
             {canViewPin && (

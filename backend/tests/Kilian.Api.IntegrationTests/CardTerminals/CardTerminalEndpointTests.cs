@@ -366,42 +366,6 @@ public sealed class CardTerminalEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Status_OfATerminalWhoseModelCannotLock_IsOnline()
-    {
-        var unsupported = await _api.SeedTerminal("Status Modell ohne Sperre", lockActive: false);
-        await PosTestData.ExecuteAsync(_factory,
-            "UPDATE CardTerminals SET MenuLockError = 'unsupportedModel' WHERE Id = @id", ("@id", unsupported.Id));
-
-        using var client = Admin();
-        using var response = await client.GetAsync($"{Url}?includeInactive=true");
-        var status = (await ReadJson(response)).EnumerateArray()
-            .Single(t => t.GetProperty("id").GetGuid() == unsupported.Id).GetProperty("status").GetString();
-
-        Assert.Equal("online", status);
-    }
-
-    // Virtual Solo (SumUp sandbox) reports OFFLINE through the status endpoint even while its page is open (dev, 2026-11-30;
-    // not documented by SumUp). Maintainer decision: for model virtual-solo the status is ignored and the checkout decides
-    // (SumUp refuses an offline device with READER_OFFLINE). A real Solo reported OFFLINE stays offline.
-    [Fact]
-    public async Task Status_OfAVirtualSoloReportedOffline_IsOnline_AndOfARealSolo_Offline()
-    {
-        var fake = _factory.Services.GetRequiredService<FakeSumUpClient>();
-        var virtualSolo = await _api.SeedTerminal("Status vSolo", model: "virtual-solo");
-        var realSolo = await _api.SeedTerminal("Status echter Solo");
-        fake.UpdateReader(virtualSolo.ReaderId, "OFFLINE", null, null);
-        fake.UpdateReader(realSolo.ReaderId, "OFFLINE", null, null);
-
-        using var client = Admin();
-        using var response = await client.GetAsync($"{Url}?includeInactive=true");
-        var statuses = (await ReadJson(response)).EnumerateArray()
-            .ToDictionary(t => t.GetProperty("id").GetGuid(), t => t.GetProperty("status").GetString());
-
-        Assert.Equal("online", statuses[virtualSolo.Id]);
-        Assert.Equal("offline", statuses[realSolo.Id]);
-    }
-
-    [Fact]
     public async Task UserCannotManageTerminals()
     {
         using var client = User();
@@ -421,7 +385,7 @@ public sealed class CardTerminalEndpointTests : IDisposable
 
         var (_, body) = await Get(id);
 
-        Assert.Equal("solo", body.GetProperty("deviceModel").GetString());
+        Assert.Equal("virtual-solo", body.GetProperty("deviceModel").GetString());
         Assert.False(body.GetProperty("unpairedAtSumUp").GetBoolean());
         Assert.True(body.TryGetProperty("created", out _));
         Assert.True(body.TryGetProperty("lastChanged", out _));

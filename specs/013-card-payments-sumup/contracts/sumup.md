@@ -44,7 +44,7 @@ SumUp texts (`detail`, `message`, `failure_reason`, `payment_failure_reason`) ar
 **Response shapes (checked against developer.sumup.com/api on 2026-11-29, after the first dev run with Virtual Solo):** reader
 endpoints answer errors as `{"errors":{"type":"READER_OFFLINE","detail":"…"}}` (an object with `type`, not an array) or as
 problem+json (`type` URI, `title`, `status`, `detail`); refunds use an `errors` array with `code`; transactions use
-`{"error_code":"NOT_FOUND"}`. `GET …/readers/{id}/status` wraps its fields in `data` and `battery_level` is a percentage. Virtual Solo (`virtual-solo`) answers `OFFLINE` there even while its page is open, so KILIAN ignores that status for it (spec FR-011 exception); the test double now reports model `solo`.
+`{"error_code":"NOT_FOUND"}`. `GET …/readers/{id}/status` wraps its fields in `data` and `battery_level` is a percentage.
 `GET /v2.1/merchants/{mc}/transactions?client_transaction_id=…` returns the transaction object itself, and 404 when there is
 none. Every failure logs `SumUpError {Operation} {StatusCode} {SumUpCode}` with SumUp's code (never its text).
 

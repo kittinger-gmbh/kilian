@@ -1048,9 +1048,7 @@ Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary tar
   the warning "Menüsperre nicht aktiv" with the reason text of `error` as a line of text (for example "Das Terminal war nicht
   erreichbar.", "Die Software des Kartenterminals ist zu alt für die Menüsperre. Bitte am Terminal aktualisieren und erneut
   versuchen.", "Dieses Gerät unterstützt keine Menüsperre.") and the primary button "Menüsperre aktivieren"; the sentence
-  "Ohne Menüsperre kann das Terminal nicht für Zahlungen verwendet werden." stays visible. A device that cannot have a menu lock
-  (`unsupportedModel`, e.g. Virtual Solo) shows plain text instead: "Nicht unterstützt", the reason and "Zahlungen sind trotzdem
-  möglich. Das Menü des Geräts bleibt aber ohne PIN zugänglich." (no warning, no activation button); the list shows "Nicht unterstützt". Activation failures are the
+  "Ohne Menüsperre kann das Terminal nicht für Zahlungen verwendet werden." stays visible. Activation failures are the
   danger-styled line of section 4 after the attempt, not a dialog.
 - **PIN reveal** (`PinReveal.tsx`). The button "PIN anzeigen" is an outline button with `aria-pressed="false"`. Pressed, it
   becomes "PIN verbergen" with `aria-pressed="true"` and the PIN appears below it in 2 rem, monospace (the monospace stack
