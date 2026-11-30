@@ -40,7 +40,7 @@ public sealed class SumUpClient : ISumUpClient
             return SumUpResult<SumUpReader>.Fail(outcome.Failure);
         }
 
-        return Read(outcome.Body, root =>
+        return Read(SumUpOperation.PairReader, outcome.Body, root =>
         {
             var device = root.TryGetProperty("device", out var element) ? element : default;
             return new SumUpReader(
@@ -86,7 +86,7 @@ public sealed class SumUpClient : ISumUpClient
         }
 
         // The status is wrapped in `data`; battery_level is a percentage (0–100).
-        return Read(outcome.Body, root =>
+        return Read(SumUpOperation.GetStatus, outcome.Body, root =>
         {
             var data = root.TryGetProperty("data", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object ? wrapped : root;
             return new ReaderStatus(
@@ -121,7 +121,7 @@ public sealed class SumUpClient : ISumUpClient
             return SumUpResult<SumUpCheckout>.Fail(outcome.Failure);
         }
 
-        return Read(outcome.Body, root =>
+        return Read(SumUpOperation.CreateCheckout, outcome.Body, root =>
         {
             var data = root.GetProperty("data");
             return new SumUpCheckout(data.GetProperty("checkout_id").GetString()!, OptionalString(data, "client_transaction_id"));
@@ -137,7 +137,7 @@ public sealed class SumUpClient : ISumUpClient
             return SumUpResult<SumUpCheckoutState>.Fail(outcome.Failure);
         }
 
-        return Read(outcome.Body, root =>
+        return Read(SumUpOperation.GetCheckout, outcome.Body, root =>
         {
             var data = root.GetProperty("data");
             return new SumUpCheckoutState(
@@ -169,7 +169,7 @@ public sealed class SumUpClient : ISumUpClient
         }
 
         // "Retrieve a transaction" answers with the transaction object itself (developer.sumup.com/api/transactions/get).
-        return Read<SumUpTransaction?>(outcome.Body, item =>
+        return Read<SumUpTransaction?>(SumUpOperation.FindTransaction, outcome.Body, item =>
         {
             return new SumUpTransaction(
                 item.GetProperty("id").GetString()!,
@@ -229,7 +229,7 @@ public sealed class SumUpClient : ISumUpClient
             : null;
 
     /// <summary>Reads a success body; a body that does not have the documented shape is an unparsable answer (serviceUnavailable).</summary>
-    private static SumUpResult<T> Read<T>(string? body, Func<JsonElement, T> read)
+    private SumUpResult<T> Read<T>(SumUpOperation operation, string? body, Func<JsonElement, T> read)
     {
         try
         {
@@ -238,7 +238,46 @@ public sealed class SumUpClient : ISumUpClient
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
+            // The shape (field names and JSON kinds, never values) shows what SumUp sent when it does not match the contract.
+            _logger.LogWarning("SumUpUnreadable {Operation} {Exception} {Shape}", operation, exception.GetType().Name, ShapeOf(body));
             return SumUpResult<T>.Fail(new SumUpFailure("serviceUnavailable"));
+        }
+    }
+
+    /// <summary>The structure of a JSON answer without its values: <c>data{status:String,battery_level:Number}</c>; arrays show their first item.</summary>
+    internal static string ShapeOf(string? body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body ?? string.Empty);
+            return Shape(document.RootElement, 0);
+        }
+        catch (JsonException)
+        {
+            return "notJson";
+        }
+
+        // The root object is written without braces, nested objects with them; depth is capped.
+        static string Shape(JsonElement element, int depth)
+        {
+            if (depth >= 4)
+            {
+                return element.ValueKind.ToString();
+            }
+
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    var members = string.Join(",", element.EnumerateObject().Select(member =>
+                        member.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+                            ? member.Name + Shape(member.Value, depth + 1)
+                            : $"{member.Name}:{member.Value.ValueKind}"));
+                    return depth == 0 ? members : "{" + members + "}";
+                case JsonValueKind.Array:
+                    return "[" + (element.GetArrayLength() > 0 ? Shape(element[0], depth + 1) : "") + "]";
+                default:
+                    return element.ValueKind.ToString();
+            }
         }
     }
 
