@@ -12,12 +12,29 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # The backend stays on .NET LTS releases (constitution, "Technology & Platform Constraints"):
+    # skip the .NET 11 (STS) packages. .NET 12 (LTS) is proposed again and upgraded as one change.
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        versions: ["11.*"]
+      - dependency-name: "Microsoft.Extensions.*"
+        versions: ["11.*"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        versions: ["11.*"]
+      - dependency-name: "System.Security.Cryptography.Pkcs"
+        versions: ["11.*"]
+      - dependency-name: "dotnet-ef"
+        versions: ["11.*"]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    # Same LTS rule for the .NET SDK and runtime images.
+    ignore:
+      - dependency-name: "dotnet/*"
+        versions: [">= 11, < 12"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

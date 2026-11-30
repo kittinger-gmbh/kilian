@@ -1,14 +1,15 @@
 <!--
 Sync Impact Report
-- Version change: 1.2.0 → 1.3.0 (MINOR: the UI Design Guidelines section now names the design system)
-- Modified sections: UI Design Guidelines (design system layers and their precedence; WCAG 2.2 AA)
+- Version change: 1.3.0 → 1.4.0 (MINOR: the backend stays on .NET LTS releases, ".NET release
+  line" bullet)
+- Modified sections: Technology & Platform Constraints
 - Added sections: none
 - Removed sections: none
-- Templates: .specify/templates/plan-template.md ✅ updated (Constitution Check names the design
-  system); spec-template.md, tasks-template.md ✅ no change needed
-- Migration: the gaps between the code and the design system are listed in
-  .specify/memory/design-system/kilian.md, section 9, and closed by a follow-up pull request
-- Earlier: 1.1.0 → 1.2.0 (MINOR: new section, UI Design Guidelines); 1.0.0 → 1.1.0 (MINOR: API
+- Templates: plan-template.md, spec-template.md, tasks-template.md ✅ no change needed
+- Migration: Microsoft.Extensions.Hosting.WindowsServices and dotnet-ef went back from 11.0.0 to
+  10.0.x; .github/dependabot.yml ignores the .NET 11 packages and images
+- Earlier: 1.2.0 → 1.3.0 (MINOR: the UI Design Guidelines section names the design system);
+  1.1.0 → 1.2.0 (MINOR: new section, UI Design Guidelines); 1.0.0 → 1.1.0 (MINOR: API
   concurrency constraint, "Concurrency" bullet)
 - Follow-up TODOs: none
 -->
@@ -100,6 +101,12 @@ design for cost than to retrofit it.
 - **Frontend**: React with TypeScript (strict mode). Linting and formatting are enforced in CI.
 - **Backend**: .NET (current LTS release) with ASP.NET Core; nullable reference types enabled and
   warnings treated as errors.
+- **.NET release line**: The backend MUST stay on LTS releases and skip STS releases (currently
+  .NET 10; .NET 11 is skipped; the next upgrade is .NET 12). The SDK (`global.json`), the SDK and
+  runtime images, the `Microsoft.AspNetCore.*`, `Microsoft.Extensions.*` and
+  `Microsoft.EntityFrameworkCore*` packages and the `dotnet-ef` tool MUST share one major version
+  and move to the next LTS together in one pull request. Patch and minor updates within that major
+  version are taken as they come. Dependabot ignores the skipped STS major version.
 - **Hosting**: Microsoft Azure. All infrastructure is defined as code in Bicep and deployed through the
   pipeline; manual portal changes to production are prohibited except for documented incident
   response, which MUST be back-ported to IaC.
@@ -186,4 +193,4 @@ branch protection.
   any violation (including a deviation from the UI design guidelines) MUST be recorded in
   Complexity Tracking with justification. Every PR review MUST confirm compliance. The constitution SHOULD be reviewed for relevance at least every six months.
 
-**Version**: 1.3.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-11-16
+**Version**: 1.4.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-11-30
