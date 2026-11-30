@@ -9,6 +9,8 @@ import styles from "./DenominationCount.module.css";
 export interface DenominationCountProps {
   counts: DenominationCounts;
   onChange: (counts: DenominationCounts) => void;
+  /** Enter in a count field: the parent closes the day when the count matches. */
+  onEnter?: () => void;
 }
 
 const COARSE_QUERY = "(pointer: coarse)";
@@ -32,7 +34,7 @@ function useCoarsePointer(): boolean {
  * on the field opens the integer number pad; a hardware keyboard types into the field directly. The counts are a
  * frontend helper: the parent sums them and sends only the total.
  */
-export function DenominationCount({ counts, onChange }: DenominationCountProps) {
+export function DenominationCount({ counts, onChange, onEnter }: DenominationCountProps) {
   const coarse = useCoarsePointer();
   const [pad, setPad] = useState<{ id: DenominationKey; value: string } | null>(null);
 
@@ -87,6 +89,12 @@ export function DenominationCount({ counts, onChange }: DenominationCountProps) 
               readOnly={coarse}
               value={count === 0 ? "" : String(count)}
               placeholder="0"
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing && onEnter) {
+                  event.preventDefault();
+                  onEnter();
+                }
+              }}
               onClick={
                 coarse
                   ? () => setPad({ id: row.id, value: count === 0 ? "" : String(count) })

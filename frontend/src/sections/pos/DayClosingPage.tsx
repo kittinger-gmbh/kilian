@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -165,7 +165,7 @@ export function DayClosingPage() {
   const equal = difference === 0;
 
   const close = async () => {
-    if (countedCents === null || !equal) return;
+    if (countedCents === null || !equal || busy) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -192,6 +192,15 @@ export function DayClosingPage() {
         setFailed(true);
       }
       setBusy(false);
+    }
+  };
+
+  // Enter in a count field closes the day, as the button would (keyboard-only counting). close() ignores it while the
+  // count differs from the target or a closing is already under way.
+  const submitOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void close();
     }
   };
 
@@ -322,6 +331,7 @@ export function DayClosingPage() {
             readOnly={coarse}
             value={totalText}
             placeholder="0,00"
+            onKeyDown={submitOnEnter}
             onClick={
               coarse
                 ? () => {
@@ -339,7 +349,7 @@ export function DayClosingPage() {
           />
         </div>
       ) : (
-        <DenominationCount counts={counts} onChange={setCounts} />
+        <DenominationCount counts={counts} onChange={setCounts} onEnter={() => void close()} />
       )}
 
       <div
