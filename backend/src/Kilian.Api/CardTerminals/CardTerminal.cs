@@ -28,15 +28,6 @@ public sealed class CardTerminal
     /// <summary>The last lock failure code; <c>null</c> while active.</summary>
     public string? MenuLockError { get; set; }
 
-    /// <summary>The <see cref="MenuLockError"/> SumUp gives for a device that cannot have a menu lock (e.g. Virtual Solo).</summary>
-    public const string LockUnsupportedModel = "unsupportedModel";
-
-    /// <summary>
-    /// The terminal may take payments as far as the menu lock goes: the lock is on, or the device model cannot have one
-    /// (maintainer decision 2026-11-29). Any other lock failure keeps the terminal blocked.
-    /// </summary>
-    public bool MenuLockSatisfied => MenuLockActive || MenuLockError == LockUnsupportedModel;
-
     /// <summary>The Key Vault secret version holding the PIN the device has. Never the PIN.</summary>
     public string? PinVersion { get; set; }
 

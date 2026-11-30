@@ -366,21 +366,6 @@ public sealed class CardTerminalEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Status_OfATerminalWhoseModelCannotLock_IsOnline()
-    {
-        var unsupported = await _api.SeedTerminal("Status Modell ohne Sperre", lockActive: false);
-        await PosTestData.ExecuteAsync(_factory,
-            "UPDATE CardTerminals SET MenuLockError = 'unsupportedModel' WHERE Id = @id", ("@id", unsupported.Id));
-
-        using var client = Admin();
-        using var response = await client.GetAsync($"{Url}?includeInactive=true");
-        var status = (await ReadJson(response)).EnumerateArray()
-            .Single(t => t.GetProperty("id").GetGuid() == unsupported.Id).GetProperty("status").GetString();
-
-        Assert.Equal("online", status);
-    }
-
-    [Fact]
     public async Task UserCannotManageTerminals()
     {
         using var client = User();

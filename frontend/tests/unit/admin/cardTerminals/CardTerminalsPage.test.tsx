@@ -81,23 +81,6 @@ describe("Kartenterminals list (admin)", () => {
     expect(text(lockOff)).toContain("–");
   });
 
-  it("shows 'Nicht unterstützt' in the Menüsperre column for a device that cannot have a menu lock", async () => {
-    terminals = [
-      {
-        ...alt,
-        id: "t4",
-        name: "Virtual Solo",
-        status: "online",
-        menuLock: { active: false, error: "unsupportedModel" },
-      },
-    ];
-    renderAt("/admin/kartenterminals");
-
-    const row = await rowOf("Virtual Solo");
-    expect(text(row)).toContain("Online");
-    expect(text(row)).toContain("Nicht unterstützt");
-  });
-
   it("hides deactivated terminals until 'Deaktivierte anzeigen' is switched on", async () => {
     renderAt("/admin/kartenterminals");
     await rowOf("Solo Theke");

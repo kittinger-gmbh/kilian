@@ -28,7 +28,7 @@ action "Kartenterminal hinzufügen". Status in text + icon:
 | `offline` | "Nicht erreichbar" |
 | `busy` | "Beschäftigt" |
 | `busyUnclear` | "Beschäftigt (Ergebnis unklar)" (warning) |
-| `lockInactive` | "Menüsperre nicht aktiv" (warning); not used when the lock error is `unsupportedModel` (FR-005 exception: the reader status applies) |
+| `lockInactive` | "Menüsperre nicht aktiv" (warning) |
 | `inactive` | "Deaktiviert" |
 
 Menüsperre column: "Aktiv" / "Nicht aktiv". Kassen: comma list or "–". List refreshes every 15 s while visible.
