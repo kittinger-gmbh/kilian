@@ -22,6 +22,16 @@ public sealed class CardTerminal
     /// <summary><c>solo</c> or <c>virtual-solo</c> (sandbox).</summary>
     public string DeviceModel { get; set; } = "solo";
 
+    /// <summary>SumUp's sandbox simulator (<see cref="DeviceModel"/>), see <see cref="ReportsReliableStatus"/>.</summary>
+    public const string VirtualSoloModel = "virtual-solo";
+
+    /// <summary>
+    /// False for Virtual Solo: it reports OFFLINE through SumUp's status endpoint even while its page is open (dev, 2026-11-30;
+    /// not documented by SumUp). For it the status is not trusted and the checkout decides (SumUp refuses an offline device with
+    /// READER_OFFLINE). Maintainer decision 2026-11-30; real Solo devices keep the status rule.
+    /// </summary>
+    public bool ReportsReliableStatus => DeviceModel != VirtualSoloModel;
+
     /// <summary>True only after SumUp confirmed the settings change for <see cref="PinVersion"/>.</summary>
     public bool MenuLockActive { get; set; }
 
