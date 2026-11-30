@@ -1,0 +1,102 @@
+# Releases the label connector after a merge to main that changed it. The version bump follows the conventional commit
+# subjects since the last stable connector-v* tag (this repo squash-merges PRs with conventional titles):
+#   BREAKING CHANGE or type!: -> major, feat -> minor, anything else -> patch. The first release is 1.0.0.
+# The tag is pushed with GITHUB_TOKEN, which does not start other workflows, so this workflow calls connector-release.yml
+# directly. Tests-only changes are not released (the paths filter).
+
+name: connector-auto-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/src/Kilian.LabelConnector/**"
+      - ".github/actions/package-label-connector/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connector-auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all tags and history, for the version and the commit range
+
+      - name: Determine the next version
+        id: bump
+        shell: bash
+        env:
+          TAG_PATHS: backend/src/Kilian.LabelConnector .github/actions/package-label-connector
+        run: |
+          set -euo pipefail
+          git fetch --tags --force --quiet origin
+          read -r -a paths <<< "$TAG_PATHS"
+
+          # Stable tags only: a pre-release such as connector-v1.1.0-rc.1 is not a base for the next release.
+          last=$(git tag -l 'connector-v*' --sort=-v:refname | grep -E '^connector-v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          if [ -z "$last" ]; then
+            range=HEAD
+          else
+            range="$last..HEAD"
+          fi
+
+          # Nothing since the last release touched the connector (for example a manual tag already points here).
+          if [ -z "$(git log "$range" --format=%H -- "${paths[@]}")" ]; then
+            echo "No connector change since ${last:-the start}; nothing to release."
+            exit 0
+          fi
+
+          if [ -z "$last" ]; then
+            version=1.0.0
+          else
+            IFS=. read -r major minor patch <<< "${last#connector-v}"
+            log=$(git log "$range" --format='%s%n%b' -- "${paths[@]}")
+            if grep -Eq '^BREAKING[ -]CHANGE:|^[a-z]+(\([^)]*\))?!:' <<< "$log"; then
+              major=$((major + 1)); minor=0; patch=0
+            elif grep -Eq '^feat(\([^)]*\))?:' <<< "$log"; then
+              minor=$((minor + 1)); patch=0
+            else
+              patch=$((patch + 1))
+            fi
+            version="$major.$minor.$patch"
+          fi
+
+          tag="connector-v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "::error::Tag $tag already exists."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Next release: $tag"
+
+      - name: Create and push the tag
+        if: steps.bump.outputs.tag != ''
+        shell: bash
+        env:
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "KILIAN label connector ${TAG#connector-v}" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/connector-release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    permissions:
+      contents: write

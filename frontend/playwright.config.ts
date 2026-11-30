@@ -10,6 +10,31 @@ const viewports = {
   desktop: { width: 1280, height: 800 },
 };
 
+// Specs that loop over their own viewports (posViewports, or a local map with test.use({ viewport })) in every test. The
+// phone project would run each of their cases twice (once at its own 360 px, once at the loop's 360 px), so it skips
+// them; the desktop project keeps them, and their loop still covers the phone and tablet sizes there.
+const ownViewportFiles = [
+  "card-us1-pay",
+  "card-us2-abort",
+  "card-us3-setup",
+  "card-us4-split",
+  "card-us5-closing",
+  "card-us6-cancel",
+  "pos-us1-sell",
+  "pos-us2-closing",
+  "pos-us3-overview",
+  "pos-us4-setup",
+  "pos-us5-cash",
+  "pos-us6-discount",
+  "pos-us7-cancel",
+  "printers-us1-setup",
+  "printers-us2-choose",
+  "printers-us3-default",
+  "printers-us4-maintain",
+  "printers-us5-status-queue",
+];
+const ownViewportSpecs = new RegExp(`(?:${ownViewportFiles.join("|")})\\.spec\\.ts$`);
+
 const printerStateFiles = [
   "printers-us2-choose",
   "printers-us3-default",
@@ -21,11 +46,15 @@ const printerStateProjects: Project[] = [];
 let previous = ["phone", "desktop"];
 for (const [device, viewport] of Object.entries(viewports)) {
   for (const file of printerStateFiles) {
+    // An own-viewport spec already runs its tagged tests at every viewport in the desktop project: no phone project.
+    if (device === "phone" && ownViewportFiles.includes(file)) continue;
     const name = `${device}-printer-state-${file}`;
     printerStateProjects.push({
       name,
       testMatch: `**/${file}.spec.ts`,
       grep: PRINTER_STATE,
+      // The tagged tests share one printer state per app instance: they run one at a time, in file order.
+      fullyParallel: false,
       dependencies: previous,
       use: { viewport },
     });
@@ -44,12 +73,17 @@ const cameraSpecs = /inventory-us7-camera\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Tests (not files) are the unit of work, so `--shard=N/M` splits the suite evenly. Every test seeds its own data under a
+  // unique tag; specs whose tests form a sequence say so with `test.describe.configure({ mode: "serial" })`.
+  fullyParallel: true,
+  // The list reporter prints every test with its duration on CI too (Playwright's default there is `dot`).
+  reporter: "list",
   use: { baseURL: "http://localhost:8080" },
   projects: [
     {
       name: "phone",
       grepInvert: PRINTER_STATE,
-      testIgnore: cameraSpecs,
+      testIgnore: [cameraSpecs, ownViewportSpecs],
       use: { viewport: viewports.phone },
     },
     {

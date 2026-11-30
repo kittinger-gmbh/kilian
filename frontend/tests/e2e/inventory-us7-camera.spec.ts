@@ -155,6 +155,8 @@ async function openCamera(page: Page) {
 }
 
 test.describe("Inventory US7: camera scan", () => {
+  // The fixed EAN exists once per database and beforeAll creates the shared article: one worker runs the whole file.
+  test.describe.configure({ mode: "serial" });
   let shared: Shared;
 
   test.beforeAll(async ({ request }) => {

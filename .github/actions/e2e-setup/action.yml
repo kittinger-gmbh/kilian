@@ -1,0 +1,92 @@
+name: E2E stack setup
+description: Starts SQL Server, builds the image, starts the image in E2E mode and installs the Playwright browsers. Shared by the image-e2e jobs.
+
+runs:
+  using: composite
+  steps:
+    - name: Start SQL Server (throwaway password, never logged)
+      # Starts before the image build, so SQL Server boots while the image builds.
+      shell: bash
+      run: |
+        SQL_PASSWORD="Aa1-$(openssl rand -hex 16)"
+        echo "::add-mask::$SQL_PASSWORD"
+        docker network create kilian-net
+        docker run -d --name kilian-sql --network kilian-net \
+          -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SQL_PASSWORD" \
+          mcr.microsoft.com/mssql/server:2022-latest
+        echo "SQL_PASSWORD=$SQL_PASSWORD" >> "$GITHUB_ENV"
+        echo "E2E_SQL_CONNECTION=Server=kilian-sql,1433;Database=kilian_e2e;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Build image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        load: true
+        tags: kilian:ci
+        build-args: RELEASE_VERSION=${{ github.sha }}
+
+    - name: Wait for SQL Server
+      # The app migrates at startup and would fail before SQL Server accepts logins.
+      shell: bash
+      run: |
+        for i in $(seq 1 60); do
+          docker exec kilian-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SQL_PASSWORD" -Q "SELECT 1" -b -o /dev/null && break
+          [ "$i" = 60 ] && { echo "SQL Server did not become ready"; docker logs kilian-sql; exit 1; }
+          sleep 2
+        done
+
+    - name: Start the image in E2E mode
+      # E2E-only switches (research R15). Dummy ids: the E2E test-auth adapter replaces Entra.
+      shell: bash
+      run: |
+        docker run -d --name kilian-e2e --network kilian-net -p 8080:8080 \
+          -e ConnectionStrings__Kilian="$E2E_SQL_CONNECTION" \
+          -e ASPNETCORE_ENVIRONMENT=E2E \
+          -e Testing__EnableTestAuth=true \
+          -e LabelPrinting__Relay=Test \
+          -e Printers__CredentialStore=Test \
+          -e CardPayments__TimeoutSeconds=5 \
+          -e Auth__TenantId=00000000-0000-0000-0000-000000000000 \
+          -e Auth__ClientId=00000000-0000-0000-0000-000000000001 \
+          kilian:ci
+        for i in $(seq 1 60); do
+          curl -fsS http://localhost:8080/health/ready && exit 0
+          sleep 2
+        done
+        docker logs kilian-e2e
+        exit 1
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Install frontend dependencies
+      shell: bash
+      working-directory: frontend
+      run: npm ci
+
+    - name: Read the Playwright version
+      id: playwright
+      shell: bash
+      run: echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' frontend/package-lock.json)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the Playwright browsers
+      id: browsers
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+    - name: Install Playwright browsers
+      # A cache hit has the browser binaries already; only the OS libraries still need installing.
+      shell: bash
+      working-directory: frontend
+      run: |
+        if [ "${{ steps.browsers.outputs.cache-hit }}" = "true" ]; then
+          npx playwright install-deps chromium
+        else
+          npx playwright install --with-deps chromium
+        fi

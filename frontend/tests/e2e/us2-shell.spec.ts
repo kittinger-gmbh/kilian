@@ -147,9 +147,10 @@ async function expectOnlyGermanTexts(page: Page) {
     .map((key) => number(de[key as keyof typeof de]))
     .join("|")})(?: · ${number(de["articles.count.page"])})?`;
   const filterLabel = t("filter.label", { name: ".+" });
-  // The register tiles state the balance and the status of the day with an amount, a time or a date.
+  // The register tiles state the balance and the status of the day with an amount, a time or a date, and the card
+  // terminals of the registers by name ("Karte: {name} – {status}"): parallel tests pair terminals with random names.
   const registerTexts = (
-    ["pos.select.balance", "pos.status.open", "pos.status.closingMissing"] as const
+    ["pos.select.balance", "pos.status.open", "pos.status.closingMissing", "pos.card.tile"] as const
   ).map((key) => de[key].replace(/\{\w+\}/g, ".+"));
   const countLine = new RegExp(
     `^(?:${[...countTexts, ...registerTexts, articleCount, filterLabel].join("|")})$`,
