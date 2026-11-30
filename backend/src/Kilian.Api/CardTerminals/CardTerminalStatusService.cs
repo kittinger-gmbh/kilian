@@ -101,7 +101,8 @@ public sealed class CardTerminalStatusService(KilianDbContext db, ISumUpClient s
             return CardTerminalStatuses.Busy;
         }
 
-        if (reader is null || string.Equals(reader.Status, Offline, StringComparison.OrdinalIgnoreCase))
+        var reportedOffline = reader is not null && string.Equals(reader.Status, Offline, StringComparison.OrdinalIgnoreCase);
+        if (reader is null || (reportedOffline && terminal.ReportsReliableStatus))
         {
             return CardTerminalStatuses.Offline;
         }
