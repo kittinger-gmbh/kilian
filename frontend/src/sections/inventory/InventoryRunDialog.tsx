@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { SearchableSelect, type SelectOption } from "../../components/SearchableSelect";
 import styles from "../../components/FormDialog.module.css";
 import { t } from "../../i18n/de";
@@ -57,7 +65,9 @@ export function InventoryRunDialog({
   const openerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
-  useEffect(() => {
+  // A layout effect, so the dialog is open before the form (a child) focuses its first field in its
+  // own effect: a closed <dialog> cannot take focus.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) {
       return;
