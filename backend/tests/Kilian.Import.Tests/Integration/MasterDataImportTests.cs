@@ -110,6 +110,7 @@ public sealed class MasterDataImportTests
             Assert.Equal(expected.Manufacturer, article.ManufacturerNumber);
             Assert.True(article.IsActive);
             Assert.Equal(expected.Eans.Order(), article.Eans.Select(ean => ean.Ean).Order());
+            Assert.Equal(expected.Eans.Length > 0 ? 1 : 0, article.Eans.Count(ean => ean.IsMain));
         }
 
         Assert.Equal(11, await context.ArticleEans.CountAsync());
@@ -382,6 +383,7 @@ public sealed class MasterDataImportTests
         Assert.Equal(12m, article.BuyingPrice);
         Assert.Equal(25m, article.SellingPrice);
         Assert.Equal(new[] { "4012345678208", "4012345678215" }, article.Eans.Select(ean => ean.Ean).Order());
+        Assert.Equal("4012345678208", article.Eans.Single(ean => ean.IsMain).Ean);
         Assert.Equal(ExpectedArticles.Length + 1, await context.Articles.CountAsync());
     }
 
