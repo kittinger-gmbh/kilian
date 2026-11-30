@@ -108,12 +108,10 @@ async function seed(request: APIRequestContext, tag: string): Promise<Seed> {
   const headers = await adminHeaders(request);
   const rate = await seedTaxRate(request, headers);
   // The 1000 account numbers are shared with parallel tests and earlier runs: retry on a clash.
-  let accountNumber = 0;
-  let accountName = "";
   let account: { id: string } | undefined;
   for (let attempt = 0; attempt < 30 && !account; attempt++) {
-    accountNumber = await freeAccountNumber(request, headers);
-    accountName = `E2E Erlöse Status ${accountNumber}-${tag}`;
+    const accountNumber = await freeAccountNumber(request, headers);
+    const accountName = `E2E Erlöse Status ${accountNumber}-${tag}`;
     const response = await request.post("/api/proceeds-accounts", {
       headers,
       data: { accountNumber, name: accountName, taxRateId: rate.id },
