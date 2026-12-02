@@ -541,7 +541,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 type="button"
                 tabIndex={0}
                 className={styles.secondary}
-                disabled={!register.isActive}
+                disabled={!register.isActive || guarded}
                 onClick={() => setCashKind("deposit")}
               >
                 {t("pos.action.deposit")}
@@ -550,7 +550,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 type="button"
                 tabIndex={0}
                 className={styles.secondary}
-                disabled={!register.isActive}
+                disabled={!register.isActive || guarded}
                 onClick={() => setCashKind("withdrawal")}
               >
                 {t("pos.action.withdrawal")}
