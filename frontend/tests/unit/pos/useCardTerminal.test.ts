@@ -99,13 +99,11 @@ describe("useCardTerminal", () => {
   it("takes the status as the server states it: only lockInactive reports the lock, never a derived hint", async () => {
     // An unavailable or unknown menu lock is `online` for the register (R17); the hook adds nothing of its own.
     const { server } = serveCard({ terminal: terminal("lockInactive") });
-    const { result } = renderHook(() => useCardTerminal(REGISTER_ID, terminal("lockInactive")), {
-      wrapper: AuthWrapper,
-    });
+    const { result } = render(terminal("lockInactive"));
     server.terminal = terminal("online");
     await tick(10_000);
-    expect(result.current?.status).toBe("online");
-    expect(Object.keys(result.current ?? {}).sort()).toEqual(["id", "name", "status"]);
+    expect(result.current.terminal?.status).toBe("online");
+    expect(Object.keys(result.current.terminal ?? {}).sort()).toEqual(["id", "name", "status"]);
   });
 
   it("stops asking after unmount", async () => {
