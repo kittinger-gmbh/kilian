@@ -100,6 +100,7 @@ async function expectOnlyGermanTexts(page: Page) {
     ADMIN_NAME,
     // The empty printer card shows the sentence and the set-up link inline, so they read as one line.
     `${t("printers.start.empty")} ${t("printers.start.setUp")}`,
+    `${t("cardTerminals.start.empty")} ${t("cardTerminals.start.setUp")}`,
   ]);
   // Table rows and page buttons hold data that earlier specs seeded (article names, prices, page numbers), not UI text.
   const pagination = t("pagination.label");
@@ -335,10 +336,10 @@ test.describe("US2 shell", () => {
     // Admin is left out on purpose: its index tiles load their counts.
     expect(Date.now() - started).toBeLessThan(2000);
     // Switching itself loads nothing; only the article list fetches its own data (the list, the
-    // vendor and category filters), the Start tiles their counts (open movements, locations), the printer card its printers and the
+    // vendor and category filters), the Start tiles their counts (open movements, locations), the printer and card terminal boxes their devices and the
     // test-auth adapter its tokens for those calls.
     const ownData =
-      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count|printers)(\?|$)|\/test-auth\/token\?/;
+      /\/api\/(articles|vendors|categories|stock-locations|stock-movements\/open-count|printers|card-terminals)(\?|$)|\/test-auth\/token\?/;
     expect(requests.filter((url) => !ownData.test(url))).toEqual([]);
   });
 
