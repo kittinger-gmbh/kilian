@@ -39,7 +39,7 @@ describe("DENOMINATIONS", () => {
 
   it("labels every denomination with its German text", () => {
     expect(t(DENOMINATIONS[0]!.labelKey)).toBe("500 €");
-    expect(t(DENOMINATIONS[DENOMINATIONS.length - 1]!.labelKey)).toBe("1 Cent");
+    expect(t(DENOMINATIONS[DENOMINATIONS.length - 1]!.labelKey)).toBe("1 CT");
   });
 });
 

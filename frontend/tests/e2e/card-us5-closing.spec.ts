@@ -57,6 +57,9 @@ async function enterAmount(page: Page, button: Locator, title: string, digits: s
 
 /** Enters a count: on a coarse pointer the field is read-only and a tap opens the number pad (design-guidelines 3p). */
 async function enterCount(page: Page, text: string) {
+  // The count opens as the denomination dialog; these scenarios count a total instead.
+  await page.getByRole("button", { name: t("pos.closing.count.done") }).click();
+  await page.getByRole("radio", { name: t("pos.closing.mode.total") }).click();
   const field = totalField(page);
   const coarse = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches);
   if (!coarse) {

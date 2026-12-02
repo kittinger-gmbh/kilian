@@ -1,4 +1,4 @@
-/* Notes (500 € to 5 €) and coins (2 € to 1 Cent) are two columns on a wide screen, one continuous list below. */
+/* Notes (500 € to 5 €) and coins (2 € to 1 CT) are two columns on a wide screen, one continuous list below. */
 .grid {
   display: flex;
   flex-direction: column;
@@ -14,7 +14,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: minmax(4.5rem, 1fr) 3.5rem 5rem 3.5rem minmax(5.5rem, 1fr);
+  grid-template-columns: minmax(5rem, 1fr) 3.5rem 5rem 3.5rem minmax(5.5rem, 1fr);
   align-items: center;
   gap: var(--space-2);
 }
@@ -97,6 +97,6 @@
   }
 
   .row {
-    grid-template-columns: 3.5rem 3.5rem 4.5rem 3.5rem minmax(5rem, 1fr);
+    grid-template-columns: 4.5rem 3.5rem 4.5rem 3.5rem minmax(5rem, 1fr);
   }
 }

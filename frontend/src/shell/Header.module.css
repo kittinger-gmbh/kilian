@@ -12,6 +12,15 @@
   flex: none;
 }
 
+/* The logo link is a touch target of at least 44 px, also around the 32 px phone icon. */
+.brand a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
 .section {
   flex: 1 1 auto;
   min-width: 0;
