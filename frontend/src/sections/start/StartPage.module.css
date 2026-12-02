@@ -1,3 +1,19 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* The status boxes sit at the bottom of the screen, side by side (half the width each); phones stack them. */
+.status {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -8,7 +24,8 @@
 }
 
 @media (max-width: 767.98px) {
-  .grid {
+  .grid,
+  .status {
     grid-template-columns: 1fr;
   }
 }

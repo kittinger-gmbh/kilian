@@ -11,6 +11,7 @@ import {
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { PrinterCard } from "./PrinterCard";
+import { CardTerminalCard } from "./CardTerminalCard";
 import styles from "./StartPage.module.css";
 
 /** The open count of the movement list, or `null` while it loads (and when it cannot be read: the tile keeps its line). */
@@ -70,6 +71,7 @@ export function StartPage() {
   const hasLocation = useHasActiveLocation(canEnter);
   const noLocation = canEnter && hasLocation === false;
   const canPrinters = hasPermission("printers.view");
+  const canTerminals = hasPermission("cardTerminals.view");
 
   const openText =
     openCount === null
@@ -81,7 +83,7 @@ export function StartPage() {
           : t("stock.tile.open.other", { count: openCount });
 
   return (
-    <>
+    <div className={styles.page}>
       <h1>{t("start.welcome", { name: user.displayName })}</h1>
       <div className={styles.grid}>
         {canSell && (
@@ -128,7 +130,12 @@ export function StartPage() {
           />
         )}
       </div>
-      {canPrinters && <PrinterCard />}
-    </>
+      {(canPrinters || canTerminals) && (
+        <div className={styles.status}>
+          {canPrinters && <PrinterCard />}
+          {canTerminals && <CardTerminalCard />}
+        </div>
+      )}
+    </div>
   );
 }

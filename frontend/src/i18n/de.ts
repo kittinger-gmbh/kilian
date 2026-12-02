@@ -1914,6 +1914,9 @@ export const de = {
   "printers.start.title": "Drucker",
   "printers.start.empty": "Kein Drucker eingerichtet.",
   "printers.start.setUp": "Drucker einrichten",
+  "cardTerminals.start.title": "Kartenterminals",
+  "cardTerminals.start.empty": "Kein Kartenterminal eingerichtet.",
+  "cardTerminals.start.setUp": "Kartenterminal einrichten",
 } as const;
 
 export type MessageKey = keyof typeof de;
