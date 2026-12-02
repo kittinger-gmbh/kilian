@@ -24,7 +24,7 @@ public static class CardTerminalStatuses
 public sealed record CardTerminalStatusInfo(string Status, ReaderStatus? Reader, bool UnpairedAtSumUp);
 
 /// <summary>
-/// The effective status of card terminals (research R8): <c>inactive</c>, <c>lockInactive</c>, <c>busyUnclear</c> (an <c>unclear</c>
+/// The effective status of card terminals (research R8): <c>inactive</c>, <c>lockInactive</c> (only for a proven-supported terminal whose lock is off, R17), <c>busyUnclear</c> (an <c>unclear</c>
 /// card payment on the terminal, of any register; checked before <c>busy</c>), <c>busy</c> (an active card payment, or SumUp's state is
 /// not idle), <c>offline</c> (SumUp reports OFFLINE, or SumUp is unreachable or no longer knows the reader), else <c>online</c>.
 /// SumUp's reader status is cached for 10 seconds per terminal in memory. Holds no transaction: it only reads.
@@ -78,6 +78,13 @@ public sealed class CardTerminalStatusService(KilianDbContext db, ISumUpClient s
     /// <summary>Drops the cached SumUp status of a terminal, after a change that alters what SumUp reports (pairing, lock, rename, removal).</summary>
     public void Forget(Guid terminalId) => cache.Remove(CacheKey(terminalId));
 
+    /// <summary>
+    /// True only for a terminal whose support was proven and whose lock is not active (research R17). An unsupported or unproven terminal
+    /// takes card payments.
+    /// </summary>
+    public static bool BlocksPayments(CardTerminal terminal) =>
+        terminal.MenuLockSupport == MenuLockSupports.Supported && !terminal.MenuLockActive;
+
     /// <summary>Priority of the effective status (R8).</summary>
     internal static string Effective(CardTerminal terminal, IReadOnlyCollection<CardPaymentStatus> activePayments, ReaderStatus? reader)
     {
@@ -86,7 +93,7 @@ public sealed class CardTerminalStatusService(KilianDbContext db, ISumUpClient s
             return CardTerminalStatuses.Inactive;
         }
 
-        if (!terminal.MenuLockActive)
+        if (BlocksPayments(terminal))
         {
             return CardTerminalStatuses.LockInactive;
         }

@@ -21,14 +21,13 @@ import styles from "./CardTerminalDetailsPage.module.css";
 const POLL_MS = 5000;
 const LIST = "/admin/kartenterminals";
 
-/** The reason texts of a menu lock that is not active (ui-routes.md "Menüsperre"). */
+/** The reason texts of a lock request that proved nothing (ui-routes.md "Menüsperre"); `timeout` reads like `actionFailed`. */
 const LOCK_REASON_KEYS: Record<string, MessageKey> = {
   readerOffline: "cardTerminals.lock.reason.readerOffline",
-  unsupportedFirmware: "cardTerminals.lock.reason.unsupportedFirmware",
-  unsupportedModel: "cardTerminals.lock.reason.unsupportedModel",
   actionFailed: "cardTerminals.lock.reason.actionFailed",
   timeout: "cardTerminals.lock.reason.actionFailed",
   serviceUnavailable: "cardTerminals.lock.reason.serviceUnavailable",
+  configuration: "cardTerminals.lock.reason.configuration",
 };
 
 /** Details of one card terminal (`/admin/kartenterminals/:id`): device, menu lock, registers and history. */
@@ -47,6 +46,8 @@ export default function CardTerminalDetailsPage() {
   const [renaming, setRenaming] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const lockCard = useRef<HTMLElement>(null);
   const headingId = useId();
   const deviceId = useId();
   const lockId = useId();
@@ -94,20 +95,30 @@ export default function CardTerminalDetailsPage() {
   const leaveForList = (text: string) =>
     navigate(LIST, { state: { statusMessage: { tone: "error", text } } });
 
-  const activate = async () => {
+  /** "Menüsperre erneut versuchen" / "Menüsperre aktivieren"; focus returns to the card's first button afterwards. */
+  const requestLock = async () => {
+    setLocking(true);
     const result = await retryMenuLock(id, etag);
+    setLocking(false);
     if (result.kind === "saved") {
-      setMessage(
-        result.details.menuLock.active
-          ? { tone: "success", text: t("cardTerminals.lock.activated", { name: details.name }) }
-          : { tone: "error", text: t("cardTerminals.lock.failed") },
-      );
+      // The outcome is announced by the card's status region; only a lock that is now on gets a message.
+      if (result.details.menuLock.state === "active") {
+        setMessage({
+          tone: "success",
+          text: t("cardTerminals.lock.activated", { name: details.name }),
+        });
+      }
       refresh();
+      // The card re-renders with the new state first, then the focus moves to its first button.
+      setTimeout(() => lockCard.current?.querySelector("button")?.focus(), 0);
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("cardTerminals.conflict") });
       refresh();
     } else if (result.kind === "gone") {
       leaveForList(t("cardTerminals.gone"));
+    } else if (result.kind === "refused" && result.code === "menuLockUnavailable") {
+      setMessage({ tone: "error", text: t("cardTerminals.lock.unavailable") });
+      refresh();
     } else {
       setMessage({ tone: "error", text: t("cardTerminals.saveFailed") });
     }
@@ -118,6 +129,19 @@ export default function CardTerminalDetailsPage() {
       ? t("cardTerminals.device.batteryValue", { level: String(details.batteryLevel) })
       : "–";
   const lockReason = menuLock.error ? LOCK_REASON_KEYS[menuLock.error] : undefined;
+  const lockButton = (label: MessageKey, primary: boolean) => (
+    <div className={styles.actions}>
+      <button
+        type="button"
+        tabIndex={0}
+        className={primary ? styles.primary : styles.secondary}
+        disabled={locking}
+        onClick={() => void requestLock()}
+      >
+        {t(locking ? "cardTerminals.lock.retrying" : label)}
+      </button>
+    </div>
+  );
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>
@@ -183,39 +207,51 @@ export default function CardTerminalDetailsPage() {
         )}
       </section>
 
-      <section className={styles.group} role="group" aria-labelledby={lockId}>
+      <section
+        ref={lockCard}
+        className={styles.group}
+        role="group"
+        aria-labelledby={lockId}
+        data-lock-state={menuLock.state}
+      >
         <h2 id={lockId}>{t("cardTerminals.group.lock")}</h2>
-        {menuLock.active ? (
-          <>
-            <p>{t("cardTerminals.lock.active")}</p>
-            {canViewPin && (
-              <PinReveal
-                terminalId={id}
-                etag={etag}
-                onMessage={setMessage}
-                onChanged={() => refresh()}
-              />
-            )}
-          </>
-        ) : (
-          <>
-            <p className={styles.warning}>
-              <AlertTriangleIcon size={16} /> {t("cardTerminals.lock.notActive")}
-            </p>
-            {lockReason && <p>{t(lockReason)}</p>}
-            <p>{t("cardTerminals.lock.hint")}</p>
-            <div className={styles.actions}>
-              <button
-                type="button"
-                tabIndex={0}
-                className={styles.primary}
-                onClick={() => void activate()}
-              >
-                {t("cardTerminals.lock.activate")}
-              </button>
-            </div>
-          </>
+        {/* One status region per card: a changed state is announced once. */}
+        <div role="status">
+          {menuLock.state === "active" && <p>{t("cardTerminals.lock.title.active")}</p>}
+          {menuLock.state === "unavailable" && (
+            <>
+              <p>{t("cardTerminals.lock.title.unavailable")}</p>
+              <p>{t("cardTerminals.lock.text.unavailable")}</p>
+            </>
+          )}
+          {menuLock.state === "unknown" && (
+            <>
+              <p>{t("cardTerminals.lock.title.unknown")}</p>
+              <p>{t("cardTerminals.lock.text.unknown")}</p>
+              {lockReason && <p>{t(lockReason)}</p>}
+            </>
+          )}
+          {menuLock.state === "inactive" && (
+            <>
+              <p className={styles.warning}>
+                <AlertTriangleIcon size={16} /> {t("cardTerminals.lock.title.inactive")}
+              </p>
+              {lockReason && <p>{t(lockReason)}</p>}
+              <p>{t("cardTerminals.lock.hint")}</p>
+            </>
+          )}
+        </div>
+        {menuLock.state === "active" && canViewPin && (
+          <PinReveal
+            terminalId={id}
+            etag={etag}
+            onMessage={setMessage}
+            onChanged={() => refresh()}
+          />
         )}
+        {(menuLock.state === "unavailable" || menuLock.state === "unknown") &&
+          lockButton("cardTerminals.lock.retry", false)}
+        {menuLock.state === "inactive" && lockButton("cardTerminals.lock.activate", true)}
       </section>
 
       <section className={styles.group} role="group" aria-labelledby={registersId}>

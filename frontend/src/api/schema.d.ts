@@ -1065,7 +1065,7 @@ export interface paths {
         /** All card terminals by name with effective status and assigned registers */
         get: operations["listCardTerminals"];
         put?: never;
-        /** Pair a SumUp Solo with its pairing code, generate a PIN and turn on the menu lock */
+        /** Pair a SumUp Solo with its pairing code and try the menu lock once */
         post: operations["addCardTerminal"];
         delete?: never;
         options?: never;
@@ -1118,7 +1118,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry turning on the menu lock ("Menüsperre aktivieren") */
+        /** Try turning on the menu lock ("Menüsperre erneut versuchen" / "Menüsperre aktivieren") */
         post: operations["activateMenuLock"];
         delete?: never;
         options?: never;
@@ -2305,8 +2305,11 @@ export interface components {
         };
         MenuLock: {
             active: boolean;
+            state: components["schemas"]["MenuLockState"];
             error?: null | string;
         };
+        /** @enum {string} */
+        MenuLockState: "active" | "inactive" | "unavailable" | "unknown";
         Money: number;
         MovementReason: {
             /** Format: uuid */
@@ -2392,7 +2395,7 @@ export interface components {
         Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage" | "cardTerminals.view" | "cardTerminals.manage" | "cardTerminals.pin.view";
         PosRefusal: {
             /** @enum {string} */
-            code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict" | "noCardTerminal" | "terminalInactive" | "menuLockInactive" | "terminalOffline" | "terminalBusy" | "cardPaymentRunning" | "noCardPayment" | "serviceUnavailable" | "configuration" | "abortNotPossible" | "notUnclear" | "cardRefundFailed";
+            code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict" | "noCardTerminal" | "terminalInactive" | "menuLockInactive" | "menuLockUnavailable" | "terminalOffline" | "terminalBusy" | "cardPaymentRunning" | "noCardPayment" | "serviceUnavailable" | "configuration" | "abortNotPossible" | "notUnclear" | "cardRefundFailed";
             detail?: {
                 /** @enum {string} */
                 code?: "refundNotAllowed" | "notRefundable" | "serviceUnavailable";

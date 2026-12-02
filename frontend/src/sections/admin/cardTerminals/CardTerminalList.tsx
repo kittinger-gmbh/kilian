@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import styles from "../../../components/ListTable.module.css";
+import { AlertTriangleIcon } from "../../../components/Icons";
 import { t } from "../../../i18n/de";
 import { CardTerminalStatusBadge } from "./cardTerminalStatus";
 import type { CardTerminalDto } from "./useCardTerminals";
@@ -34,9 +35,8 @@ export function CardTerminalList({ terminals }: { terminals: readonly CardTermin
               <CardTerminalStatusBadge status={terminal.status} />
             </td>
             <td data-label={t("cardTerminals.col.lock")}>
-              {terminal.menuLock.active
-                ? t("cardTerminals.lock.active")
-                : t("cardTerminals.lock.inactive")}
+              {terminal.menuLock.state === "inactive" && <AlertTriangleIcon size={16} />}{" "}
+              {t(`cardTerminals.lock.state.${terminal.menuLock.state}`)}
             </td>
             <td data-label={t("cardTerminals.col.registers")}>
               {terminal.registers.length > 0

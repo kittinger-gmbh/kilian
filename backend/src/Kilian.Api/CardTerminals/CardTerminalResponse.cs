@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
 using Kilian.Api.SumUp;
@@ -7,8 +9,31 @@ namespace Kilian.Api.CardTerminals;
 /// <summary>The <c>CardTerminalSummary</c> schema: what the register tiles, the register details and the payment screen show. Never a PIN.</summary>
 public sealed record CardTerminalSummaryResponse(Guid Id, string Name, string Status);
 
-/// <summary>The <c>MenuLock</c> schema: whether the device's menu lock is on, and the last failure while it is not.</summary>
-public sealed record MenuLockResponse(bool Active, string? Error);
+/// <summary>The derived menu lock state of a terminal (contract <c>MenuLockState</c>, research R17); never stored.</summary>
+[JsonConverter(typeof(MenuLockStateConverter))]
+public enum MenuLockState
+{
+    /// <summary>Support proven and the lock is on.</summary>
+    Active,
+
+    /// <summary>Support proven and the lock is not on: the only state that blocks card payments.</summary>
+    Inactive,
+
+    /// <summary>SumUp answered "firmware or device model not supported".</summary>
+    Unavailable,
+
+    /// <summary>No lock request has proven support or lack of it.</summary>
+    Unknown,
+}
+
+/// <summary>Writes <see cref="MenuLockState"/> as <c>active</c>, <c>inactive</c>, <c>unavailable</c>, <c>unknown</c>.</summary>
+public sealed class MenuLockStateConverter() : JsonStringEnumConverter(JsonNamingPolicy.CamelCase);
+
+/// <summary>
+/// The <c>MenuLock</c> schema: whether the device's menu lock is on (<see cref="Active"/>, equal to <c>State = active</c>), the derived
+/// <see cref="State"/> and the last failure that proved nothing (only for the states <c>unknown</c> and <c>inactive</c>).
+/// </summary>
+public sealed record MenuLockResponse(bool Active, MenuLockState State, string? Error);
 
 /// <summary>A register that uses the terminal (<c>registers</c> items of the terminal).</summary>
 public sealed record AssignedRegisterResponse(Guid Id, string Name);
@@ -57,7 +82,20 @@ public static class CardTerminalResponses
     public static CardTerminalSummaryResponse Summary(CardTerminal terminal, CardTerminalStatusInfo status) =>
         new(terminal.Id, terminal.Name, status.Status);
 
-    public static MenuLockResponse MenuLockOf(CardTerminal terminal) => new(terminal.MenuLockActive, terminal.MenuLockError);
+    /// <summary>The state derived from the stored support and lock (data-model "Derived lock state").</summary>
+    public static MenuLockState StateOf(CardTerminal terminal) => terminal.MenuLockSupport switch
+    {
+        MenuLockSupports.Supported => terminal.MenuLockActive ? MenuLockState.Active : MenuLockState.Inactive,
+        MenuLockSupports.Unsupported => MenuLockState.Unavailable,
+        _ => MenuLockState.Unknown,
+    };
+
+    public static MenuLockResponse MenuLockOf(CardTerminal terminal)
+    {
+        var state = StateOf(terminal);
+        var error = state is MenuLockState.Unknown or MenuLockState.Inactive ? terminal.MenuLockError : null;
+        return new MenuLockResponse(state == MenuLockState.Active, state, error);
+    }
 
     public static CardTerminalResponse Item(CardTerminal terminal, CardTerminalStatusInfo status, IReadOnlyList<AssignedRegisterResponse> registers) =>
         new(

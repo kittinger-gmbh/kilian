@@ -23,7 +23,6 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
     private const long NotRefundableCents = 1_300;
     private const string DefaultFailureReason = "fake declined";
     private const string DefaultFirmware = "2.0.0";
-    private const string OldFirmware = "old";
     private const string Online = "ONLINE";
     private const string Offline = "OFFLINE";
     private const string SuccessfulTransaction = "SUCCESSFUL";
@@ -33,7 +32,7 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
 
     private readonly object _gate = new();
     private readonly Dictionary<string, FakeReader> _readers = [];
-    private readonly Dictionary<string, string> _pairingFirmware = [];
+    private readonly Dictionary<string, PairingOptions> _pairingOptions = [];
     private readonly Dictionary<string, FakeCheckout> _checkouts = [];
     private readonly Dictionary<string, FakeTransaction> _transactions = [];
     private readonly List<FakeSumUpCall> _calls = [];
@@ -61,14 +60,20 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         }
     }
 
-    /// <summary>The firmware a reader gets when it is paired with <paramref name="pairingCode"/> (default <c>2.0.0</c>; <c>old</c> refuses the menu lock).</summary>
-    public void SetPairingFirmware(string pairingCode, string firmware)
+    /// <summary>
+    /// What the reader paired with <paramref name="pairingCode"/> gets: <paramref name="menuLockSupport"/> (<c>null</c> keeps the default
+    /// <c>true</c>) and a one-shot menu lock failure <paramref name="failNext"/> (<c>READER_OFFLINE</c> or <c>READER_ACTION_FAILED</c>).
+    /// </summary>
+    public void SetPairingOptions(string pairingCode, bool? menuLockSupport, string? failNext)
     {
         lock (_gate)
         {
-            _pairingFirmware[pairingCode] = firmware;
+            _pairingOptions[pairingCode] = new PairingOptions(menuLockSupport, failNext);
         }
     }
+
+    /// <summary>The codes <see cref="UpdateReader"/> accepts for <c>failNext</c>.</summary>
+    public static bool IsLockFailureCode(string? code) => code is null or "READER_OFFLINE" or "READER_ACTION_FAILED";
 
     /// <summary>Whether a reader with this id is paired (in the fake).</summary>
     public bool HasReader(string readerId)
@@ -88,8 +93,13 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         }
     }
 
-    /// <summary>Sets what the fake reports: <c>status</c> (ONLINE or OFFLINE), <c>state</c> and <c>firmware</c>; a <c>null</c> keeps the value. False when the reader is not paired.</summary>
-    public bool UpdateReader(string readerId, string? status, string? state, string? firmware)
+    /// <summary>
+    /// Sets what the fake reports: <c>status</c> (ONLINE or OFFLINE), <c>state</c>, whether the menu lock is supported
+    /// (<paramref name="menuLockSupport"/>; <c>false</c> answers the lock request with 422 <c>UNSUPPORTED_FIRMWARE_VERSION</c>) and a one-shot
+    /// failure of the next menu lock request (<paramref name="failNext"/>: <c>READER_OFFLINE</c> or <c>READER_ACTION_FAILED</c>); a <c>null</c> keeps
+    /// the value. False when the reader is not paired.
+    /// </summary>
+    public bool UpdateReader(string readerId, string? status, string? state, bool? menuLockSupport = null, string? failNext = null)
     {
         lock (_gate)
         {
@@ -100,7 +110,8 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
 
             reader.Status = status ?? reader.Status;
             reader.State = state ?? reader.State;
-            reader.Firmware = firmware ?? reader.Firmware;
+            reader.MenuLockSupport = menuLockSupport ?? reader.MenuLockSupport;
+            reader.FailNext = failNext ?? reader.FailNext;
             return true;
         }
     }
@@ -169,12 +180,14 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
             }
 
             var id = "rdr_fake_" + pairingCode;
+            _pairingOptions.TryGetValue(pairingCode, out var options);
             _readers[id] = new FakeReader
             {
                 Id = id,
                 Name = name,
                 PairingCode = pairingCode,
-                Firmware = _pairingFirmware.TryGetValue(pairingCode, out var firmware) ? firmware : DefaultFirmware,
+                MenuLockSupport = options?.MenuLockSupport ?? true,
+                FailNext = options?.FailNext,
             };
             return Task.FromResult(SumUpResult<SumUpReader>.Ok(new SumUpReader(id, "FAKE-" + pairingCode, "virtual-solo")));
         }
@@ -227,7 +240,14 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
                 return Task.FromResult(Fail<bool>(SumUpOperation.SetMenuLock, 422, "READER_OFFLINE"));
             }
 
-            if (reader.Firmware == OldFirmware)
+            if (reader.FailNext is { } failure)
+            {
+                // One-shot: the next lock request fails for this reason, the one after is answered normally.
+                reader.FailNext = null;
+                return Task.FromResult(Fail<bool>(SumUpOperation.SetMenuLock, 422, failure));
+            }
+
+            if (!reader.MenuLockSupport)
             {
                 return Task.FromResult(Fail<bool>(SumUpOperation.SetMenuLock, 422, "UNSUPPORTED_FIRMWARE_VERSION"));
             }
@@ -495,6 +515,8 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
         return SumUpResult<T>.Fail(SumUpError.Map(operation, status, body));
     }
 
+    private sealed record PairingOptions(bool? MenuLockSupport, string? FailNext);
+
     private sealed class FakeReader
     {
         public required string Id { get; init; }
@@ -508,7 +530,14 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
 
         public string? State { get; set; } = "IDLE";
 
+        /// <summary>A plain display string (the details page shows it); it never decides anything.</summary>
         public string? Firmware { get; set; } = DefaultFirmware;
+
+        /// <summary>False answers the menu lock request with 422 <c>UNSUPPORTED_FIRMWARE_VERSION</c>.</summary>
+        public bool MenuLockSupport { get; set; } = true;
+
+        /// <summary>The failure code of the next menu lock request only (<c>READER_OFFLINE</c> or <c>READER_ACTION_FAILED</c>); <c>null</c> when none.</summary>
+        public string? FailNext { get; set; }
 
         public bool MenuLockEnabled { get; set; }
 

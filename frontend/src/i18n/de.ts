@@ -1371,6 +1371,8 @@ export const de = {
     "Die Kartenzahlung ist gerade nicht möglich. Bitte bar kassieren oder später erneut versuchen.",
   "pos.card.refusal.configuration":
     "Die Kartenzahlung ist nicht richtig eingerichtet. Bitte einen Admin verständigen.",
+  "pos.card.refusal.menuLockUnavailable":
+    "Die Software des Terminals unterstützt die Menüsperre noch nicht.",
   "pos.card.refusal.abortNotPossible":
     "Die Zahlung wird bereits verarbeitet und kann nicht mehr abgebrochen werden. Bitte das Ergebnis abwarten.",
   "pos.card.abort": "Zahlung abbrechen",
@@ -1633,8 +1635,10 @@ export const de = {
   "cardTerminals.col.status": "Status",
   "cardTerminals.col.lock": "Menüsperre",
   "cardTerminals.col.registers": "Kassen",
-  "cardTerminals.lock.active": "Aktiv",
-  "cardTerminals.lock.inactive": "Nicht aktiv",
+  "cardTerminals.lock.state.active": "Aktiv",
+  "cardTerminals.lock.state.inactive": "Nicht aktiv",
+  "cardTerminals.lock.state.unavailable": "Nicht verfügbar",
+  "cardTerminals.lock.state.unknown": "Unterstützung unbekannt",
   "cardTerminals.status.online": "Online",
   "cardTerminals.status.offline": "Nicht erreichbar",
   "cardTerminals.status.busy": "Beschäftigt",
@@ -1687,18 +1691,28 @@ export const de = {
   "cardTerminals.device.lastActivity": "Zuletzt aktiv {dateTime}",
   "cardTerminals.device.unpaired":
     "Das Terminal ist bei SumUp nicht mehr gekoppelt. Bitte entfernen und neu hinzufügen.",
-  "cardTerminals.lock.notActive": "Menüsperre nicht aktiv",
+  "cardTerminals.lock.title.active": "Menüsperre aktiv",
+  "cardTerminals.lock.title.inactive": "Menüsperre nicht aktiv",
+  "cardTerminals.lock.title.unavailable": "Menüsperre nicht verfügbar",
+  "cardTerminals.lock.title.unknown": "Menüsperre: Unterstützung unbekannt",
+  "cardTerminals.lock.text.unavailable":
+    "Die Software des Terminals unterstützt die Menüsperre noch nicht. Kartenzahlungen sind trotzdem möglich.",
+  "cardTerminals.lock.text.unknown":
+    "Ob die Software des Terminals die Menüsperre unterstützt, ist nicht bekannt. Kartenzahlungen sind trotzdem möglich.",
   "cardTerminals.lock.hint":
-    "Ohne Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
+    "Ohne aktive Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
   "cardTerminals.lock.activate": "Menüsperre aktivieren",
+  "cardTerminals.lock.retry": "Menüsperre erneut versuchen",
+  "cardTerminals.lock.retrying": "Wird versucht …",
   "cardTerminals.lock.activated": "Menüsperre von Kartenterminal {name} aktiviert.",
-  "cardTerminals.lock.failed": "Die Menüsperre konnte nicht aktiviert werden.",
+  "cardTerminals.lock.pairedNote": "Menüsperre konnte nicht geprüft werden, siehe Details.",
   "cardTerminals.lock.reason.readerOffline": "Das Terminal war nicht erreichbar.",
-  "cardTerminals.lock.reason.unsupportedFirmware":
-    "Die Software des Kartenterminals ist zu alt für die Menüsperre. Bitte am Terminal aktualisieren und erneut versuchen.",
-  "cardTerminals.lock.reason.unsupportedModel": "Dieses Gerät unterstützt keine Menüsperre.",
   "cardTerminals.lock.reason.actionFailed": "Das Terminal hat die Einstellung nicht übernommen.",
   "cardTerminals.lock.reason.serviceUnavailable": "SumUp ist gerade nicht erreichbar.",
+  "cardTerminals.lock.reason.configuration":
+    "Die Kartenzahlung ist nicht richtig eingerichtet. Bitte einen Admin verständigen.",
+  "cardTerminals.lock.unavailable":
+    "Die Software des Terminals unterstützt die Menüsperre noch nicht.",
   "cardTerminals.pin.show": "PIN anzeigen",
   "cardTerminals.pin.hide": "PIN verbergen",
   "cardTerminals.pin.renew": "PIN neu erzeugen",

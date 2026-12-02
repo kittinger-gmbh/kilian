@@ -1055,7 +1055,7 @@ public static class OpenApiExtensions
                 ["code"] = EnumSchema([
                     "registerInactive", "dayClosed", "dayNotClosed", "noOpenDay", "articleInactive", "articleDeleted", "insufficientCash",
                     "alreadyCancelled", "isCancellation", "notASale", "locationInactive", "countMismatch", "lastNumberChanged", "notReopenable",
-                    "idConflict", "noCardTerminal", "terminalInactive", "menuLockInactive", "terminalOffline", "terminalBusy", "cardPaymentRunning",
+                    "idConflict", "noCardTerminal", "terminalInactive", "menuLockInactive", "menuLockUnavailable", "terminalOffline", "terminalBusy", "cardPaymentRunning",
                     "noCardPayment", "serviceUnavailable", "configuration", "abortNotPossible", "notUnclear", "cardRefundFailed",
                 ]),
                 ["detail"] = new OpenApiSchema
@@ -1507,6 +1507,15 @@ public static class OpenApiExtensions
             }
         }
 
+        schemas["MenuLockState"] = EnumSchema(["active", "inactive", "unavailable", "unknown"]);
+        if (schemas.TryGetValue("MenuLock", out var lockSchema) && lockSchema is OpenApiSchema lockShaped && lockShaped.Properties is { } lockProperties)
+        {
+            if (lockProperties.ContainsKey("state"))
+            {
+                lockProperties["state"] = new OpenApiSchemaReference("MenuLockState", document);
+            }
+        }
+
         if (schemas.TryGetValue("CardTerminalRefusal", out var refusal) && refusal is OpenApiSchema refusalSchema)
         {
             refusalSchema.Required = new HashSet<string> { "code" };
@@ -1522,7 +1531,7 @@ public static class OpenApiExtensions
         }
 
         // Nullable reference members are required by default in the generated document; the contract makes only the members below required.
-        SetRequired("MenuLock", "active");
+        SetRequired("MenuLock", "active", "state");
         SetRequired("CardTerminalDetails", "id", "name", "status", "isActive", "menuLock", "registers", "etag", "deviceModel", "created", "lastChanged");
         foreach (var name in new[] { "Register", "RegisterDetails" })
         {

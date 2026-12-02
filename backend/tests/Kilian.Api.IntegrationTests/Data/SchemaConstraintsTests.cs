@@ -97,6 +97,29 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     }
 
     [Theory]
+    [InlineData("supported", true)]
+    [InlineData("unsupported", true)]
+    [InlineData("unknown", true)]
+    [InlineData("maybe", false)]
+    [InlineData("", false)]
+    public void CardTerminalMenuLockSupport_AllowsOnlyTheThreeStates(string value, bool accepted)
+    {
+        var id = Guid.NewGuid();
+        void Insert() => Run(
+            "INSERT INTO CardTerminals (Id, Name, ReaderId, DeviceModel, MenuLockActive, MenuLockSupport, IsActive) VALUES (@id, @name, @reader, 'solo', 0, @s, 1)",
+            ("@id", id), ("@name", "Support " + id.ToString("N")), ("@reader", "rdr_" + id.ToString("N")[..20]), ("@s", value));
+
+        if (accepted)
+        {
+            Insert();
+        }
+        else
+        {
+            Assert.Equal(CheckViolation, Fails(Insert).Number);
+        }
+    }
+
+    [Theory]
     [InlineData("0")]
     [InlineData("100")]
     public void TaxRatePercentage_ZeroAndHundred_AreAccepted(string value) => InsertTaxRate(value);

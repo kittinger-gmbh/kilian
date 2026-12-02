@@ -170,6 +170,15 @@ describe("method control", () => {
     expect(text()).toContain("Kartenterminal ist gerade beschäftigt");
   });
 
+  it("shows no reason and keeps Karte enabled for an online terminal whatever its menu lock state is", () => {
+    // A terminal with an unavailable or unknown lock is `online` for the register (R17): no suffix, no hint.
+    serveCard({ terminal: terminal("online") });
+    renderStep({ cardTerminal: terminal("online") });
+    expect((card() as HTMLButtonElement).disabled).toBe(false);
+    expect(text()).not.toContain("Menüsperre");
+    expect(text()).not.toContain("Kartenterminal");
+  });
+
   it("shows no reason for an online terminal", () => {
     serveCard();
     renderStep();
@@ -416,6 +425,7 @@ describe("start refusals", () => {
       "configuration",
       "Die Kartenzahlung ist nicht richtig eingerichtet. Bitte einen Admin verständigen.",
     ],
+    ["menuLockInactive", "Menüsperre des Kartenterminals nicht aktiv"],
   ])("%s stays on the step with an error banner", async (code, message) => {
     const { server } = serveCard();
     server.startAnswer = () => json(409, { code });

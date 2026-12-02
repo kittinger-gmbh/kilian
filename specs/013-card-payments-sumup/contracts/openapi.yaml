@@ -49,10 +49,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: addCardTerminal
-      summary: Pair a SumUp Solo with its pairing code, generate a PIN and turn on the menu lock
+      summary: Pair a SumUp Solo with its pairing code and try the menu lock once
       description: |
-        Permission `cardTerminals.manage`. Pairs (SumUp create reader), then runs the PIN sequence of research R3. A failed lock
-        still creates the terminal (201) with `menuLock.active = false` and `menuLock.error`. A failed pairing creates nothing
+        Permission `cardTerminals.manage`. Pairs (SumUp create reader), then tries the menu lock once (research R3/R17); SumUp's answer to that
+        request is the only source of the support state. 2xx: `menuLock.state = active`, PIN stored. "Firmware/device model not supported":
+        `unavailable`, no PIN, no error. Any other failure: `unknown` with `menuLock.error`, no PIN. In every case the terminal is created
+        (201) and, except `inactive`, usable for card payments. A failed pairing creates nothing
         (409 `pairingCodeInvalid`, `terminalOffline`, `serviceUnavailable`, `configuration`).
       requestBody:
         required: true
@@ -153,10 +155,10 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
     post:
       operationId: activateMenuLock
-      summary: Retry turning on the menu lock ("Menüsperre aktivieren")
+      summary: Try turning on the menu lock ("Menüsperre erneut versuchen" / "Menüsperre aktivieren")
       description: |
-        Permission `cardTerminals.manage`. Uses the stored PIN if one exists, else generates one (research R3). Result in
-        `menuLock`; a SumUp failure answers 200 with `menuLock.active = false` and `menuLock.error`, not an HTTP error.
+        Permission `cardTerminals.manage`. Serves both actions: for `unavailable`/`unknown` terminals "Menüsperre erneut versuchen", for `inactive` "Menüsperre aktivieren". Sends one lock request (research R17); nothing sends it automatically and status reads never do. Uses the stored PIN if one exists, else generates one (research R3). Result in
+        `menuLock`; the outcome (active, unavailable, or unchanged state with `menuLock.error`) is a 200, not an HTTP error.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       responses:
         "200":
@@ -415,7 +417,7 @@ components:
       enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized, Closed, Reopened, Booked, MenuLockActivated, MenuLockFailed, PinViewed, PinRenewed]
     CardTerminalStatus:
       type: string
-      description: Effective status (research R8); the UI shows it in text.
+      description: Effective status (research R8); the UI shows it in text. `lockInactive` only when a lock request once proved support and the lock is not active (R17).
       enum: [online, offline, busy, busyUnclear, lockInactive, inactive]
     CardTerminalInput:
       type: object
@@ -457,12 +459,18 @@ components:
             lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
     MenuLock:
       type: object
-      required: [active]
+      required: [active, state]
+      description: |
+        `state` is derived from the result of the last lock request (research R17): `active` (2xx, locked), `inactive` (earlier 2xx proved
+        support, lock not active now; blocks card payments), `unavailable` (SumUp answered "firmware/device model not supported"; payments
+        work), `unknown` (never proven, e.g. after a failed attempt; `error` says why; payments work). `active` is kept and equals `state = active`.
       properties:
         active: { type: boolean }
+        state: { type: string, enum: [active, inactive, unavailable, unknown] }
         error:
           type: [string, "null"]
-          enum: [readerOffline, unsupportedFirmware, unsupportedModel, actionFailed, timeout, serviceUnavailable, configuration, null]
+          description: Failure of the last lock request that proved nothing; only in the states `unknown` and `inactive`, null otherwise.
+          enum: [readerOffline, actionFailed, timeout, serviceUnavailable, configuration, null]
     CardTerminalPin:
       type: object
       required: [pin]
@@ -567,6 +575,7 @@ components:
             - noCardTerminal
             - terminalInactive
             - menuLockInactive
+            - menuLockUnavailable
             - terminalOffline
             - terminalBusy
             - cardPaymentRunning

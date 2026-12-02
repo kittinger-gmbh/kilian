@@ -56,6 +56,9 @@ export function PinReveal({ terminalId, etag, onMessage, onChanged }: PinRevealP
     setRenewing(false);
     if (result.kind === "refused" && result.code === "pinUnavailable") {
       onMessage({ tone: "error", text: t("cardTerminals.pin.unavailable") });
+    } else if (result.kind === "refused" && result.code === "menuLockUnavailable") {
+      onMessage({ tone: "error", text: t("cardTerminals.lock.unavailable") });
+      onChanged();
     } else if (result.kind === "conflict" || result.kind === "gone") {
       onMessage({ tone: "warning", text: t("cardTerminals.conflict") });
       onChanged();

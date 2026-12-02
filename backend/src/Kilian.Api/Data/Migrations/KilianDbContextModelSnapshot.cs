@@ -179,6 +179,12 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<string>("MenuLockError")
                         .HasColumnType("varchar(30)");
 
+                    b.Property<string>("MenuLockSupport")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(12)")
+                        .HasDefaultValue("unknown");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -215,7 +221,10 @@ namespace Kilian.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_CardTerminals_ReaderId");
 
-                    b.ToTable("CardTerminals", (string)null);
+                    b.ToTable("CardTerminals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CardTerminals_MenuLockSupport", "[MenuLockSupport] IN ('supported', 'unsupported', 'unknown')");
+                        });
                 });
 
             modelBuilder.Entity("Kilian.Api.Categories.Category", b =>

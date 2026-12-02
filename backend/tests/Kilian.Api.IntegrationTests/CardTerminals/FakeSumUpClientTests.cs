@@ -176,14 +176,83 @@ public sealed class FakeSumUpClientTests : IClassFixture<CardTerminalFixture>
     }
 
     [Fact]
-    public async Task OldFirmware_RefusesTheMenuLock_UntilTheFirmwareIsNew()
+    public async Task MenuLockSupport_IsTrueByDefault_AndFalseRefusesTheLockUntilItIsFlipped()
     {
         var reader = NewReader();
-        Assert.True(_api.Fake.UpdateReader(reader, null, null, "old"));
+        Assert.True((await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).IsSuccess);
+
+        Assert.True(_api.Fake.UpdateReader(reader, null, null, false));
         Assert.Equal("unsupportedFirmware", (await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).Failure?.Code);
 
-        Assert.True(_api.Fake.UpdateReader(reader, null, null, "2.1.0"));
+        Assert.True(_api.Fake.UpdateReader(reader, null, null, true));
         Assert.True((await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("READER_OFFLINE", "terminalOffline")]
+    [InlineData("READER_ACTION_FAILED", "actionFailed")]
+    public async Task FailNext_FailsExactlyTheNextMenuLock_ThenClears(string code, string expected)
+    {
+        var reader = NewReader();
+        Assert.True(_api.Fake.UpdateReader(reader, null, null, null, code));
+
+        Assert.Equal(expected, (await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).Failure?.Code);
+        Assert.True((await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task FailNext_DoesNotAffectOtherOperations()
+    {
+        var reader = NewReader();
+        Assert.True(_api.Fake.UpdateReader(reader, null, null, null, "READER_ACTION_FAILED"));
+
+        Assert.True((await _sumUp.GetStatusAsync(reader, CancellationToken.None)).IsSuccess);
+        Assert.Equal("actionFailed", (await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).Failure?.Code);
+    }
+
+    [Fact]
+    public async Task PairingOptions_ApplyToTheNextPairedReader()
+    {
+        _api.Fake.SetPairingOptions("TEST0771", menuLockSupport: false, failNext: null);
+        _api.Fake.SetPairingOptions("TEST0772", menuLockSupport: null, failNext: "READER_OFFLINE");
+
+        var unsupported = (await _sumUp.PairReaderAsync("TEST0771", "Solo A", CancellationToken.None)).Value!;
+        var failing = (await _sumUp.PairReaderAsync("TEST0772", "Solo B", CancellationToken.None)).Value!;
+        var plain = (await _sumUp.PairReaderAsync("TEST0773", "Solo C", CancellationToken.None)).Value!;
+
+        Assert.Equal("unsupportedFirmware", (await _sumUp.SetMenuLockAsync(unsupported.Id, "4826", CancellationToken.None)).Failure?.Code);
+        Assert.Equal("terminalOffline", (await _sumUp.SetMenuLockAsync(failing.Id, "4826", CancellationToken.None)).Failure?.Code);
+        Assert.True((await _sumUp.SetMenuLockAsync(failing.Id, "4826", CancellationToken.None)).IsSuccess);
+        Assert.True((await _sumUp.SetMenuLockAsync(plain.Id, "4826", CancellationToken.None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task TestEndpoints_SetMenuLockSupportAndFailNext_OnReadersAndPairingCodes()
+    {
+        var client = _api.Factory.CreateClient();
+        var reader = NewReader();
+
+        var off = await client.PutAsync($"/api/test/sumup/readers/{reader}", JsonContent.Create(new { menuLockSupport = false }));
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.Equal("unsupportedFirmware", (await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).Failure?.Code);
+
+        var on = await client.PutAsync($"/api/test/sumup/readers/{reader}", JsonContent.Create(new { menuLockSupport = true, failNext = "READER_ACTION_FAILED" }));
+        Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
+        Assert.Equal("actionFailed", (await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).Failure?.Code);
+        Assert.True((await _sumUp.SetMenuLockAsync(reader, "4826", CancellationToken.None)).IsSuccess);
+
+        var invalid = await client.PutAsync($"/api/test/sumup/readers/{reader}", JsonContent.Create(new { failNext = "SOMETHING" }));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var pairing = await client.PutAsync("/api/test/sumup/pairing/TEST0781", JsonContent.Create(new { menuLockSupport = false }));
+        Assert.Equal(HttpStatusCode.NoContent, pairing.StatusCode);
+        var paired = (await _sumUp.PairReaderAsync("TEST0781", "Solo D", CancellationToken.None)).Value!;
+        Assert.Equal("unsupportedFirmware", (await _sumUp.SetMenuLockAsync(paired.Id, "4826", CancellationToken.None)).Failure?.Code);
+
+        var pairingFailing = await client.PutAsync("/api/test/sumup/pairing/TEST0782", JsonContent.Create(new { failNext = "READER_OFFLINE" }));
+        Assert.Equal(HttpStatusCode.NoContent, pairingFailing.StatusCode);
+        var failing = (await _sumUp.PairReaderAsync("TEST0782", "Solo E", CancellationToken.None)).Value!;
+        Assert.Equal("terminalOffline", (await _sumUp.SetMenuLockAsync(failing.Id, "4826", CancellationToken.None)).Failure?.Code);
     }
 
     [Fact]

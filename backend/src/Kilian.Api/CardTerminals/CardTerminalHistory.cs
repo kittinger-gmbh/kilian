@@ -5,7 +5,9 @@ namespace Kilian.Api.CardTerminals;
 
 /// <summary>
 /// The <see cref="HistoryEntry.Changes"/> payloads of a card terminal (feature 013, <c>HistoryEntityType.CardTerminal</c>, data-model "History").
-/// Fields: <c>name</c>, <c>isActive</c>, <c>menuLockError</c>. A PIN is never part of a payload.
+/// Fields: <c>name</c>, <c>isActive</c>, <c>menuLockError</c> (a failure that proved nothing: <c>readerOffline</c>, <c>actionFailed</c>,
+/// <c>timeout</c>, <c>serviceUnavailable</c>, <c>configuration</c>; never a firmware or model code, which only sets the support state).
+/// A PIN is never part of a payload.
 /// </summary>
 public static class CardTerminalHistory
 {
