@@ -59,76 +59,84 @@ export function DenominationCount({ counts, onChange, onEnter }: DenominationCou
 
   return (
     <div className={styles.grid} role="group" aria-label={t("pos.closing.denomination")}>
-      {DENOMINATIONS.map((row, index) => {
-        const count = counts[row.id] ?? 0;
-        const label = t(row.labelKey);
-        const inputId = `denomination-${row.id}`;
-        return (
-          <div key={row.id} className={styles.row}>
-            <label htmlFor={inputId} className={styles.label}>
-              {label}
-            </label>
-            <button
-              type="button"
-              tabIndex={-1}
-              className={styles.step}
-              data-touch="primary"
-              aria-label={t("pos.closing.less", { denomination: label })}
-              disabled={count === 0}
-              onClick={() => setCount(row.id, count - 1)}
-            >
-              <span aria-hidden="true">−</span>
-            </button>
-            <input
-              id={inputId}
-              type="text"
-              className={styles.count}
-              data-touch="primary"
-              inputMode={coarse ? "none" : "numeric"}
-              autoComplete="off"
-              readOnly={coarse}
-              value={count === 0 ? "" : String(count)}
-              placeholder="0"
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  const next = DENOMINATIONS[index + 1];
-                  const field = next && document.getElementById(`denomination-${next.id}`);
-                  if (field) {
-                    field.focus();
-                  } else {
-                    onEnter?.();
+      {[
+        DENOMINATIONS.filter((row) => row.id.startsWith("n")),
+        DENOMINATIONS.filter((row) => row.id.startsWith("c")),
+      ].map((rows, column) => (
+        <div key={column === 0 ? "notes" : "coins"} className={styles.column}>
+          {rows.map((row) => {
+            const index = DENOMINATIONS.indexOf(row);
+            const count = counts[row.id] ?? 0;
+            const label = t(row.labelKey);
+            const inputId = `denomination-${row.id}`;
+            return (
+              <div key={row.id} className={styles.row}>
+                <label htmlFor={inputId} className={styles.label}>
+                  {label}
+                </label>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.step}
+                  data-touch="primary"
+                  aria-label={t("pos.closing.less", { denomination: label })}
+                  disabled={count === 0}
+                  onClick={() => setCount(row.id, count - 1)}
+                >
+                  <span aria-hidden="true">−</span>
+                </button>
+                <input
+                  id={inputId}
+                  type="text"
+                  className={styles.count}
+                  data-touch="primary"
+                  inputMode={coarse ? "none" : "numeric"}
+                  autoComplete="off"
+                  readOnly={coarse}
+                  value={count === 0 ? "" : String(count)}
+                  placeholder="0"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      const next = DENOMINATIONS[index + 1];
+                      const field = next && document.getElementById(`denomination-${next.id}`);
+                      if (field) {
+                        field.focus();
+                      } else {
+                        onEnter?.();
+                      }
+                    }
+                  }}
+                  onClick={
+                    coarse
+                      ? () => setPad({ id: row.id, value: count === 0 ? "" : String(count) })
+                      : undefined
                   }
-                }
-              }}
-              onClick={
-                coarse
-                  ? () => setPad({ id: row.id, value: count === 0 ? "" : String(count) })
-                  : undefined
-              }
-              onChange={(event) => {
-                const parsed = parseCount(event.target.value);
-                if (parsed !== null && event.target.value.length <= MAX_DIGITS) {
-                  setCount(row.id, parsed);
-                }
-              }}
-            />
-            <button
-              type="button"
-              tabIndex={-1}
-              className={styles.step}
-              data-touch="primary"
-              aria-label={t("pos.closing.more", { denomination: label })}
-              onClick={() => setCount(row.id, count + 1)}
-            >
-              <span aria-hidden="true">+</span>
-            </button>
-            <span className={styles.subtotal}>
-              {formatEuro(subtotalCents(row.id, count) / 100)}
-            </span>
-          </div>
-        );
-      })}
+                  onChange={(event) => {
+                    const parsed = parseCount(event.target.value);
+                    if (parsed !== null && event.target.value.length <= MAX_DIGITS) {
+                      setCount(row.id, parsed);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={styles.step}
+                  data-touch="primary"
+                  aria-label={t("pos.closing.more", { denomination: label })}
+                  onClick={() => setCount(row.id, count + 1)}
+                >
+                  <span aria-hidden="true">+</span>
+                </button>
+                <span className={styles.subtotal}>
+                  {formatEuro(subtotalCents(row.id, count) / 100)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
       <NumberPad
         open={pad !== null}
         title={padLabel ? t(padLabel.labelKey) : t("pos.closing.count")}

@@ -911,10 +911,8 @@ named here.
   and touch); Enter moves to the next count field and closes the dialog in the last; Esc and "Fertig" close it and keep the
   counts; focus returns to the opener. The running total and "Fertig" sit in a sticky footer. The page shows the counted
   total and "Stückelung ändern" / "Stückelung zählen".
-  **Compact rows**: all 15 denominations fit on the screen at once (two columns of eight rows from 40 rem, one column below).
-  An idle row is a slim line (2.25 rem: label, 2 rem count field, row total); the row with the focus grows to the touch
-  height (`--control-height`), is tinted and shows its "−" and "+" steps (44 px; hidden but space-reserving in the other rows).
-  Named deviation from FR-045: idle count fields are 32 px high; the active row meets the touch sizes.
+  **Two columns**: from 58 rem the notes (500 € to 5 €) are the left column and the coins (2 € to 1 Cent) the right one, so all
+  15 rows fit without scrolling at the touch size; below 58 rem they are one continuous list (the phone layout stays).
 - **Denomination grid** (`DenominationCount`, the cash count of the closing screens): one
   row per note and coin (500 € to 0,02 €), the denomination as label, a count field at `--control-height`
   (`inputmode="numeric"`, `none` on a coarse pointer, where the field opens the pad) with "−" and "+" steps, and the row total
