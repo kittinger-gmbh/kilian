@@ -594,6 +594,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
       {search && (
         <ArticleSearchDialog
           initial={search.q === "" ? undefined : { q: search.q }}
+          compact
           pickActiveOnly
           onPick={pickFromSearch}
           onClose={() => {

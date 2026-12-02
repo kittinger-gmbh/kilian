@@ -23,6 +23,11 @@ export interface ArticleSearchDialogProps {
   onClose: () => void;
   /** Deactivated rows show "Deaktiviert" and no enabled "Auswählen" (point of sale). */
   pickActiveOnly?: boolean;
+  /**
+   * The point of sale's dialog: a wider dialog with the criteria in fewer rows, no purchase price filters and
+   * no purchase price or status column in the result.
+   */
+  compact?: boolean;
 }
 
 const FOCUSABLE =
@@ -50,10 +55,12 @@ function ArticleSearchBody({
   initial,
   onPick,
   pickActiveOnly,
+  compact,
 }: {
   initial: ArticleSearchDialogProps["initial"];
   onPick: (article: Article) => void;
   pickActiveOnly: boolean;
+  compact: boolean;
 }) {
   const store = useMemorySearchStore(initialQuery(initial));
   const search = useArticleSearch(store);
@@ -61,11 +68,17 @@ function ArticleSearchBody({
   const idPrefix = useId();
   return (
     <>
-      <ArticleSearchForm search={search} references={references} idPrefix={idPrefix} />
+      <ArticleSearchForm
+        search={search}
+        references={references}
+        idPrefix={idPrefix}
+        compact={compact}
+      />
       <ArticleSearchResults
         search={search}
         locations={references.locations}
         pick={{ label: t("articles.search.dialog.pick"), onPick, activeOnly: pickActiveOnly }}
+        compact={compact}
       />
     </>
   );
@@ -80,6 +93,7 @@ export function ArticleSearchDialog({
   onPick,
   onClose,
   pickActiveOnly = false,
+  compact = false,
 }: ArticleSearchDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -126,7 +140,7 @@ export function ArticleSearchDialog({
   return (
     <dialog
       ref={dialogRef}
-      className={styles.dialog}
+      className={compact ? `${styles.dialog} ${styles.compact}` : styles.dialog}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onCancel={(event) => {
@@ -137,7 +151,12 @@ export function ArticleSearchDialog({
       <h2 id={titleId} className={styles.title}>
         {t("articles.search.dialog.title")}
       </h2>
-      <ArticleSearchBody initial={initial} onPick={onPick} pickActiveOnly={pickActiveOnly} />
+      <ArticleSearchBody
+        initial={initial}
+        onPick={onPick}
+        pickActiveOnly={pickActiveOnly}
+        compact={compact}
+      />
       <div className={styles.actions}>
         <button type="button" tabIndex={0} onClick={onClose}>
           {t("common.cancel")}
