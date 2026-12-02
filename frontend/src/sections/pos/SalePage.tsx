@@ -39,6 +39,7 @@ import { PaymentStep } from "./PaymentStep";
 import type { CardPayment, CardPaymentAnswer, PosArticle, Register, SaleInput } from "./types";
 import { useClosingsApi } from "./useClosingsApi";
 import { useScan } from "./useScan";
+import { useCardTerminal } from "./useCardTerminal";
 import { usePosApi } from "./usePosApi";
 import styles from "./SalePage.module.css";
 import { ViewState } from "../../components/ViewState";
@@ -264,6 +265,12 @@ function SaleScreen({ registerId }: { registerId: string }) {
       (state.lines.length > 0 || cardActive) && currentLocation.pathname !== nextLocation.pathname,
   );
   const guarded = state.lines.length > 0 || cardActive;
+  // The card terminal is checked in the background from the first article on, so its status is fresh when the payment step opens.
+  const { terminal: cardTerminal, checked: cardTerminalChecked } = useCardTerminal(
+    registerId,
+    register?.cardTerminal,
+    register !== null && guarded,
+  );
   useEffect(() => {
     if (!guarded) {
       return;
@@ -383,7 +390,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
           registerId={registerId}
           state={state}
           dispatch={dispatch}
-          cardTerminal={register.cardTerminal ?? null}
+          cardTerminal={cardTerminal}
+          cardTerminalChecked={cardTerminalChecked}
           resume={resume ?? undefined}
           onCardActiveChange={setCardActive}
           onBack={() => {

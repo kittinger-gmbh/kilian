@@ -161,7 +161,7 @@ partial refunds (not needed: cancellations are whole, 010 FR-030a).
 **Decision**: `CardTerminalStatusService` returns the effective status per terminal: `inactive`, `lockInactive` (only when `MenuLockSupport = supported` and the lock is not active, R17), `busyUnclear` (an `unclear` payment on the terminal, any register), `busy` (an active
 card payment, or SumUp `state` ≠ `IDLE`), `offline` (SumUp `status = OFFLINE`, or SumUp unreachable/429/5xx), `online`. SumUp
 status is cached 10 s per terminal in memory (per replica). Responses: register selection tiles and register details include the
-terminal summary; the payment screen polls `GET /api/pos/registers/{id}/card-terminal` every 10 s (FR-011 ≤ 30 s, SC-006).
+terminal summary; the sales page polls `GET /api/pos/registers/{id}/card-terminal` at once and then every 10 s from the first article in the basket on (FR-011 ≤ 30 s, SC-006); a SumUp outage (`serviceUnavailable`) keeps the last good reader status for up to 30 s instead of showing `offline`.
 "Karte" is enabled for `online` and `busy` (FR: a busy shared terminal stays choosable; starting is refused with `terminalBusy`).
 Payment progress (`waitingForCard`, `waitingForPin`, `waitingForSignature`) comes from the same status call during a payment.
 

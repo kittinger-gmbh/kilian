@@ -53,12 +53,20 @@ function basket(countTenths = 10, lineDiscountCents = 0): BasketState {
 interface HarnessProps {
   start: BasketState;
   cardTerminal: CardTerminalSummary | null;
+  checked?: boolean;
   resume?: { saleId: string; payment: CardPayment; etag: string | null };
   onSold: (message: string) => void;
   onCardActiveChange: (active: boolean) => void;
 }
 
-function Harness({ start, cardTerminal, resume, onSold, onCardActiveChange }: HarnessProps) {
+function Harness({
+  start,
+  cardTerminal,
+  checked,
+  resume,
+  onSold,
+  onCardActiveChange,
+}: HarnessProps) {
   const [state, dispatch] = useReducer(basketReducer, start);
   return (
     <main>
@@ -70,6 +78,7 @@ function Harness({ start, cardTerminal, resume, onSold, onCardActiveChange }: Ha
         onBack={() => {}}
         onSold={onSold}
         cardTerminal={cardTerminal}
+        cardTerminalChecked={checked}
         resume={resume}
         onCardActiveChange={onCardActiveChange}
       />
@@ -81,21 +90,23 @@ function renderStep(
   options: {
     basketState?: BasketState;
     cardTerminal?: CardTerminalSummary | null;
+    checked?: boolean;
     resume?: HarnessProps["resume"];
   } = {},
 ) {
   const onSold = vi.fn<(message: string) => void>();
   const onCardActiveChange = vi.fn<(active: boolean) => void>();
-  renderWithAuth(
+  const view = renderWithAuth(
     <Harness
       start={options.basketState ?? basket()}
       cardTerminal={options.cardTerminal === undefined ? terminal() : options.cardTerminal}
+      checked={options.checked}
       resume={options.resume}
       onSold={onSold}
       onCardActiveChange={onCardActiveChange}
     />,
   );
-  return { onSold, onCardActiveChange };
+  return { onSold, onCardActiveChange, unmount: view.unmount };
 }
 
 const user = () => userEvent.setup({ delay: null });
@@ -185,20 +196,17 @@ describe("method control", () => {
     expect(text()).not.toContain("Kartenterminal");
   });
 
-  it("re-evaluates the terminal every 10 s", async () => {
-    const { server } = serveCard({ terminal: terminal("offline") });
-    renderStep({ cardTerminal: terminal("offline") });
+  it("shows a terminal that is not yet confirmed as being checked, and offers Karte once it is", () => {
+    serveCard();
+    const first = renderStep({ cardTerminal: terminal("offline"), checked: false });
     expect((card() as HTMLButtonElement).disabled).toBe(true);
+    expect(text()).toContain("Kartenterminal wird geprüft");
+    expect(text()).not.toContain("nicht erreichbar");
+    first.unmount();
 
-    server.terminal = terminal("online");
-    await tick(10_000);
+    renderStep({ cardTerminal: terminal("online"), checked: true });
     expect((card() as HTMLButtonElement).disabled).toBe(false);
-    expect(text()).not.toContain("Kartenterminal nicht erreichbar");
-
-    server.terminal = terminal("lockInactive");
-    await tick(10_000);
-    expect((card() as HTMLButtonElement).disabled).toBe(true);
-    expect(text()).toContain("Menüsperre des Kartenterminals nicht aktiv");
+    expect(text()).not.toContain("Kartenterminal");
   });
 
   it("selecting Karte shows the amount for the card and replaces the cash fields", async () => {
@@ -210,16 +218,6 @@ describe("method control", () => {
     expect(startButton().getAttribute("data-touch")).toBe("primary");
     expect(screen.queryByRole("button", { name: /^Gegeben/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Verkauf abschließen" })).toBeNull();
-  });
-
-  it("disables the start button when the terminal turns unusable while Karte is chosen", async () => {
-    const { server } = serveCard();
-    renderStep();
-    await chooseCard(user());
-    server.terminal = terminal("offline");
-    await tick(10_000);
-    expect((startButton() as HTMLButtonElement).disabled).toBe(true);
-    expect(text()).toContain("Kartenterminal nicht erreichbar");
   });
 });
 
