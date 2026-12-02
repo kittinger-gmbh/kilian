@@ -63,7 +63,7 @@ function ArticleSearchBody({
   compact: boolean;
 }) {
   const store = useMemorySearchStore(initialQuery(initial));
-  const search = useArticleSearch(store);
+  const search = useArticleSearch(store, { compact });
   const references = useSearchReferences();
   const idPrefix = useId();
   return (

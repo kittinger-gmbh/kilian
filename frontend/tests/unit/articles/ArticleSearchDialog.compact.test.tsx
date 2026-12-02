@@ -46,14 +46,29 @@ afterEach(() => {
 });
 
 describe("article search dialog in the compact checkout layout", () => {
-  it("offers no purchase price filters, but the selling price range", async () => {
+  it("offers no purchase price, status, stock or location filters, but the selling price range", async () => {
     renderCompact();
 
     expect(screen.queryByRole("textbox", { name: "EK von" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "EK bis" })).toBeNull();
     expect(screen.getByRole("textbox", { name: "VK von" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "VK bis" })).toBeTruthy();
-    expect(screen.getByRole("radiogroup", { name: "Status" })).toBeTruthy();
+    expect(screen.queryByRole("radiogroup", { name: "Status" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Bestand" })).toBeNull();
+    expect(screen.queryByText("Lagerort")).toBeNull();
+  });
+
+  it("puts the EAN beside the name and the vendor article number after the vendor and category", async () => {
+    renderCompact();
+
+    const inputs = screen.getAllByRole("textbox") as HTMLInputElement[];
+    expect(inputs.map((input) => input.labels?.[0]?.textContent)).toEqual([
+      "Name enthält",
+      "EAN",
+      "Herstellerartikelnummer",
+      "VK von",
+      "VK bis",
+    ]);
   });
 
   it("shows no EK netto and no Status column; the name column comes first", async () => {
@@ -82,15 +97,22 @@ describe("article search dialog in the compact checkout layout", () => {
     expect(onPick).toHaveBeenCalledTimes(1);
   });
 
-  it("never sends a purchase price criterion", async () => {
+  it("never sends a purchase price, status, stock or location criterion", async () => {
     const user = userEvent.setup();
     renderCompact({ q: "Kerze" });
     await screen.findByText("2 Artikel gefunden");
 
+    await user.type(screen.getByRole("textbox", { name: "VK von" }), "5");
     await user.click(screen.getByRole("button", { name: "Suchen" }));
+    await screen.findByText("2 Artikel gefunden");
     expect(searches().length).toBeGreaterThan(0);
     for (const url of searches()) {
+      expect(url).toContain("name=Kerze");
       expect(url).not.toMatch(/buyingPrice/);
+      expect(url).not.toMatch(/[?&](stock|stockLocationId)=/);
+      expect(url).toMatch(/[?&]status=all/);
     }
+    // The submitted search carries the selling price from the form.
+    expect(searches().at(-1)).toContain("sellingPriceFrom=5");
   });
 });

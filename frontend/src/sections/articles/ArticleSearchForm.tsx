@@ -66,7 +66,10 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   error?: MessageKey;
   wide?: boolean;
-  /** The compact layout (the checkout dialog): a wide field spans two of four columns. */
+  /**
+   * The compact layout (the checkout dialog): a wide field spans two of four columns, and its hint sits below the
+   * input, so the labels and inputs of a row line up whatever the length of the hints.
+   */
   compact?: boolean;
   /** Given: a camera button right of the input; a code is delivered like typed digits. */
   onCode?: (digits: string) => void;
@@ -88,14 +91,15 @@ function TextField({ id, label, hint, error, wide, compact, onCode, ...input }: 
       {...input}
     />
   );
+  const hintNode = hint && (
+    <p id={hintId} className={styles.hint}>
+      {hint}
+    </p>
+  );
   return (
     <div className={`${styles.field} ${wide ? (compact ? compactStyles.span : styles.wide) : ""}`}>
       <label htmlFor={id}>{label}</label>
-      {hint && (
-        <p id={hintId} className={styles.hint}>
-          {hint}
-        </p>
-      )}
+      {!compact && hintNode}
       {onCode ? (
         <div className={styles.inputRow}>
           {control}
@@ -104,6 +108,7 @@ function TextField({ id, label, hint, error, wide, compact, onCode, ...input }: 
       ) : (
         control
       )}
+      {compact && hintNode}
       {error && (
         <p id={errorId} className={styles.error}>
           {t(error)}
@@ -119,7 +124,8 @@ interface ArticleSearchFormProps {
   /** Prefix of the field ids; unique per page or dialog. */
   idPrefix: string;
   /**
-   * The checkout dialog: no purchase price filters (EK), the price range side by side and four columns.
+   * The checkout dialog: no purchase price filters (EK), no status, stock or location filters, the price range side
+   * by side and four columns.
    */
   compact?: boolean;
 }
@@ -138,6 +144,8 @@ export function ArticleSearchForm({
   const { drafts, errors } = search;
   const field = (name: string) => `${idPrefix}-${name}`;
   const fieldError = (name: SearchField) => errors[name];
+  // Compact: the wide fields and the two pickers span two of four columns.
+  const spanClass = compact ? compactStyles.span : "";
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -147,6 +155,74 @@ export function ArticleSearchForm({
       document.getElementById(field(first))?.focus();
     }
   };
+
+  const nameField = (
+    <TextField
+      id={field("name")}
+      label={t("articles.search.name")}
+      hint={t("articles.search.name.hint")}
+      error={fieldError("name")}
+      value={drafts.name}
+      onChange={(e) => search.changeDrafts({ name: e.target.value })}
+      wide
+      compact={compact}
+    />
+  );
+
+  const manufacturerNumberField = (
+    <TextField
+      id={field("manufacturerNumber")}
+      label={t("articles.search.manufacturerNumber")}
+      hint={t("articles.search.manufacturerNumber.hint")}
+      error={fieldError("manufacturerNumber")}
+      value={drafts.manufacturerNumber}
+      onChange={(e) => search.changeDrafts({ manufacturerNumber: e.target.value })}
+      wide
+      compact={compact}
+    />
+  );
+
+  const vendorField = (
+    <div className={[styles.field, spanClass].filter(Boolean).join(" ")}>
+      <label id={field("vendor-label")} htmlFor={field("vendor")}>
+        {t("articles.filter.vendor")}
+      </label>
+      <SearchableSelect
+        id={field("vendor")}
+        label={t("articles.filter.vendor")}
+        labelledBy={field("vendor-label")}
+        value={drafts.vendorId}
+        onChange={(value) => search.changeDrafts({ vendorId: value })}
+        options={lists.vendors.map((v) => ({
+          value: v.id,
+          label: v.name,
+          isActive: v.isActive,
+        }))}
+        allLabel={t("articles.filter.vendor.all")}
+      />
+    </div>
+  );
+
+  const categoryField = (
+    <div className={[styles.field, spanClass].filter(Boolean).join(" ")}>
+      <label id={field("category-label")} htmlFor={field("category")}>
+        {t("articles.filter.category")}
+      </label>
+      <SearchableSelect
+        id={field("category")}
+        label={t("articles.filter.category")}
+        labelledBy={field("category-label")}
+        value={drafts.categoryId}
+        onChange={(value) => search.changeDrafts({ categoryId: value })}
+        options={lists.categories.map((c) => ({
+          value: c.id,
+          label: c.displayName,
+          isActive: c.isActive,
+        }))}
+        allLabel={t("articles.filter.category.all")}
+      />
+    </div>
+  );
 
   const sellingFields = (
     <>
@@ -188,136 +264,115 @@ export function ArticleSearchForm({
     </>
   );
 
+  const eanField = (
+    <TextField
+      id={field("ean")}
+      label={t("articles.search.ean")}
+      hint={t("articles.search.ean.hint")}
+      error={fieldError("ean")}
+      inputMode="numeric"
+      value={drafts.ean}
+      onChange={(e) => search.changeDrafts({ ean: e.target.value })}
+      onCode={(digits) => search.changeDrafts({ ean: digits })}
+      wide
+      compact={compact}
+    />
+  );
+
+  const stockField = (
+    <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
+      <span id={field("stock")} className={styles.label}>
+        {t("articles.search.stock")}
+      </span>
+      <div role="radiogroup" aria-labelledby={field("stock")} className={styles.radios}>
+        {STOCKS.map(([value, label]) => (
+          <label key={value} className={styles.radio}>
+            <input
+              type="radio"
+              name={field("stock")}
+              value={value}
+              checked={drafts.stock === value}
+              onChange={() => search.changeDrafts({ stock: value })}
+            />
+            {t(label)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+
+  const locationField = (
+    <div className={`${styles.field} ${compact ? compactStyles.span : ""}`}>
+      <label id={field("location-label")} htmlFor={field("location")}>
+        {t("articles.search.location")}
+      </label>
+      <p id={field("location-hint")} className={styles.hint}>
+        {t("articles.search.location.hint")}
+      </p>
+      <SearchableSelect
+        id={field("location")}
+        label={t("articles.search.location")}
+        labelledBy={field("location-label")}
+        describedBy={field("location-hint")}
+        value={drafts.stockLocationId}
+        onChange={(value) => search.changeDrafts({ stockLocationId: value })}
+        options={locations.map((l) => ({ value: l.id, label: l.name, isActive: l.isActive }))}
+        allLabel={t("articles.search.location.all")}
+      />
+    </div>
+  );
+
+  const statusField = (
+    <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
+      <span id={field("status")} className={styles.label}>
+        {t("common.status")}
+      </span>
+      <div role="radiogroup" aria-labelledby={field("status")} className={styles.radios}>
+        {STATUSES.map(([value, label]) => (
+          <label key={value} className={styles.radio}>
+            <input
+              type="radio"
+              name={field("status")}
+              value={value}
+              checked={drafts.status === value}
+              onChange={() => search.changeDrafts({ status: value })}
+            />
+            {t(label)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+
+  // Compact: name and EAN side by side in the top row; then vendor and category; then the vendor article number
+  // beside the price range. Four columns, no gaps. The page and the inventory dialog keep their order.
+  const grid = compact ? (
+    <>
+      {nameField}
+      {eanField}
+      {vendorField}
+      {categoryField}
+      {manufacturerNumberField}
+      <div className={compactStyles.pair}>{sellingFields}</div>
+    </>
+  ) : (
+    <>
+      {nameField}
+      {manufacturerNumberField}
+      {vendorField}
+      {categoryField}
+      {sellingFields}
+      {buyingFields}
+      {eanField}
+      {stockField}
+      {locationField}
+      {statusField}
+    </>
+  );
+
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>
-      <div className={compact ? compactStyles.grid : styles.grid}>
-        <TextField
-          id={field("name")}
-          label={t("articles.search.name")}
-          hint={t("articles.search.name.hint")}
-          error={fieldError("name")}
-          value={drafts.name}
-          onChange={(e) => search.changeDrafts({ name: e.target.value })}
-          wide
-          compact={compact}
-        />
-        <TextField
-          id={field("manufacturerNumber")}
-          label={t("articles.search.manufacturerNumber")}
-          hint={t("articles.search.manufacturerNumber.hint")}
-          error={fieldError("manufacturerNumber")}
-          value={drafts.manufacturerNumber}
-          onChange={(e) => search.changeDrafts({ manufacturerNumber: e.target.value })}
-          wide
-          compact={compact}
-        />
-        <div className={styles.field}>
-          <label id={field("vendor-label")} htmlFor={field("vendor")}>
-            {t("articles.filter.vendor")}
-          </label>
-          <SearchableSelect
-            id={field("vendor")}
-            label={t("articles.filter.vendor")}
-            labelledBy={field("vendor-label")}
-            value={drafts.vendorId}
-            onChange={(value) => search.changeDrafts({ vendorId: value })}
-            options={lists.vendors.map((v) => ({
-              value: v.id,
-              label: v.name,
-              isActive: v.isActive,
-            }))}
-            allLabel={t("articles.filter.vendor.all")}
-          />
-        </div>
-        <div className={styles.field}>
-          <label id={field("category-label")} htmlFor={field("category")}>
-            {t("articles.filter.category")}
-          </label>
-          <SearchableSelect
-            id={field("category")}
-            label={t("articles.filter.category")}
-            labelledBy={field("category-label")}
-            value={drafts.categoryId}
-            onChange={(value) => search.changeDrafts({ categoryId: value })}
-            options={lists.categories.map((c) => ({
-              value: c.id,
-              label: c.displayName,
-              isActive: c.isActive,
-            }))}
-            allLabel={t("articles.filter.category.all")}
-          />
-        </div>
-        {compact ? <div className={compactStyles.pair}>{sellingFields}</div> : sellingFields}
-        {buyingFields}
-        <TextField
-          id={field("ean")}
-          label={t("articles.search.ean")}
-          hint={t("articles.search.ean.hint")}
-          error={fieldError("ean")}
-          inputMode="numeric"
-          value={drafts.ean}
-          onChange={(e) => search.changeDrafts({ ean: e.target.value })}
-          onCode={(digits) => search.changeDrafts({ ean: digits })}
-          wide
-          compact={compact}
-        />
-        <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
-          <span id={field("stock")} className={styles.label}>
-            {t("articles.search.stock")}
-          </span>
-          <div role="radiogroup" aria-labelledby={field("stock")} className={styles.radios}>
-            {STOCKS.map(([value, label]) => (
-              <label key={value} className={styles.radio}>
-                <input
-                  type="radio"
-                  name={field("stock")}
-                  value={value}
-                  checked={drafts.stock === value}
-                  onChange={() => search.changeDrafts({ stock: value })}
-                />
-                {t(label)}
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className={`${styles.field} ${compact ? compactStyles.span : ""}`}>
-          <label id={field("location-label")} htmlFor={field("location")}>
-            {t("articles.search.location")}
-          </label>
-          <p id={field("location-hint")} className={styles.hint}>
-            {t("articles.search.location.hint")}
-          </p>
-          <SearchableSelect
-            id={field("location")}
-            label={t("articles.search.location")}
-            labelledBy={field("location-label")}
-            describedBy={field("location-hint")}
-            value={drafts.stockLocationId}
-            onChange={(value) => search.changeDrafts({ stockLocationId: value })}
-            options={locations.map((l) => ({ value: l.id, label: l.name, isActive: l.isActive }))}
-            allLabel={t("articles.search.location.all")}
-          />
-        </div>
-        <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
-          <span id={field("status")} className={styles.label}>
-            {t("common.status")}
-          </span>
-          <div role="radiogroup" aria-labelledby={field("status")} className={styles.radios}>
-            {STATUSES.map(([value, label]) => (
-              <label key={value} className={styles.radio}>
-                <input
-                  type="radio"
-                  name={field("status")}
-                  value={value}
-                  checked={drafts.status === value}
-                  onChange={() => search.changeDrafts({ status: value })}
-                />
-                {t(label)}
-              </label>
-            ))}
-          </div>
-        </div>
-      </div>
+      <div className={compact ? compactStyles.grid : styles.grid}>{grid}</div>
       <div className={styles.actions}>
         <button type="submit" tabIndex={0} className={styles.submit}>
           {t("articles.search.submit")}
