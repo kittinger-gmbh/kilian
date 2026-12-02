@@ -121,8 +121,8 @@ describe("DayClosingPage", () => {
     await user.type(countField("100 €"), "1");
     await user.type(countField("50 €"), "1");
     await user.type(countField("5 €"), "3");
-    await user.type(countField("50 CT"), "1");
-    await user.type(countField("10 CT"), "1");
+    await user.type(countField("50 ct"), "1");
+    await user.type(countField("10 ct"), "1");
 
     expect(bodyText()).toContain(t("pos.closing.counted", { amount: eur(165.6) }));
     expect(bodyText()).toContain(t("pos.closing.equal"));
@@ -187,8 +187,8 @@ describe("DayClosingPage", () => {
     await user.type(countField("100 €"), "1");
     await user.type(countField("50 €"), "1");
     await user.type(countField("5 €"), "3");
-    await user.type(countField("50 CT"), "1");
-    await user.type(countField("10 CT"), "1{Enter}");
+    await user.type(countField("50 ct"), "1");
+    await user.type(countField("10 ct"), "1{Enter}");
     expect(closeRequests(fetchMock)).toEqual([]);
     expect(screen.getByRole("button", { name: "Stückelung ändern" })).toBeTruthy();
 

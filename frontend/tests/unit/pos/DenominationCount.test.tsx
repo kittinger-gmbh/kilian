@@ -21,12 +21,12 @@ const LABELS = [
   "5 €",
   "2 €",
   "1 €",
-  "50 CT",
-  "20 CT",
-  "10 CT",
-  "5 CT",
-  "2 CT",
-  "1 CT",
+  "50 ct",
+  "20 ct",
+  "10 ct",
+  "5 ct",
+  "2 ct",
+  "1 ct",
 ];
 
 /** A controlled grid: the counts live in state, as on the closing screen. */
@@ -80,7 +80,7 @@ describe("DenominationCount rows", () => {
     const seen: DenominationCounts[] = [];
     render(<Harness onChange={(counts) => seen.push(counts)} />);
     await user.type(countField("10 €"), "-1,5");
-    await user.type(countField("2 CT"), "7");
+    await user.type(countField("2 ct"), "7");
 
     expect(seen.length).toBeGreaterThan(0);
     for (const counts of seen) {

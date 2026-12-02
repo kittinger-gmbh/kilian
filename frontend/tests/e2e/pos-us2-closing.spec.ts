@@ -126,10 +126,10 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // Counting by denomination to the exact 4,99 €: "Stimmt", then the day closes and the selection shows it.
       await page.getByRole("radio", { name: "Nach Stückelung" }).click();
       await enter(page, countField(page, "2 €"), "2");
-      await enter(page, countField(page, "50 CT"), "1");
-      await enter(page, countField(page, "20 CT"), "2");
-      await enter(page, countField(page, "5 CT"), "1");
-      await enter(page, countField(page, "2 CT"), "2");
+      await enter(page, countField(page, "50 ct"), "1");
+      await enter(page, countField(page, "20 ct"), "2");
+      await enter(page, countField(page, "5 ct"), "1");
+      await enter(page, countField(page, "2 ct"), "2");
       await page.getByRole("button", { name: t("pos.closing.count.done") }).click();
       await expectDifference(page, t("pos.closing.equal"));
       await expect(submit(page)).toBeEnabled();
