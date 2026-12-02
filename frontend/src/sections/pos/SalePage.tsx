@@ -26,7 +26,12 @@ import {
   stepCount,
   type BasketArticle,
 } from "./basketReducer";
-import { cardSoldMessage, markCardPaymentSeen, wasCardPaymentSeen } from "./cardMessages";
+import {
+  cardSoldMessage,
+  markCardPaymentSeen,
+  wasCardPaymentFollowed,
+  wasCardPaymentSeen,
+} from "./cardMessages";
 import { writeLastRegister } from "./lastRegister";
 import { newId } from "./newId";
 import { PaymentStep } from "./PaymentStep";
@@ -137,6 +142,9 @@ function SaleScreen({ registerId }: { registerId: string }) {
       if (!payment.active && wasCardPaymentSeen(payment.id)) return;
       if (!payment.active) markCardPaymentSeen(payment.id);
       if (payment.status === "succeeded") {
+        // The server keeps a settled payment for 10 minutes. Announce it only in the tab that followed it (a reload during
+        // the payment); on another device or in a new tab it is no news and would read like a sale just made here.
+        if (!wasCardPaymentFollowed(payment.id)) return;
         setNotice({ tone: "success", text: cardSoldMessage(payment) });
         return;
       }
