@@ -277,7 +277,10 @@ describe("closing card payments", () => {
     renderRoutes(closingRoutes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
     await screen.findByRole("button", { name: /^Kartenzahlungen/ });
     await goToCount(userEvent.setup());
-    await user.type(screen.getByRole("textbox", { name: "Gezählter Betrag" }), "115");
+    await user.click(screen.getByRole("radio", { name: "Gesamtbetrag" }));
+    const total = screen.getByRole("textbox", { name: "Gezählter Betrag" });
+    await user.clear(total);
+    await user.type(total, "115");
     await user.click(screen.getByRole("button", { name: "Tag abschließen" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Tag nicht abgeschlossen" });
     expect(dialog.textContent).toContain("Auf dieser Kassa läuft gerade eine Kartenzahlung.");

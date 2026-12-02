@@ -165,7 +165,7 @@ function DayScreen({
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [step, setStep] = useState<Step>("review");
-  const [mode, setMode] = useState<Mode>("total");
+  const [mode, setMode] = useState<Mode>("denominations");
   const [totalText, setTotalText] = useState("");
   const [counts, setCounts] = useState<DenominationCounts>({});
   const [countOpen, setCountOpen] = useState(false);
@@ -319,6 +319,12 @@ function DayScreen({
     setCountOpen(next === "denominations");
   };
 
+  // Starting the count opens the denomination dialog at once when that is the mode (the default), so counting begins faster.
+  const startCount = () => {
+    setStep("count");
+    setCountOpen(mode === "denominations");
+  };
+
   const closePad = () => {
     const parsed = parseAmountCents(padValue);
     setTotalText(parsed === null ? "" : amountText(parsed));
@@ -334,8 +340,8 @@ function DayScreen({
       return true;
     }
     setReopening(false);
-    setStep("count");
     setAttempt((current) => current + 1);
+    startCount();
     return false;
   };
 
@@ -389,8 +395,8 @@ function DayScreen({
         <SegmentedControl
           label={t("pos.closing.mode")}
           options={[
-            { value: "total", label: t("pos.closing.mode.total") },
             { value: "denominations", label: t("pos.closing.mode.denominations") },
+            { value: "total", label: t("pos.closing.mode.total") },
           ]}
           value={mode}
           onChange={changeMode}
@@ -812,7 +818,7 @@ function DayScreen({
             tabIndex={0}
             className={styles.submit}
             data-touch="primary"
-            onClick={() => setStep("count")}
+            onClick={startCount}
           >
             {t("pos.closing.submit")}
           </button>

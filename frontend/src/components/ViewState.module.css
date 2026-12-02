@@ -63,6 +63,8 @@
 
 .text {
   margin: 0;
+  /* A trace id in an error text has no break point and must not widen the page on a phone. */
+  overflow-wrap: anywhere;
 }
 
 .empty .text,

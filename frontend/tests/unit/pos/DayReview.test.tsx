@@ -105,7 +105,10 @@ describe("day review", () => {
 
     await user.click(await screen.findByRole("button", { name: "Tag abschließen" }));
     expect(screen.queryByRole("button", { name: /^Belege/ })).toBeNull();
-    await user.type(screen.getByRole("textbox", { name: "Gezählter Betrag" }), "100");
+    await user.click(screen.getByRole("radio", { name: "Gesamtbetrag" }));
+    const total = screen.getByRole("textbox", { name: "Gezählter Betrag" });
+    await user.clear(total);
+    await user.type(total, "100");
 
     await user.click(screen.getByRole("button", { name: "Zurück zur Übersicht" }));
     expect(await sectionButton(/^Belege/)).toBeTruthy();
@@ -145,7 +148,7 @@ describe("day review", () => {
 
     await user.click(await screen.findByRole("button", { name: "Tag wieder öffnen" }));
     await user.click(await screen.findByRole("button", { name: "Wieder öffnen" }));
-    expect(await screen.findByRole("textbox", { name: "Gezählter Betrag" })).toBeTruthy();
+    expect(await screen.findByRole("textbox", { name: "500 €" })).toBeTruthy();
   });
 
   it("redirects the former overview address to the day screen, keeping the day", async () => {

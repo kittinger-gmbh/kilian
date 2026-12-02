@@ -35,6 +35,12 @@ const totalField = (page: Page) => page.getByRole("textbox", { name: "Gezählter
 const countField = (page: Page, label: string) => page.getByRole("textbox", { name: label });
 const submit = (page: Page) => page.getByRole("button", { name: t("pos.closing.submit") });
 
+/** The count opens as the denomination dialog; closes it and switches to counting a total. */
+async function countAsTotal(page: Page) {
+  await page.getByRole("button", { name: t("pos.closing.count.done") }).click();
+  await page.getByRole("radio", { name: "Gesamtbetrag" }).click();
+}
+
 /**
  * Enters a count: on a coarse pointer the field is read-only and a tap opens the number pad (design-guidelines 3p), so the
  * keys are pressed there; with a mouse and keyboard the field is typed into.
@@ -109,6 +115,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // The review comes first; "Tag abschließen" there leads to the count.
       await submit(page).click();
       await expect(page.getByRole("heading", { name: /Tagesabschluss/ })).toBeVisible();
+      await countAsTotal(page);
       await enter(page, totalField(page), "4,89");
       await expectDifference(page, `Fehlbetrag\\s−${money(0.1)}`);
       await expect(submit(page)).toBeDisabled();
@@ -119,10 +126,10 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // Counting by denomination to the exact 4,99 €: "Stimmt", then the day closes and the selection shows it.
       await page.getByRole("radio", { name: "Nach Stückelung" }).click();
       await enter(page, countField(page, "2 €"), "2");
-      await enter(page, countField(page, "50 Cent"), "1");
-      await enter(page, countField(page, "20 Cent"), "2");
-      await enter(page, countField(page, "5 Cent"), "1");
-      await enter(page, countField(page, "2 Cent"), "2");
+      await enter(page, countField(page, "50 ct"), "1");
+      await enter(page, countField(page, "20 ct"), "2");
+      await enter(page, countField(page, "5 ct"), "1");
+      await enter(page, countField(page, "2 ct"), "2");
       await page.getByRole("button", { name: t("pos.closing.count.done") }).click();
       await expectDifference(page, t("pos.closing.equal"));
       await expect(submit(page)).toBeEnabled();
@@ -151,6 +158,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await signInAs(page, "user", closingPath);
       // The review comes first; "Tag abschließen" there leads to the count.
       await submit(page).click();
+      await countAsTotal(page);
       await enter(page, totalField(page), "9,98");
       await expectDifference(page, t("pos.closing.equal"));
       await submit(page).click();
@@ -183,6 +191,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await other.close();
 
       // Device A counts what it saw: the server answers with the new figures and the dialog says why.
+      await countAsTotal(page);
       await enter(page, totalField(page), "4,99");
       await submit(page).click();
       const dialog = await expectDialog(page, /.+/);

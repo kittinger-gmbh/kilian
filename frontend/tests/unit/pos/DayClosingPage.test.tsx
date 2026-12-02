@@ -37,6 +37,8 @@ const bodyText = () => document.body.textContent ?? "";
 
 /** Types an amount into the total field, replacing what is there. */
 async function countTotal(user: ReturnType<typeof userEvent.setup>, amount: string) {
+  // The count opens by denomination; the total is the other mode.
+  await user.click(modeRadio("Gesamtbetrag"));
   await user.clear(totalField());
   await user.type(totalField(), amount);
 }
@@ -57,8 +59,10 @@ describe("DayClosingPage", () => {
     ).toBeTruthy();
     await goToCount(userEvent.setup());
     expect(bodyText()).toContain(t("pos.closing.target", { amount: eur(165.6) }));
-    expect(modeRadio("Gesamtbetrag").getAttribute("aria-checked")).toBe("true");
-    expect(modeRadio("Nach Stückelung").getAttribute("aria-checked")).toBe("false");
+    expect(modeRadio("Nach Stückelung").getAttribute("aria-checked")).toBe("true");
+    expect(modeRadio("Gesamtbetrag").getAttribute("aria-checked")).toBe("false");
+    // The denomination dialog is open at once.
+    expect(document.activeElement).toBe(countField("500 €"));
   });
 
   it("sets the document title to Tagesabschluss with the register name", async () => {
@@ -114,12 +118,11 @@ describe("DayClosingPage", () => {
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
     await goToCount(userEvent.setup());
-    await user.click(modeRadio("Nach Stückelung"));
     await user.type(countField("100 €"), "1");
     await user.type(countField("50 €"), "1");
     await user.type(countField("5 €"), "3");
-    await user.type(countField("50 Cent"), "1");
-    await user.type(countField("10 Cent"), "1");
+    await user.type(countField("50 ct"), "1");
+    await user.type(countField("10 ct"), "1");
 
     expect(bodyText()).toContain(t("pos.closing.counted", { amount: eur(165.6) }));
     expect(bodyText()).toContain(t("pos.closing.equal"));
@@ -166,7 +169,6 @@ describe("DayClosingPage", () => {
     openClosing({ overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })] });
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
     await goToCount(userEvent.setup());
-    await user.click(modeRadio("Nach Stückelung"));
     expect(document.activeElement).toBe(countField("500 €"));
 
     await user.keyboard("1{Tab}");
@@ -182,12 +184,11 @@ describe("DayClosingPage", () => {
     });
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
     await goToCount(userEvent.setup());
-    await user.click(modeRadio("Nach Stückelung"));
     await user.type(countField("100 €"), "1");
     await user.type(countField("50 €"), "1");
     await user.type(countField("5 €"), "3");
-    await user.type(countField("50 Cent"), "1");
-    await user.type(countField("10 Cent"), "1{Enter}");
+    await user.type(countField("50 ct"), "1");
+    await user.type(countField("10 ct"), "1{Enter}");
     expect(closeRequests(fetchMock)).toEqual([]);
     expect(screen.getByRole("button", { name: "Stückelung ändern" })).toBeTruthy();
 
