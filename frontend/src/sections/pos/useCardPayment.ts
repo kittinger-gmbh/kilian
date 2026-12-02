@@ -1,3 +1,4 @@
+import { markCardPaymentFollowed } from "./cardMessages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CardPayment, CardPaymentAnswer, CardPaymentStart } from "./types";
 import { usePosApi } from "./usePosApi";
@@ -46,6 +47,10 @@ export function useCardPayment(
 
   const paymentId = held?.payment.id ?? null;
   const active = held?.payment.active ?? false;
+
+  useEffect(() => {
+    if (paymentId !== null && active) markCardPaymentFollowed(paymentId);
+  }, [paymentId, active]);
 
   useEffect(() => {
     if (paymentId === null || !active) return;

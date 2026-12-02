@@ -38,6 +38,7 @@ function open(current: ReturnType<typeof cardPayment> | null) {
 }
 
 const seenKey = `kilian.pos.cardSeen.${PAYMENT_ID}`;
+const followedKey = `kilian.pos.cardFollowed.${PAYMENT_ID}`;
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -101,7 +102,15 @@ describe("opening the sales screen", () => {
     expect(router.state.location.pathname).toBe(`/kassa/${REGISTER_ID}`);
   });
 
+  it("shows no sale message for a settled payment this tab never followed (other device, new tab)", async () => {
+    open(cardPayment({ status: "succeeded", active: false, progress: null, sale: settledSale(7) }));
+    await screen.findByTestId("scan-input").catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(document.body.textContent).not.toContain("abgeschlossen (Karte)");
+  });
+
   it("shows an ended successful payment once, with an empty basket", async () => {
+    sessionStorage.setItem(followedKey, "1");
     open(cardPayment({ status: "succeeded", active: false, progress: null, sale: settledSale(7) }));
     await waitFor(() =>
       expect(document.body.textContent).toContain(
