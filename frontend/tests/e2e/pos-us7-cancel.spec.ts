@@ -63,6 +63,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
 
       // Overview: open the sale's details and cancel it after the confirmation with its amount.
       await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);
+      await page.getByRole("button", { name: /^Belege/ }).click();
       await page.locator('a[href*="/buchungen/"]').first().click();
       await page.getByRole("button", { name: t("pos.cancel.action"), exact: true }).click();
       const dialog = page.getByRole("alertdialog", { name: /Verkauf \d+ stornieren\?/ });

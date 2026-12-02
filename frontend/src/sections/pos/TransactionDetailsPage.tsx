@@ -128,7 +128,7 @@ export function TransactionDetailsPage() {
     };
   }, [api, id, transactionId, attempt]);
 
-  const overviewPath = `/kassa/${encodeURIComponent(id)}/uebersicht`;
+  const overviewPath = `/kassa/${encodeURIComponent(id)}/tagesabschluss`;
 
   if (state.status === "loading") {
     return (

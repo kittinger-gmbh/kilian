@@ -5,9 +5,9 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { goToCount } from "./closingTestUtils";
 import { DayClosingPage } from "../../../src/sections/pos/DayClosingPage";
 import { DayClosingsPage } from "../../../src/sections/pos/DayClosingsPage";
-import { RegisterOverviewPage } from "../../../src/sections/pos/RegisterOverviewPage";
 import type {
   DayFigures,
   RegisterOverview,
@@ -107,10 +107,10 @@ function cardOverview(): RegisterOverview {
 
 const overviewRoutes = [
   {
-    path: "/kassa/:id/uebersicht",
+    path: "/kassa/:id/tagesabschluss",
     element: (
       <main>
-        <RegisterOverviewPage />
+        <DayClosingPage />
       </main>
     ),
   },
@@ -124,12 +124,18 @@ function openOverview(overview: RegisterOverview) {
     vi.fn((url: string) => {
       const parsed = new URL(url, "http://localhost");
       if (parsed.pathname === `/api/pos/registers/${REGISTER_ID}/overview`) {
-        return Promise.resolve(json(200, overview));
+        const group = parsed.searchParams.get("group");
+        const kinds =
+          group === "cashMovements" ? ["deposit", "withdrawal"] : ["sale", "cancellation"];
+        const transactions = overview.transactions.filter((item) => kinds.includes(item.kind));
+        return Promise.resolve(
+          json(200, { ...overview, transactions, totalCount: transactions.length }),
+        );
       }
       return Promise.resolve(new Response(null, { status: 404 }));
     }),
   );
-  renderRoutes(overviewRoutes, `/kassa/${REGISTER_ID}/uebersicht`, cashier);
+  renderRoutes(overviewRoutes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
 }
 
 /** The value of the figure with this label: the `dd` of the `dt`. */
@@ -180,21 +186,21 @@ afterEach(() => {
 describe("overview card figures", () => {
   it("shows davon bar and davon Karte with the number of payments under the turnover", async () => {
     openOverview(cardOverview());
-    await screen.findByRole("heading", { level: 1, name: "Übersicht Kasse 1" });
+    await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
     expect(figure("davon bar")).toBe(eur(15));
     expect(figure("davon Karte (2 Zahlungen)")).toBe(eur(40));
   });
 
   it("labels the expected balance as cash (Soll-Bestand (bar)) when the day has card payments", async () => {
     openOverview(cardOverview());
-    await screen.findByRole("heading", { level: 1, name: "Übersicht Kasse 1" });
+    await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
     expect(screen.getByText("Soll-Bestand (bar)", { selector: "dt" })).toBeTruthy();
     expect(figure("Soll-Bestand (bar)")).toBe(eur(115));
   });
 
   it("keeps the cash-only figures for a day without card payments", async () => {
     openOverview(overviewOf({ balance: 165.6 }));
-    await screen.findByRole("heading", { level: 1, name: "Übersicht Kasse 1" });
+    await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
     expect(screen.queryByText("davon bar", { selector: "dt" })).toBeNull();
     expect(screen.queryByText(/davon Karte/, { selector: "dt" })).toBeNull();
     expect(screen.getByText("Soll-Bestand", { selector: "dt" })).toBeTruthy();
@@ -203,7 +209,8 @@ describe("overview card figures", () => {
 
   it("lists the payment method of every transaction in the column Zahlart", async () => {
     openOverview(cardOverview());
-    const table = (await screen.findByRole("table", { name: "Buchungen" })) as HTMLElement;
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Belege/ }));
+    const table = (await screen.findByRole("table", { name: "Belege" })) as HTMLElement;
     expect(within(table).getByRole("columnheader", { name: "Zahlart" })).toBeTruthy();
     const cells = within(table)
       .getAllByRole("row")
@@ -214,7 +221,7 @@ describe("overview card figures", () => {
 
   it("has no axe violations with card figures", async () => {
     openOverview(cardOverview());
-    await screen.findByRole("heading", { level: 1, name: "Übersicht Kasse 1" });
+    await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });
@@ -222,7 +229,13 @@ describe("overview card figures", () => {
 describe("closing card payments", () => {
   it("lists the day's card payments with the columns and the total Summe Karte", async () => {
     openClosing(cardOverview());
-    const section = await screen.findByRole("region", { name: "Kartenzahlungen" });
+    expect(
+      (await screen.findByRole("button", { name: /^Kartenzahlungen/ })).getAttribute(
+        "aria-expanded",
+      ),
+    ).toBe("false");
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Kartenzahlungen/ }));
+    const section = await screen.findByRole("region", { name: /^Kartenzahlungen/ });
     expect(within(section).getByRole("table")).toBeTruthy();
     for (const column of ["Zeit", "Nr.", "Art", "Betrag", "Terminal", "Beleg-Nr. SumUp"]) {
       expect(within(section).getByRole("columnheader", { name: column })).toBeTruthy();
@@ -250,7 +263,8 @@ describe("closing card payments", () => {
 
   it("the target label names the cash count on a day with card payments", async () => {
     openClosing(cardOverview());
-    await screen.findByRole("region", { name: "Kartenzahlungen" });
+    await screen.findByRole("button", { name: /^Kartenzahlungen/ });
+    await goToCount(userEvent.setup());
     expect(document.body.textContent).toContain(`Soll-Bestand (bar) ${eur(115)}`);
   });
 
@@ -261,7 +275,8 @@ describe("closing card payments", () => {
       close: () => json(409, { code: "cardPaymentRunning" }),
     });
     renderRoutes(closingRoutes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
-    await screen.findByRole("region", { name: "Kartenzahlungen" });
+    await screen.findByRole("button", { name: /^Kartenzahlungen/ });
+    await goToCount(userEvent.setup());
     await user.type(screen.getByRole("textbox", { name: "Gezählter Betrag" }), "115");
     await user.click(screen.getByRole("button", { name: "Tag abschließen" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Tag nicht abgeschlossen" });
@@ -270,7 +285,7 @@ describe("closing card payments", () => {
 
   it("has no axe violations with the card section", async () => {
     openClosing(cardOverview());
-    await screen.findByRole("region", { name: "Kartenzahlungen" });
+    await screen.findByRole("button", { name: /^Kartenzahlungen/ });
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });

@@ -153,6 +153,7 @@ async function toPaymentStep(page: Page, seed: PosSeed, ean: string) {
 /** Opens the sale's details from the overview (its newest row) and presses Stornieren. */
 async function openCancelDialog(page: Page, seed: PosSeed) {
   await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);
+  await page.getByRole("button", { name: /^Belege/ }).click();
   await page.locator('a[href*="/buchungen/"]').first().click();
   await cancelAction(page).click();
   return page.getByRole("alertdialog", { name: /Verkauf \d+ stornieren\?/ });

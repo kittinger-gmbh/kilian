@@ -5348,6 +5348,13 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

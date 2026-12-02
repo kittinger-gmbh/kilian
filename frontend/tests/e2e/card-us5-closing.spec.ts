@@ -236,6 +236,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       const closingTab = await page.context().newPage();
       const expected = await expectedBalance(request, seed);
       await signInAs(closingTab, "user", `/kassa/${seed.registerId}/tagesabschluss`);
+      await submit(closingTab).click();
       await enterCount(closingTab, countText(expected));
       await expectNoHorizontalOverflow(closingTab);
       await submit(closingTab).click();
@@ -254,7 +255,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
 
       // The day closes on the cash count, and the closing lists the card payments.
       await signInAs(page, "user", `/kassa/${seed.registerId}/tagesabschluss`);
-      const cards = page.getByRole("region", { name: t("pos.closing.cards.title") });
+      await page
+        .getByRole("button", { name: new RegExp(`^${t("pos.closing.cards.title")}`) })
+        .click();
+      const cards = page.getByRole("region", {
+        name: new RegExp(`^${t("pos.closing.cards.title")}`),
+      });
       await expect(cards.getByText(formatEuro(47), { exact: true })).toBeVisible();
       await expect(cards.getByText(formatEuro(27.3), { exact: true })).toBeVisible();
       await expect(cards.getByText(formatEuro(0.99), { exact: true })).toBeVisible();
@@ -265,6 +271,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expectNoAxeViolations(page);
       await expectTouchTargets(page);
 
+      await submit(page).click();
       await enterCount(page, countText(expected));
       await expect(submit(page)).toBeEnabled();
       await submit(page).click();

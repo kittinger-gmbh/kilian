@@ -21,7 +21,7 @@ export interface PosApi {
   getRegister(id: string): Promise<Register>;
   getOverview(
     registerId: string,
-    query: { date?: string; page: number },
+    query: { date?: string; page: number; group?: "receipts" | "cashMovements" },
   ): Promise<RegisterOverview>;
   getTransaction(registerId: string, transactionId: string): Promise<RegisterTransactionDetails>;
   lookup(input: string): Promise<LookupResult>;
@@ -60,6 +60,7 @@ export function usePosApi(): PosApi {
       getOverview: (registerId, query) => {
         const params = new URLSearchParams({ page: String(query.page) });
         if (query.date) params.set("date", query.date);
+        if (query.group) params.set("group", query.group);
         return api.getJson<RegisterOverview>(
           `/api/pos/registers/${encodeURIComponent(registerId)}/overview?${params}`,
         );

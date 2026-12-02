@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DayClosingPage } from "../../../src/sections/pos/DayClosingPage";
 import { t } from "../../../src/i18n/de";
 import { REGISTER_ID, cashier, eur, json, renderRoutes, setLayout } from "./posTestUtils";
-import { amountOf, closeRequests, overviewOf, serveClosing } from "./closingTestUtils";
+import { amountOf, closeRequests, goToCount, overviewOf, serveClosing } from "./closingTestUtils";
 
 const routes = [
   {
@@ -55,6 +55,7 @@ describe("DayClosingPage", () => {
     expect(
       await screen.findByRole("heading", { name: t("pos.closing.title", { date: "14.11.2026" }) }),
     ).toBeTruthy();
+    await goToCount(userEvent.setup());
     expect(bodyText()).toContain(t("pos.closing.target", { amount: eur(165.6) }));
     expect(modeRadio("Gesamtbetrag").getAttribute("aria-checked")).toBe("true");
     expect(modeRadio("Nach Stückelung").getAttribute("aria-checked")).toBe("false");
@@ -72,6 +73,7 @@ describe("DayClosingPage", () => {
   it("starts with Tag abschließen disabled while nothing is counted", async () => {
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     expect(submit().hasAttribute("disabled")).toBe(true);
   });
 
@@ -79,6 +81,7 @@ describe("DayClosingPage", () => {
     const user = userEvent.setup();
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await countTotal(user, "165,50");
     expect(bodyText()).toContain(t("pos.closing.short", { amount: eur(0.1) }));
     expect(bodyText()).toContain(t("pos.closing.hint"));
@@ -89,6 +92,7 @@ describe("DayClosingPage", () => {
     const user = userEvent.setup();
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await countTotal(user, "165,70");
     expect(bodyText()).toContain(t("pos.closing.over", { amount: eur(0.1) }));
     expect(submit().hasAttribute("disabled")).toBe(true);
@@ -98,6 +102,7 @@ describe("DayClosingPage", () => {
     const user = userEvent.setup();
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await countTotal(user, "165,60");
     expect(bodyText()).toContain(t("pos.closing.equal"));
     expect(bodyText()).not.toContain(t("pos.closing.hint"));
@@ -108,6 +113,7 @@ describe("DayClosingPage", () => {
     const user = userEvent.setup();
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await user.click(modeRadio("Nach Stückelung"));
     await user.type(countField("100 €"), "1");
     await user.type(countField("50 €"), "1");
@@ -130,6 +136,7 @@ describe("DayClosingPage", () => {
       overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })],
     });
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await countTotal(user, "165,60");
     await user.click(submit());
 
@@ -147,27 +154,44 @@ describe("DayClosingPage", () => {
       overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })],
     });
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await countTotal(user, "165,60{Enter}");
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/kassa"));
     expect(closeRequests(fetchMock)).toEqual([{ counted: 165.6, expectedLastNumber: 4 }]);
   });
 
-  it("Enter in a denomination field closes the day once the count matches", async () => {
+  it("the denomination count opens in a dialog with the first field focused; Tab skips the steps and Enter moves on", async () => {
+    const user = userEvent.setup();
+    openClosing({ overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })] });
+    await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
+    await user.click(modeRadio("Nach Stückelung"));
+    expect(document.activeElement).toBe(countField("500 €"));
+
+    await user.keyboard("1{Tab}");
+    expect(document.activeElement).toBe(countField("200 €"));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(countField("100 €"));
+  });
+
+  it("Enter in the last denomination field closes the dialog; the day is closed with the button", async () => {
     const user = userEvent.setup();
     const { fetchMock, router } = openClosing({
       overviews: [overviewOf({ balance: 165.6, lastNumber: 4 })],
     });
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await user.click(modeRadio("Nach Stückelung"));
-    await user.type(countField("100 €"), "1{Enter}");
-    expect(closeRequests(fetchMock)).toEqual([]);
-
+    await user.type(countField("100 €"), "1");
     await user.type(countField("50 €"), "1");
     await user.type(countField("5 €"), "3");
     await user.type(countField("50 Cent"), "1");
     await user.type(countField("10 Cent"), "1{Enter}");
+    expect(closeRequests(fetchMock)).toEqual([]);
+    expect(screen.getByRole("button", { name: "Stückelung ändern" })).toBeTruthy();
 
+    await user.click(submit());
     await waitFor(() => expect(router.state.location.pathname).toBe("/kassa"));
     expect(closeRequests(fetchMock)).toEqual([{ counted: 165.6, expectedLastNumber: 4 }]);
   });
@@ -195,6 +219,7 @@ describe("DayClosingPage", () => {
             }),
     });
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     await countTotal(user, "165,60");
     await user.click(submit());
 
@@ -219,6 +244,7 @@ describe("DayClosingPage", () => {
   it("is accessible", async () => {
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });
@@ -227,6 +253,7 @@ describe("touch targets", () => {
   it("marks Tag abschließen as a primary touch target (56 px, FR-045)", async () => {
     openClosing();
     await screen.findByRole("heading", { name: /Tagesabschluss/ });
+    await goToCount(userEvent.setup());
     expect(submit().getAttribute("data-touch")).toBe("primary");
   });
 });

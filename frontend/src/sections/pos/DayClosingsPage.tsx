@@ -235,7 +235,7 @@ function ClosingRow({
       <td className={tableStyles.labelled} data-label={t("pos.closings.col.date")}>
         <Link
           className={tableStyles.nameLink}
-          to={`/kassa/${encodeURIComponent(registerId)}/uebersicht?${new URLSearchParams({ datum: closing.date })}`}
+          to={`/kassa/${encodeURIComponent(registerId)}/tagesabschluss?${new URLSearchParams({ datum: closing.date })}`}
         >
           {germanDate(closing.date)}
         </Link>

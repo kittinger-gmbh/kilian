@@ -9,7 +9,7 @@ import styles from "./DenominationCount.module.css";
 export interface DenominationCountProps {
   counts: DenominationCounts;
   onChange: (counts: DenominationCounts) => void;
-  /** Enter in a count field: the parent closes the day when the count matches. */
+  /** Enter in the last count field (Enter in the others moves to the next field). */
   onEnter?: () => void;
 }
 
@@ -30,7 +30,7 @@ function useCoarsePointer(): boolean {
 
 /**
  * The denomination grid of the closing screen (ui-routes.md "Day closing", guideline 3p): one row per note and coin,
- * largest first, with a 56 px count field (whole numbers), "−" and "+" steps and the row total. On a coarse pointer a tap
+ * largest first, with a 56 px count field (whole numbers), "−" and "+" steps (pointer only, skipped by Tab so Tab runs from field to field) and the row total. On a coarse pointer a tap
  * on the field opens the integer number pad; a hardware keyboard types into the field directly. The counts are a
  * frontend helper: the parent sums them and sends only the total.
  */
@@ -59,7 +59,7 @@ export function DenominationCount({ counts, onChange, onEnter }: DenominationCou
 
   return (
     <div className={styles.grid} role="group" aria-label={t("pos.closing.denomination")}>
-      {DENOMINATIONS.map((row) => {
+      {DENOMINATIONS.map((row, index) => {
         const count = counts[row.id] ?? 0;
         const label = t(row.labelKey);
         const inputId = `denomination-${row.id}`;
@@ -70,7 +70,7 @@ export function DenominationCount({ counts, onChange, onEnter }: DenominationCou
             </label>
             <button
               type="button"
-              tabIndex={0}
+              tabIndex={-1}
               className={styles.step}
               data-touch="primary"
               aria-label={t("pos.closing.less", { denomination: label })}
@@ -90,9 +90,15 @@ export function DenominationCount({ counts, onChange, onEnter }: DenominationCou
               value={count === 0 ? "" : String(count)}
               placeholder="0"
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing && onEnter) {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  onEnter();
+                  const next = DENOMINATIONS[index + 1];
+                  const field = next && document.getElementById(`denomination-${next.id}`);
+                  if (field) {
+                    field.focus();
+                  } else {
+                    onEnter?.();
+                  }
                 }
               }}
               onClick={
@@ -109,7 +115,7 @@ export function DenominationCount({ counts, onChange, onEnter }: DenominationCou
             />
             <button
               type="button"
-              tabIndex={0}
+              tabIndex={-1}
               className={styles.step}
               data-touch="primary"
               aria-label={t("pos.closing.more", { denomination: label })}

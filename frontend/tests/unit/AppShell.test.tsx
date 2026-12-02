@@ -103,7 +103,6 @@ describe("AppShell", () => {
           .map((link) => [link.textContent, link.getAttribute("href")]),
       ).toEqual([
         ["Verkauf", "/kassa/5"],
-        ["Übersicht", "/kassa/5/uebersicht"],
         ["Tagesabschlüsse", "/kassa/5/tagesabschluesse"],
         ["Tagesabschluss", "/kassa/5/tagesabschluss"],
         ["Kasse wechseln", "/kassa"],

@@ -79,6 +79,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // Details: the distributed shares per line and the tax totals of the discounted gross (20 %: 3,74 / 0,75 net and tax
       // of 4,49 €; 10 %: 16,20 / 1,62 of 17,82 €).
       await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);
+      await page.getByRole("button", { name: /^Belege/ }).click();
       await page.locator('a[href*="/buchungen/"]').first().click();
       const lines = page.getByRole("table", { name: t("pos.sale.basket") });
       await expect(lines).toContainText(new RegExp(`−${money(0.5)}`));

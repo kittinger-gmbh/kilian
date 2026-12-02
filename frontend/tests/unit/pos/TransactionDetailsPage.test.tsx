@@ -155,7 +155,7 @@ const routes = [
       </main>
     ),
   },
-  { path: "/kassa/:id/uebersicht", element: <main>Übersicht</main> },
+  { path: "/kassa/:id/tagesabschluss", element: <main>Übersicht</main> },
 ];
 
 function open(transactionId: string, transactions: RegisterTransactionDetails[]) {
@@ -177,7 +177,7 @@ describe("TransactionDetailsPage", () => {
     open(SALE_ID, [sale()]);
     expect(await screen.findByRole("heading", { level: 1, name: "Verkauf 2" })).toBeTruthy();
     const back = screen.getByRole("link", { name: "Zurück" });
-    expect(back.getAttribute("href")).toBe(`/kassa/${REGISTER_ID}/uebersicht`);
+    expect(back.getAttribute("href")).toBe(`/kassa/${REGISTER_ID}/tagesabschluss`);
   });
 
   it("shows the lines with the columns of the contract", async () => {

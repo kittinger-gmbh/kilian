@@ -92,7 +92,7 @@ const routes = [
       </main>
     ),
   },
-  { path: "/kassa/:id/uebersicht", element: <main>Übersicht</main> },
+  { path: "/kassa/:id/tagesabschluss", element: <main>Übersicht</main> },
 ];
 
 /** Serves the transactions for GET and answers the cancellation POST with `cancelAnswer`. */

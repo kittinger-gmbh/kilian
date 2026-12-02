@@ -96,6 +96,8 @@ At the end of the day a User chooses "Tagesabschluss" on the register. They coun
 
 ### User Story 3 - Register overview (Priority: P3)
 
+> **Amended by [014-day-closing-review](../014-day-closing-review/spec.md):** the separate "Übersicht" screen is gone. Its figures, tax table and transactions are the review step of "Tagesabschluss"; the former address redirects. Day closing (Story 2) now starts with that review and counts on "Tag abschließen"; the denomination count is a dialog.
+
 From the sales screen the User opens "Übersicht" for the register. It shows the current cash balance, the state of the business day, and the day's figures: sales count, gross turnover, returns, discounts given, turnover per tax rate (gross, net, tax), deposits and withdrawals, opening balance and current balance. Below is the list of the day's transactions, newest first; each opens its details (lines, discounts, totals per tax rate, cash given and change, time, person). A list of past day closings lets the User look at earlier days.
 
 **Why this priority**: Gives staff and the owner insight during the day and is the basis for the closing; selling works without it.
@@ -277,7 +279,7 @@ A sale was finalized by mistake (wrong articles, customer changed their mind at 
 
 **Overview**
 
-- **FR-036**: Each register MUST offer "Übersicht" with the current cash balance and, for the current business day (or the selected closed day): opening balance, number of sales, gross turnover (sales minus cancellations), returns total, cancellations (count and total), discounts total, turnover per tax rate (gross, net, tax), deposits, withdrawals, expected balance, and the list of transactions, newest first, each opening its details.
+- **FR-036** *(amended by 014: shown on the review step of "Tagesabschluss", not on a separate screen)*: Each register MUST offer "Übersicht" with the current cash balance and, for the current business day (or the selected closed day): opening balance, number of sales, gross turnover (sales minus cancellations), returns total, cancellations (count and total), discounts total, turnover per tax rate (gross, net, tax), deposits, withdrawals, expected balance, and the list of transactions, newest first, each opening its details.
 - **FR-037**: Each register MUST offer "Tagesabschlüsse", a list of its closed days, newest first, with date, expected balance, counted amount, turnover and who closed it, each opening the day's overview.
 
 **Business day and day closing**

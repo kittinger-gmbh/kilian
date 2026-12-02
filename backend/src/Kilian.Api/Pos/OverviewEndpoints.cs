@@ -32,7 +32,7 @@ public sealed record RegisterOverviewResponse(
     int TotalCount);
 
 /// <summary>
-/// The register overview (<c>getRegisterOverview</c>, contract; US3): <c>GET /api/pos/registers/{id}/overview?date=yyyy-MM-dd&amp;page=n</c>.
+/// The register overview (<c>getRegisterOverview</c>, contract; US3): <c>GET /api/pos/registers/{id}/overview?date=yyyy-MM-dd&amp;page=n&amp;group=receipts|cashMovements</c>.
 /// Without <c>date</c> the open day is shown, else the latest day of the register; with <c>date</c> that day (no day → <c>day</c> is
 /// <c>null</c>). Transactions are paged with 50 per page, newest first. A closing (later phase) is reopened only from today's latest closing.
 /// </summary>
@@ -40,6 +40,12 @@ public static class OverviewEndpoints
 {
     /// <summary>Transactions per page (contract).</summary>
     public const int PageSize = 50;
+
+    /// <summary>The <c>group</c> value for sales and cancellations.</summary>
+    public const string GroupReceipts = "receipts";
+
+    /// <summary>The <c>group</c> value for deposits and withdrawals.</summary>
+    public const string GroupCashMovements = "cashMovements";
 
     private const string ProblemJson = "application/problem+json";
 
@@ -59,6 +65,7 @@ public static class OverviewEndpoints
         Guid id,
         string? date,
         int? page,
+        string? group,
         KilianDbContext db,
         ShopClock clock,
         TimeProvider time,
@@ -83,12 +90,17 @@ public static class OverviewEndpoints
             errors["page"] = ["invalid"];
         }
 
+        if (group is not null && group is not (GroupReceipts or GroupCashMovements))
+        {
+            errors["group"] = ["invalid"];
+        }
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
         }
 
-        return await BuildAsync(db, id, requested, page ?? 1, clock, time, cancellationToken) is { } overview
+        return await BuildAsync(db, id, requested, page ?? 1, clock, time, cancellationToken, group) is { } overview
             ? Results.Ok(overview)
             : Preconditions.NotFound();
     }
@@ -101,7 +113,8 @@ public static class OverviewEndpoints
         int page,
         ShopClock clock,
         TimeProvider time,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? group = null)
     {
         var register = await db.Registers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (register is null)
@@ -141,8 +154,15 @@ public static class OverviewEndpoints
                 latestClosing?.Id,
                 canReopen);
 
-            totalCount = await db.RegisterTransactions.AsNoTracking().CountAsync(t => t.DayId == day.Id, cancellationToken);
-            var rows = await db.RegisterTransactions.AsNoTracking().Where(t => t.DayId == day.Id)
+            var dayRows = db.RegisterTransactions.AsNoTracking().Where(t => t.DayId == day.Id);
+            dayRows = group switch
+            {
+                GroupReceipts => dayRows.Where(t => t.Kind == TransactionKind.Sale || t.Kind == TransactionKind.Cancellation),
+                GroupCashMovements => dayRows.Where(t => t.Kind == TransactionKind.Deposit || t.Kind == TransactionKind.Withdrawal),
+                _ => dayRows,
+            };
+            totalCount = await dayRows.CountAsync(cancellationToken);
+            var rows = await dayRows
                 .OrderByDescending(t => t.Number)
                 .Skip((page - 1) * PageSize)
                 .Take(PageSize)

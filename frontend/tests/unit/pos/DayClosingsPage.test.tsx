@@ -29,7 +29,6 @@ const routes = [
       </main>
     ),
   },
-  { path: "/kassa/:id/uebersicht", element: <main>Übersicht</main> },
   { path: "/kassa/:id/tagesabschluss", element: <main>Tagesabschluss</main> },
 ];
 
@@ -116,7 +115,7 @@ describe("DayClosingsPage", () => {
     const user = userEvent.setup();
     const { router } = openList([yesterdayClosing]);
     await user.click(await screen.findByRole("link", { name: "13.11.2026" }));
-    expect(router.state.location.pathname).toBe(`/kassa/${REGISTER_ID}/uebersicht`);
+    expect(router.state.location.pathname).toBe(`/kassa/${REGISTER_ID}/tagesabschluss`);
     expect(router.state.location.search).toBe("?datum=2026-11-13");
   });
 
