@@ -97,6 +97,25 @@ describe("article search dialog in the compact checkout layout", () => {
     expect(onPick).toHaveBeenCalledTimes(1);
   });
 
+  it("picks with a named icon button (no visible text, a tooltip with the same name)", async () => {
+    renderCompact({ q: "Kerze" });
+    await screen.findByText("2 Artikel gefunden");
+
+    const row = screen.getByRole("row", { name: /Stumpenkerze rot/ });
+    const pick = within(row).getByRole("button", { name: "Auswählen" });
+    expect(pick.textContent).toBe("");
+    expect(pick.getAttribute("title")).toBe("Auswählen");
+    expect(pick.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(pick.hasAttribute("disabled")).toBe(false);
+
+    // A deactivated row keeps the disabled icon button.
+    const deactivated = within(screen.getByRole("row", { name: /Restposten Kerze/ })).getByRole(
+      "button",
+      { name: "Auswählen" },
+    );
+    expect(deactivated.hasAttribute("disabled")).toBe(true);
+  });
+
   it("never sends a purchase price, status, stock or location criterion", async () => {
     const user = userEvent.setup();
     renderCompact({ q: "Kerze" });
