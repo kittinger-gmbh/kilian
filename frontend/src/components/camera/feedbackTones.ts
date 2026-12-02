@@ -1,5 +1,5 @@
 /**
- * Audible feedback of the capture page (research R11). One `AudioContext` is created lazily and
+ * Audible feedback of the capture page and the camera scanner (research R11). One `AudioContext` is created lazily and
  * resumed on the first key press or pointer press, because browsers start it suspended. Without
  * Web Audio (or when it cannot be created) the tones are silent; the status bar stays the feedback.
  */
@@ -69,4 +69,14 @@ export function playSuccess() {
 export function playError() {
   tone(ERROR_FREQUENCY, "square", 0, PULSE_SECONDS);
   tone(ERROR_FREQUENCY, "square", PULSE_SECONDS + ERROR_GAP_SECONDS, PULSE_SECONDS);
+}
+
+/**
+ * Creates the audio context and resumes it. Call it from a click or key press (the button that opens the camera), because a
+ * scan that arrives later is no user gesture and a suspended context would stay silent.
+ */
+export function prepareAudio() {
+  getContext()
+    ?.resume()
+    .catch(() => {});
 }

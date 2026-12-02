@@ -53,12 +53,12 @@ function pulseLength(oscillator: FakeOscillator | undefined): number {
   return stop - start;
 }
 
-type ToneModule = typeof import("../../../src/sections/inventory/feedbackTones");
+type ToneModule = typeof import("../../../src/components/camera/feedbackTones");
 
 async function loadTones(): Promise<ToneModule> {
   // A fresh module per test: the AudioContext is created once per module instance.
   vi.resetModules();
-  return import("../../../src/sections/inventory/feedbackTones");
+  return import("../../../src/components/camera/feedbackTones");
 }
 
 describe("feedbackTones", () => {

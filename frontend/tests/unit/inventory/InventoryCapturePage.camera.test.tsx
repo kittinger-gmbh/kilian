@@ -28,7 +28,7 @@ const RUN = "7d1f0c9e-3b2a-4c5d-8e9f-0a1b2c3d4e5f";
 const UNKNOWN_EAN = "4000000000006";
 const ARTICLE_ID = "0195f6a0-0000-7000-8000-0000000000c1";
 
-vi.mock("../../../src/sections/inventory/feedbackTones", () => ({
+vi.mock("../../../src/components/camera/feedbackTones", () => ({
   playSuccess: vi.fn(),
   playError: vi.fn(),
 }));

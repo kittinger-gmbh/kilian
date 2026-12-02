@@ -16,6 +16,7 @@ export interface ScanFieldProps {
     onCode: (digits: string) => CameraCodeOutcome;
     onClose?: (reason?: "code" | "user") => void;
     sessionRef?: RefObject<CameraSessionHandle | null>;
+    feedback?: boolean;
   };
 }
 

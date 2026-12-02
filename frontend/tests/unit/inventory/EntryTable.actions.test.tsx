@@ -12,11 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../../../src/auth/authContext";
 import type { AuthClient } from "../../../src/auth/authClient";
 import { InventoryCapturePage } from "../../../src/sections/inventory/InventoryCapturePage";
-import { playError, playSuccess } from "../../../src/sections/inventory/feedbackTones";
+import { playError, playSuccess } from "../../../src/components/camera/feedbackTones";
 import { SessionContext, type CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 
-vi.mock("../../../src/sections/inventory/feedbackTones", () => ({
+vi.mock("../../../src/components/camera/feedbackTones", () => ({
   playSuccess: vi.fn(),
   playError: vi.fn(),
 }));
