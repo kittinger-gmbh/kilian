@@ -1339,6 +1339,7 @@ export const de = {
   "pos.pay.givenBelowCashPart": "Der gegebene Betrag ist kleiner als der Bar-Anteil.",
   "pos.pay.success.card": "Verkauf {number} über {amount} abgeschlossen (Karte).",
   "pos.pay.success.cashAndCard": "Verkauf {number} über {amount} abgeschlossen (Bar + Karte).",
+  "pos.card.reason.checking": "Kartenterminal wird geprüft …",
   "pos.card.reason.offline": "Kartenterminal nicht erreichbar",
   "pos.card.reason.lockInactive": "Menüsperre des Kartenterminals nicht aktiv",
   "pos.card.reason.inactive": "Kartenterminal deaktiviert",

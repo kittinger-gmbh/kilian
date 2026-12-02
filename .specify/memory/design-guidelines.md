@@ -972,7 +972,7 @@ Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary tar
   - `busyUnclear`: disabled with "Kartenterminal blockiert: Ergebnis einer Kartenzahlung unklar" (another register's card
     payment on the shared terminal has no known outcome yet).
 
-  The state is re-evaluated every 10 s while the payment step is open. The reason text is a `role="status"` line in the
+  The state is checked in the background from the first article in the basket on (at once, then every 10 s); until the first answer the line reads "Kartenterminal wird geprüft …" and "Karte" waits. The reason text is a `role="status"` line in the
   muted style of section 1.3 when it only informs (`busy`) and in the warning colour with the warning icon when it blocks.
 - **Cash part field ("Bar-Anteil").** In "Bar + Karte" the first field is "Bar-Anteil": a number field opened through the
   number pad (section 3p, `NumberPad`), `inputmode="none"` on a coarse pointer, required, valid only for 0 < x < total.

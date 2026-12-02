@@ -26,4 +26,7 @@
     <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kilian.Api.UnitTests" />
+  </ItemGroup>
 </Project>

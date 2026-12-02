@@ -22,7 +22,6 @@ import { newId } from "./newId";
 import { quickSelectsCents } from "./posMath";
 import type { CardPayment, CardTerminalSummary, SaleInput } from "./types";
 import { useCardPayment } from "./useCardPayment";
-import { useCardTerminal } from "./useCardTerminal";
 import { usePosApi } from "./usePosApi";
 import styles from "./PaymentStep.module.css";
 
@@ -37,8 +36,10 @@ export interface PaymentStepProps {
    * change to hand back, given only when there is some (it stays visible until the next scan).
    */
   onSold: (message: string, changeCents?: number) => void;
-  /** The register's terminal as the page knows it; the step asks for it again every 10 s. Null or missing: no card payment. */
+  /** The register's terminal as the sales page keeps it up to date (checked from the first article on). Null or missing: no card payment. */
   cardTerminal?: CardTerminalSummary | null;
+  /** False while the terminal's status is still the one from the page load, not yet confirmed; "Karte" waits for the answer. */
+  cardTerminalChecked?: boolean;
   /**
    * A card payment found when the page opened (resume, FR-026): an active one opens the step with its panel, an ended one
    * shows its banner. `saleId` is the id of the stored sale, so a retry is answered with the same sale.
@@ -125,6 +126,7 @@ export function PaymentStep({
   onBack,
   onSold,
   cardTerminal,
+  cardTerminalChecked = true,
   resume,
   onCardActiveChange,
 }: PaymentStepProps) {
@@ -134,7 +136,7 @@ export function PaymentStep({
   const [chosen, setChosen] = useState<"cash" | "card" | "split">("cash");
   const [outcome, setOutcome] = useState<CardOutcome | null>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
-  const terminal = useCardTerminal(registerId, cardTerminal);
+  const terminal = cardTerminal ?? null;
   const card = useCardPayment(registerId, resume ?? null);
   const [givenCents, setGivenCents] = useState<number | null>(null);
   // "Bar + Karte" (US4): the cash part and its "Gegeben" are kept apart from the cash sale's amount.
@@ -171,8 +173,9 @@ export function PaymentStep({
       : null;
 
   const cardOffered = terminal !== null && total > 0;
-  const reason = terminal ? terminalReason(terminal.status) : null;
-  const cardUsable = terminal !== null && isCardUsable(terminal.status);
+  const checking = terminal !== null && !cardTerminalChecked;
+  const reason = terminal && !checking ? terminalReason(terminal.status) : null;
+  const cardUsable = terminal !== null && !checking && isCardUsable(terminal.status);
   const method = cardOffered ? chosen : "cash";
   const cardActive = card.starting || (card.payment?.active ?? false);
 
@@ -400,6 +403,11 @@ export function PaymentStep({
           setChosen(value === "card" ? "card" : value === "split" ? "split" : "cash");
         }}
       />
+      {cardOffered && checking && (
+        <p className={styles.reason} role="status">
+          {t("pos.card.reason.checking")}
+        </p>
+      )}
       {cardOffered && reason && (
         <p className={reason.blocking ? styles.reasonBlocking : styles.reason} role="status">
           {reason.blocking && <AlertTriangleIcon size={20} />} {reason.text}
