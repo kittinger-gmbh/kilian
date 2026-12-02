@@ -62,6 +62,12 @@ export const SEARCH_FIELD_ORDER: readonly SearchField[] = [
   "ean",
 ];
 
+/**
+ * The criteria the compact checkout search leaves out of its query (see `useArticleSearch`'s `compact`).
+ * The status stays, so deactivated articles are still listed (as "Deaktiviert", not pickable).
+ */
+const COMPACT_UNSENT = ["stock", "stockLocationId"] as const;
+
 const EAN_PATTERN = /^[0-9?]{1,13}$/;
 const MAX_WORDS = 10;
 const MAX_MANUFACTURER_NUMBER_LENGTH = 50;
@@ -272,9 +278,23 @@ export type ArticleSearch = ReturnType<typeof useArticleSearch>;
  * fetched once a search was submitted (`run=1`), so a query without `run` shows the form alone. The form's
  * drafts are not sent until "Suchen".
  */
-export function useArticleSearch(store: SearchStore) {
+export function useArticleSearch(store: SearchStore, options: { compact?: boolean } = {}) {
   const { api } = useResourceApi("/api/articles");
   const { query: searchParams, replaceQuery } = store;
+  const compact = options.compact ?? false;
+  const toQuery = useCallback(
+    (criteria: SearchCriteria) => {
+      const params = toSearchParams(criteria);
+      if (compact) {
+        // The compact form has no stock or location fields: they are not sent (any stock matches).
+        for (const key of COMPACT_UNSENT) {
+          params.delete(key);
+        }
+      }
+      return params;
+    },
+    [compact],
+  );
   const criteria = useMemo(() => parseSearch(searchParams), [searchParams]);
   const ran = searchParams.get("run") === "1";
   const urlKey = searchParams.toString();
@@ -310,11 +330,11 @@ export function useArticleSearch(store: SearchStore) {
     const found = checkDrafts(drafts);
     setErrors(found);
     if (Object.keys(found).length === 0) {
-      writeAddress(toSearchParams(criteriaOf(drafts)));
+      writeAddress(toQuery(criteriaOf(drafts)));
       setSubmitCount((current) => current + 1);
     }
     return found;
-  }, [drafts, writeAddress]);
+  }, [drafts, toQuery, writeAddress]);
 
   const changeDrafts = useCallback(
     (change: Partial<SearchDrafts>) => setDrafts((current) => ({ ...current, ...change })),
@@ -329,12 +349,12 @@ export function useArticleSearch(store: SearchStore) {
   }, [replaceQuery]);
 
   const setPage = useCallback(
-    (page: number) => writeAddress(toSearchParams({ ...criteria, page })),
-    [criteria, writeAddress],
+    (page: number) => writeAddress(toQuery({ ...criteria, page })),
+    [criteria, toQuery, writeAddress],
   );
 
   const [attempt, setAttempt] = useState(0);
-  const query = ran ? toSearchParams(criteria).toString() : null;
+  const query = ran ? toQuery(criteria).toString() : null;
   const key = `${attempt}:${query}`;
   const [answer, setAnswer] = useState<Answer | null>(null);
 
