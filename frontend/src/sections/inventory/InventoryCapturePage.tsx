@@ -21,7 +21,7 @@ import {
 import { formatQuantity } from "../stock/formatQuantity";
 import { CountDialog, type CountInput, type CountSaveResult } from "./CountDialog";
 import { EntryTable } from "./EntryTable";
-import { playError, playSuccess } from "./feedbackTones";
+import { playError, playSuccess } from "../../components/camera/feedbackTones";
 import { InventoryRunHeader } from "./InventoryRunHeader";
 import { runName } from "./inventoryTexts";
 import { NoMatchDialog } from "./NoMatchDialog";
@@ -464,6 +464,7 @@ export function InventoryCapturePage() {
                 onCode: onCameraCode,
                 onClose: onCameraClose,
                 sessionRef: cameraHandle,
+                feedback: false,
               }}
             />
             <div className={styles.auto}>

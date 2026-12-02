@@ -5,7 +5,7 @@ import { t, type MessageKey } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
 import { formatQuantity } from "../stock/formatQuantity";
 import { useDecimalConfirm } from "../stock/useDecimalConfirm";
-import { playError, playSuccess } from "./feedbackTones";
+import { playError, playSuccess } from "../../components/camera/feedbackTones";
 import countStyles from "./CountDialog.module.css";
 import type { InventoryArticle } from "./types";
 import { Badge } from "../../components/Badge";

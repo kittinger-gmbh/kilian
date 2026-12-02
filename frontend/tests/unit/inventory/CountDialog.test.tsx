@@ -24,11 +24,11 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { CountDialog } from "../../../src/sections/inventory/CountDialog";
 import type { InventoryArticle } from "../../../src/sections/inventory/types";
-import { playError, playSuccess } from "../../../src/sections/inventory/feedbackTones";
+import { playError, playSuccess } from "../../../src/components/camera/feedbackTones";
 import { formatEuro } from "../../../src/sections/articles/formatEuro";
 import { setViewport } from "../shellTestUtils";
 
-vi.mock("../../../src/sections/inventory/feedbackTones", () => ({
+vi.mock("../../../src/components/camera/feedbackTones", () => ({
   playSuccess: vi.fn(),
   playError: vi.fn(),
 }));

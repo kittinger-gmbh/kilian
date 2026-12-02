@@ -22,6 +22,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CameraScanDialog } from "../../../src/components/camera/CameraScanDialog";
+import { playError, playSuccess } from "../../../src/components/camera/feedbackTones";
 
 const EAN = "4006381333931";
 const OTHER_EAN = "4000000000006";
@@ -35,6 +36,12 @@ vi.mock("../../../src/components/camera/loadDetector", () => ({
   DetectorLoadError: class DetectorLoadError extends Error {
     code = "detector-load-failed";
   },
+}));
+
+vi.mock("../../../src/components/camera/feedbackTones", () => ({
+  playSuccess: vi.fn(),
+  playError: vi.fn(),
+  prepareAudio: vi.fn(),
 }));
 
 interface FakeTrack {
@@ -80,6 +87,8 @@ beforeEach(() => {
     ],
   });
   scene.visible = null;
+  vi.mocked(playSuccess).mockClear();
+  vi.mocked(playError).mockClear();
   tracks = [];
   getUserMedia = vi.fn(async () => {
     const track = fakeTrack(true);
@@ -174,6 +183,33 @@ describe("CameraScanDialog", () => {
     expect(onCode).toHaveBeenCalledWith(EAN);
     expect(onClose).toHaveBeenCalledWith("code");
     expect(tracks[0]!.stop).toHaveBeenCalled();
+  });
+
+  it("plays the success tone for a found code", async () => {
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="once" onCode={vi.fn()} onClose={vi.fn()} />);
+    await run(300);
+
+    expect(playSuccess).toHaveBeenCalledTimes(1);
+    expect(playError).not.toHaveBeenCalled();
+  });
+
+  it("plays the error tone once the owner reports an unknown code", async () => {
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="once" onCode={async () => false} onClose={vi.fn()} />);
+    await run(300);
+
+    expect(playError).toHaveBeenCalledTimes(1);
+    expect(playSuccess).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when the owner plays its own tones", async () => {
+    scene.visible = EAN;
+    render(<CameraScanDialog mode="once" feedback={false} onCode={vi.fn()} onClose={vi.fn()} />);
+    await run(300);
+
+    expect(playSuccess).not.toHaveBeenCalled();
+    expect(playError).not.toHaveBeenCalled();
   });
 
   it("continuous: stays open and does not repeat a code held in view", async () => {

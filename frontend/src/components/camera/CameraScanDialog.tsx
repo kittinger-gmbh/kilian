@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/de";
 import { CloseIcon, SunIcon } from "../Icons";
+import { playError, playSuccess } from "./feedbackTones";
 import { loadDetector, type Detector } from "./loadDetector";
 import { useCameraStream } from "./useCameraStream";
 import styles from "./CameraScanDialog.module.css";
@@ -25,6 +26,8 @@ export interface CameraScanDialogProps {
   onClose: (reason?: "code" | "user") => void;
   /** The owner's last message (kept visible above the picture); the capture page uses the raised status bar instead. */
   statusMessage?: string;
+  /** Beep for every code (high tone found, low pulses unknown); `false` when the owner plays its own tones (inventory). */
+  feedback?: boolean;
 }
 
 /** At most this many detections per second. */
@@ -36,7 +39,13 @@ const STILL_IN_VIEW_MS = 600;
 const FLASH_MS = 1500;
 
 /** Full-screen scanner dialog (research R17): the rear camera, a frame, "Licht" and "Kamera schließen". */
-export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: CameraScanDialogProps) {
+export function CameraScanDialog({
+  mode,
+  onCode,
+  onClose,
+  statusMessage,
+  feedback = true,
+}: CameraScanDialogProps) {
   const titleId = useId();
   const hintId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -49,12 +58,14 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
   const outcomeToken = useRef(0);
   const finished = useRef(false);
   const modeRef = useRef(mode);
+  const feedbackRef = useRef(feedback);
 
   const onCodeRef = useRef(onCode);
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCodeRef.current = onCode;
     modeRef.current = mode;
+    feedbackRef.current = feedback;
     onCloseRef.current = onClose;
   });
 
@@ -82,6 +93,9 @@ export function CameraScanDialog({ mode, onCode, onClose, statusMessage }: Camer
       setRecognised(digits);
       const token = ++outcomeToken.current;
       const settle = (result: boolean | void) => {
+        if (feedbackRef.current) {
+          (result === false ? playError : playSuccess)();
+        }
         if (token === outcomeToken.current) {
           setOutcome(result === false ? "error" : "ok");
         }

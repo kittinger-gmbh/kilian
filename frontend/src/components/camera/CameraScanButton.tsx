@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useState, type RefObject } from "react";
 import { t } from "../../i18n/de";
 import { CameraIcon } from "../Icons";
+import { prepareAudio } from "./feedbackTones";
 import { CameraScanDialog, type CameraCodeOutcome, type CameraScanMode } from "./CameraScanDialog";
 import styles from "./CameraScanButton.module.css";
 
@@ -17,6 +18,8 @@ export interface CameraScanButtonProps {
   onClose?: (reason?: "code" | "user") => void;
   /** Receives `resume()`; the owner calls it in `session` mode. */
   sessionRef?: RefObject<CameraSessionHandle | null>;
+  /** Beep per code; `false` when the owner plays its own tones. Default `true`. */
+  feedback?: boolean;
 }
 
 /** The browser can open a camera: secure page and `getUserMedia`; a video input is checked separately. */
@@ -30,7 +33,13 @@ function cameraPossible(): boolean {
  * Icon button "Mit Kamera scannen" (research R17). Renders nothing unless the page is secure, `getUserMedia` exists and
  * `enumerateDevices` lists a video input; the check runs once on mount.
  */
-export function CameraScanButton({ mode, onCode, onClose, sessionRef }: CameraScanButtonProps) {
+export function CameraScanButton({
+  mode,
+  onCode,
+  onClose,
+  sessionRef,
+  feedback = true,
+}: CameraScanButtonProps) {
   const [available, setAvailable] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -71,11 +80,16 @@ export function CameraScanButton({ mode, onCode, onClose, sessionRef }: CameraSc
         className={styles.button}
         aria-label={t("camera.button")}
         title={t("camera.button")}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          prepareAudio();
+          setOpen(true);
+        }}
       >
         <CameraIcon />
       </button>
-      {open && <CameraScanDialog mode={mode} onCode={onCode} onClose={handleClose} />}
+      {open && (
+        <CameraScanDialog mode={mode} onCode={onCode} onClose={handleClose} feedback={feedback} />
+      )}
     </>
   );
 }
