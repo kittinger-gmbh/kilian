@@ -48,7 +48,9 @@ async function enter(page: Page, field: Locator, text: string) {
   await field.click();
   const pad = page
     .getByRole("dialog")
-    .filter({ has: page.getByRole("button", { name: t("numberPad.ok") }) });
+    .filter({ has: page.getByRole("button", { name: t("numberPad.ok") }) })
+    // The count dialog of the denominations contains the pad dialog: the pad is the innermost match.
+    .last();
   await expect(pad).toBeVisible();
   const clear = pad.getByRole("button", { name: t("numberPad.delete") });
   for (let remaining = (await field.inputValue()).length; remaining > 0; remaining--) {
@@ -104,6 +106,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
 
       // Total 0,10 € below: the shortage is shown, the button stays disabled, no booking is offered.
       await signInAs(page, "user", closingPath);
+      // The review comes first; "Tag abschließen" there leads to the count.
+      await submit(page).click();
       await expect(page.getByRole("heading", { name: /Tagesabschluss/ })).toBeVisible();
       await enter(page, totalField(page), "4,89");
       await expectDifference(page, `Fehlbetrag\\s−${money(0.1)}`);
@@ -119,6 +123,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await enter(page, countField(page, "20 Cent"), "2");
       await enter(page, countField(page, "5 Cent"), "1");
       await enter(page, countField(page, "2 Cent"), "2");
+      await page.getByRole("button", { name: t("pos.closing.count.done") }).click();
       await expectDifference(page, t("pos.closing.equal"));
       await expect(submit(page)).toBeEnabled();
       await expectNoHorizontalOverflow(page);
@@ -144,6 +149,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await signInAs(page, "user", `/kassa/${seed.registerId}`);
       await sellOne(page, candle.ean, candle.sellingPrice);
       await signInAs(page, "user", closingPath);
+      // The review comes first; "Tag abschließen" there leads to the count.
+      await submit(page).click();
       await enter(page, totalField(page), "9,98");
       await expectDifference(page, t("pos.closing.equal"));
       await submit(page).click();
@@ -165,6 +172,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await signInAs(page, "user", `/kassa/${seed.registerId}`);
       await sellOne(page, candle.ean, candle.sellingPrice);
       await signInAs(page, "user", closingPath);
+      // The review comes first; "Tag abschließen" there leads to the count.
+      await submit(page).click();
       await expect(page.getByRole("heading", { name: /Tagesabschluss/ })).toBeVisible();
 
       // Device B sells another 4,99 € while A is counting.

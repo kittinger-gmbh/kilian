@@ -1,4 +1,4 @@
-import { Navigate, useParams, type RouteObject } from "react-router";
+import { Navigate, useLocation, useParams, type RouteObject } from "react-router";
 import { t } from "./i18n/de";
 import { NotFound } from "./pages/NotFound";
 import { AdminPage } from "./sections/admin/AdminPage";
@@ -32,7 +32,6 @@ import { MovementEditorPage } from "./sections/stock/MovementEditorPage";
 import { MovementListPage } from "./sections/stock/MovementListPage";
 import { DayClosingPage } from "./sections/pos/DayClosingPage";
 import { DayClosingsPage } from "./sections/pos/DayClosingsPage";
-import { RegisterOverviewPage } from "./sections/pos/RegisterOverviewPage";
 import { RegisterSelectionPage } from "./sections/pos/RegisterSelectionPage";
 import { SalePage } from "./sections/pos/SalePage";
 import { TransactionDetailsPage } from "./sections/pos/TransactionDetailsPage";
@@ -41,6 +40,13 @@ import { RequirePermission } from "./shell/RequirePermission";
 import { RoleGate } from "./shell/RoleGate";
 
 /** `handle.title` feeds the document title "{Section} – KILIAN" (see AppShell). */
+/** Redirects the former register overview (feature 010) to the day screen (feature 014), keeping the day and page. */
+function RedirectToDayScreen() {
+  const { id = "" } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/kassa/${encodeURIComponent(id)}/tagesabschluss${search}`} replace />;
+}
+
 /** Redirects a former "Erlöskonten" item address to the same item under /admin/konten. */
 function RedirectToAccount() {
   const { id = "" } = useParams();
@@ -90,16 +96,7 @@ export const routes: RouteObject[] = [
         // The register's name is shown by the page itself; the tab title stays "Kassa – KILIAN".
         handle: { title: t("pos.select.title") },
       },
-      {
-        path: "/kassa/:id/uebersicht",
-        element: (
-          <RequirePermission permission="pos.sell">
-            <RegisterOverviewPage />
-          </RequirePermission>
-        ),
-        // The page sets "Übersicht {Kassa} – KILIAN" once the register is known.
-        handle: { title: t("nav.pos.overview") },
-      },
+      { path: "/kassa/:id/uebersicht", element: <RedirectToDayScreen /> },
       {
         path: "/kassa/:id/buchungen/:transactionId",
         element: (

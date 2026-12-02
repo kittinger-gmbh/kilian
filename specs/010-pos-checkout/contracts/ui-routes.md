@@ -13,7 +13,7 @@ binding, keys are indicative (`pos.*`, `registers.*`, `accounts.*`). Amounts use
 |---|---|---|---|
 | `/kassa` | `sections.pos.view` | register selection | "Kassa – KILIAN" |
 | `/kassa/:id` | `pos.sell` | sales screen (basket, then payment step) | "{Kassa} – KILIAN" |
-| `/kassa/:id/uebersicht` | `pos.sell` | overview of the open/latest day (`?datum=yyyy-MM-dd` for another day) | "Übersicht {Kassa} – KILIAN" |
+| `/kassa/:id/uebersicht` | `pos.sell` | **redirect (feature 014)** to `/kassa/:id/tagesabschluss`, query kept | |
 | `/kassa/:id/buchungen/:transactionId` | `pos.sell` | transaction details | "Buchung {Nr} – KILIAN" |
 | `/kassa/:id/tagesabschluesse` | `pos.sell` | closings list | "Tagesabschlüsse {Kassa} – KILIAN" |
 | `/kassa/:id/tagesabschluss` | `pos.sell` | closing screen of the open day | "Tagesabschluss {Kassa} – KILIAN" |
@@ -22,7 +22,7 @@ binding, keys are indicative (`pos.*`, `registers.*`, `accounts.*`). Amounts use
 | `/admin/erloeskonten[/:id]` | – | redirect (replace) to `/admin/konten[/:id]` | |
 
 Shell: new section "Kassa" (icon cash register) after "Start" for both roles; sidebar inside a register: **Verkauf**,
-**Übersicht**, **Tagesabschlüsse**, **Tagesabschluss**, **Kasse wechseln**. Start page tile "Kassa" ("Verkaufen und Kassa
+**Tagesabschlüsse**, **Tagesabschluss**, **Kasse wechseln**. Start page tile "Kassa" ("Verkaufen und Kassa
 abschließen"). Admin sidebar and tiles: "Erlöskonten" → **Konten**; new **Kassen** ("{n} aktiv").
 
 ## Register selection (`/kassa`)
@@ -74,6 +74,8 @@ Title "Einlage" / "Entnahme"; "Betrag" (number pad), "Grund" (text, 200, suggest
 "Speichern"; success "Einlage {Nr} über {Betrag} gespeichert."
 
 ## Overview (`/kassa/:id/uebersicht`)
+
+> Amended by [014](../../014-day-closing-review/contracts/ui-routes.md): this content is the review step of the day screen; the route redirects.
 
 "Kassastand {Betrag}" (largest), day status, then a definition list: Anfangsbestand, Verkäufe (Anzahl), Umsatz brutto,
 Rücknahmen, Stornos ({n}) with the amount as value, Rabatte, Einlagen, Entnahmen, Soll-Bestand; table "Umsatz nach Steuersatz" (Satz, Brutto,

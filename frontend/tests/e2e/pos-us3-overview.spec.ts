@@ -55,7 +55,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(
         page.getByRole("heading", {
           level: 1,
-          name: t("pos.overview.title", { register: seed.registerName }),
+          name: /^Tagesabschluss /,
         }),
       ).toBeVisible();
       await expect(
@@ -77,7 +77,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       );
 
       // The transaction table lists the sale; its number opens the details with the lines and the tax table.
-      const transactions = page.getByRole("table", { name: t("pos.overview.transactions") });
+      await page.getByRole("button", { name: /^Belege/ }).click();
+      const transactions = page.getByRole("table", { name: t("pos.closing.receipts") });
       const saleRow = transactions.getByRole("row", { name: new RegExp(t("pos.kind.sale")) });
       await expect(saleRow).toBeVisible();
       await saleRow.getByRole("link").click();
@@ -92,7 +93,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expectTouchTargets(page);
       await expectNoAxeViolations(page);
       await page.getByRole("link", { name: t("common.back") }).click();
-      await expect(page.getByRole("heading", { level: 1, name: /^Übersicht/ })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: /^Tagesabschluss / })).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectTouchTargets(page);
       await expectNoAxeViolations(page);

@@ -176,6 +176,7 @@ public sealed class OverviewEndpointTests : IClassFixture<KilianFactory>
     [InlineData("?date=2026-02-30", "date")]
     [InlineData("?date=yesterday", "date")]
     [InlineData("?page=0", "page")]
+    [InlineData("?group=everything", "group")]
     public async Task Overview_InvalidParameter_Is400WithTheField(string query, string field)
     {
         var setup = await SaleApi.SeedRegisterAsync(_factory);
@@ -186,6 +187,31 @@ public sealed class OverviewEndpointTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await ArticleApi.ReadJson(response);
         Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _), $"No error for {field}.");
+    }
+
+    [Fact]
+    public async Task Overview_Group_FiltersTheTransactionsAndTheirCount_NotTheFigures()
+    {
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var dayId = await PosTestData.SeedDayAsync(_factory, setup.RegisterId, Today, status: 1);
+        await PosTestData.SetOpenDayAsync(_factory, setup.RegisterId, dayId);
+        await SeedCashMovementAsync(_factory, setup.RegisterId, dayId, 1, TransactionKind.Deposit, 20.00m);
+        await SeedCashMovementAsync(_factory, setup.RegisterId, dayId, 2, TransactionKind.Withdrawal, -5.00m);
+        await SeedCashMovementAsync(_factory, setup.RegisterId, dayId, 3, TransactionKind.Deposit, 1.00m);
+
+        using var client = _api.As(Caller.User);
+        var movements = await ArticleApi.ReadJson(await client.GetAsync(OverviewUrl(setup.RegisterId, "?group=cashMovements")));
+        var receipts = await ArticleApi.ReadJson(await client.GetAsync(OverviewUrl(setup.RegisterId, "?group=receipts")));
+        var all = await ArticleApi.ReadJson(await client.GetAsync(OverviewUrl(setup.RegisterId)));
+
+        Assert.Equal(3, movements.GetProperty("totalCount").GetInt32());
+        Assert.Equal(3, movements.GetProperty("transactions").GetArrayLength());
+        Assert.Equal(0, receipts.GetProperty("totalCount").GetInt32());
+        Assert.Empty(receipts.GetProperty("transactions").EnumerateArray());
+        Assert.Equal(3, all.GetProperty("totalCount").GetInt32());
+        Assert.Equal(
+            all.GetProperty("day").GetProperty("figures").GetProperty("deposits").GetDecimal(),
+            receipts.GetProperty("day").GetProperty("figures").GetProperty("deposits").GetDecimal());
     }
 
     [Fact]

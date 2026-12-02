@@ -144,9 +144,27 @@ export function serveClosing({
       return Promise.resolve(found ? json(200, found) : new Response(null, { status: 404 }));
     }
     if (method === "GET" && path === `${registerPath}/overview`) {
-      const answer = overviews[Math.min(overviewCalls, overviews.length - 1)];
-      overviewCalls += 1;
-      return Promise.resolve(answer ? json(200, answer) : new Response(null, { status: 404 }));
+      // The day screen asks twice per load: `group=receipts` (counted as one load) and `group=cashMovements` (same answer).
+      const group = new URL(url, "http://localhost").searchParams.get("group");
+      const index = Math.min(
+        group === "cashMovements" ? Math.max(overviewCalls - 1, 0) : overviewCalls,
+        overviews.length - 1,
+      );
+      const answer = overviews[index];
+      if (group !== "cashMovements") overviewCalls += 1;
+      if (!answer) return Promise.resolve(new Response(null, { status: 404 }));
+      const kinds =
+        group === "cashMovements"
+          ? ["deposit", "withdrawal"]
+          : group === "receipts"
+            ? ["sale", "cancellation"]
+            : null;
+      const transactions = kinds
+        ? answer.transactions.filter((item) => kinds.includes(item.kind))
+        : answer.transactions;
+      return Promise.resolve(
+        json(200, { ...answer, transactions, totalCount: transactions.length }),
+      );
     }
     if (method === "POST" && path === `${registerPath}/closings`) {
       const body = JSON.parse(String(init?.body)) as DayClosingInput;
@@ -201,4 +219,10 @@ export function reopenRequests(fetchMock: ReturnType<typeof serveClosing>): stri
 /** The number a counted-amount field shows ("165,60 €" or "165,60") as a number. */
 export function amountOf(text: string): number {
   return Number(text.replace(/[^\d,-]/g, "").replace(",", "."));
+}
+
+/** The review is the first step of the day screen; "Tag abschließen" there leads to the count. */
+export async function goToCount(user: { click: (element: Element) => Promise<void> }) {
+  const { screen } = await import("@testing-library/react");
+  await user.click(await screen.findByRole("button", { name: "Tag abschließen" }));
 }

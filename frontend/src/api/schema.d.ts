@@ -7323,6 +7323,7 @@ export interface operations {
             query?: {
                 date?: string;
                 page?: number | string;
+                group?: string;
             };
             header?: never;
             path: {
