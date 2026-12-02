@@ -113,6 +113,15 @@ th.actionsNarrow {
   composes: button secondary from "../../components/Button.module.css";
 }
 
+/* The checkout's pick: a quiet icon button, 44 px square (the touch target); its name and tooltip are "Auswählen". */
+.pickIcon {
+  composes: button quiet iconOnly from "../../components/Button.module.css";
+  flex: none;
+  width: var(--control-md);
+  min-height: var(--control-md);
+  height: var(--control-md);
+}
+
 /* A row that picks on Enter takes the focus ring of its own. */
 tr[tabindex]:focus-visible {
   outline: 2px solid var(--color-brand);

@@ -65,18 +65,19 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   hint?: string;
   error?: MessageKey;
+  /** The compact layout (the checkout dialog): the field spans two of four columns. */
   wide?: boolean;
-  /**
-   * The compact layout (the checkout dialog): a wide field spans two of four columns, and its hint sits below the
-   * input, so the labels and inputs of a row line up whatever the length of the hints.
-   */
-  compact?: boolean;
+  /** The grid placement of the field in the regular layout. */
+  className?: string;
   /** Given: a camera button right of the input; a code is delivered like typed digits. */
   onCode?: (digits: string) => void;
 }
 
-/** A text field with its label, an optional hint and an optional message, both referenced by the input. */
-function TextField({ id, label, hint, error, wide, compact, onCode, ...input }: TextFieldProps) {
+/**
+ * A text field with its label, an optional hint and an optional message, both referenced by the input. The hint sits
+ * below the input, so the labels and inputs of a row line up whatever the length of the hints.
+ */
+function TextField({ id, label, hint, error, wide, className, onCode, ...input }: TextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -97,9 +98,12 @@ function TextField({ id, label, hint, error, wide, compact, onCode, ...input }: 
     </p>
   );
   return (
-    <div className={`${styles.field} ${wide ? (compact ? compactStyles.span : styles.wide) : ""}`}>
+    <div
+      className={[styles.field, wide ? compactStyles.span : "", className]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <label htmlFor={id}>{label}</label>
-      {!compact && hintNode}
       {onCode ? (
         <div className={styles.inputRow}>
           {control}
@@ -108,7 +112,7 @@ function TextField({ id, label, hint, error, wide, compact, onCode, ...input }: 
       ) : (
         control
       )}
-      {compact && hintNode}
+      {hintNode}
       {error && (
         <p id={errorId} className={styles.error}>
           {t(error)}
@@ -146,6 +150,8 @@ export function ArticleSearchForm({
   const fieldError = (name: SearchField) => errors[name];
   // Compact: the wide fields and the two pickers span two of four columns.
   const spanClass = compact ? compactStyles.span : "";
+  // Regular: the grid places the first four fields in two columns (see ArticleSearchPage.module.css); the rest flows.
+  const place = (name: string) => (compact ? undefined : styles[name]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -164,8 +170,8 @@ export function ArticleSearchForm({
       error={fieldError("name")}
       value={drafts.name}
       onChange={(e) => search.changeDrafts({ name: e.target.value })}
-      wide
-      compact={compact}
+      wide={compact}
+      className={place("placeName")}
     />
   );
 
@@ -177,13 +183,12 @@ export function ArticleSearchForm({
       error={fieldError("manufacturerNumber")}
       value={drafts.manufacturerNumber}
       onChange={(e) => search.changeDrafts({ manufacturerNumber: e.target.value })}
-      wide
-      compact={compact}
+      className={place("placeManufacturer")}
     />
   );
 
   const vendorField = (
-    <div className={[styles.field, spanClass].filter(Boolean).join(" ")}>
+    <div className={[styles.field, spanClass, place("placeVendor")].filter(Boolean).join(" ")}>
       <label id={field("vendor-label")} htmlFor={field("vendor")}>
         {t("articles.filter.vendor")}
       </label>
@@ -224,8 +229,9 @@ export function ArticleSearchForm({
     </div>
   );
 
+  // The price range side by side: one grid cell of the regular grid, a pair of the compact four-column grid.
   const sellingFields = (
-    <>
+    <div className={compact ? compactStyles.pair : styles.pair}>
       <TextField
         id={field("sellingPriceFrom")}
         label={t("articles.filter.sellingPriceFrom")}
@@ -241,11 +247,11 @@ export function ArticleSearchForm({
         value={drafts.sellingPriceTo}
         onChange={(e) => search.changeDrafts({ sellingPriceTo: e.target.value })}
       />
-    </>
+    </div>
   );
   // The purchase price filters are not part of the compact layout (the checkout dialog).
   const buyingFields = compact ? null : (
-    <>
+    <div className={styles.pair}>
       <TextField
         id={field("buyingPriceFrom")}
         label={t("articles.search.buyingPriceFrom")}
@@ -261,7 +267,7 @@ export function ArticleSearchForm({
         value={drafts.buyingPriceTo}
         onChange={(e) => search.changeDrafts({ buyingPriceTo: e.target.value })}
       />
-    </>
+    </div>
   );
 
   const eanField = (
@@ -274,13 +280,13 @@ export function ArticleSearchForm({
       value={drafts.ean}
       onChange={(e) => search.changeDrafts({ ean: e.target.value })}
       onCode={(digits) => search.changeDrafts({ ean: digits })}
-      wide
-      compact={compact}
+      wide={compact}
+      className={place("placeEan")}
     />
   );
 
   const stockField = (
-    <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
+    <div className={styles.field}>
       <span id={field("stock")} className={styles.label}>
         {t("articles.search.stock")}
       </span>
@@ -302,13 +308,10 @@ export function ArticleSearchForm({
   );
 
   const locationField = (
-    <div className={`${styles.field} ${compact ? compactStyles.span : ""}`}>
+    <div className={styles.field}>
       <label id={field("location-label")} htmlFor={field("location")}>
         {t("articles.search.location")}
       </label>
-      <p id={field("location-hint")} className={styles.hint}>
-        {t("articles.search.location.hint")}
-      </p>
       <SearchableSelect
         id={field("location")}
         label={t("articles.search.location")}
@@ -319,11 +322,14 @@ export function ArticleSearchForm({
         options={locations.map((l) => ({ value: l.id, label: l.name, isActive: l.isActive }))}
         allLabel={t("articles.search.location.all")}
       />
+      <p id={field("location-hint")} className={styles.hint}>
+        {t("articles.search.location.hint")}
+      </p>
     </div>
   );
 
   const statusField = (
-    <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
+    <div className={styles.field}>
       <span id={field("status")} className={styles.label}>
         {t("common.status")}
       </span>
@@ -345,7 +351,9 @@ export function ArticleSearchForm({
   );
 
   // Compact: name and EAN side by side in the top row; then vendor and category; then the vendor article number
-  // beside the price range. Four columns, no gaps. The page and the inventory dialog keep their order.
+  // beside the price range. Four columns, no gaps.
+  // Regular: two columns. Name over EAN and vendor over vendor article number (placed by the grid), then category
+  // beside the selling price range, the purchase price range beside the status, and stock location beside stock.
   const grid = compact ? (
     <>
       {nameField}
@@ -353,20 +361,20 @@ export function ArticleSearchForm({
       {vendorField}
       {categoryField}
       {manufacturerNumberField}
-      <div className={compactStyles.pair}>{sellingFields}</div>
+      {sellingFields}
     </>
   ) : (
     <>
       {nameField}
-      {manufacturerNumberField}
+      {eanField}
       {vendorField}
+      {manufacturerNumberField}
       {categoryField}
       {sellingFields}
       {buyingFields}
-      {eanField}
-      {stockField}
-      {locationField}
       {statusField}
+      {locationField}
+      {stockField}
     </>
   );
 

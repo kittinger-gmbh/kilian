@@ -64,6 +64,46 @@ function renderForm() {
   return search;
 }
 
+describe("ArticleSearchForm field order (regular layout)", () => {
+  it("puts the EAN below the name and the vendor article number below the vendor, then the price ranges", () => {
+    const { container } = render(
+      <ArticleSearchForm
+        search={
+          {
+            drafts: EMPTY_DRAFTS,
+            errors: {},
+            changeDrafts: vi.fn(),
+            submit: vi.fn(() => ({})),
+            reset: vi.fn(),
+          } as unknown as ArticleSearch
+        }
+        references={
+          { lists: { vendors: [], categories: [] }, locations: [] } as unknown as SearchReferences
+        }
+        idPrefix="order"
+      />,
+    );
+    // The labels in document (and tab) order: the grid places name over EAN and vendor over vendor article number.
+    const labels = Array.from(container.querySelectorAll("form label[for]")).map(
+      (label) => label.textContent,
+    );
+    expect(labels).toEqual([
+      "Name enthält",
+      "EAN",
+      "Lieferant",
+      "Herstellerartikelnummer",
+      "Kategorie",
+      "VK von",
+      "VK bis",
+      "EK von",
+      "EK bis",
+      "Lagerort",
+    ]);
+    // Stock location and the stock filter are the last two fields of the form, one row in the grid.
+    expect(screen.getByRole("radiogroup", { name: "Bestand" })).toBeTruthy();
+  });
+});
+
 describe("ArticleSearchForm camera", () => {
   beforeEach(() => {
     scene.visible = null;

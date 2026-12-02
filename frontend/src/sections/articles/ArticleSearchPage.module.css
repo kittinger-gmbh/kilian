@@ -15,10 +15,12 @@
 .form {
   box-sizing: border-box;
   width: 100%;
-  max-width: 48rem;
+  max-width: 60rem;
 }
 
-/* One column on phones; two from 768 px. */
+/* One column on phones, in the order of the form. From 768 px two columns of five rows: name over EAN and vendor over
+   vendor article number, then category beside the selling price, the buying price beside the status, and the stock
+   location beside the stock. The first four fields are placed; the rest flow into the free cells in order. */
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -30,9 +32,33 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .wide {
-    grid-column: 1 / -1;
+  .placeName,
+  .placeVendor {
+    grid-row: 1;
   }
+
+  .placeEan,
+  .placeManufacturer {
+    grid-row: 2;
+  }
+
+  .placeName,
+  .placeEan {
+    grid-column: 1;
+  }
+
+  .placeVendor,
+  .placeManufacturer {
+    grid-column: 2;
+  }
+}
+
+/* A price range ("von" and "bis") side by side, one grid cell; also on phones. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .field {

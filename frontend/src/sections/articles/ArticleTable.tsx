@@ -9,6 +9,7 @@ import type { ArticleSortKey } from "./articleQuery";
 import type { Article } from "./types";
 import styles from "./ArticleTable.module.css";
 import { Badge } from "../../components/Badge";
+import { PlusIcon } from "../../components/Icons";
 
 interface ArticleTableProps {
   articles: readonly Article[];
@@ -226,14 +227,17 @@ export function ArticleTable({
             )}
             {!list && pick && (
               <td className={tableStyles.labelled} data-label={t("common.column.actions")}>
+                {/* The checkout: an icon, named and titled "Auswählen" (the text would wrap in the narrow column). */}
                 <button
                   type="button"
                   tabIndex={0}
-                  className={styles.pick}
+                  className={compact ? styles.pickIcon : styles.pick}
+                  aria-label={compact ? pick.label : undefined}
+                  title={compact ? pick.label : undefined}
                   disabled={pick.activeOnly === true && !article.isActive}
                   onClick={() => pick.onPick(article)}
                 >
-                  {pick.label}
+                  {compact ? <PlusIcon size={20} /> : pick.label}
                 </button>
               </td>
             )}
