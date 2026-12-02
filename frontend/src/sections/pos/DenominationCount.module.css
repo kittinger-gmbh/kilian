@@ -1,43 +1,63 @@
+/* Compact grid: every denomination fits on the screen at once (feature 014). A row is one slim line (label, count, row
+   total); the row that has the focus grows to the touch size and shows its "−" and "+" steps. Two columns of eight rows
+   from 40 rem, one column below. */
 .grid {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  max-width: 32rem;
+  gap: var(--space-1);
 }
 
 .row {
   display: grid;
-  grid-template-columns: minmax(4.5rem, 1fr) 3.5rem 5rem 3.5rem minmax(5.5rem, 1fr);
+  grid-template-columns: 4.5rem 2.75rem 4rem 2.75rem minmax(5rem, 1fr);
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-md);
+}
+
+.row:focus-within {
+  min-height: var(--control-height);
+  background: var(--color-brand-bg);
 }
 
 .label {
   font-weight: var(--weight-semibold);
 }
 
+/* The steps take their space in every row (no jumping columns) but only the active row shows them. */
 .step {
   composes: button secondary from "../../components/Button.module.css";
-  min-width: var(--control-height);
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0;
   font-size: var(--text-xl);
+  visibility: hidden;
 }
 
-/* The count is a field: Field.module.css values at the control height of the touch density (56 px). */
+.row:focus-within .step {
+  visibility: visible;
+}
+
+/* The count is a field: Field.module.css values; slim while idle, the touch height while active. */
 .count {
   box-sizing: border-box;
   width: 100%;
-  min-width: var(--control-height);
-  min-height: var(--control-height);
-  padding: 0 var(--space-2);
+  min-height: 2rem;
+  padding: 0 var(--space-1);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.row:focus-within .count {
+  min-height: var(--control-height);
+  font-size: var(--text-xl);
 }
 
 .count:disabled {
@@ -49,33 +69,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* On a phone the five columns need more than the 328 px between the gutters: label and row total share the first line, the
-   steps and the count the second (children in DOM order: label, less, count, more, subtotal). */
-@media (max-width: 29.99rem) {
-  .row {
-    grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem;
-    grid-template-areas:
-      "label label subtotal"
-      "less count more";
-  }
-
-  .row > :nth-child(1) {
-    grid-area: label;
-  }
-
-  .row > :nth-child(2) {
-    grid-area: less;
-  }
-
-  .row > :nth-child(3) {
-    grid-area: count;
-  }
-
-  .row > :nth-child(4) {
-    grid-area: more;
-  }
-
-  .row > :nth-child(5) {
-    grid-area: subtotal;
+@media (min-width: 40rem) {
+  .grid {
+    display: grid;
+    grid-template-rows: repeat(8, auto);
+    grid-auto-flow: column;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-5);
+    align-content: start;
   }
 }

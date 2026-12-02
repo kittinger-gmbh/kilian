@@ -141,6 +141,7 @@ Bookmarks and links to the former overview ("Übersicht", with or without a chos
 **Denomination count**
 
 - **FR-012**: Selecting "Nach Stückelung" MUST open the denomination count in a modal dialog with the first count field focused. The dialog MUST show the subtotal of each denomination, the running counted total and a "Fertig" button.
+- **FR-012a**: The dialog MUST show all 15 denominations at once without scrolling on a 1280 × 800 screen: idle rows are slim, the row with the focus is enlarged to the touch size and alone shows the "−" and "+" steps; on wide screens the rows are in two columns.
 - **FR-013**: Tab and Shift+Tab MUST move between the count fields only; the "−" and "+" buttons MUST NOT be in the Tab order and MUST stay usable by pointer and touch.
 - **FR-014**: Enter in a count field MUST move to the next count field; Enter in the last count field MUST close the dialog. Enter MUST NOT close the day. Esc and "Fertig" MUST close the dialog and keep the counts; focus MUST return to the control that opened it.
 - **FR-015**: After closing the dialog, the page MUST show the counted total and a button to reopen the dialog ("Stückelung ändern"; "Stückelung zählen" while nothing is counted). On a touch device a tap on a count field MUST open the number pad as in 010 FR-045.
