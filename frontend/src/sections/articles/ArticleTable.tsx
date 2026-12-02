@@ -32,6 +32,11 @@ interface ArticleTableProps {
    * Search mode in a dialog: a button per row (`label`) picks the article; Enter on a focused row picks it too.
    */
   pick?: ArticleTablePick;
+  /**
+   * Search mode in the checkout dialog: no purchase price and no status column; a deactivated row
+   * carries the badge "Deaktiviert" in its name cell.
+   */
+  compact?: boolean;
 }
 
 export interface ArticleTablePick {
@@ -71,6 +76,7 @@ export function ArticleTable({
   sort,
   stockLocation,
   pick,
+  compact = false,
 }: ArticleTableProps) {
   const list = mode === "list";
   // Edit and deactivate, plus delete (Admins) and print: the column is sized for the buttons it holds.
@@ -97,7 +103,7 @@ export function ArticleTable({
           <th scope="col" className={styles.category} aria-sort={ariaSort(sort, "category")}>
             {t("articles.column.category")}
           </th>
-          {!list && (
+          {!list && !compact && (
             <th scope="col" className={`${tableStyles.numeric} ${styles.compact}`}>
               {t("articles.column.buyingPrice")}
             </th>
@@ -126,9 +132,11 @@ export function ArticleTable({
               {t("common.column.actions")}
             </th>
           ) : (
-            <th scope="col" className={styles.status}>
-              {t("articles.column.status")}
-            </th>
+            !compact && (
+              <th scope="col" className={styles.status}>
+                {t("articles.column.status")}
+              </th>
+            )
           )}
           {!list && pick && (
             <th scope="col" className={styles.compact}>
@@ -167,7 +175,9 @@ export function ArticleTable({
                   {article.name}
                 </Link>
               </span>
-              {list && !article.isActive && <Badge>{t("common.status.inactive")}</Badge>}
+              {(list || compact) && !article.isActive && (
+                <Badge>{t("common.status.inactive")}</Badge>
+              )}
             </td>
             <td className={tableStyles.labelled} data-label={t("articles.column.vendor")}>
               <Reference name={article.vendor.name} isActive={article.vendor.isActive} />
@@ -180,7 +190,7 @@ export function ArticleTable({
             <td className={tableStyles.labelled} data-label={t("articles.column.category")}>
               <Reference name={article.category.displayName} isActive={article.category.isActive} />
             </td>
-            {!list && (
+            {!list && !compact && (
               <td className={tableStyles.numeric} data-label={t("articles.column.buyingPrice")}>
                 {formatEuro(article.buyingPrice)}
               </td>
@@ -208,9 +218,11 @@ export function ArticleTable({
                 {renderActions?.(article) /* US4 */}
               </td>
             ) : (
-              <td className={tableStyles.labelled} data-label={t("articles.column.status")}>
-                {article.isActive ? t("common.status.active") : t("common.status.inactive")}
-              </td>
+              !compact && (
+                <td className={tableStyles.labelled} data-label={t("articles.column.status")}>
+                  {article.isActive ? t("common.status.active") : t("common.status.inactive")}
+                </td>
+              )
             )}
             {!list && pick && (
               <td className={tableStyles.labelled} data-label={t("common.column.actions")}>

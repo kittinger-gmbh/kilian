@@ -1,0 +1,26 @@
+/* The checkout's search dialog (compact): four columns from 768 px, so the criteria take fewer rows. Phones keep one
+   column. The page and the inventory dialog use the grid of ArticleSearchPage.module.css. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .span,
+  .pair {
+    grid-column: span 2;
+  }
+}
+
+/* The price range ("VK von" and "VK bis") side by side, one grid cell. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+}

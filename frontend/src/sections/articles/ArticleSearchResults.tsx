@@ -26,13 +26,20 @@ interface ArticleSearchResultsProps {
   locations: readonly LocationOption[];
   /** The dialog's "Auswählen" per row; the page shows plain rows. */
   pick?: ArticleTablePick;
+  /** The checkout dialog: no purchase price and no status column. */
+  compact?: boolean;
 }
 
 /**
  * The result of an advanced search (page and dialog): the heading "Ergebnis", the count, the table and the pages.
  * Nothing is shown before a search was submitted. Focus: the heading after "Suchen", the count after a page change.
  */
-export function ArticleSearchResults({ search, locations, pick }: ArticleSearchResultsProps) {
+export function ArticleSearchResults({
+  search,
+  locations,
+  pick,
+  compact = false,
+}: ArticleSearchResultsProps) {
   const { ran, data, loading, error, submitCount, criteria } = search;
   const locationName = locations.find((location) => location.id === criteria.stockLocationId)?.name;
   const resultId = useId();
@@ -99,6 +106,7 @@ export function ArticleSearchResults({ search, locations, pick }: ArticleSearchR
                 busy={loading}
                 stockLocation={locationName}
                 pick={pick}
+                compact={compact}
               />
               <Pagination page={data.page} pageCount={data.pageCount} onPageChange={changePage} />
             </>

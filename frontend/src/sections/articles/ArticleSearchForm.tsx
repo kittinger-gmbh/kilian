@@ -12,6 +12,7 @@ import {
   type SearchStock,
 } from "./useArticleSearch";
 import styles from "./ArticleSearchPage.module.css";
+import compactStyles from "./ArticleSearchCompact.module.css";
 
 const STATUSES: [SearchStatus, MessageKey][] = [
   ["all", "articles.search.status.all"],
@@ -65,12 +66,14 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   error?: MessageKey;
   wide?: boolean;
+  /** The compact layout (the checkout dialog): a wide field spans two of four columns. */
+  compact?: boolean;
   /** Given: a camera button right of the input; a code is delivered like typed digits. */
   onCode?: (digits: string) => void;
 }
 
 /** A text field with its label, an optional hint and an optional message, both referenced by the input. */
-function TextField({ id, label, hint, error, wide, onCode, ...input }: TextFieldProps) {
+function TextField({ id, label, hint, error, wide, compact, onCode, ...input }: TextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -86,7 +89,7 @@ function TextField({ id, label, hint, error, wide, onCode, ...input }: TextField
     />
   );
   return (
-    <div className={`${styles.field} ${wide ? styles.wide : ""}`}>
+    <div className={`${styles.field} ${wide ? (compact ? compactStyles.span : styles.wide) : ""}`}>
       <label htmlFor={id}>{label}</label>
       {hint && (
         <p id={hintId} className={styles.hint}>
@@ -115,13 +118,22 @@ interface ArticleSearchFormProps {
   references: SearchReferences;
   /** Prefix of the field ids; unique per page or dialog. */
   idPrefix: string;
+  /**
+   * The checkout dialog: no purchase price filters (EK), the price range side by side and four columns.
+   */
+  compact?: boolean;
 }
 
 /**
  * The criteria of the advanced search (page and dialog): the fields, "Suchen" and "Zurücksetzen". Drafts are
  * checked on submit; the first invalid field takes the focus.
  */
-export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearchFormProps) {
+export function ArticleSearchForm({
+  search,
+  references,
+  idPrefix,
+  compact = false,
+}: ArticleSearchFormProps) {
   const { lists, locations } = references;
   const { drafts, errors } = search;
   const field = (name: string) => `${idPrefix}-${name}`;
@@ -136,9 +148,49 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
     }
   };
 
+  const sellingFields = (
+    <>
+      <TextField
+        id={field("sellingPriceFrom")}
+        label={t("articles.filter.sellingPriceFrom")}
+        error={fieldError("sellingPriceFrom")}
+        inputMode="decimal"
+        value={drafts.sellingPriceFrom}
+        onChange={(e) => search.changeDrafts({ sellingPriceFrom: e.target.value })}
+      />
+      <TextField
+        id={field("sellingPriceTo")}
+        label={t("articles.filter.sellingPriceTo")}
+        inputMode="decimal"
+        value={drafts.sellingPriceTo}
+        onChange={(e) => search.changeDrafts({ sellingPriceTo: e.target.value })}
+      />
+    </>
+  );
+  // The purchase price filters are not part of the compact layout (the checkout dialog).
+  const buyingFields = compact ? null : (
+    <>
+      <TextField
+        id={field("buyingPriceFrom")}
+        label={t("articles.search.buyingPriceFrom")}
+        error={fieldError("buyingPriceFrom")}
+        inputMode="decimal"
+        value={drafts.buyingPriceFrom}
+        onChange={(e) => search.changeDrafts({ buyingPriceFrom: e.target.value })}
+      />
+      <TextField
+        id={field("buyingPriceTo")}
+        label={t("articles.search.buyingPriceTo")}
+        inputMode="decimal"
+        value={drafts.buyingPriceTo}
+        onChange={(e) => search.changeDrafts({ buyingPriceTo: e.target.value })}
+      />
+    </>
+  );
+
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>
-      <div className={styles.grid}>
+      <div className={compact ? compactStyles.grid : styles.grid}>
         <TextField
           id={field("name")}
           label={t("articles.search.name")}
@@ -147,6 +199,7 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
           value={drafts.name}
           onChange={(e) => search.changeDrafts({ name: e.target.value })}
           wide
+          compact={compact}
         />
         <TextField
           id={field("manufacturerNumber")}
@@ -156,6 +209,7 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
           value={drafts.manufacturerNumber}
           onChange={(e) => search.changeDrafts({ manufacturerNumber: e.target.value })}
           wide
+          compact={compact}
         />
         <div className={styles.field}>
           <label id={field("vendor-label")} htmlFor={field("vendor")}>
@@ -193,36 +247,8 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
             allLabel={t("articles.filter.category.all")}
           />
         </div>
-        <TextField
-          id={field("sellingPriceFrom")}
-          label={t("articles.filter.sellingPriceFrom")}
-          error={fieldError("sellingPriceFrom")}
-          inputMode="decimal"
-          value={drafts.sellingPriceFrom}
-          onChange={(e) => search.changeDrafts({ sellingPriceFrom: e.target.value })}
-        />
-        <TextField
-          id={field("sellingPriceTo")}
-          label={t("articles.filter.sellingPriceTo")}
-          inputMode="decimal"
-          value={drafts.sellingPriceTo}
-          onChange={(e) => search.changeDrafts({ sellingPriceTo: e.target.value })}
-        />
-        <TextField
-          id={field("buyingPriceFrom")}
-          label={t("articles.search.buyingPriceFrom")}
-          error={fieldError("buyingPriceFrom")}
-          inputMode="decimal"
-          value={drafts.buyingPriceFrom}
-          onChange={(e) => search.changeDrafts({ buyingPriceFrom: e.target.value })}
-        />
-        <TextField
-          id={field("buyingPriceTo")}
-          label={t("articles.search.buyingPriceTo")}
-          inputMode="decimal"
-          value={drafts.buyingPriceTo}
-          onChange={(e) => search.changeDrafts({ buyingPriceTo: e.target.value })}
-        />
+        {compact ? <div className={compactStyles.pair}>{sellingFields}</div> : sellingFields}
+        {buyingFields}
         <TextField
           id={field("ean")}
           label={t("articles.search.ean")}
@@ -233,8 +259,9 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
           onChange={(e) => search.changeDrafts({ ean: e.target.value })}
           onCode={(digits) => search.changeDrafts({ ean: digits })}
           wide
+          compact={compact}
         />
-        <div className={`${styles.field} ${styles.wide}`}>
+        <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
           <span id={field("stock")} className={styles.label}>
             {t("articles.search.stock")}
           </span>
@@ -253,7 +280,7 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
             ))}
           </div>
         </div>
-        <div className={styles.field}>
+        <div className={`${styles.field} ${compact ? compactStyles.span : ""}`}>
           <label id={field("location-label")} htmlFor={field("location")}>
             {t("articles.search.location")}
           </label>
@@ -271,7 +298,7 @@ export function ArticleSearchForm({ search, references, idPrefix }: ArticleSearc
             allLabel={t("articles.search.location.all")}
           />
         </div>
-        <div className={`${styles.field} ${styles.wide}`}>
+        <div className={`${styles.field} ${compact ? compactStyles.span : styles.wide}`}>
           <span id={field("status")} className={styles.label}>
             {t("common.status")}
           </span>

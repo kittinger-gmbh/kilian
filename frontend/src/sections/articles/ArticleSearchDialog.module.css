@@ -12,6 +12,11 @@
   box-shadow: var(--shadow-3);
 }
 
+/* The checkout's dialog: wider, so the criteria take fewer rows and the name column gets the room. */
+.compact {
+  width: min(1100px, 95vw);
+}
+
 .dialog::backdrop {
   background: var(--color-overlay);
 }
