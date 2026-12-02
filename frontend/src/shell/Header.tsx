@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+import { t } from "../i18n/de";
 import { Logo } from "./Logo";
 import { MainNav } from "./MainNav";
 import { PhoneMenu } from "./PhoneMenu";
@@ -21,7 +23,9 @@ export function Header({ displayName, onSignOut }: HeaderProps) {
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
-        <Logo />
+        <Link to="/start" aria-label={t("nav.start")}>
+          <Logo />
+        </Link>
       </div>
       {phone ? (
         <>
