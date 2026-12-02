@@ -23,7 +23,8 @@ export interface ScanMessage {
 }
 
 export interface UseScan {
-  scan: (input: string) => Promise<void>;
+  /** Resolves `true` when an article was added to the basket (the camera frame turns green), else `false`. */
+  scan: (input: string) => Promise<boolean>;
   message: ScanMessage | null;
   clearMessage: () => void;
 }
@@ -43,15 +44,15 @@ export function useScan(options: ScanOptions): UseScan {
   const [message, setMessage] = useState<ScanMessage | null>(null);
 
   const scan = useCallback(
-    async (input: string) => {
+    async (input: string): Promise<boolean> => {
       const text = input.trim();
       if (text === "") {
-        return;
+        return false;
       }
       if (validate(text) !== "valid") {
         setMessage(null);
         onSearch(text);
-        return;
+        return false;
       }
       const ean = normalise(text);
       setMessage(null);
@@ -60,21 +61,22 @@ export function useScan(options: ScanOptions): UseScan {
         answer = await lookup(ean);
       } catch (error: unknown) {
         setMessage({ text: failureText(error), advancedSearch: false });
-        return;
+        return false;
       }
       const article = answer.match;
       if (!article) {
         setMessage({ text: t("pos.scan.notFound", { ean }), advancedSearch: true });
-        return;
+        return false;
       }
       if (!article.isActive) {
         setMessage({
           text: t("pos.scan.deactivated", { name: article.name }),
           advancedSearch: false,
         });
-        return;
+        return false;
       }
       onAdd(article);
+      return true;
     },
     [lookup, onAdd, onSearch],
   );

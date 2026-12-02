@@ -77,6 +77,10 @@ When `/speckit-tasks` assigns models, or when implementation tasks are delegated
 
 All tests must pass locally first, including the Playwright e2e tests: frontend unit tests, lint, typecheck, backend tests and the e2e suite against the locally built image (`podman build -t kilian:ci .`, then the container setup from the CI `image-e2e` job). Run them in Podman as described above. Do not open or update a PR on the hope that CI will sort it out; if a suite cannot run locally, say so explicitly in the PR description.
 
+## Commit messages and PR titles
+
+Follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `feat(pos): camera barcode scan button`. Use `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci` or `perf`; keep the summary lowercase, imperative and without a trailing full stop. This applies to every commit message and to the PR title, which becomes the squash-commit subject.
+
 ## Design
 
 UI work (colours, typography, tables, dialogs, feedback, German texts, accessibility) MUST follow the design system, in this order of precedence:
