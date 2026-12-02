@@ -64,6 +64,8 @@ export function cardRefusalText(code: string | undefined): string | null {
       return t("pos.card.reason.inactive");
     case "menuLockInactive":
       return t("pos.card.reason.lockInactive");
+    case "menuLockUnavailable":
+      return t("pos.card.refusal.menuLockUnavailable");
     case "abortNotPossible":
       return t("pos.card.refusal.abortNotPossible");
     default:

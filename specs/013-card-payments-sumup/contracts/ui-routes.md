@@ -31,7 +31,7 @@ action "Kartenterminal hinzufügen". Status in text + icon:
 | `lockInactive` | "Menüsperre nicht aktiv" (warning) |
 | `inactive` | "Deaktiviert" |
 
-Menüsperre column: "Aktiv" / "Nicht aktiv". Kassen: comma list or "–". List refreshes every 15 s while visible.
+Menüsperre column (`menuLock.state`): "Aktiv" / "Nicht aktiv" (warning) / "Nicht verfügbar" / "Unterstützung unbekannt". Kassen: comma list or "–". List refreshes every 15 s while visible.
 
 ## Admin: "Kartenterminal hinzufügen" dialog
 
@@ -45,7 +45,7 @@ Fields: **Name** (required), **Kopplungscode** (required, uppercase, monospace, 
 "Koppeln" (primary; busy text "Wird gekoppelt …"). Errors: `pairingCodeInvalid` → "Der Kopplungscode ist ungültig oder
 abgelaufen. Bitte am Terminal einen neuen Code erzeugen." at the field; `duplicate` → "Dieser Name ist bereits vergeben.";
 `terminalOffline`/`serviceUnavailable`/`configuration` → message in the dialog. Success: navigate to details, status bar
-"Kartenterminal {name} gekoppelt." plus, when the lock failed, the lock warning below.
+"Kartenterminal {name} gekoppelt." plus nothing about the lock when it is active or "nicht verfügbar"; when the lock attempt failed without proof ("Unterstützung unbekannt"), a short note "Menüsperre konnte nicht geprüft werden, siehe Details." (not an error; the Menüsperre card explains and offers the retry).
 
 ## Admin: terminal details
 
@@ -59,12 +59,17 @@ abgelaufen. Bitte am Terminal einen neuen Code erzeugen." at the field; `duplica
     am Terminal gesetzt. Die bisherige PIN gilt danach nicht mehr." ("Neue PIN erzeugen" / "Abbrechen"); success shows the new
     PIN revealed and status bar "Neue PIN gesetzt."; `pinUnavailable` → "Das Kartenterminal ist nicht erreichbar. Die bisherige
     PIN bleibt gültig."
-  - not active: warning "Menüsperre nicht aktiv" + reason text per `error`:
-    `readerOffline` "Das Terminal war nicht erreichbar.", `unsupportedFirmware` "Die Software des Kartenterminals ist zu alt für
-    die Menüsperre. Bitte am Terminal aktualisieren und erneut versuchen.", `unsupportedModel` "Dieses Gerät unterstützt keine
-    Menüsperre.", `actionFailed`/`timeout` "Das Terminal hat die Einstellung nicht übernommen.", `serviceUnavailable` "SumUp ist
-    gerade nicht erreichbar."; button "Menüsperre aktivieren" (primary). Text: "Ohne Menüsperre kann das Terminal nicht für
-    Zahlungen verwendet werden."
+  - `unavailable`: "Menüsperre nicht verfügbar" + "Die Software des Terminals unterstützt die Menüsperre noch nicht. Kartenzahlungen sind
+    trotzdem möglich." No PIN buttons ("PIN anzeigen" and "PIN neu erzeugen" only exist while the lock is active). Action "Menüsperre
+    erneut versuchen" (outline; busy text "Wird versucht …"): result "Menüsperre aktiv" + PIN, or unchanged with the same text. Not a
+    warning, no error colour.
+  - `unknown`: "Menüsperre: Unterstützung unbekannt" + "Ob die Software des Terminals die Menüsperre unterstützt, ist nicht bekannt.
+    Kartenzahlungen sind trotzdem möglich." + reason per `error` (texts below) when one exists; action "Menüsperre erneut versuchen".
+  - `inactive` (an earlier request proved support, the lock is not active): warning "Menüsperre nicht aktiv" + reason text per `error`:
+    `readerOffline` "Das Terminal war nicht erreichbar.", `actionFailed`/`timeout` "Das Terminal hat die Einstellung nicht übernommen.",
+    `serviceUnavailable` "SumUp ist gerade nicht erreichbar."; button "Menüsperre aktivieren" (primary). Text: "Ohne aktive Menüsperre
+    kann das Terminal nicht für Zahlungen verwendet werden." (only in this state). No hint banners, list hints or other prompts exist
+    for "support might be available now": the Admin retries by hand after a firmware update.
 - Card **Kassen**: assigned registers as links to `/admin/kassen/:id`, or "Keiner Kassa zugeordnet."
 - History (standard): events "Gekoppelt", "Umbenannt", "Deaktiviert", "Aktiviert", "Menüsperre aktiviert", "Menüsperre
   fehlgeschlagen", "PIN angezeigt", "PIN neu erzeugt".
@@ -86,8 +91,8 @@ icon). No line without a terminal.
 
 **Method control** (segmented, 56 px): "Bar" | "Karte" | "Bar + Karte".
 - "Karte" and "Bar + Karte" are hidden without a terminal; disabled with the reason as visible text below the control when the
-  terminal is not usable: `offline` "Kartenterminal nicht erreichbar", `lockInactive` "Menüsperre des Kartenterminals nicht
-  aktiv", `inactive` "Kartenterminal deaktiviert". `busy` stays enabled with the hint "Kartenterminal ist gerade beschäftigt"; `busyUnclear` (another register's payment on the shared terminal is unclear) is disabled with "Kartenterminal blockiert: Ergebnis einer Kartenzahlung unklar".
+  terminal is not usable: `offline` "Kartenterminal nicht erreichbar", `lockInactive` (proven support, lock not active) "Menüsperre des Kartenterminals nicht
+  aktiv"; `unavailable`/`unknown` lock states never disable or hint anything, `inactive` "Kartenterminal deaktiviert". `busy` stays enabled with the hint "Kartenterminal ist gerade beschäftigt"; `busyUnclear` (another register's payment on the shared terminal is unclear) is disabled with "Kartenterminal blockiert: Ergebnis einer Kartenzahlung unklar".
   Re-evaluated every 10 s.
 - Hidden for totals ≤ 0 (payouts and 0,00 € stay cash, FR-036).
 

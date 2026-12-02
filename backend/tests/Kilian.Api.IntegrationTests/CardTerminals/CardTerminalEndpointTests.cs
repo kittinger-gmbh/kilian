@@ -107,6 +107,7 @@ public sealed class CardTerminalEndpointTests : IDisposable
         Assert.Equal("online", body.GetProperty("status").GetString());
         Assert.True(body.GetProperty("isActive").GetBoolean());
         Assert.True(body.GetProperty("menuLock").GetProperty("active").GetBoolean());
+        Assert.Equal("active", body.GetProperty("menuLock").GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("menuLock").GetProperty("error").ValueKind);
 
         // The fake got the PIN that the store's active version holds.
@@ -188,39 +189,292 @@ public sealed class CardTerminalEndpointTests : IDisposable
         Assert.False(await db.CardTerminals.AnyAsync(t => t.Name == "Solo Falsch"));
     }
 
-    [Fact]
-    public async Task Pair_WithOldFirmware_Is201WithLockFailedAndHistory()
+    private FakeSumUpClient Fake => _factory.Services.GetRequiredService<FakeSumUpClient>();
+
+    private static int LockCalls(FakeSumUpClient fake) => fake.Calls.Count(c => c.Operation == SumUpOperation.SetMenuLock);
+
+    private async Task<(string ETag, HttpResponseMessage Response)> PostMenuLock(Guid id)
     {
-        _factory.Services.GetRequiredService<FakeSumUpClient>().SetPairingFirmware("TEST0015", "old");
+        var (etag, _) = await Get(id);
+        using var client = Admin();
+        return (etag, await Send(client, HttpMethod.Post, $"{Url}/{id:D}/menu-lock", etag));
+    }
+
+    private async Task<JsonElement> ActivateOk(Guid id)
+    {
+        var (_, response) = await PostMenuLock(id);
+        using (response)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await ReadJson(response);
+        }
+    }
+
+    private async Task<HttpStatusCode> PinStatus(Guid id)
+    {
+        using var client = Admin();
+        using var response = await client.GetAsync($"{Url}/{id:D}/pin");
+        return response.StatusCode;
+    }
+
+    private static string State(JsonElement body) => body.GetProperty("menuLock").GetProperty("state").GetString()!;
+
+    private static string? LockError(JsonElement body) => body.GetProperty("menuLock").GetProperty("error").GetString();
+
+    [Fact]
+    public async Task Pair_WithoutMenuLockSupport_Is201Unavailable_NoPinNoErrorNoLockHistory()
+    {
+        Fake.SetPairingOptions("TEST0015", menuLockSupport: false, failNext: null);
 
         var (id, _, body) = await PairOk("Solo Alt", "TEST0015");
 
         Assert.False(body.GetProperty("menuLock").GetProperty("active").GetBoolean());
-        Assert.Equal("unsupportedFirmware", body.GetProperty("menuLock").GetProperty("error").GetString());
-        Assert.Equal("lockInactive", body.GetProperty("status").GetString());
-        Assert.Contains("MenuLockFailed", (await HistoryRows(id)).Select(r => r.Event));
+        Assert.Equal("unavailable", State(body));
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("menuLock").GetProperty("error").ValueKind);
+        Assert.Equal("online", body.GetProperty("status").GetString());
         var row = await Row(id);
         Assert.Null(row!.PinVersion);
+        Assert.Null(row.MenuLockError);
+        Assert.Equal("unsupported", row.MenuLockSupport);
+        Assert.Equal(HttpStatusCode.Conflict, await PinStatus(id));
+        var events = (await HistoryRows(id)).Select(r => r.Event).ToList();
+        Assert.DoesNotContain("MenuLockFailed", events);
+        Assert.DoesNotContain("MenuLockActivated", events);
+    }
+
+    [Theory]
+    [InlineData("TEST0031", "READER_OFFLINE", "readerOffline")]
+    [InlineData("TEST0032", "READER_ACTION_FAILED", "actionFailed")]
+    public async Task Pair_WithFailingLockRequest_Is201Unknown_ErrorStoredNoPin(string pairingCode, string failNext, string expected)
+    {
+        Fake.SetPairingOptions(pairingCode, menuLockSupport: null, failNext: failNext);
+
+        var (id, _, body) = await PairOk("Solo Unklar " + pairingCode, pairingCode);
+
+        Assert.Equal("unknown", State(body));
+        Assert.Equal(expected, LockError(body));
+        Assert.Equal("online", body.GetProperty("status").GetString());
+        var row = await Row(id);
+        Assert.Null(row!.PinVersion);
+        Assert.Equal("unknown", row.MenuLockSupport);
+        Assert.Equal(expected, row.MenuLockError);
+        Assert.Equal(HttpStatusCode.Conflict, await PinStatus(id));
+        var failed = Assert.Single(await HistoryRows(id), r => r.Event == "MenuLockFailed");
+        Assert.Contains(expected, failed.Changes);
+        Assert.DoesNotContain("pin\"", failed.Changes, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task ActivateMenuLock_AfterFirmwareIsNew_TurnsTheLockOn()
+    public async Task ActivateMenuLock_FromUnavailable_AfterSupportIsFlippedOn_TurnsTheLockOnWithAPin()
     {
-        var fake = _factory.Services.GetRequiredService<FakeSumUpClient>();
-        fake.SetPairingFirmware("TEST0016", "old");
+        Fake.SetPairingOptions("TEST0016", menuLockSupport: false, failNext: null);
         var (id, _, _) = await PairOk("Solo Firmware", "TEST0016");
-        fake.UpdateReader("rdr_fake_TEST0016", null, null, "2.0.0");
-        var (etag, _) = await Get(id);
+        Fake.UpdateReader("rdr_fake_TEST0016", null, null, true);
 
-        using var client = Admin();
-        using var response = await Send(client, HttpMethod.Post, $"{Url}/{id:D}/menu-lock", etag);
+        var body = await ActivateOk(id);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await ReadJson(response);
         Assert.True(body.GetProperty("menuLock").GetProperty("active").GetBoolean());
+        Assert.Equal("active", State(body));
         Assert.Equal(JsonValueKind.Null, body.GetProperty("menuLock").GetProperty("error").ValueKind);
-        Assert.NotNull(fake.ReaderPasscode("rdr_fake_TEST0016"));
+        Assert.NotNull(Fake.ReaderPasscode("rdr_fake_TEST0016"));
+        var row = await Row(id);
+        Assert.Equal("supported", row!.MenuLockSupport);
+        Assert.NotNull(row.PinVersion);
+        Assert.Equal(HttpStatusCode.OK, await PinStatus(id));
         Assert.Contains("MenuLockActivated", (await HistoryRows(id)).Select(r => r.Event));
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_FromUnavailable_WhileStillUnsupported_StaysUnavailableWithoutHistory()
+    {
+        Fake.SetPairingOptions("TEST0033", menuLockSupport: false, failNext: null);
+        var (id, _, _) = await PairOk("Solo Weiter Alt", "TEST0033");
+        var before = (await HistoryRows(id)).Count;
+
+        var body = await ActivateOk(id);
+
+        Assert.Equal("unavailable", State(body));
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("menuLock").GetProperty("error").ValueKind);
+        Assert.Equal(before, (await HistoryRows(id)).Count);
+        Assert.Equal(HttpStatusCode.Conflict, await PinStatus(id));
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_FromUnknown_WithANonProvingFailure_StaysUnknownWithTheErrorAndHistory()
+    {
+        Fake.SetPairingOptions("TEST0034", menuLockSupport: null, failNext: "READER_OFFLINE");
+        var (id, _, _) = await PairOk("Solo Noch Unklar", "TEST0034");
+        Fake.UpdateReader("rdr_fake_TEST0034", null, null, null, "READER_ACTION_FAILED");
+
+        var body = await ActivateOk(id);
+
+        Assert.Equal("unknown", State(body));
+        Assert.Equal("actionFailed", LockError(body));
+        Assert.Equal(2, (await HistoryRows(id)).Count(r => r.Event == "MenuLockFailed"));
+        Assert.Null((await Row(id))!.PinVersion);
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_FromUnknown_OnceSumUpAccepts_IsActiveWithAPin()
+    {
+        Fake.SetPairingOptions("TEST0035", menuLockSupport: null, failNext: "READER_ACTION_FAILED");
+        var (id, _, _) = await PairOk("Solo Dann Aktiv", "TEST0035");
+
+        var body = await ActivateOk(id);
+
+        Assert.Equal("active", State(body));
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("menuLock").GetProperty("error").ValueKind);
+        var row = await Row(id);
+        Assert.Equal("supported", row!.MenuLockSupport);
+        Assert.Null(row.MenuLockError);
+        Assert.Equal(HttpStatusCode.OK, await PinStatus(id));
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_FromUnavailable_WithANonProvingFailure_KeepsSupportAndStoresTheError()
+    {
+        Fake.SetPairingOptions("TEST0036", menuLockSupport: false, failNext: null);
+        var (id, _, _) = await PairOk("Solo Alt Offline", "TEST0036");
+        Fake.UpdateReader("rdr_fake_TEST0036", null, null, null, "READER_OFFLINE");
+
+        var body = await ActivateOk(id);
+
+        Assert.Equal("unavailable", State(body));
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("menuLock").GetProperty("error").ValueKind);
+        var row = await Row(id);
+        Assert.Equal("unsupported", row!.MenuLockSupport);
+        Assert.Equal("readerOffline", row.MenuLockError);
+        Assert.Contains("MenuLockFailed", (await HistoryRows(id)).Select(r => r.Event));
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_ForASupportedTerminalWithTheLockOff_TurnsItOn()
+    {
+        var seeded = await _api.SeedTerminal("Solo Sperre Aus", lockActive: false);
+        var (etag, details) = await Get(seeded.Id);
+        Assert.Equal("inactive", State(details));
+
+        var body = await ActivateOk(seeded.Id);
+
+        Assert.Equal("active", State(body));
+        var row = await Row(seeded.Id);
+        Assert.True(row!.MenuLockActive);
+        Assert.NotNull(row.PinVersion);
+        Assert.Equal("supported", row.MenuLockSupport);
+        Assert.NotEqual(etag, (await Get(seeded.Id)).ETag);
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_UnsupportedAnswerForAnActiveLock_KeepsTheLockAndThePinVersion()
+    {
+        var seeded = await _api.SeedTerminal("Solo Sperre Bleibt");
+        var before = (await Row(seeded.Id))!.PinVersion;
+        Fake.UpdateReader(seeded.ReaderId, null, null, false);
+
+        var body = await ActivateOk(seeded.Id);
+
+        Assert.Equal("unavailable", State(body));
+        var row = await Row(seeded.Id);
+        Assert.Equal("unsupported", row!.MenuLockSupport);
+        Assert.True(row.MenuLockActive);
+        Assert.Equal(before, row.PinVersion);
+        Assert.Null(row.MenuLockError);
+    }
+
+    [Fact]
+    public async Task ActivateMenuLock_UnknownTerminal_Is404_AndWithoutIfMatchIs428()
+    {
+        using var client = Admin();
+        using var missing = await Send(client, HttpMethod.Post, $"{Url}/{Guid.NewGuid():D}/menu-lock", "\"x\"");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var seeded = await _api.SeedTerminal("Solo Ohne IfMatch", lockActive: false);
+        using var noMatch = await Send(client, HttpMethod.Post, $"{Url}/{seeded.Id:D}/menu-lock");
+        Assert.Equal(HttpStatusCode.PreconditionRequired, noMatch.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("unsupported")]
+    [InlineData("unknown")]
+    public async Task RenewPin_WhileTheLockIsNotActive_Is409MenuLockUnavailable(string support)
+    {
+        var seeded = await _api.SeedTerminal("Solo Erneuern " + support, lockActive: false, support: support);
+        var (etag, _) = await Get(seeded.Id);
+        var calls = LockCalls(Fake);
+        using var client = Admin();
+
+        using var response = await Send(client, HttpMethod.Post, $"{Url}/{seeded.Id:D}/pin", etag);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("menuLockUnavailable", (await ReadJson(response)).GetProperty("code").GetString());
+        Assert.Equal(calls, LockCalls(Fake));
+    }
+
+    [Fact]
+    public async Task RenewPin_WithAnInactiveSupportedLock_Is409MenuLockUnavailable_AndWhenActiveIs200()
+    {
+        var off = await _api.SeedTerminal("Solo Erneuern Aus", lockActive: false);
+        var on = await _api.SeedTerminal("Solo Erneuern An");
+        using var client = Admin();
+
+        using var refused = await Send(client, HttpMethod.Post, $"{Url}/{off.Id:D}/pin", (await Get(off.Id)).ETag);
+        using var renewed = await Send(client, HttpMethod.Post, $"{Url}/{on.Id:D}/pin", (await Get(on.Id)).ETag);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("menuLockUnavailable", (await ReadJson(refused)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+    }
+
+    [Fact]
+    public async Task RevealPin_WorksForAnUnavailableTerminalThatKeptAPin()
+    {
+        var seeded = await _api.SeedTerminal("Solo Pin Bleibt");
+        Fake.UpdateReader(seeded.ReaderId, null, null, false);
+        await ActivateOk(seeded.Id);
+
+        Assert.Equal(HttpStatusCode.OK, await PinStatus(seeded.Id));
+    }
+
+    [Fact]
+    public async Task Reads_ExposeAllFourLockStates_AndNeverSendALockRequest()
+    {
+        var active = await _api.SeedTerminal("Zustand Aktiv");
+        var inactive = await _api.SeedTerminal("Zustand Inaktiv", lockActive: false);
+        var unavailable = await _api.SeedTerminal("Zustand Nicht verfuegbar", lockActive: false, support: "unsupported");
+        var unknown = await _api.SeedTerminal("Zustand Unbekannt", lockActive: false, support: "unknown");
+        var calls = LockCalls(Fake);
+        using var client = Admin();
+
+        using var list = await client.GetAsync($"{Url}?includeInactive=true");
+        var states = (await ReadJson(list)).EnumerateArray()
+            .ToDictionary(t => t.GetProperty("id").GetGuid(), t => State(t));
+        Fake.UpdateReader(unknown.ReaderId, null, null, true);
+        foreach (var terminal in new[] { active, inactive, unavailable, unknown })
+        {
+            using var details = await client.GetAsync($"{Url}/{terminal.Id:D}");
+            Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+        }
+
+        Assert.Equal("active", states[active.Id]);
+        Assert.Equal("inactive", states[inactive.Id]);
+        Assert.Equal("unavailable", states[unavailable.Id]);
+        Assert.Equal("unknown", states[unknown.Id]);
+        Assert.Equal(calls, LockCalls(Fake));
+        Assert.Equal("unknown", (await Row(unknown.Id))!.MenuLockSupport);
+        Assert.Equal("unsupported", (await Row(unavailable.Id))!.MenuLockSupport);
+    }
+
+    [Fact]
+    public async Task LockError_IsOnlyReportedForTheStatesUnknownAndInactive()
+    {
+        var unknown = await _api.SeedTerminal("Fehler Unbekannt", lockActive: false, support: "unknown");
+        var unavailable = await _api.SeedTerminal("Fehler Nicht verfuegbar", lockActive: false, support: "unsupported");
+        var inactive = await _api.SeedTerminal("Fehler Inaktiv", lockActive: false);
+        await PosTestData.ExecuteAsync(_factory, "UPDATE CardTerminals SET MenuLockError = 'timeout'");
+
+        Assert.Equal("timeout", LockError((await Get(unknown.Id)).Body));
+        Assert.Equal("timeout", LockError((await Get(inactive.Id)).Body));
+        Assert.Null(LockError((await Get(unavailable.Id)).Body));
     }
 
     [Fact]
@@ -363,6 +617,21 @@ public sealed class CardTerminalEndpointTests : IDisposable
         Assert.Equal("busy", statuses[busy.Id]);
         Assert.Equal("lockInactive", statuses[lockOff.Id]);
         Assert.Equal("inactive", statuses[inactive.Id]);
+    }
+
+    [Theory]
+    [InlineData("unsupported")]
+    [InlineData("unknown")]
+    public async Task Status_OfATerminalWithoutProvenLockSupport_IsOnline_AndSendsNoLockRequest(string support)
+    {
+        var seeded = await _api.SeedTerminal("Status Ohne Beweis " + support, lockActive: false, support: support);
+        var calls = LockCalls(Fake);
+        using var client = Admin();
+
+        using var response = await client.GetAsync($"{Url}/{seeded.Id:D}");
+
+        Assert.Equal("online", (await ReadJson(response)).GetProperty("status").GetString());
+        Assert.Equal(calls, LockCalls(Fake));
     }
 
     [Fact]

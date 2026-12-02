@@ -29,6 +29,9 @@ public static class CardTerminalRefusal
     /// <summary>The PIN cannot be renewed (terminal offline) or there is none yet.</summary>
     public const string PinUnavailable = "pinUnavailable";
 
+    /// <summary>The PIN cannot be renewed because the menu lock is not active (support not proven or the lock is off).</summary>
+    public const string MenuLockUnavailable = "menuLockUnavailable";
+
     /// <summary>A 409 refusal with <paramref name="code"/> and optional members.</summary>
     public static IResult Of(string code, IReadOnlyDictionary<string, object?>? members = null) => Pos.PosRefusal.Of(code, members);
 

@@ -24,6 +24,8 @@ const accounts = [
 const terminals = [
   { id: "t1", name: "Solo Theke", status: "online", isActive: true },
   { id: "t2", name: "Solo Alt", status: "lockInactive", isActive: true },
+  // An unavailable or unknown menu lock keeps the status `online` and warns nowhere.
+  { id: "t3", name: "Solo Neu", status: "online", isActive: true },
 ];
 const register = {
   id: "r1",
@@ -92,6 +94,7 @@ describe("Kartenterminal field of the register form (admin)", () => {
       t("registers.form.noCardTerminal"),
       "Solo Theke (Online)",
       "Solo Alt (Menüsperre nicht aktiv)",
+      "Solo Neu (Online)",
     ]);
   });
 

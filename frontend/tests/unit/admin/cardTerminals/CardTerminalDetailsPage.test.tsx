@@ -14,7 +14,7 @@ const base = {
   name: "Solo Theke",
   status: "online",
   isActive: true,
-  menuLock: { active: true, error: null },
+  menuLock: { active: true, state: "active", error: null },
   registers: [
     { id: "r1", name: "Kassa 1" },
     { id: "r2", name: "Kassa 2" },
@@ -30,15 +30,19 @@ const base = {
   created: { at: "2026-03-01T10:00:00", by: "Erika Muster" },
   lastChanged: { at: "2026-03-02T10:00:00", by: "Erika Muster" },
 };
-const locked = {
+/** A terminal whose lock state is `state` (R17); `inactive` is the only one that blocks payments. */
+const withLock = (state: string, error: string | null = null) => ({
   ...base,
   id: "t2",
   name: "Solo Alt",
-  status: "lockInactive",
-  menuLock: { active: false, error: "unsupportedFirmware" },
+  status: state === "inactive" ? "lockInactive" : "online",
+  menuLock: { active: false, state, error },
   registers: [],
   etag: '"2"',
-};
+});
+const locked = withLock("inactive");
+const unavailable = withLock("unavailable");
+const unknown = withLock("unknown");
 
 const history = [
   {
@@ -211,46 +215,166 @@ describe("Kartenterminal details (admin)", () => {
     expect(await screen.findByText(t("cardTerminals.registers.none"))).toBeTruthy();
   });
 
-  it("shows the lock warning and the activation button when the menu lock is not active", async () => {
-    serve(standard(locked));
+  it("shows the active lock with the PIN buttons", async () => {
+    renderAt("/admin/kartenterminals/t1");
+
+    const lock = await screen.findByRole("group", { name: "Menüsperre" });
+    expect(within(lock).getByText("Menüsperre aktiv")).toBeTruthy();
+    expect(within(lock).getByRole("button", { name: "PIN anzeigen" })).toBeTruthy();
+    expect(within(lock).getByRole("button", { name: "PIN neu erzeugen" })).toBeTruthy();
+    expect(within(lock).queryByRole("button", { name: /Menüsperre/ })).toBeNull();
+  });
+
+  it("shows an unavailable lock as information with a retry and no PIN buttons", async () => {
+    serve(standard(unavailable));
     renderAt("/admin/kartenterminals/t2");
 
     const lock = await screen.findByRole("group", { name: "Menüsperre" });
-    expect(within(lock).getByText(t("cardTerminals.lock.notActive"))).toBeTruthy();
+    expect(within(lock).getByText("Menüsperre nicht verfügbar")).toBeTruthy();
     expect(
       within(lock).getByText(
-        "Die Software des Kartenterminals ist zu alt für die Menüsperre. Bitte am Terminal aktualisieren und erneut versuchen.",
+        "Die Software des Terminals unterstützt die Menüsperre noch nicht. Kartenzahlungen sind trotzdem möglich.",
       ),
     ).toBeTruthy();
+    expect(within(lock).getByRole("button", { name: "Menüsperre erneut versuchen" })).toBeTruthy();
+    expect(within(lock).queryByRole("button", { name: "PIN neu erzeugen" })).toBeNull();
+    expect(within(lock).queryByRole("button", { name: "PIN anzeigen" })).toBeNull();
+    // Not a warning: no payment sentence, no alert styling.
+    expect(
+      within(lock).queryByText(
+        "Ohne aktive Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
+      ),
+    ).toBeNull();
+    expect(lock.querySelector("[class*='warning']")).toBeNull();
+  });
+
+  it("shows an unknown lock with its reason and the retry", async () => {
+    serve(
+      standard({
+        ...unknown,
+        menuLock: { active: false, state: "unknown", error: "readerOffline" },
+      }),
+    );
+    renderAt("/admin/kartenterminals/t2");
+
+    const lock = await screen.findByRole("group", { name: "Menüsperre" });
+    expect(within(lock).getByText("Menüsperre: Unterstützung unbekannt")).toBeTruthy();
     expect(
       within(lock).getByText(
-        "Ohne Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
+        "Ob die Software des Terminals die Menüsperre unterstützt, ist nicht bekannt. Kartenzahlungen sind trotzdem möglich.",
       ),
     ).toBeTruthy();
-    expect(within(lock).queryByRole("button", { name: t("cardTerminals.pin.show") })).toBeNull();
+    expect(within(lock).getByText("Das Terminal war nicht erreichbar.")).toBeTruthy();
+    expect(within(lock).getByRole("button", { name: "Menüsperre erneut versuchen" })).toBeTruthy();
+    expect(within(lock).queryByRole("button", { name: "PIN neu erzeugen" })).toBeNull();
+  });
+
+  it("shows an unknown lock without a reason when no attempt failed", async () => {
+    serve(standard(unknown));
+    renderAt("/admin/kartenterminals/t2");
+
+    const lock = await screen.findByRole("group", { name: "Menüsperre" });
+    expect(within(lock).getByText("Menüsperre: Unterstützung unbekannt")).toBeTruthy();
+    expect(within(lock).queryByText("Das Terminal war nicht erreichbar.")).toBeNull();
+    expect(
+      within(lock).queryByText(
+        "Ohne aktive Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
+      ),
+    ).toBeNull();
+  });
+
+  it("shows the warning, the reason, the payment sentence and the primary button for an inactive lock", async () => {
+    serve(standard(withLock("inactive", "readerOffline")));
+    renderAt("/admin/kartenterminals/t2");
+
+    const lock = await screen.findByRole("group", { name: "Menüsperre" });
+    expect(within(lock).getByText("Menüsperre nicht aktiv")).toBeTruthy();
+    expect(within(lock).getByText("Das Terminal war nicht erreichbar.")).toBeTruthy();
+    expect(
+      within(lock).getByText(
+        "Ohne aktive Menüsperre kann das Terminal nicht für Zahlungen verwendet werden.",
+      ),
+    ).toBeTruthy();
+    expect(within(lock).getByRole("button", { name: "Menüsperre aktivieren" })).toBeTruthy();
+    expect(within(lock).queryByRole("button", { name: "PIN neu erzeugen" })).toBeNull();
   });
 
   it.each([
     ["readerOffline", "Das Terminal war nicht erreichbar."],
-    ["unsupportedModel", "Dieses Gerät unterstützt keine Menüsperre."],
     ["actionFailed", "Das Terminal hat die Einstellung nicht übernommen."],
     ["timeout", "Das Terminal hat die Einstellung nicht übernommen."],
     ["serviceUnavailable", "SumUp ist gerade nicht erreichbar."],
   ])("explains the lock error %s", async (error, reason) => {
-    serve(standard({ ...locked, menuLock: { active: false, error } }));
+    serve(standard(withLock("inactive", error)));
     renderAt("/admin/kartenterminals/t2");
 
     expect(await screen.findByText(reason)).toBeTruthy();
   });
 
-  it("turns the menu lock on with a retry and shows the PIN button afterwards", async () => {
+  it("retries an unavailable lock, announces the busy text and shows the PIN buttons when it is active", async () => {
+    let current: Record<string, unknown> = unavailable;
+    let release: () => void = () => {};
+    serve(async (method, path) => {
+      if (method === "POST" && path === "/api/card-terminals/t2/menu-lock") {
+        await new Promise<void>((resolve) => (release = resolve));
+        current = {
+          ...unavailable,
+          menuLock: { active: true, state: "active", error: null },
+          etag: '"3"',
+        };
+        return json(200, current, { ETag: '"3"' });
+      }
+      return standard(current as typeof unavailable)(method, path);
+    });
+    renderAt("/admin/kartenterminals/t2");
+    await userEvent.click(
+      await screen.findByRole("button", { name: t("cardTerminals.lock.retry") }),
+    );
+
+    expect(await screen.findByRole("button", { name: "Wird versucht …" })).toBeTruthy();
+    release();
+
+    expect(await screen.findByRole("button", { name: t("cardTerminals.pin.show") })).toBeTruthy();
+    expect(screen.getByText("Menüsperre aktiv")).toBeTruthy();
+    expect(screen.getAllByText("Menüsperre von Kartenterminal Solo Alt aktiviert.")).toHaveLength(
+      1,
+    );
+    expect(header(calls("POST", "/api/card-terminals/t2/menu-lock")[0]!, "If-Match")).toBe('"2"');
+  });
+
+  it("shows the unchanged state with the same text when the retry does not change it", async () => {
+    serve((method, path) => {
+      if (method === "POST" && path === "/api/card-terminals/t2/menu-lock")
+        return json(200, unavailable, { ETag: '"2"' });
+      return standard(unavailable)(method, path);
+    });
+    renderAt("/admin/kartenterminals/t2");
+    await userEvent.click(
+      await screen.findByRole("button", { name: t("cardTerminals.lock.retry") }),
+    );
+
+    await waitFor(() => expect(calls("POST", "/api/card-terminals/t2/menu-lock")).toHaveLength(1));
+    const lock = await screen.findByRole("group", { name: "Menüsperre" });
+    await waitFor(() =>
+      expect(
+        within(lock).getByRole("button", { name: "Menüsperre erneut versuchen" }),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByText("Menüsperre nicht verfügbar")).toBeTruthy();
+    expect(screen.queryByText("Menüsperre von Kartenterminal Solo Alt aktiviert.")).toBeNull();
+    expect(document.activeElement).toBe(
+      within(lock).getByRole("button", { name: "Menüsperre erneut versuchen" }),
+    );
+  });
+
+  it("turns an inactive lock on with Menüsperre aktivieren and shows the PIN button afterwards", async () => {
     let current: Record<string, unknown> = locked;
     serve((method, path) => {
       if (method === "POST" && path === "/api/card-terminals/t2/menu-lock") {
         current = {
           ...locked,
           status: "online",
-          menuLock: { active: true, error: null },
+          menuLock: { active: true, state: "active", error: null },
           etag: '"3"',
         };
         return json(200, current, { ETag: '"3"' });
@@ -264,6 +388,36 @@ describe("Kartenterminal details (admin)", () => {
 
     expect(await screen.findByRole("button", { name: t("cardTerminals.pin.show") })).toBeTruthy();
     expect(header(calls("POST", "/api/card-terminals/t2/menu-lock")[0]!, "If-Match")).toBe('"2"');
+  });
+
+  it("shows the refusal text for a 409 menuLockUnavailable on renewing the PIN", async () => {
+    serve((method, path) => {
+      if (method === "POST" && path === "/api/card-terminals/t1/pin")
+        return json(409, { status: 409, code: "menuLockUnavailable" });
+      return standard(base)(method, path);
+    });
+    renderAt("/admin/kartenterminals/t1");
+    await userEvent.click(
+      await screen.findByRole("button", { name: t("cardTerminals.pin.renew") }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: t("cardTerminals.pin.renew.confirm") }),
+    );
+
+    expect(
+      await screen.findByText("Die Software des Terminals unterstützt die Menüsperre noch nicht."),
+    ).toBeTruthy();
+  });
+
+  it("shows the software version only as information and no firmware hint anywhere", async () => {
+    serve(standard(unavailable));
+    renderAt("/admin/kartenterminals/t2");
+
+    const device = await screen.findByRole("group", { name: "Gerät" });
+    expect(text(device)).toContain("2.5.0");
+    expect(document.body.textContent).not.toMatch(/Aktualisierung|aktualisieren|verfügbar sein/);
+    expect(document.body.textContent).not.toContain("zu alt");
   });
 
   it("removes a terminal after confirmation and names the assigned registers on refusal", async () => {

@@ -391,7 +391,8 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
         // Card payments with SumUp Solo (feature 013, data-model.md).
         modelBuilder.Entity<CardTerminal>(terminal =>
         {
-            terminal.ToTable("CardTerminals");
+            terminal.ToTable("CardTerminals", table => table.HasCheckConstraint(
+                "CK_CardTerminals_MenuLockSupport", "[MenuLockSupport] IN ('supported', 'unsupported', 'unknown')"));
             terminal.HasKey(t => t.Id);
             terminal.Property(t => t.Id).ValueGeneratedNever();
             terminal.Property(t => t.Name).HasMaxLength(CardTerminal.NameMaxLength).UseCollation(NameCollation).IsRequired();
@@ -400,6 +401,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             terminal.Property(t => t.DeviceIdentifier).HasColumnType("varchar(64)");
             terminal.Property(t => t.DeviceModel).HasColumnType("varchar(20)").IsRequired();
             terminal.Property(t => t.MenuLockError).HasColumnType("varchar(30)");
+            terminal.Property(t => t.MenuLockSupport).HasColumnType("varchar(12)").HasDefaultValue(MenuLockSupports.Unknown).IsRequired();
             terminal.Property(t => t.PinVersion).HasColumnType("varchar(64)");
             terminal.Property(t => t.IsActive).HasDefaultValue(true);
             terminal.Property(t => t.RowVersion).IsRowVersion();

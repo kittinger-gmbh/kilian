@@ -15,7 +15,8 @@ feature 010; SumUp amounts are integer cents at the client boundary only (`Minor
 | `DeviceIdentifier` | `varchar(64)` NULL | SumUp `device.identifier` (serial), shown to Admins |
 | `DeviceModel` | `varchar(20)` | `solo` or `virtual-solo` (sandbox) |
 | `MenuLockActive` | `bit` | true only after SumUp confirmed the settings PATCH with `PinVersion` |
-| `MenuLockError` | `varchar(30)` NULL | last lock failure code (`readerOffline`, `unsupportedFirmware`, `unsupportedModel`, `actionFailed`, `timeout`, `serviceUnavailable`); NULL when active |
+| `MenuLockError` | `varchar(30)` NULL | failure code of the last lock attempt that proved nothing (`readerOffline`, `actionFailed`, `timeout`, `serviceUnavailable`, `configuration`); NULL after a 2xx or an "unsupported" answer. `unsupportedFirmware`/`unsupportedModel` are not stored as errors: they set `MenuLockSupport = unsupported` |
+| `MenuLockSupport` | `varchar(12)` | `supported`, `unsupported`, `unknown` (default `unknown`): the proof of the last menu lock attempt (R17): 2xx → `supported`, 422 firmware/model → `unsupported`, any other failure leaves it unchanged. Never changed by status reads. New in migration `AddMenuLockSupport` |
 | `PinVersion` | `varchar(64)` NULL | Key Vault secret version holding the PIN the device has; NULL before the first successful lock. Never the PIN |
 | `IsActive` | `bit` | default 1 |
 | `RowVersion` | `rowversion` | ETag source |
@@ -24,7 +25,10 @@ feature 010; SumUp amounts are integer cents at the client boundary only (`Minor
   Deleting unpairs at SumUp (`DELETE reader`; 404 there counts as done) and deletes the PIN secret. `CardPayments.TerminalId` is
   `SET NULL`; payments keep `TerminalName`.
 - Deactivate: refused while a card payment on it is active (`cardPaymentRunning`).
-- A terminal is usable for payments when `IsActive && MenuLockActive`.
+- A terminal is usable for payments when `IsActive && !(MenuLockSupport = supported && !MenuLockActive)` (was `IsActive && MenuLockActive`; FR-005, FR-040).
+- Derived lock state (API `menuLock.state`, not stored): `supported` and active → `active`; `supported` and not active → `inactive`; `unsupported` → `unavailable`; `unknown` → `unknown`.
+- Transitions (only by a lock attempt at pairing or by the Admin action, R17): `unknown|unsupported|supported → supported` on 2xx; `unknown|supported → unsupported` on a 422 firmware/model answer (a lock that was active and its `PinVersion` are kept); other failures change nothing but `MenuLockError`. Status reads change nothing. Pairing sets the initial value.
+- **Migration `AddMenuLockSupport`** (additive, on top of the existing `AddCardPayments`): add the column; backfill `MenuLockSupport = 'supported'` where `MenuLockActive = 1`, `'unsupported'` where `MenuLockError IN ('unsupportedFirmware','unsupportedModel')`, else `'unknown'` (stays so until an Admin retries); set `MenuLockError = NULL` where the new support is `unsupported`. CHECK `MenuLockSupport IN ('supported','unsupported','unknown')`. Down: drop the column.
 
 ## Changed: `Registers` (feature 010)
 
@@ -152,7 +156,7 @@ Closing snapshots taken before this feature have no card fields; readers default
 ## History
 
 `HistoryEntityType.CardTerminal` (next free value; coordinate with feature 012). Events: `created` (name), `changed` (name),
-`deactivated`, `reactivated`, `menuLockActivated`, `menuLockFailed` (code), `pinViewed`, `pinRenewed`, `deleted`. Never the PIN.
+`deactivated`, `reactivated`, `menuLockActivated` and `menuLockFailed` (code; a "not supported" answer is neither, R17), `pinViewed`, `pinRenewed`, `deleted`. Never the PIN.
 Register history gains field `cardTerminal` (name, old → new).
 
 ## Validation codes (400 `ValidationProblemDetails`, field → codes)
@@ -172,7 +176,8 @@ Register history gains field `cardTerminal` (name, old → new).
 |---|---|---|
 | `noCardTerminal` | register has no usable terminal | "Dieser Kassa ist kein Kartenterminal zugeordnet." |
 | `terminalInactive` | assigned terminal deactivated | "Das Kartenterminal ist deaktiviert." |
-| `menuLockInactive` | lock not active | "Die Menüsperre des Kartenterminals ist nicht aktiv. Bitte einen Admin verständigen." |
+| `menuLockUnavailable` | renew the PIN while the menu lock is not active (activating or retrying is never refused) | "Die Software des Terminals unterstützt die Menüsperre noch nicht." |
+| `menuLockInactive` | firmware supports the lock but it is not active (never for `unsupported`/`unknown`) | "Die Menüsperre des Kartenterminals ist nicht aktiv. Bitte einen Admin verständigen." |
 | `terminalOffline` | SumUp `OFFLINE` / `READER_OFFLINE` | FR-030 "Terminal offline" |
 | `terminalBusy` | other active payment on the terminal / `READER_BUSY` | FR-030 "Terminal busy" |
 | `cardPaymentRunning` | register already has an active payment; or closing, reopening, register/terminal deactivation, terminal deletion while one runs | "Auf dieser Kassa läuft gerade eine Kartenzahlung." |

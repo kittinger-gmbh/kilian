@@ -344,6 +344,64 @@ public sealed class SumUpClientTests
         Assert.Equal("serviceUnavailable", result.Failure!.Code);
     }
 
+    // R17: the answer to the lock PATCH is the only source of the menu lock support; every outcome maps to exactly one code.
+    [Fact]
+    public async Task SetMenuLock_UnsupportedModel_IsUnsupportedModel()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.UnprocessableEntity, """{"errors":[{"code":"UNSUPPORTED_DEVICE_MODEL","message":"model"}]}""");
+
+        var result = await Client(handler).SetMenuLockAsync(ReaderId, Passcode, CancellationToken.None);
+
+        Assert.Equal("unsupportedModel", result.Failure!.Code);
+    }
+
+    [Fact]
+    public async Task SetMenuLock_ReaderOffline_IsTerminalOffline()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.UnprocessableEntity, Fixture("checkout-reader-offline.json"));
+
+        var result = await Client(handler).SetMenuLockAsync(ReaderId, Passcode, CancellationToken.None);
+
+        Assert.Equal("terminalOffline", result.Failure!.Code);
+    }
+
+    [Fact]
+    public async Task SetMenuLock_OtherUnprocessableAnswer_IsActionFailed()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.UnprocessableEntity, Fixture("settings-422-unknown.json"));
+
+        var result = await Client(handler).SetMenuLockAsync(ReaderId, Passcode, CancellationToken.None);
+
+        Assert.Equal("actionFailed", result.Failure!.Code);
+    }
+
+    [Fact]
+    public async Task SetMenuLock_NetworkError_IsServiceUnavailable()
+    {
+        var handler = new ScriptedHandler();
+        handler.Throw(new HttpRequestException("connection reset"));
+
+        var result = await Client(handler).SetMenuLockAsync(ReaderId, Passcode, CancellationToken.None);
+
+        Assert.Single(handler.Sent);
+        Assert.Equal("serviceUnavailable", result.Failure!.Code);
+    }
+
+    [Fact]
+    public async Task SetMenuLock_Success_ReadsNoFirmwareOrStatusField()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.OK, """{"firmware_version":"0.0.1","status":"OFFLINE"}""");
+
+        var result = await Client(handler).SetMenuLockAsync(ReaderId, Passcode, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(handler.Sent);
+    }
+
     [Fact]
     public async Task CreateCheckout_Timeout_IsServiceUnavailableWithoutRetry()
     {

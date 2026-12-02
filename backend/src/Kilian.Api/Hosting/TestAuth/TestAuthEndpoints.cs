@@ -192,10 +192,13 @@ public static class TestAuthExtensions
 public sealed record FakeLabelPrinterRequest(string? State);
 
 /// <summary>The body of <c>PUT /api/test/sumup/readers/{readerId}</c>; a field left out keeps what the fake has.</summary>
-public sealed record FakeSumUpReaderRequest(string? Status, string? State, string? Firmware);
+public sealed record FakeSumUpReaderRequest(string? Status, string? State, bool? MenuLockSupport, string? FailNext);
 
-/// <summary>The body of <c>PUT /api/test/sumup/pairing/{pairingCode}</c>: the firmware a reader gets when it is paired with that code.</summary>
-public sealed record FakeSumUpPairingRequest(string? Firmware);
+/// <summary>
+/// The body of <c>PUT /api/test/sumup/pairing/{pairingCode}</c>: what the reader gets that is paired with that code (<c>menuLockSupport</c>,
+/// default true; <c>failNext</c>: <c>READER_OFFLINE</c> or <c>READER_ACTION_FAILED</c> for its first menu lock request).
+/// </summary>
+public sealed record FakeSumUpPairingRequest(bool? MenuLockSupport, string? FailNext);
 
 /// <summary>The endpoints that drive <see cref="FakeSumUpClient"/> from the E2E specs. Mapped only with test auth.</summary>
 public static class TestSumUpEndpoints
@@ -210,22 +213,26 @@ public static class TestSumUpEndpoints
                     return Results.BadRequest(new { error = "Field 'status' must be ONLINE or OFFLINE." });
                 }
 
-                return sumUp.UpdateReader(readerId, request?.Status, request?.State, request?.Firmware)
+                if (!FakeSumUpClient.IsLockFailureCode(request?.FailNext))
+                {
+                    return Results.BadRequest(new { error = "Field 'failNext' must be READER_OFFLINE or READER_ACTION_FAILED." });
+                }
+
+                return sumUp.UpdateReader(readerId, request?.Status, request?.State, request?.MenuLockSupport, request?.FailNext)
                     ? Results.NoContent()
                     : Results.NotFound();
             })
             .AllowAnonymous();
 
-        // Sets the firmware a reader gets when it is paired with this code (E2E: "old" refuses the menu lock on pairing).
+        // Sets what the reader gets that is paired with this code (E2E: menuLockSupport=false refuses the menu lock on pairing).
         endpoints.MapPut("/api/test/sumup/pairing/{pairingCode}", (string pairingCode, FakeSumUpPairingRequest? request, FakeSumUpClient sumUp) =>
             {
-                var firmware = request?.Firmware;
-                if (string.IsNullOrWhiteSpace(firmware))
+                if (!FakeSumUpClient.IsLockFailureCode(request?.FailNext))
                 {
-                    return Results.BadRequest(new { error = "Field 'firmware' is required." });
+                    return Results.BadRequest(new { error = "Field 'failNext' must be READER_OFFLINE or READER_ACTION_FAILED." });
                 }
 
-                sumUp.SetPairingFirmware(pairingCode, firmware);
+                sumUp.SetPairingOptions(pairingCode, request?.MenuLockSupport, request?.FailNext);
                 return Results.NoContent();
             })
             .AllowAnonymous();
