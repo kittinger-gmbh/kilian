@@ -188,15 +188,49 @@ public sealed class CardPaymentStartTests : IDisposable
     }
 
     [Fact]
-    public async Task TerminalWithoutMenuLock_IsRefused_WithMenuLockInactive()
+    public async Task SupportedTerminalWithTheLockOff_IsRefused_WithMenuLockInactive()
     {
         var setup = await _api.SeedAsync();
         await PosTestData.ExecuteAsync(_factory, "UPDATE CardTerminals SET MenuLockActive = 0 WHERE Id = @id", ("@id", setup.TerminalId));
+        var calls = _api.CallCount(setup.ReaderId, SumUpOperation.SetMenuLock);
 
         using var response = await _api.StartAsync(setup.RegisterId, CardPaymentApi.StartBody(Guid.CreateVersion7(), setup.ArticleId, 5.00m));
 
         await AssertRefusedAsync(response, "menuLockInactive");
         Assert.Equal(0, await _api.PaymentRows(setup.RegisterId));
+        Assert.Equal(calls, _api.CallCount(setup.ReaderId, SumUpOperation.SetMenuLock));
+        var status = await _api.GetTerminalAsync(setup.RegisterId);
+        Assert.Equal("lockInactive", status.GetProperty("terminal").GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("unsupported")]
+    [InlineData("unknown")]
+    public async Task TerminalWithoutProvenLockSupport_IsOnline_AndTheCardPaymentStarts(string support)
+    {
+        var setup = await _api.SeedAsync();
+        await PosTestData.ExecuteAsync(
+            _factory,
+            "UPDATE CardTerminals SET MenuLockActive = 0, PinVersion = NULL, MenuLockSupport = @s WHERE Id = @id",
+            ("@id", setup.TerminalId), ("@s", support));
+        var status = await _api.GetTerminalAsync(setup.RegisterId);
+        Assert.Equal("online", status.GetProperty("terminal").GetProperty("status").GetString());
+
+        using var response = await _api.StartAsync(setup.RegisterId, CardPaymentApi.StartBody(Guid.CreateVersion7(), setup.ArticleId, 5.00m));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(0, _api.CallCount(setup.ReaderId, SumUpOperation.SetMenuLock));
+    }
+
+    [Fact]
+    public async Task SupportedTerminalWithTheLockOn_Starts_WithoutALockRequest()
+    {
+        var setup = await _api.SeedAsync();
+
+        using var response = await _api.StartAsync(setup.RegisterId, CardPaymentApi.StartBody(Guid.CreateVersion7(), setup.ArticleId, 5.00m));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(0, _api.CallCount(setup.ReaderId, SumUpOperation.SetMenuLock));
     }
 
     [Fact]

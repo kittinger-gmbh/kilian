@@ -83,6 +83,17 @@ public sealed class SumUpErrorTests
         Assert.Equal(expected, SumUpError.Map(SumUpOperation.SetMenuLock, 422, body).Code);
     }
 
+    [Theory]
+    [InlineData(500)]
+    [InlineData(502)]
+    [InlineData(503)]
+    public void MenuLockServerError_IsServiceUnavailable(int status) =>
+        Assert.Equal("serviceUnavailable", SumUpError.Map(SumUpOperation.SetMenuLock, status, "").Code);
+
+    [Fact]
+    public void MenuLockReaderOffline422_IsTerminalOffline() =>
+        Assert.Equal("terminalOffline", SumUpError.Map(SumUpOperation.SetMenuLock, 422, """{"errors":[{"code":"READER_OFFLINE"}]}""").Code);
+
     [Fact]
     public void ReaderActionTimeout_IsTimeout() =>
         Assert.Equal("timeout", SumUpError.Map(SumUpOperation.SetMenuLock, 504, """{"errors":[{"code":"READER_ACTION_TIMEOUT"}]}""").Code);

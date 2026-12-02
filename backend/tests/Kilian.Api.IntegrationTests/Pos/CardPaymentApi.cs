@@ -165,6 +165,15 @@ internal sealed class CardPaymentApi
         return (await ReadAsync(response), response.Headers.ETag?.ToString());
     }
 
+    /// <summary><c>GET /api/pos/registers/{id}/card-terminal</c>: the register's terminal with its effective status (expects 200).</summary>
+    public async Task<JsonElement> GetTerminalAsync(Guid registerId, Caller caller = Caller.User)
+    {
+        using var client = _factory.CreateClientAs(caller);
+        using var response = await client.GetAsync($"/api/pos/registers/{registerId}/card-terminal");
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        return await ReadAsync(response);
+    }
+
     public static string Code(JsonElement problem) => problem.GetProperty("code").GetString()!;
 
     /// <summary>The calls of the fake to one reader, of one kind.</summary>

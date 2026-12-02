@@ -23,6 +23,26 @@ export function markCardPaymentSeen(paymentId: string): void {
   }
 }
 
+/** The key under which a payment is remembered as followed in this browser tab (it was active here). */
+const followedKey = (paymentId: string) => `kilian.pos.cardFollowed.${paymentId}`;
+
+/** This tab started or followed the payment while it was active; only then is its end shown on resume. */
+export function wasCardPaymentFollowed(paymentId: string): boolean {
+  try {
+    return sessionStorage.getItem(followedKey(paymentId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function markCardPaymentFollowed(paymentId: string): void {
+  try {
+    sessionStorage.setItem(followedKey(paymentId), "1");
+  } catch {
+    // Without storage an ended payment is not shown after a reload.
+  }
+}
+
 /** The terminal can take a payment: `online`, or `busy` (a busy shared terminal stays choosable, the start may be refused). */
 export function isCardUsable(status: CardTerminalStatus): boolean {
   return status === "online" || status === "busy";
@@ -64,6 +84,8 @@ export function cardRefusalText(code: string | undefined): string | null {
       return t("pos.card.reason.inactive");
     case "menuLockInactive":
       return t("pos.card.reason.lockInactive");
+    case "menuLockUnavailable":
+      return t("pos.card.refusal.menuLockUnavailable");
     case "abortNotPossible":
       return t("pos.card.refusal.abortNotPossible");
     default:

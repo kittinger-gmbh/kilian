@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, useBlocker, useParams } from "react-router";
+import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CashRegisterIcon, SearchIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
@@ -26,7 +27,12 @@ import {
   stepCount,
   type BasketArticle,
 } from "./basketReducer";
-import { cardSoldMessage, markCardPaymentSeen, wasCardPaymentSeen } from "./cardMessages";
+import {
+  cardSoldMessage,
+  markCardPaymentSeen,
+  wasCardPaymentFollowed,
+  wasCardPaymentSeen,
+} from "./cardMessages";
 import { writeLastRegister } from "./lastRegister";
 import { newId } from "./newId";
 import { PaymentStep } from "./PaymentStep";
@@ -138,6 +144,9 @@ function SaleScreen({ registerId }: { registerId: string }) {
       if (!payment.active && wasCardPaymentSeen(payment.id)) return;
       if (!payment.active) markCardPaymentSeen(payment.id);
       if (payment.status === "succeeded") {
+        // The server keeps a settled payment for 10 minutes. Announce it only in the tab that followed it (a reload during
+        // the payment); on another device or in a new tab it is no news and would read like a sale just made here.
+        if (!wasCardPaymentFollowed(payment.id)) return;
         setNotice({ tone: "success", text: cardSoldMessage(payment) });
         return;
       }
@@ -425,6 +434,15 @@ function SaleScreen({ registerId }: { registerId: string }) {
                       }
                     }}
                   />
+                  <CameraScanButton
+                    mode="continuous"
+                    onCode={(digits) => {
+                      setChangeCents(null);
+                      setNotice(null);
+                      return scan.scan(digits);
+                    }}
+                    onClose={focusScan}
+                  />
                   {coarse && (
                     <button
                       type="button"
@@ -549,7 +567,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 type="button"
                 tabIndex={0}
                 className={styles.secondary}
-                disabled={!register.isActive}
+                disabled={!register.isActive || guarded}
                 onClick={() => setCashKind("deposit")}
               >
                 {t("pos.action.deposit")}
@@ -558,7 +576,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 type="button"
                 tabIndex={0}
                 className={styles.secondary}
-                disabled={!register.isActive}
+                disabled={!register.isActive || guarded}
                 onClick={() => setCashKind("withdrawal")}
               >
                 {t("pos.action.withdrawal")}

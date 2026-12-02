@@ -1,5 +1,18 @@
 namespace Kilian.Api.CardTerminals;
 
+/// <summary>The stored values of <see cref="CardTerminal.MenuLockSupport"/> (research R17).</summary>
+public static class MenuLockSupports
+{
+    /// <summary>SumUp accepted a lock request once.</summary>
+    public const string Supported = "supported";
+
+    /// <summary>SumUp answered a lock request with "firmware or device model not supported".</summary>
+    public const string Unsupported = "unsupported";
+
+    /// <summary>No lock request has proven either (never tried, or every attempt failed for another reason).</summary>
+    public const string Unknown = "unknown";
+}
+
 /// <summary>
 /// A card terminal (Kartenterminal): a paired SumUp Solo. Table <c>CardTerminals</c>. The PIN is never stored here, only the Key Vault version
 /// that holds it.
@@ -25,8 +38,17 @@ public sealed class CardTerminal
     /// <summary>True only after SumUp confirmed the settings change for <see cref="PinVersion"/>.</summary>
     public bool MenuLockActive { get; set; }
 
-    /// <summary>The last lock failure code; <c>null</c> while active.</summary>
+    /// <summary>
+    /// The last lock failure code of an attempt that proved nothing (<c>readerOffline</c>, <c>actionFailed</c>, <c>timeout</c>,
+    /// <c>serviceUnavailable</c>, <c>configuration</c>); <c>null</c> after a 2xx or an "unsupported" answer.
+    /// </summary>
     public string? MenuLockError { get; set; }
+
+    /// <summary>
+    /// What the last lock attempt that proved something says (<see cref="MenuLockSupports"/>, research R17). Only a lock request from pairing
+    /// or from an Admin action changes it, never a status read.
+    /// </summary>
+    public string MenuLockSupport { get; set; } = MenuLockSupports.Unknown;
 
     /// <summary>The Key Vault secret version holding the PIN the device has. Never the PIN.</summary>
     public string? PinVersion { get; set; }

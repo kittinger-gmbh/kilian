@@ -42,7 +42,7 @@ public static class CardTerminalEndpoints
         // The body is read by hand (see the printer endpoints): a typed body parameter would change route matching.
         group.MapPost("/", AddTerminal)
             .WithName("addCardTerminal")
-            .WithSummary("Pair a SumUp Solo with its pairing code, generate a PIN and turn on the menu lock")
+            .WithSummary("Pair a SumUp Solo with its pairing code and try the menu lock once")
             .Produces<CardTerminalDetailsResponse>(StatusCodes.Status201Created)
             .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -103,7 +103,7 @@ public static class CardTerminalEndpoints
 
         group.MapPost("/{id:guid}/menu-lock", RetryMenuLock)
             .WithName("activateMenuLock")
-            .WithSummary("Retry turning on the menu lock (\"Menüsperre aktivieren\")")
+            .WithSummary("Try turning on the menu lock (\"Menüsperre erneut versuchen\" / \"Menüsperre aktivieren\")")
             .Produces<CardTerminalDetailsResponse>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -480,12 +480,10 @@ public static class CardTerminalEndpoints
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        if (!terminal!.MenuLockActive)
-        {
-            // The stored PIN is set again when there is one (the device may still have it); otherwise a new one is generated.
-            var stored = terminal.PinVersion is { } version ? await pins.ReadAsync(id, version, cancellationToken) : null;
-            await RunLockAsync(db, locks, statuses, time, actor, terminal, logger, cancellationToken, stored);
-        }
+        // One lock request (research R17). The stored PIN is set again when there is one (the device may still have it); otherwise a new one
+        // is generated.
+        var stored = terminal!.PinVersion is { } version ? await pins.ReadAsync(id, version, cancellationToken) : null;
+        await RunLockAsync(db, locks, statuses, time, actor, terminal, logger, cancellationToken, stored);
 
         return await OkDetailsAsync(context, id, db, statuses, cancellationToken);
     }
@@ -530,7 +528,12 @@ public static class CardTerminalEndpoints
             return refusal;
         }
 
-        if (terminal!.PinVersion is not { } previousVersion)
+        if (terminal!.MenuLockSupport != MenuLockSupports.Supported || !terminal.MenuLockActive)
+        {
+            return CardTerminalRefusal.Of(CardTerminalRefusal.MenuLockUnavailable);
+        }
+
+        if (terminal.PinVersion is not { } previousVersion)
         {
             return CardTerminalRefusal.Of(CardTerminalRefusal.PinUnavailable);
         }
@@ -538,17 +541,15 @@ public static class CardTerminalEndpoints
         var previous = await pins.ReadAsync(id, previousVersion, cancellationToken);
         var pin = MenuLockService.NewPin(previous);
         var attempt = await locks.SetLockAsync(terminal, pin, cancellationToken);
-        if (attempt.Error is not null)
+        if (attempt.Outcome != MenuLockOutcome.Supported)
         {
-            // The old PIN stays valid at the device and in KILIAN (research R3).
-            logger.LogInformation("CardTerminalLock {TerminalId} {Outcome} {Code}", id, "renewFailed", attempt.Error);
+            // The old PIN stays valid at the device and in KILIAN (research R3); nothing is stored, also not an "unsupported" answer.
+            logger.LogInformation("CardTerminalLock {TerminalId} {Outcome} {Code}", id, "renewFailed", attempt.Error ?? "unsupported");
             return CardTerminalRefusal.Of(CardTerminalRefusal.PinUnavailable);
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        terminal.PinVersion = attempt.PinVersion;
-        terminal.MenuLockActive = true;
-        terminal.MenuLockError = null;
+        MenuLockService.Apply(terminal, attempt);
         db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.PinRenewed, CardTerminalHistory.None));
         try
         {
@@ -571,9 +572,10 @@ public static class CardTerminalEndpoints
         await HistoryEndpoints.GetHistory(HistoryEntityType.CardTerminal, id, db, cancellationToken);
 
     /// <summary>
-    /// Runs the PIN sequence (research R3) for <paramref name="terminal"/> and stores the outcome: on success the new version and an active
-    /// lock; on failure the terminal stays, the previous PIN version stays and the error is kept. <paramref name="pin"/> is the PIN to set when
-    /// given, otherwise a new one is generated. Saves the terminal and its history entry; never a PIN.
+    /// Runs one lock request with the PIN sequence (research R3) for <paramref name="terminal"/>, applies the table of research R17
+    /// (<see cref="MenuLockService.Apply"/>) and saves the terminal with its history entry: <c>menuLockActivated</c> on success,
+    /// <c>menuLockFailed</c> only when the answer proved nothing, none for "not supported". <paramref name="pin"/> is the PIN to set when
+    /// given, otherwise a new one is generated. Never a PIN in an entry or a log line.
     /// </summary>
     private static async Task RunLockAsync(
         KilianDbContext db,
@@ -588,19 +590,28 @@ public static class CardTerminalEndpoints
     {
         var attempt = await locks.SetLockAsync(terminal, pin ?? MenuLockService.NewPin(null), cancellationToken);
         var previousError = terminal.MenuLockError;
-        terminal.PinVersion = attempt.PinVersion ?? terminal.PinVersion;
-        terminal.MenuLockActive = attempt.Error is null;
-        terminal.MenuLockError = attempt.Error;
-        var entry = attempt.Error is null
-            ? NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockActivated, CardTerminalHistory.LockError(previousError, null))
-            : NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockFailed, CardTerminalHistory.LockError(previousError, attempt.Error));
-        db.HistoryEntries.Add(entry);
+        MenuLockService.Apply(terminal, attempt);
+        switch (attempt.Outcome)
+        {
+            case MenuLockOutcome.Supported:
+                db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockActivated, CardTerminalHistory.LockError(previousError, null)));
+                break;
+            case MenuLockOutcome.Unproven:
+                db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockFailed, CardTerminalHistory.LockError(previousError, attempt.Error)));
+                break;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         statuses.Forget(terminal.Id);
         logger.LogInformation(
             "CardTerminalLock {TerminalId} {Outcome} {Code}",
             terminal.Id,
-            attempt.Error is null ? "activated" : "failed",
+            attempt.Outcome switch
+            {
+                MenuLockOutcome.Supported => "activated",
+                MenuLockOutcome.Unsupported => "unsupported",
+                _ => "failed",
+            },
             attempt.Error ?? "none");
     }
 

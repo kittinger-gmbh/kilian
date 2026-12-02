@@ -15,7 +15,7 @@ const theke = {
   name: "Solo Theke",
   status: "online",
   isActive: true,
-  menuLock: { active: true, error: null },
+  menuLock: { active: true, state: "active", error: null },
   registers: [],
   etag: '"1"',
 };
@@ -81,7 +81,11 @@ describe("Kartenterminal hinzufügen (admin)", () => {
     serve((method, path) => {
       if (method === "GET" && path === "/api/card-terminals") return json(200, [theke]);
       if (method === "POST" && path === "/api/card-terminals")
-        return json(201, { ...theke, menuLock: { active: true, error: null } }, { ETag: '"1"' });
+        return json(
+          201,
+          { ...theke, menuLock: { active: true, state: "active", error: null } },
+          { ETag: '"1"' },
+        );
       if (method === "GET" && path === "/api/card-terminals/t1")
         return json(200, { ...theke, deviceModel: "SumUp Solo" }, { ETag: '"1"' });
       if (method === "GET" && path === "/api/card-terminals/t1/history") return json(200, []);
@@ -100,6 +104,44 @@ describe("Kartenterminal hinzufügen (admin)", () => {
     expect(body).toEqual({ name: "Solo Theke", pairingCode: "TEST0001" });
     expect(await screen.findByText(t("cardTerminals.paired", { name: "Solo Theke" }))).toBeTruthy();
   });
+
+  it.each([
+    ["active", "active", null, false],
+    ["unavailable", "unavailable", null, false],
+    ["unknown", "unknown", "readerOffline", true],
+  ])(
+    "pairing with a %s lock %s the note about the lock check",
+    async (state, _label, error, hasNote) => {
+      serve((method, path) => {
+        if (method === "GET" && path === "/api/card-terminals") return json(200, [theke]);
+        if (method === "POST" && path === "/api/card-terminals")
+          return json(
+            201,
+            { ...theke, menuLock: { active: state === "active", state, error } },
+            { ETag: '"1"' },
+          );
+        if (method === "GET" && path === "/api/card-terminals/t1")
+          return json(200, { ...theke, deviceModel: "SumUp Solo" }, { ETag: '"1"' });
+        if (method === "GET" && path === "/api/card-terminals/t1/history") return json(200, []);
+        return new Response(null, { status: 404 });
+      });
+      renderAt("/admin/kartenterminals");
+      const dialog = await openDialog();
+      await fill("Solo Theke", "TEST0001");
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: t("cardTerminals.add.submit") }),
+      );
+
+      const bar = (
+        await screen.findByText(new RegExp(t("cardTerminals.paired", { name: "Solo Theke" })))
+      ).closest("[data-tone]") as HTMLElement;
+      expect(bar.textContent).toContain("Kartenterminal Solo Theke gekoppelt.");
+      expect(
+        bar.textContent?.includes("Menüsperre konnte nicht geprüft werden, siehe Details."),
+      ).toBe(hasNote);
+      expect(bar.getAttribute("data-tone")).toBe("success");
+    },
+  );
 
   it("shows the expired code error at the code field", async () => {
     serve((method, path) => {

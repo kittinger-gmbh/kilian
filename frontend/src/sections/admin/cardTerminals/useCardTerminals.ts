@@ -26,7 +26,7 @@ export interface CardTerminalWithEtag {
 
 /**
  * Outcome of a write. `refused` carries the refusal `code` of a 409 (`pairingCodeInvalid`, `terminalOffline`,
- * `serviceUnavailable`, `configuration`, `terminalAssigned` with `registers`, `cardPaymentRunning`, `pinUnavailable`),
+ * `serviceUnavailable`, `configuration`, `terminalAssigned` with `registers`, `cardPaymentRunning`, `pinUnavailable`, `menuLockUnavailable`),
  * `invalid` the field codes of a 400 (`name`: `duplicate`, `required`, …), `conflict` is 412, `gone` is 404.
  */
 export type CardTerminalWriteResult =
@@ -213,7 +213,10 @@ export function useCardTerminalsAdmin() {
     [api, write],
   );
 
-  /** "Menüsperre aktivieren": the answer is 200 also when the lock failed (see `details.menuLock`). */
+  /**
+   * "Menüsperre erneut versuchen" and "Menüsperre aktivieren" (R17): the answer is 200 whatever SumUp said. The lock is on
+   * when `details.menuLock.state === "active"`; otherwise the unchanged details show why (`unavailable`, `unknown` + error).
+   */
   const retryMenuLock = useCallback(
     (id: string, etag: string): Promise<CardTerminalWriteResult> =>
       write(() =>

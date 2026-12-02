@@ -52,6 +52,17 @@ Other rules:
 - If the Podman machine is not running, `podman machine start` is acceptable; anything beyond that, ask first.
 - Do not commit build output or caches that a container run created (`bin/`, `obj/`, `dist/`, `node_modules/`); check `git status` afterwards.
 
+### Clean up after every build or test run
+
+The Podman VM has a 30 GB disk, so leftovers pile up quickly. Clean up automatically, without being asked, as part of finishing any task that used Podman:
+
+- Remove every container, network and volume you created for the task and no longer need (`kilian-sql`, `kilian-net`, e2e containers, ad-hoc volumes). Keep only the named caches `kilian-nuget` and `kilian-node-modules`, unless they are the problem.
+- Remove the images you built for the task (`kilian:ci`, `kilian:local`) once the e2e run is done, and prune dangling layers and build cache: `podman image prune -f` and `podman builder prune -f`.
+- Remove build output the containers wrote into the checkout (`bin/`, `obj/`, `dist/`, `playwright-report/`, `test-results/`) when they are untracked or git-ignored, then check `git status`.
+- Delete scratch files and logs you created in the scratchpad or checkout once their results are reported.
+- Finish with `podman system df` and report the remaining usage if it exceeds 15 GB. If the disk is nearly full, run `podman system prune -f` (never `--volumes` or `-a` without asking).
+- Clean up on failure paths too: do not leave a failed run's containers or volumes behind.
+
 ## Model choice for tasks
 
 When `/speckit-tasks` assigns models, or when implementation tasks are delegated to subagents:
@@ -65,6 +76,10 @@ When `/speckit-tasks` assigns models, or when implementation tasks are delegated
 ## Before submitting a PR
 
 All tests must pass locally first, including the Playwright e2e tests: frontend unit tests, lint, typecheck, backend tests and the e2e suite against the locally built image (`podman build -t kilian:ci .`, then the container setup from the CI `image-e2e` job). Run them in Podman as described above. Do not open or update a PR on the hope that CI will sort it out; if a suite cannot run locally, say so explicitly in the PR description.
+
+## Commit messages and PR titles
+
+Follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `feat(pos): camera barcode scan button`. Use `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci` or `perf`; keep the summary lowercase, imperative and without a trailing full stop. This applies to every commit message and to the PR title, which becomes the squash-commit subject.
 
 ## Design
 

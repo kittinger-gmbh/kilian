@@ -7745,7 +7745,7 @@
         "tags": [
           "CardTerminalEndpoints"
         ],
-        "summary": "Pair a SumUp Solo with its pairing code, generate a PIN and turn on the menu lock",
+        "summary": "Pair a SumUp Solo with its pairing code and try the menu lock once",
         "operationId": "addCardTerminal",
         "requestBody": {
           "content": {
@@ -8210,7 +8210,7 @@
         "tags": [
           "CardTerminalEndpoints"
         ],
-        "summary": "Retry turning on the menu lock (\"Menüsperre aktivieren\")",
+        "summary": "Try turning on the menu lock (\"Menüsperre erneut versuchen\" / \"Menüsperre aktivieren\")",
         "operationId": "activateMenuLock",
         "parameters": [
           {
@@ -13702,12 +13702,16 @@
       },
       "MenuLock": {
         "required": [
-          "active"
+          "active",
+          "state"
         ],
         "type": "object",
         "properties": {
           "active": {
             "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MenuLockState"
           },
           "error": {
             "type": [
@@ -13716,6 +13720,15 @@
             ]
           }
         }
+      },
+      "MenuLockState": {
+        "enum": [
+          "active",
+          "inactive",
+          "unavailable",
+          "unknown"
+        ],
+        "type": "string"
       },
       "Money": {
         "type": "number"
@@ -14110,6 +14123,7 @@
               "noCardTerminal",
               "terminalInactive",
               "menuLockInactive",
+              "menuLockUnavailable",
               "terminalOffline",
               "terminalBusy",
               "cardPaymentRunning",

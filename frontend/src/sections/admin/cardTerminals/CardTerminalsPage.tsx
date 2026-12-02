@@ -111,7 +111,12 @@ export default function CardTerminalsPage() {
             state: {
               statusMessage: {
                 tone: "success",
-                text: t("cardTerminals.paired", { name: result.details.name }),
+                // A lock attempt that proved nothing is no error: a short note points to the details page.
+                text:
+                  t("cardTerminals.paired", { name: result.details.name }) +
+                  (result.details.menuLock.state === "unknown"
+                    ? ` ${t("cardTerminals.lock.pairedNote")}`
+                    : ""),
               },
             },
           });

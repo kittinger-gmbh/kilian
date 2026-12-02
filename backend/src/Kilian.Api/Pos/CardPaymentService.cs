@@ -127,7 +127,7 @@ internal sealed class CardPaymentService(
             return new CardStartOutcome(PosRefusal.Of(PosRefusal.TerminalInactive), null, false);
         }
 
-        if (!terminal.MenuLockActive)
+        if (CardTerminals.CardTerminalStatusService.BlocksPayments(terminal))
         {
             return new CardStartOutcome(PosRefusal.Of(PosRefusal.MenuLockInactive), null, false);
         }

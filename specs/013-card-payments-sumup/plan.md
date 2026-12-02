@@ -1,14 +1,13 @@
 # Implementation Plan: Card Payments with SumUp Solo (Kartenzahlung)
 
-**Branch**: `claude/card-payments-sumup-5acc85` | **Date**: 2026-11-28 | **Spec**: [spec.md](./spec.md)
+**Branch**: `claude/card-payments-sumup-5acc85` | **Date**: 2026-11-28 (amended 2026-12-01: menu lock only with firmware support, FR-040) | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `specs/013-card-payments-sumup/spec.md`
 
 ## Summary
 
 Registers (feature 010) can take card payments on SumUp Solo terminals connected over WiFi. Admins pair terminals in
-"Admin → Kartenterminals" with the pairing code from the device; KILIAN turns on the terminal's menu lock with a random 4-digit
-PIN that only Admins can read. A register has at most one terminal; a terminal can serve several registers. At the payment screen
+"Admin → Kartenterminals" with the pairing code from the device; KILIAN tries once to turn on the terminal's menu lock with a random 4-digit PIN that only Admins can read (no released firmware has it yet: SumUp answers "not supported", and such terminals work without a lock; an Admin can retry later, R17). A register has at most one terminal; a terminal can serve several registers. At the payment screen
 "Karte" sends the open amount (after an optional cash part) to the terminal, follows it, finalizes the sale on success, resets on
 failure, can abort, and times out after 60 s. Cancelling a card sale refunds the card through SumUp. Card amounts never touch the
 cash balance; overview and day closing show them separately.
@@ -20,6 +19,10 @@ Technical approach (research):
 - **PIN in Key Vault** (R3): one secret per terminal, DB stores only the active version id; PIN written before the device lock.
 - **Polling, no webhook** (R4): the payment screen polls KILIAN every 1 s; KILIAN asks SumUp at most every 2 s per payment; a
   hosted sweeper settles payments whose screen is gone. Status/progress from the reader status endpoint, cached 10 s (R8).
+- **Menu lock only with firmware support** (R17, FR-040): new `MenuLockSupport` (`supported`/`unsupported`/`unknown`) per terminal, the
+  result of the last menu lock PATCH only (2xx supported, 422 firmware/model unsupported, other failure: unchanged, error stored). No
+  status-read check, no firmware comparison, no automatic lock. Unsupported/unknown never block payments; only "proven supported but
+  lock not active" does. Admin action "Menüsperre erneut versuchen" on `unsupported`/`unknown`.
 - **Pending sale on the server** (R5): `CardPayments` row holds the sale request while the payment runs; all 010 refusals are
   checked before sending, the sale is recorded unconditionally on success with the existing recorder and the same client id.
 - **Journal** (R6): `RegisterTransactions.Amount` stays the cash effect; new `CardAmount` + `CardPaymentId`; `PaymentMethod`
@@ -36,7 +39,7 @@ Technical approach (research):
 (PIN store, R3; the API keys come in as Container Apps secret references and need no package). SumUp via plain `HttpClient` (no SDK).
 Frontend: no new package.
 
-**Storage**: Azure SQL: new tables `CardTerminals`, `CardPayments`, `CardRefunds`; `Registers.CardTerminalId`;
+**Storage**: Azure SQL: new tables `CardTerminals` (incl. `MenuLockSupport`: migration `AddMenuLockSupport` on top of `AddCardPayments`, which is already implemented), `CardPayments`, `CardRefunds`; `Registers.CardTerminalId`;
 `RegisterTransactions.CardAmount`, `.CardPaymentId`, `.CardRefundId`; history type `CardTerminal`. Azure Key Vault: SumUp secrets and
 one PIN secret per terminal.
 
@@ -44,8 +47,7 @@ one PIN secret per terminal.
 client contract tests with recorded JSON, Vitest + Testing Library + axe, Playwright E2E against the built image with the fake
 SumUp; manual sandbox run with SumUp's Virtual Solo and one real Solo.
 
-**Target Platform**: Azure Container Apps (Linux, 0–2 replicas), browsers from 360 px incl. touch; SumUp Solo (firmware ≥ 3.3.44.0
-for menu lock) on WiFi.
+**Target Platform**: Azure Container Apps (Linux, 0–2 replicas), browsers from 360 px incl. touch; SumUp Solo on WiFi (menu lock only where SumUp accepts the lock request, R17).
 
 **Project Type**: web application (backend + frontend).
 
@@ -65,7 +67,7 @@ overview/closing/transaction details extended, register edit extended.
 
 | Principle | Evidence | Status |
 |---|---|---|
-| **I. Test-First** | <ul><li>Each story starts with failing tests: unit (PIN generator and deny list, status and error mapping, state machine transitions, minor-unit conversion, `DayFigures` with card parts), SumUp client contract tests, integration (every endpoint with auth matrix, `KeyVaultPinStore` against the Key Vault emulator container (external Azure service integration), ETags, start/settle/fail/abort/timeout/unclear with fake clock, idempotent settle, refund resume after crash, closing refused while running), component + axe tests, E2E per story at 360/1024/1280 px.</li><li>Race tests: two registers start on one terminal (one 201, one 409 `terminalBusy`); abort vs success (success wins); poll vs sweeper on settle (one sale); closing vs start; double cancel of a card sale (one refund).</li></ul> | ✅ |
+| **I. Test-First** | <ul><li>Each story starts with failing tests: unit (menu lock attempt outcome mapping (2xx / 422 firmware / other) and lock state derivation, PIN generator and deny list, status and error mapping, state machine transitions, minor-unit conversion, `DayFigures` with card parts), SumUp client contract tests, integration (every endpoint with auth matrix, `KeyVaultPinStore` against the Key Vault emulator container (external Azure service integration), ETags, start/settle/fail/abort/timeout/unclear with fake clock, idempotent settle, refund resume after crash, closing refused while running), component + axe tests, E2E per story at 360/1024/1280 px.</li><li>Menu lock firmware (R17), with the fake's controllable support flag: pair on `unsupported` (201, `unavailable`, no PIN kept, payments work); pair with a non-proving failure (`unknown` + error, payments work); pair on `supported` (lock + PIN); "Menüsperre erneut versuchen" from `unsupported`/`unknown` (2xx → active + PIN; unsupported again → no error; other failure → error, support unchanged); no status read ever calls `SetMenuLock` or changes support; `inactive` (proven support, lock not active, e.g. backfilled) refuses `menuLockInactive`; "PIN neu erzeugen" refused unless active; frontend states + axe; E2E.</li><li>Race tests: two registers start on one terminal (one 201, one 409 `terminalBusy`); abort vs success (success wins); poll vs sweeper on settle (one sale); closing vs start; double cancel of a card sale (one refund).</li></ul> | ✅ |
 | **II. Simplicity & YAGNI** | <ul><li>No new project; no SumUp SDK; polling instead of webhook and push (R4); two columns instead of a payment-parts table (R6); one card part per sale (Q1); full refunds only.</li><li>One new package (`Azure.Security.KeyVault.Secrets`) and one new Azure service (Key Vault) — required by Constitution IV for the first real secrets; see Complexity Tracking.</li></ul> | ✅ (justified) |
 | **III. Observability** | <ul><li>Structured logs per R14 with correlation id; SumUp calls traced as dependencies; `CardPayments` and `CardRefunds` rows are the audit trail of every attempt (FR-031).</li><li>New alert: SumUp `401/403`, or > 3 unclear payments in 15 min.</li></ul> | ✅ |
 | **IV. Security & Privacy** | <ul><li>Deny by default: `cardTerminals.view` (User, Admin), `cardTerminals.manage`, `cardTerminals.pin.view` (Admin); card payments under `pos.sell`. PIN endpoint Admin-only, tested with User token (403) and response scans for the PIN in every endpoint (SC-008).</li><li>Secrets: SumUp API key and affiliate key in Key Vault via managed identity; PIN in Key Vault; nothing in SQL, repo, logs or bundle.</li><li>No inbound endpoint for SumUp (no webhook) → no new anonymous surface.</li><li>Inputs validated server-side: pairing code (8–9 alphanumerics), names, amounts (cash part 0 ≤ x < total, two decimals), SumUp responses parsed defensively.</li><li>No card data stored; only SumUp references, amount, time (spec Personal data).</li></ul> | ✅ |
@@ -116,6 +118,7 @@ backend/src/Kilian.Api/
 ├── CardTerminals/                   # new: master data (Admin)
 │   ├── CardTerminal.cs, CardTerminalInput.cs, CardTerminalResponse.cs, CardTerminalHistory.cs
 │   ├── CardTerminalEndpoints.cs     # /api/card-terminals CRUD, active, menu-lock, pin (GET reveal, POST renew)
+│   ├── MenuLockSupport.cs           # enum + attempt outcome mapping in `MenuLockService` (R17)
 │   ├── CardTerminalStatusService.cs # effective status, 10 s cache (R8)
 │   ├── MenuPin.cs                   # generator + deny list (R3)
 │   └── IPinStore.cs, KeyVaultPinStore.cs, InMemoryPinStore.cs

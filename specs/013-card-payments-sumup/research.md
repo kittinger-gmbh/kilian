@@ -45,6 +45,11 @@ for the key (rejected: FR-038, keys never shown in the UI).
 `card-terminal-pin-<terminalId>`; the database keeps only the Key Vault **version id** that is active on the device
 (`CardTerminals.PinVersion`). Sequence for pairing, "Menüsperre aktivieren" and "PIN neu erzeugen":
 
+**Amended 2026-12-01 (FR-040)**: the sequence runs at pairing (always, once) and on "Menüsperre erneut versuchen"/"Menüsperre aktivieren"
+(Admin). SumUp's answer to the PATCH is the only source of the support state (R17): 2xx → `supported`; 422
+`UNSUPPORTED_FIRMWARE_VERSION`/`UNSUPPORTED_DEVICE_MODEL` → `unsupported` (no error stored, the pending PIN version is discarded);
+any other failure → support unchanged, error stored.
+
 1. Write the new PIN as a new secret version (tag `state=pending`).
 2. `PATCH …/readers/{id}/settings` `{ menu_lock: { enabled: true, passcode } }`.
 3. On 2xx: set `PinVersion` to the new version, `MenuLockActive = true`, history event; tag the version `state=active`.
@@ -153,7 +158,7 @@ partial refunds (not needed: cancellations are whole, 010 FR-030a).
 
 ## R8 – Terminal status and availability
 
-**Decision**: `CardTerminalStatusService` returns the effective status per terminal: `inactive`, `lockInactive`, `busyUnclear` (an `unclear` payment on the terminal, any register), `busy` (an active
+**Decision**: `CardTerminalStatusService` returns the effective status per terminal: `inactive`, `lockInactive` (only when `MenuLockSupport = supported` and the lock is not active, R17), `busyUnclear` (an `unclear` payment on the terminal, any register), `busy` (an active
 card payment, or SumUp `state` ≠ `IDLE`), `offline` (SumUp `status = OFFLINE`, or SumUp unreachable/429/5xx), `online`. SumUp
 status is cached 10 s per terminal in memory (per replica). Responses: register selection tiles and register details include the
 terminal summary; the sales page polls `GET /api/pos/registers/{id}/card-terminal` at once and then every 10 s from the first article in the basket on (FR-011 ≤ 30 s, SC-006); a SumUp outage (`serviceUnavailable`) keeps the last good reader status for up to 30 s instead of showing `offline`.
@@ -245,3 +250,56 @@ a few KB per payment.
 **Decision**: No change in scope (010 R15). The RKSV receipt will list payment methods; `PaymentMethod`, `Amount` (cash) and
 `CardAmount` give that per sale. Card sales count towards the turnover counter like cash sales (010 FR-033: `TurnoverAfter` uses
 `Total`).
+
+## R17 – Menu lock depends on firmware support (FR-040)
+
+*Amended twice on user decisions: no firmware-version comparison, no status-response field, no automatic lock. Support is learned only
+from SumUp's answer to the menu lock PATCH.*
+
+**Context**: The implemented `AddCardPayments` migration has `CardTerminals.MenuLockActive/MenuLockError/PinVersion`; pairing always runs
+`MenuLockService.SetLockAsync`; any failed lock (also `unsupportedFirmware`) makes the effective status `lockInactive`, and
+`CardPaymentService` refuses with `menuLockInactive`. SumUp has not released the firmware with menu locking, so today every
+terminal would be blocked.
+
+**Decision**:
+
+1. **Support state**: new column `CardTerminals.MenuLockSupport varchar(12)` = `supported` | `unsupported` | `unknown` (default
+   `unknown`): the result of the last lock attempt that proved something. `MenuLockActive`, `MenuLockError`, `PinVersion` stay.
+2. **Rules per attempt** (pairing, and the Admin action "Menüsperre erneut versuchen" for `unsupported`/`unknown`, "Menüsperre
+   aktivieren" for `supported`, both `POST …/menu-lock`):
+
+   | SumUp answer to the PATCH | Support | Lock | Error | PIN |
+   |---|---|---|---|---|
+   | 2xx | `supported` | active | cleared | stored (R3) |
+   | 422 `UNSUPPORTED_FIRMWARE_VERSION` / `UNSUPPORTED_DEVICE_MODEL` | `unsupported` | unchanged (a lock that was active stays) | cleared | none kept (pending version discarded) |
+   | any other failure (offline, timeout, other 422, 5xx, network) | **unchanged** (`unknown` if never proven) | unchanged | stored (`readerOffline`, `actionFailed`, `timeout`, `serviceUnavailable`, `configuration`) | none kept unless a lock was already active |
+
+3. **Derived lock state** (API `menuLock.state`, never stored): `supported` + active → `active`; `supported` + not active → `inactive`;
+   `unsupported` → `unavailable`; `unknown` → `unknown`. **Blocking rule for card payments** (FR-005): only `inactive` blocks
+   (`lockInactive`, `menuLockInactive`). Chosen rule for a failed first attempt: a failure that does not prove (un)support must not claim
+   `unsupported` and must not block, so support stays `unknown` with the error stored and the action "Menüsperre erneut versuchen"; this
+   keeps FR-040 (an unanswered question never blocks payments). `inactive` therefore needs earlier proof (a 2xx) and then a lock that
+   is not active; with no status-based detection that is a defensive rule (for example a backfilled terminal), not a normal path.
+4. **No status-read involvement**: `CardTerminalStatusService` and every status read never touch `MenuLockSupport`, never send a lock
+   request and never write a PIN. No `ReadMenuLockSupport`, no `menu_lock_supported`, no `firmware_version` check, no
+   `CardTerminals:MenuLockMinFirmware`, no reconciler, no claim/throttle column, no "System" history actor. `firmware_version` is only
+   displayed on the details page.
+5. **No automatic repetition**: after a firmware update nothing happens until an Admin uses "Menüsperre erneut versuchen"; no hint
+   banner, list hint or payment-screen suffix exists for it.
+6. **Responses and UI**: `menuLock.state` (`active|inactive|unavailable|unknown`) is added; `active` stays (`state = active`).
+   `menuLock.error` is set while the last attempt failed without proof (states `unknown` and `inactive`). `POST …/menu-lock` serves
+   both actions and answers 200 with the new `menuLock`; it is refused only for a deactivated/unknown terminal. "PIN neu erzeugen" is
+   refused (409 `menuLockUnavailable`) unless the lock is active (`supported`); "PIN anzeigen" works whenever a PIN exists (409
+   `pinUnavailable` otherwise). Texts in [ui-routes.md](./contracts/ui-routes.md).
+7. **Pairing never fails because of the lock**: the terminal is always created; `unsupported`/`unknown` terminals have no PIN and
+   work for card payments.
+8. **History**: `menuLockActivated` on success, `menuLockFailed` (code) on a non-proving failure (existing events). The "not supported"
+   answer is not a failure and writes no event (the state is visible on the page). No new event.
+
+**Rationale**: The spec forbids guessing support; the PATCH answer is the only authoritative signal SumUp documents (422 firmware /
+model), and the code already maps it. No new SumUp call, no new option, no race: only an Admin or the pairing sends the request.
+
+**Alternatives considered**: Firmware version vs. configured minimum (rejected by the user); a status-response field (rejected: SumUp
+documents none); automatic repetition on status reads or a timer (rejected: user decision, scale-to-zero); recording a failed first
+attempt as `supported`-and-inactive (rejected: would block payments on an unproven claim); recording it as `unsupported` (rejected:
+a transient failure would hide the retry reason).
