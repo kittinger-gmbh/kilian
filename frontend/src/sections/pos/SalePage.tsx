@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, useBlocker, useParams } from "react-router";
+import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CashRegisterIcon, SearchIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
@@ -416,6 +417,15 @@ function SaleScreen({ registerId }: { registerId: string }) {
                         submitScan();
                       }
                     }}
+                  />
+                  <CameraScanButton
+                    mode="continuous"
+                    onCode={(digits) => {
+                      setChangeCents(null);
+                      setNotice(null);
+                      return scan.scan(digits);
+                    }}
+                    onClose={focusScan}
                   />
                   {coarse && (
                     <button
