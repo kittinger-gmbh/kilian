@@ -79,16 +79,13 @@ describe("role-based UI", () => {
     ).toEqual(["Start"]);
   });
 
-  it.each(["/admin", "/artikel"])(
-    "renders Kein Zugriff in the shell for a User on %s",
-    (path) => {
-      renderApp(path, user);
-      expect(screen.getByRole("heading", { name: "Kein Zugriff" })).toBeTruthy();
-      expect(screen.getByText("Sie haben keine Berechtigung für diesen Bereich.")).toBeTruthy();
-      expect(screen.getByRole("navigation", { name: "Hauptmenü" })).toBeTruthy();
-      expect(screen.queryByRole("heading", { name: "Willkommen, Erika Muster!" })).toBeNull();
-    },
-  );
+  it.each(["/admin", "/artikel"])("renders Kein Zugriff in the shell for a User on %s", (path) => {
+    renderApp(path, user);
+    expect(screen.getByRole("heading", { name: "Kein Zugriff" })).toBeTruthy();
+    expect(screen.getByText("Sie haben keine Berechtigung für diesen Bereich.")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Hauptmenü" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Willkommen, Erika Muster!" })).toBeNull();
+  });
 
   it("renders Admin content for an Admin on /admin", () => {
     renderApp("/admin", admin);

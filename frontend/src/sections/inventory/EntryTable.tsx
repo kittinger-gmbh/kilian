@@ -57,10 +57,7 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
           <tr key={entry.id}>
             <td className={tableStyles.name}>
               <span className={tableStyles.nameText}>
-                <Link
-                  className={tableStyles.nameLink}
-                  to={`/artikel/${entry.article.id}`}
-                >
+                <Link className={tableStyles.nameLink} to={`/artikel/${entry.article.id}`}>
                   {entry.article.name}
                 </Link>
               </span>

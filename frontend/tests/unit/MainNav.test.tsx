@@ -39,12 +39,7 @@ describe("MainNav", () => {
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     const links = within(nav).getAllByRole("link");
 
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Start",
-      "Kassa",
-      "Artikel",
-      "Admin",
-    ]);
+    expect(links.map((link) => link.textContent)).toEqual(["Start", "Kassa", "Artikel", "Admin"]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/start",
       "/kassa",

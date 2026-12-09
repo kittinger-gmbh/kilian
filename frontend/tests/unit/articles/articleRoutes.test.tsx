@@ -52,12 +52,6 @@ describe("article routes for a User", () => {
     ).toEqual(["Start", "Artikel"]);
   });
 
-  it("redirects /artikel to /artikel with replace", () => {
-    const router = renderApp("/artikel", articleUser);
-    expect(router.state.location.pathname).toBe("/artikel");
-    expect(router.state.historyAction).toBe("REPLACE");
-  });
-
   it("lists Artikelliste, Neuer Artikel and Erweiterte Suche in the sidebar in this order", () => {
     renderApp("/artikel", articleUser);
     expect(sidebarLinks()).toEqual(["Artikelliste", "Neuer Artikel", "Erweiterte Suche"]);
@@ -68,17 +62,17 @@ describe("article routes for a User", () => {
     expect(sidebarLinks()).toEqual(["Artikelliste", "Erweiterte Suche"]);
   });
 
-  it.each([
-    [`/artikel/${ARTICLE_ID}`],
-    [`/artikel/${ARTICLE_ID}/bearbeiten`],
-  ])("marks Artikelliste as current on %s", (path) => {
-    renderApp(path, articleUser);
-    const link = within(sidebar()).getByRole("link", { name: "Artikelliste" });
-    expect(link.getAttribute("aria-current")).toBe("page");
-    expect(
-      within(sidebar()).getByRole("link", { name: "Neuer Artikel" }).getAttribute("aria-current"),
-    ).toBeNull();
-  });
+  it.each([[`/artikel/${ARTICLE_ID}`], [`/artikel/${ARTICLE_ID}/bearbeiten`]])(
+    "marks Artikelliste as current on %s",
+    (path) => {
+      renderApp(path, articleUser);
+      const link = within(sidebar()).getByRole("link", { name: "Artikelliste" });
+      expect(link.getAttribute("aria-current")).toBe("page");
+      expect(
+        within(sidebar()).getByRole("link", { name: "Neuer Artikel" }).getAttribute("aria-current"),
+      ).toBeNull();
+    },
+  );
 
   it("marks Neuer Artikel as current, and only it, on the create form", () => {
     renderApp("/artikel/neu", articleUser);

@@ -141,10 +141,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
   });
 
   it("presets the vendor (fixed, with its hint) and the EAN, and names the movement", async () => {
-    renderAt(
-      `/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
-      user,
-    );
+    renderAt(`/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`, user);
     await waitForVendors();
 
     expect(vendorSelect().textContent).toBe("Dekowelt");
@@ -227,10 +224,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
   });
 
   it("has no axe violations with the presets and the delivery note", async () => {
-    renderAt(
-      `/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
-      user,
-    );
+    renderAt(`/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`, user);
     await waitForVendors();
     await screen.findByText(t("articles.form.presetInfo", { title: MOVEMENT_TITLE }));
 

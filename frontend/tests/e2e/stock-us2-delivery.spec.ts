@@ -299,9 +299,7 @@ test.describe("Stock US2: record a delivery", () => {
       await expectNoAxeViolations(page);
 
       // The stock shows on the article page (US4 displays it; the lookup carries it already).
-      await page.goto(
-        `/artikel?q=${encodeURIComponent(`Stumpenkerze rot ${tag}`)}&as=user`,
-      );
+      await page.goto(`/artikel?q=${encodeURIComponent(`Stumpenkerze rot ${tag}`)}&as=user`);
       await expect(
         page.getByRole("link", { name: `Stumpenkerze rot ${tag}`, exact: true }),
       ).toBeVisible();
