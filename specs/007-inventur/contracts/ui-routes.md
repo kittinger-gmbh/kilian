@@ -19,7 +19,7 @@ format ("4,20 €").
 | `/inventur/:id` | `inventory.view` | capture page ("Erfassung") | "{Inventur} – KILIAN" |
 | `/inventur/:id/auswertung` | `inventory.view` | evaluation page ("Auswertung") | "Auswertung {Inventur} – KILIAN" |
 
-- Header section "Inventur" (`sections.inventory.view`) after "Artikelverwaltung" (no icon, like every section); its sidebar
+- Header section "Inventur" (`sections.inventory.view`) after "Artikel" (no icon, like every section); its sidebar
   has one entry **Inventuren** (the list). On phones as menu entry with sub-entry (guidelines 3c).
 - A User opening a closed or booked run (404): "Diese Inventur ist nicht geöffnet." with the link "Zur Inventur-Übersicht".
 - Query string of the evaluation: `view`, `article`, `vendorId`, `calculationFactor`, `valueBasis`, `stockFrom`,

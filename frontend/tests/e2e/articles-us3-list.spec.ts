@@ -16,7 +16,7 @@ import { seedTaxRate } from "./seedTaxRate";
 // The switch "Deaktivierte anzeigen" needs deactivated articles, which need the edit page (US4); it is
 // covered by the unit tests until then.
 
-const ROUTE = "/artikelverwaltung/artikel";
+const ROUTE = "/artikel";
 const COUNT = 120;
 const PAGE_SIZE = 50;
 

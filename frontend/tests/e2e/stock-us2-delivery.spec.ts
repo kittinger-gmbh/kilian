@@ -219,7 +219,7 @@ test.describe("Stock US2: record a delivery", () => {
         .getByRole("alertdialog")
         .getByRole("button", { name: `Neuer Artikel mit Herstellerartikelnummer „${EAN}“` })
         .click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung/artikel/neu");
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/artikel/neu");
       await expect(
         page.getByText(
           /Der Artikel wird nach dem Speichern zur Lieferung vom \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} hinzugefügt\./,
@@ -299,9 +299,7 @@ test.describe("Stock US2: record a delivery", () => {
       await expectNoAxeViolations(page);
 
       // The stock shows on the article page (US4 displays it; the lookup carries it already).
-      await page.goto(
-        `/artikelverwaltung/artikel?q=${encodeURIComponent(`Stumpenkerze rot ${tag}`)}&as=user`,
-      );
+      await page.goto(`/artikel?q=${encodeURIComponent(`Stumpenkerze rot ${tag}`)}&as=user`);
       await expect(
         page.getByRole("link", { name: `Stumpenkerze rot ${tag}`, exact: true }),
       ).toBeVisible();

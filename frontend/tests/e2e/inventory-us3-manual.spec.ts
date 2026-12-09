@@ -263,7 +263,7 @@ test.describe("Inventory US3: manual count", () => {
     await expect(row).toContainText(euro("2,00"));
 
     // The article page: "Bewertung 2,00 €" in "Preise" and the history line "Bewertung:".
-    await signInAs(page, `/artikelverwaltung/artikel/${article.id}`, "user");
+    await signInAs(page, `/artikel/${article.id}`, "user");
     await expect(
       page.locator("dt", { hasText: /^Bewertung$/ }).locator("xpath=following-sibling::dd[1]"),
     ).toHaveText(euro("2,00"));

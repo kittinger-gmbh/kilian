@@ -53,7 +53,7 @@ function AssignedText({ error }: { error: Extract<EanFieldError, { kind: "assign
   return (
     <>
       {before}
-      <Link to={`/artikelverwaltung/artikel/${error.article.id}`}>{error.article.name}</Link>
+      <Link to={`/artikel/${error.article.id}`}>{error.article.name}</Link>
       {after}
     </>
   );

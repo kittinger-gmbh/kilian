@@ -20,7 +20,7 @@ import { admin, at, json, renderAt } from "../detailsTestUtils";
 import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 const ID = "0195f6a0-0000-7000-8000-000000000001";
-const LIST = "/artikelverwaltung/artikel";
+const LIST = "/artikel";
 const NEW = `${LIST}/neu`;
 const DETAILS = `${LIST}/${ID}`;
 const EDIT = `${DETAILS}/bearbeiten`;

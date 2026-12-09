@@ -198,7 +198,7 @@ test.describe("Stock US4: stock on articles", () => {
   }) => {
     const seeded = await seed(request);
     // Details: the stock per location and the total.
-    await signInAs(page, `/artikelverwaltung/artikel/${seeded.articleId}`);
+    await signInAs(page, `/artikel/${seeded.articleId}`);
     const section = page.getByRole("region", { name: t("articles.details.stock") });
     await expect(section.getByRole("table")).toContainText(seeded.locationNames[0] ?? "");
     await expect(section.getByRole("table")).toContainText("2,5");
@@ -207,7 +207,7 @@ test.describe("Stock US4: stock on articles", () => {
     await expectNoAxeViolations(page);
 
     // The list: the column and the quick filter "Mit Bestand" / "Ohne Bestand".
-    await signInAs(page, `/artikelverwaltung/artikel?q=${encodeURIComponent(seeded.articleName)}`);
+    await signInAs(page, `/artikel?q=${encodeURIComponent(seeded.articleName)}`);
     await expect(page.getByRole("link", { name: seeded.articleName, exact: true })).toBeVisible();
     await expect(page.getByRole("table")).toContainText("2,5");
     await openFilters(page);
@@ -220,7 +220,7 @@ test.describe("Stock US4: stock on articles", () => {
     await expectNoHorizontalScroll(page);
 
     // The advanced search: stock "Mit Bestand" at the first location shows the figure per location.
-    await signInAs(page, "/artikelverwaltung/suche");
+    await signInAs(page, "/artikel/suche");
     await page.getByRole("radio", { name: t("articles.filter.stock.inStock") }).check();
     await chooseSearchable(
       page.getByRole("combobox", { name: t("articles.search.location") }),
@@ -240,7 +240,7 @@ test.describe("Stock US4: stock on articles", () => {
     request,
   }) => {
     const seeded = await seed(request);
-    await signInAs(page, `/artikelverwaltung/artikel/${seeded.articleId}`);
+    await signInAs(page, `/artikel/${seeded.articleId}`);
 
     // The section is collapsed on opening and loads its rows on the first expansion.
     const toggle = page.getByRole("button", { name: t("stock.movements.title") });

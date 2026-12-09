@@ -261,7 +261,7 @@ for (const [viewportName, config] of Object.entries(viewports)) {
         ean,
       );
       try {
-        await signInAs(page, `/artikelverwaltung/artikel/${articleId}`);
+        await signInAs(page, `/artikel/${articleId}`);
         const dialog = await openArticleDialog(page, articleName);
         const combobox = dialog.getByRole("combobox", { name: PRINTER_LABEL });
 

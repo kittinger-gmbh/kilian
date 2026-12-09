@@ -370,7 +370,7 @@ describe("ArticleLookupField", () => {
       t("stock.lookup.otherVendor", { ean: CANDLE_EAN, name: CANDLE.name, vendor: "Papierhaus" }),
     );
     const link = within(alert).getByRole("link", { name: CANDLE.name });
-    expect(link.getAttribute("href")).toBe(`/artikelverwaltung/artikel/${CANDLE.id}`);
+    expect(link.getAttribute("href")).toBe(`/artikel/${CANDLE.id}`);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(props.onAdd).not.toHaveBeenCalled();

@@ -56,7 +56,7 @@ describe("role-based UI", () => {
       within(nav)
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Start", "Kassa", "Artikelverwaltung", "Admin"]);
+    ).toEqual(["Start", "Kassa", "Artikel", "Admin"]);
   });
 
   it("shows Start and Kassa to a User who may sell", () => {
@@ -79,23 +79,20 @@ describe("role-based UI", () => {
     ).toEqual(["Start"]);
   });
 
-  it.each(["/admin", "/artikelverwaltung"])(
-    "renders Kein Zugriff in the shell for a User on %s",
-    (path) => {
-      renderApp(path, user);
-      expect(screen.getByRole("heading", { name: "Kein Zugriff" })).toBeTruthy();
-      expect(screen.getByText("Sie haben keine Berechtigung für diesen Bereich.")).toBeTruthy();
-      expect(screen.getByRole("navigation", { name: "Hauptmenü" })).toBeTruthy();
-      expect(screen.queryByRole("heading", { name: "Willkommen, Erika Muster!" })).toBeNull();
-    },
-  );
+  it.each(["/admin", "/artikel"])("renders Kein Zugriff in the shell for a User on %s", (path) => {
+    renderApp(path, user);
+    expect(screen.getByRole("heading", { name: "Kein Zugriff" })).toBeTruthy();
+    expect(screen.getByText("Sie haben keine Berechtigung für diesen Bereich.")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Hauptmenü" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Willkommen, Erika Muster!" })).toBeNull();
+  });
 
   it("renders Admin content for an Admin on /admin", () => {
     renderApp("/admin", admin);
     expect(screen.queryByRole("heading", { name: "Kein Zugriff" })).toBeNull();
   });
 
-  it.each(["/start", "/admin", "/artikelverwaltung", "/unbekannt"])(
+  it.each(["/start", "/admin", "/artikel", "/unbekannt"])(
     "renders only Konto nicht freigeschaltet without a role on %s",
     (path) => {
       renderApp(path, noRole);

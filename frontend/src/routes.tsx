@@ -128,16 +128,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("nav.pos.closing") },
       },
       {
-        path: "/artikelverwaltung",
-        element: (
-          <RequirePermission permission="sections.articles.view">
-            <Navigate to="/artikelverwaltung/artikel" replace />
-          </RequirePermission>
-        ),
-        handle: { title: t("nav.articles") },
-      },
-      {
-        path: "/artikelverwaltung/artikel",
+        path: "/artikel",
         element: (
           <RequirePermission permission="articles.view">
             <ArticleListPage />
@@ -146,7 +137,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("articles.list.title") },
       },
       {
-        path: "/artikelverwaltung/artikel/neu",
+        path: "/artikel/neu",
         element: (
           <RequirePermission permission="articles.edit">
             <ArticleFormPage />
@@ -155,7 +146,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("articles.new.title") },
       },
       {
-        path: "/artikelverwaltung/artikel/:id",
+        path: "/artikel/:id",
         element: (
           <RequirePermission permission="articles.view">
             <ArticleDetailsPage />
@@ -165,7 +156,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("articles.details.title") },
       },
       {
-        path: "/artikelverwaltung/artikel/:id/bearbeiten",
+        path: "/artikel/:id/bearbeiten",
         element: (
           <RequirePermission permission="articles.edit">
             <ArticleFormPage />
@@ -175,7 +166,7 @@ export const routes: RouteObject[] = [
         handle: { title: t("articles.edit.title") },
       },
       {
-        path: "/artikelverwaltung/suche",
+        path: "/artikel/suche",
         element: (
           <RequirePermission permission="articles.view">
             <ArticleSearchPage />

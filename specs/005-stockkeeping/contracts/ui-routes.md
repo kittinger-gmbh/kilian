@@ -169,7 +169,7 @@ Layout (new guidelines section 3h):
 - **Create prompt** (delivery, text without a hit): title "Kein Artikel gefunden", text "Für „{input}“ gibt es bei
   {vendor} keinen Artikel.", buttons "Neuer Artikel mit Name „{input}“" (filled rust) and "Neuer Artikel mit
   Herstellerartikelnummer „{input}“" (filled rust), "Abbrechen" (keeps the input). A long input is cut with "…" in
-  the button text only. They open `/artikelverwaltung/artikel/neu?vendorId=…&ean=…|name=…|manufacturerNumber=…&returnTo=…`
+  the button text only. They open `/artikel/neu?vendorId=…&ean=…|name=…|manufacturerNumber=…&returnTo=…`
   (exactly one of the three presets); the form shows the info line "Der Artikel wird nach dem Speichern zur
   {Titel} hinzugefügt." (for example "… zur Lieferung vom 01.11.2026, 14:32 hinzugefügt.") and, after saving,
   returns; the editor shows the status bar success "Artikel „{name}“ wurde angelegt und hinzugefügt."

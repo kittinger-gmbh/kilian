@@ -36,11 +36,11 @@ test.describe("US1 sign-in", () => {
 
   test("signs in as admin and a deep link lands on the requested path", async ({ page }) => {
     const me = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/me");
-    await page.goto("/artikelverwaltung?as=admin");
+    await page.goto("/artikel?as=admin");
 
     expect((await me).status()).toBe(200);
     await expect(page.getByText(LOADING)).toHaveCount(0);
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung/artikel");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikel");
   });
 
   test("shows the signed-in user and signs out again", async ({ page }) => {

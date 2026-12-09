@@ -154,7 +154,7 @@ describe("api client: article 409 refusals", () => {
 
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
-    window.history.replaceState(null, "", "/artikelverwaltung/artikel/neu");
+    window.history.replaceState(null, "", "/artikel/neu");
   });
   afterEach(() => {
     fetchMock.mockReset();

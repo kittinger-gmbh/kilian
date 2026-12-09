@@ -247,7 +247,7 @@ describe("EanListField", () => {
     );
     expect(message.getAttribute("role")).toBe("alert");
     const link = within(message).getByRole("link", { name: ARTICLE.name });
-    expect(link.getAttribute("href")).toBe(`/artikelverwaltung/artikel/${ARTICLE.id}`);
+    expect(link.getAttribute("href")).toBe(`/artikel/${ARTICLE.id}`);
   });
 
   it("shows a server exhausted error at the field", () => {

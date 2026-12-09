@@ -50,7 +50,7 @@ describe("AppShell", () => {
 
   it("shows the current page name and a burger instead of the tabs on the phone", () => {
     setViewport(true);
-    renderApp("/artikelverwaltung");
+    renderApp("/artikel");
     const header = screen.getByRole("banner");
     expect(header.textContent).toContain("Artikelliste");
     expect(screen.queryByRole("navigation", { name: "Hauptmenü" })).toBeNull();
@@ -66,7 +66,7 @@ describe("AppShell", () => {
 
   it.each([
     ["/start", "Start"],
-    ["/artikelverwaltung", "Artikelliste"],
+    ["/artikel", "Artikelliste"],
     ["/admin", "Admin"],
     ["/gibt-es-nicht", "Seite nicht gefunden"],
   ])("sets the document title for %s", (path, section) => {
@@ -85,8 +85,8 @@ describe("AppShell", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const router = renderApp("/start");
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
-    await userEvent.click(nav.querySelector("a[href='/artikelverwaltung']")!);
-    expect(router.state.location.pathname).toBe("/artikelverwaltung/artikel");
+    await userEvent.click(nav.querySelector("a[href='/artikel']")!);
+    expect(router.state.location.pathname).toBe("/artikel");
     await userEvent.click(nav.querySelector("a[href='/start']")!);
     expect(router.state.location.pathname).toBe("/start");
     // /admin is left out on purpose: its index tiles load their counts.

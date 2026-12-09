@@ -14,7 +14,7 @@ import { seedTaxRate } from "./seedTaxRate";
 // to the tagged vendor, category or name, so earlier runs do not matter. Deactivation (for the status
 // "Deaktiviert") goes through the API; the edit page is covered by US4.
 
-const ROUTE = "/artikelverwaltung/suche";
+const ROUTE = "/artikel/suche";
 
 async function openSearch(page: Page) {
   await page.goto(`${ROUTE}?as=user`);

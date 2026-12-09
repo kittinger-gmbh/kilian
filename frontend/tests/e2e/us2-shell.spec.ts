@@ -10,14 +10,14 @@ const SECTIONS = [
   { path: "/start", label: t("nav.start"), title: t("nav.start") },
   // The Kassa section (feature 010) follows Start for both roles.
   { path: "/kassa", label: t("nav.pos"), title: t("pos.select.title") },
-  // The tab says "Artikelverwaltung"; the section opens on the article list, whose title the
+  // The tab says "Artikel"; the section opens on the article list, whose title the
   // document title and the phone header show (ui-routes "Routes").
   {
-    path: "/artikelverwaltung/artikel",
+    path: "/artikel",
     label: t("nav.articles"),
     title: t("articles.list.title"),
   },
-  // The inventory section (feature 007) sits between Artikelverwaltung and Admin.
+  // The inventory section (feature 007) sits between Artikel and Admin.
   { path: "/inventur", label: t("nav.inventory"), title: t("inventory.list.title") },
   { path: "/admin", label: t("nav.admin"), title: t("nav.admin") },
 ] as const;
@@ -221,7 +221,7 @@ test.describe("US2 shell", () => {
     page,
   }) => {
     test.skip(isPhone(page), "desktop only");
-    await signInAs(page, "/artikelverwaltung/artikel");
+    await signInAs(page, "/artikel");
 
     // Make the page longer than the viewport whatever the list holds.
     await page.evaluate(() => {
@@ -254,7 +254,7 @@ test.describe("US2 shell", () => {
 
   test("phone: the header stays at the top and the page scrolls as before", async ({ page }) => {
     test.skip(!isPhone(page), "phone only");
-    await signInAs(page, "/artikelverwaltung/artikel");
+    await signInAs(page, "/artikel");
 
     // Phone: the header is the top bar of the page and the page itself scrolls.
     expect((await header(page).boundingBox())?.y).toBe(0);
@@ -300,12 +300,12 @@ test.describe("US2 shell", () => {
     await signInAs(page, "/start");
 
     await goToSection(page, t("nav.articles"));
-    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectPath(page, "/artikel");
     await goToSection(page, t("nav.admin"));
     await expectPath(page, "/admin");
 
     await page.goBack();
-    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectPath(page, "/artikel");
     await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
 
     await page.goBack();
@@ -313,12 +313,12 @@ test.describe("US2 shell", () => {
     await expectActiveSection(page, t("nav.start"));
 
     await page.goForward();
-    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectPath(page, "/artikel");
     await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
 
     await page.reload();
     await expect(isPhone(page) ? burger(page) : mainNav(page)).toBeVisible();
-    await expectPath(page, "/artikelverwaltung/artikel");
+    await expectPath(page, "/artikel");
     await expectActiveSection(page, t("nav.articles"), t("articles.list.title"));
   });
 

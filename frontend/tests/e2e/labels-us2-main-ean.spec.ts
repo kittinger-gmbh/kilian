@@ -224,7 +224,7 @@ test.describe("Labels US2: the main EAN of an article", () => {
     const ownEan = randomEan();
     try {
       // Step 1: one EAN carries the badge and no radio button; a generated placeholder keeps the first EAN main.
-      await signInAs(page, "user", "/artikelverwaltung/artikel/neu");
+      await signInAs(page, "user", "/artikel/neu");
       await expect(
         page.getByRole("heading", { level: 1, name: t("articles.new.title") }),
       ).toBeVisible();
@@ -266,7 +266,7 @@ test.describe("Labels US2: the main EAN of an article", () => {
       expect(created.find((ean) => ean.isMain)?.ean).toBe(ownEan);
 
       // Step 2: with two EANs the form shows the radio group; the user moves the main EAN to the custom one.
-      await signInAs(page, "user", `/artikelverwaltung/artikel/${id}/bearbeiten`);
+      await signInAs(page, "user", `/artikel/${id}/bearbeiten`);
       await expect(
         page.getByRole("heading", { level: 1, name: t("articles.edit.title", { name }) }),
       ).toBeVisible();
@@ -292,7 +292,7 @@ test.describe("Labels US2: the main EAN of an article", () => {
       ).toBeVisible();
 
       // The details page lists the new main EAN first with the badge; the history names the change.
-      await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
+      await signInAs(page, "user", `/artikel/${id}`);
       const rows = eanRows(page);
       await expect(rows.first()).toContainText(printed(custom));
       await expect(
@@ -333,7 +333,7 @@ test.describe("Labels US2: the main EAN of an article", () => {
       await expectNoAxeViolations(page);
 
       // Step 3: removing the main EAN (the custom one) makes the first remaining EAN main again.
-      await signInAs(page, "user", `/artikelverwaltung/artikel/${id}/bearbeiten`);
+      await signInAs(page, "user", `/artikel/${id}/bearbeiten`);
       await expect(
         page.getByRole("heading", { level: 1, name: t("articles.edit.title", { name }) }),
       ).toBeVisible();
@@ -360,7 +360,7 @@ test.describe("Labels US2: the main EAN of an article", () => {
       await expect(
         page.getByRole("status").filter({ hasText: t("articles.saved", { name }) }),
       ).toBeVisible();
-      await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
+      await signInAs(page, "user", `/artikel/${id}`);
       const remaining = eanRows(page).filter({ hasText: printed(ownEan) });
       await expect(remaining).toHaveCount(1);
       await expect(

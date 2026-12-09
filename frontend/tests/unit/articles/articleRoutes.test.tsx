@@ -42,46 +42,40 @@ function sidebarLinks() {
 describe("article routes for a User", () => {
   beforeEach(() => setViewport(false));
 
-  it("shows the header tab Artikelverwaltung to a User", () => {
+  it("shows the header tab Artikel to a User", () => {
     renderApp("/start", articleUser);
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Start", "Artikelverwaltung"]);
-  });
-
-  it("redirects /artikelverwaltung to /artikelverwaltung/artikel with replace", () => {
-    const router = renderApp("/artikelverwaltung", articleUser);
-    expect(router.state.location.pathname).toBe("/artikelverwaltung/artikel");
-    expect(router.state.historyAction).toBe("REPLACE");
+    ).toEqual(["Start", "Artikel"]);
   });
 
   it("lists Artikelliste, Neuer Artikel and Erweiterte Suche in the sidebar in this order", () => {
-    renderApp("/artikelverwaltung/artikel", articleUser);
+    renderApp("/artikel", articleUser);
     expect(sidebarLinks()).toEqual(["Artikelliste", "Neuer Artikel", "Erweiterte Suche"]);
   });
 
   it("hides Neuer Artikel without articles.edit", () => {
-    renderApp("/artikelverwaltung/artikel", viewOnlyUser);
+    renderApp("/artikel", viewOnlyUser);
     expect(sidebarLinks()).toEqual(["Artikelliste", "Erweiterte Suche"]);
   });
 
-  it.each([
-    [`/artikelverwaltung/artikel/${ARTICLE_ID}`],
-    [`/artikelverwaltung/artikel/${ARTICLE_ID}/bearbeiten`],
-  ])("marks Artikelliste as current on %s", (path) => {
-    renderApp(path, articleUser);
-    const link = within(sidebar()).getByRole("link", { name: "Artikelliste" });
-    expect(link.getAttribute("aria-current")).toBe("page");
-    expect(
-      within(sidebar()).getByRole("link", { name: "Neuer Artikel" }).getAttribute("aria-current"),
-    ).toBeNull();
-  });
+  it.each([[`/artikel/${ARTICLE_ID}`], [`/artikel/${ARTICLE_ID}/bearbeiten`]])(
+    "marks Artikelliste as current on %s",
+    (path) => {
+      renderApp(path, articleUser);
+      const link = within(sidebar()).getByRole("link", { name: "Artikelliste" });
+      expect(link.getAttribute("aria-current")).toBe("page");
+      expect(
+        within(sidebar()).getByRole("link", { name: "Neuer Artikel" }).getAttribute("aria-current"),
+      ).toBeNull();
+    },
+  );
 
   it("marks Neuer Artikel as current, and only it, on the create form", () => {
-    renderApp("/artikelverwaltung/artikel/neu", articleUser);
+    renderApp("/artikel/neu", articleUser);
     expect(
       within(sidebar()).getByRole("link", { name: "Neuer Artikel" }).getAttribute("aria-current"),
     ).toBe("page");
@@ -92,18 +86,18 @@ describe("article routes for a User", () => {
 
   it("lists the three article entries as sub-entries in the phone menu", async () => {
     setViewport(true);
-    renderApp("/artikelverwaltung/artikel", articleUser);
+    renderApp("/artikel", articleUser);
     await userEvent.click(screen.getByRole("button", { name: "Menü öffnen" }));
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Start", "Artikelverwaltung", "Artikelliste", "Neuer Artikel", "Erweiterte Suche"]);
+    ).toEqual(["Start", "Artikel", "Artikelliste", "Neuer Artikel", "Erweiterte Suche"]);
   });
 
   it("has no accessibility violations on the article list", async () => {
-    renderApp("/artikelverwaltung/artikel", articleUser);
+    renderApp("/artikel", articleUser);
     expect((await axe(document.body)).violations).toEqual([]);
   });
 });

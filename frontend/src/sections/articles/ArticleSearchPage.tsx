@@ -5,7 +5,7 @@ import { ArticleSearchResults } from "./ArticleSearchResults";
 import { useArticleSearch, useUrlSearchStore } from "./useArticleSearch";
 import styles from "./ArticleSearchPage.module.css";
 
-/** The advanced search (`/artikelverwaltung/suche`): a form on top, the result below it. The state is the address. */
+/** The advanced search (`/artikel/suche`): a form on top, the result below it. The state is the address. */
 export function ArticleSearchPage() {
   const search = useArticleSearch(useUrlSearchStore());
   const references = useSearchReferences();

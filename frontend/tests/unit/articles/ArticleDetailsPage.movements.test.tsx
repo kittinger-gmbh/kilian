@@ -119,7 +119,7 @@ const withoutMovements: CurrentUser = {
 };
 
 const fetchMock = vi.fn();
-const path = `/artikelverwaltung/artikel/${id}`;
+const path = `/artikel/${id}`;
 const movementCalls = () =>
   fetchMock.mock.calls.filter(([url]) => String(url).includes("/stock-movements"));
 

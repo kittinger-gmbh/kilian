@@ -4,7 +4,7 @@
 
 export const de = {
   "nav.start": "Start",
-  "nav.articles": "Artikelverwaltung",
+  "nav.articles": "Artikel",
   "nav.articles.list": "Artikelliste",
   "nav.articles.new": "Neuer Artikel",
   "nav.articles.search": "Erweiterte Suche",

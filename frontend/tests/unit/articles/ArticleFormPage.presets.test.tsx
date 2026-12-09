@@ -141,10 +141,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
   });
 
   it("presets the vendor (fixed, with its hint) and the EAN, and names the movement", async () => {
-    renderAt(
-      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
-      user,
-    );
+    renderAt(`/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`, user);
     await waitForVendors();
 
     expect(vendorSelect().textContent).toBe("Dekowelt");
@@ -159,7 +156,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
 
   it("presets the name", async () => {
     renderAt(
-      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&name=Stumpenkerze%20rot&returnTo=${RETURN_TO}`,
+      `/artikel/neu?vendorId=${DEKOWELT}&name=Stumpenkerze%20rot&returnTo=${RETURN_TO}`,
       user,
     );
     await waitForVendors();
@@ -169,7 +166,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
 
   it("after saving, returns to the delivery and adds the article", async () => {
     const router = renderAt(
-      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
+      `/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
       user,
     );
     await waitForVendors();
@@ -189,7 +186,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
 
   it("presets the manufacturer number, and the article saved with it returns to the delivery", async () => {
     const router = renderAt(
-      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&manufacturerNumber=HK-1043&returnTo=${RETURN_TO}`,
+      `/artikel/neu?vendorId=${DEKOWELT}&manufacturerNumber=HK-1043&returnTo=${RETURN_TO}`,
       user,
     );
     await waitForVendors();
@@ -214,7 +211,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
 
   it("Abbrechen goes back to the delivery without saving", async () => {
     const router = renderAt(
-      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
+      `/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
       user,
     );
     await waitForVendors();
@@ -227,10 +224,7 @@ describe("Article form page: presets from a delivery (US2)", () => {
   });
 
   it("has no axe violations with the presets and the delivery note", async () => {
-    renderAt(
-      `/artikelverwaltung/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`,
-      user,
-    );
+    renderAt(`/artikel/neu?vendorId=${DEKOWELT}&ean=${EAN}&returnTo=${RETURN_TO}`, user);
     await waitForVendors();
     await screen.findByText(t("articles.form.presetInfo", { title: MOVEMENT_TITLE }));
 
@@ -238,11 +232,11 @@ describe("Article form page: presets from a delivery (US2)", () => {
   });
 
   it("ignores a returnTo outside the deliveries", async () => {
-    const router = renderAt("/artikelverwaltung/artikel/neu?returnTo=/admin/lagerorte", user);
+    const router = renderAt("/artikel/neu?returnTo=/admin/lagerorte", user);
     await waitForVendors(false);
 
     expect(screen.queryByText(/zur Lieferung vom/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: t("articles.form.cancel") }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/artikelverwaltung/artikel"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/artikel"));
   });
 });

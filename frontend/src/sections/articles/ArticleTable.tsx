@@ -169,10 +169,7 @@ export function ArticleTable({
           >
             <td className={tableStyles.name}>
               <span className={tableStyles.nameText}>
-                <Link
-                  className={tableStyles.nameLink}
-                  to={`/artikelverwaltung/artikel/${article.id}`}
-                >
+                <Link className={tableStyles.nameLink} to={`/artikel/${article.id}`}>
                   {article.name}
                 </Link>
               </span>

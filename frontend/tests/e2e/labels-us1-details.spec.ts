@@ -197,7 +197,7 @@ async function recordedLabels(request: APIRequestContext, ean: string): Promise<
 }
 
 /** The details page of one article. */
-const detailsPath = (id: string) => `/artikelverwaltung/artikel/${id}`;
+const detailsPath = (id: string) => `/artikel/${id}`;
 
 /** Focuses the print action and presses Enter: the keyboard journey to the dialog. */
 async function openPrintDialogByKeyboard(page: Page) {

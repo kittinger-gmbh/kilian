@@ -57,7 +57,7 @@ const history = [
 
 const fetchMock = vi.fn();
 const json200 = (body: unknown) => json(200, body, { ETag: '"2"' });
-const path = `/artikelverwaltung/artikel/${id}`;
+const path = `/artikel/${id}`;
 
 function serve(overrides: { article?: unknown } = {}) {
   fetchMock.mockImplementation((url: string) => {

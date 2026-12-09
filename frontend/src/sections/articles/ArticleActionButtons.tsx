@@ -54,7 +54,7 @@ export function ArticleActionButtons({
       {canEdit && (
         <>
           <Link
-            to={`/artikelverwaltung/artikel/${id}/bearbeiten`}
+            to={`/artikel/${id}/bearbeiten`}
             className={rowStyles.button}
             data-tone="info"
             aria-label={editLabel}

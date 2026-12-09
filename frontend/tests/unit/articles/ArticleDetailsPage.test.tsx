@@ -8,7 +8,7 @@ import { setViewport } from "../shellTestUtils";
 import { admin, at, json, plainUser, renderAt, text } from "../detailsTestUtils";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article details"; research R10):
-//   - /artikelverwaltung/artikel/:id (permission `articles.view`), read-only (actions come in US4).
+//   - /artikel/:id (permission `articles.view`), read-only (actions come in US4).
 //   - Back link "Zurück" to the list; h1 with the name and the badge "Deaktiviert" when inactive.
 //   - Data block in labelled groups (feature 005, change plan C8; each an h2 over a <dl>): "Artikel" (Lieferant (link for
 //     `vendors.manage`, else text, "(deaktiviert)" when so), Herstellerartikelnummer ("—" when none), Kategorie (link for
@@ -81,7 +81,7 @@ const fetchMock = vi.fn();
 const json200 = (body: unknown) => json(200, body, { ETag: '"2"' });
 const articleCalls = () =>
   fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/articles"));
-const path = `/artikelverwaltung/artikel/${id}`;
+const path = `/artikel/${id}`;
 
 /** The <dd> that belongs to a <dt> label of the data block. */
 const detail = (label: string) =>
@@ -215,7 +215,7 @@ describe("Article details page (US1)", () => {
     expect(articleCalls().filter(([url]) => url === `/api/articles/${id}/history`)).toHaveLength(1);
     await waitFor(() => expect(document.title).toBe("Stumpenkerze rot – KILIAN"));
     expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
-      "/artikelverwaltung/artikel",
+      "/artikel",
     );
   });
 
@@ -306,7 +306,7 @@ describe("Article details page (US1)", () => {
 
     expect(await screen.findByText("Diesen Artikel gibt es nicht mehr.")).toBeTruthy();
     expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
-      "/artikelverwaltung/artikel",
+      "/artikel",
     );
     expect(screen.queryByRole("term")).toBeNull();
   });

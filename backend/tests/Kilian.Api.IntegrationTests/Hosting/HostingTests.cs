@@ -69,7 +69,7 @@ public sealed class HostingTests : IClassFixture<KilianFactory>
     [InlineData("/app-config.json")]
     [InlineData("/health/live")]
     [InlineData("/")]
-    [InlineData("/artikelverwaltung")]
+    [InlineData("/artikel")]
     [InlineData("/assets/app-abc123.js")]
     [InlineData("/assets/missing.js")]
     [InlineData("/api/unknown")]
@@ -102,7 +102,7 @@ public sealed class HostingTests : IClassFixture<KilianFactory>
     {
         using var client = _factory.CreateClient();
 
-        var response = await client.GetAsync("/artikelverwaltung");
+        var response = await client.GetAsync("/artikel");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("KILIAN-SPA-SHELL", await response.Content.ReadAsStringAsync());

@@ -37,7 +37,7 @@ import type { Article } from "./types";
 import styles from "./ArticleListPage.module.css";
 import { ViewState } from "../../components/ViewState";
 
-const NEW_ARTICLE = "/artikelverwaltung/artikel/neu";
+const NEW_ARTICLE = "/artikel/neu";
 
 /** "38 von 120 Artikeln", "120 Artikel", "1 Artikel", with "Seite x von y" when there are several pages. */
 function countText(match: number, total: number, page: number, pageCount: number): string {
@@ -50,7 +50,7 @@ function countText(match: number, total: number, page: number, pageCount: number
   return pageCount > 1 ? `${text} · ${t("articles.count.page", { page, pageCount })}` : text;
 }
 
-/** The article list (`/artikelverwaltung/artikel`): search, quick filters, a server-paged table. */
+/** The article list (`/artikel`): search, quick filters, a server-paged table. */
 export function ArticleListPage() {
   const list = useArticleList();
   const lists = useReferenceLists();

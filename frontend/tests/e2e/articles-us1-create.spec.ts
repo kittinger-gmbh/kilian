@@ -162,7 +162,7 @@ test.describe("Articles US1: create with a suggested selling price", () => {
     const tag = random();
     const seeded = await seed(request, tag);
     try {
-      await signInAs(page, "user", "/artikelverwaltung/artikel/neu");
+      await signInAs(page, "user", "/artikel/neu");
       await expect(
         page.getByRole("heading", { level: 1, name: t("articles.new.title") }),
       ).toBeVisible();
@@ -209,7 +209,7 @@ test.describe("Articles US1: create with a suggested selling price", () => {
 
       // The details page, opened by its address.
       const id = await articleIdOf(request, seeded.vendorId);
-      await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
+      await signInAs(page, "user", `/artikel/${id}`);
       await expect(page.getByRole("heading", { level: 1, name: "Stumpenkerze rot" })).toBeVisible();
       await expect(page.getByRole("definition").filter({ hasText: /^3,98\s€$/ })).toBeVisible();
       await expect(page.getByRole("definition").filter({ hasText: /^10,00\s€$/ })).toBeVisible();
@@ -221,7 +221,7 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       await expectNoAxeViolations(page);
 
       // The same manufacturer number at the same vendor is refused at the field, with a link to the holder.
-      await signInAs(page, "user", "/artikelverwaltung/artikel/neu");
+      await signInAs(page, "user", "/artikel/neu");
       await choose(
         page.getByRole("combobox", { name: t("articles.form.vendor") }),
         seeded.vendorName,
@@ -240,7 +240,7 @@ test.describe("Articles US1: create with a suggested selling price", () => {
       await expect(refusal).toContainText("„Stumpenkerze rot“ bereits vergeben.");
       await expect(refusal.getByRole("link", { name: "Stumpenkerze rot" })).toHaveAttribute(
         "href",
-        `/artikelverwaltung/artikel/${id}`,
+        `/artikel/${id}`,
       );
       await expectNoAxeViolations(page);
     } finally {

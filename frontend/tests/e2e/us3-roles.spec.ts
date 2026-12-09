@@ -58,7 +58,7 @@ test.describe("US3 roles", () => {
       t("nav.admin"),
     ]);
 
-    for (const path of ["/artikelverwaltung/artikel", "/admin"]) {
+    for (const path of ["/artikel", "/admin"]) {
       await page.goto(path);
       await expect(page.getByText(t("loading"))).toHaveCount(0);
       await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toHaveCount(0);
@@ -66,7 +66,7 @@ test.describe("US3 roles", () => {
     }
   });
 
-  test("user sees the Start and Artikelverwaltung tabs and the greeting", async ({ page }) => {
+  test("user sees the Start and Artikel tabs and the greeting", async ({ page }) => {
     await signInAs(page, "user", "/start");
     await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
     await expect(page.getByText(t("start.welcome", { name: "Test User" }))).toBeVisible();
@@ -78,9 +78,9 @@ test.describe("US3 roles", () => {
     await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
   });
 
-  test("user sees the article list on /artikelverwaltung", async ({ page }) => {
-    await signInAs(page, "user", "/artikelverwaltung");
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikelverwaltung/artikel");
+  test("user sees the article list on /artikel", async ({ page }) => {
+    await signInAs(page, "user", "/artikel");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/artikel");
     await expect(page.getByRole("heading", { name: t("articles.list.title") })).toBeVisible();
     await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toHaveCount(0);
     // On the phone the burger menu lists the sub-entries of the current section below its tab.
@@ -110,7 +110,7 @@ test.describe("US3 roles", () => {
     await expect(page.getByRole("button", { name: t("auth.signOut") })).toBeVisible();
 
     // No section is reachable, whichever path is requested.
-    for (const path of ["/admin", "/artikelverwaltung"]) {
+    for (const path of ["/admin", "/artikel"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { name: t("error.notEnabled.title") })).toBeVisible();
       await expect(page.getByRole("heading", { name: t("error.forbidden.title") })).toHaveCount(0);

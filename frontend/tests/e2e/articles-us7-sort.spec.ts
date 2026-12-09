@@ -9,7 +9,7 @@ import { seedTaxRate } from "./seedTaxRate";
 // test-auth adapter, once per project (phone 360x740, desktop 1280x800). Every name carries a random tag and the list is
 // narrowed to it with `q`, because the database persists across tests.
 
-const ROUTE = "/artikelverwaltung/artikel";
+const ROUTE = "/artikel";
 const COUNT = 60;
 
 const random = () => Math.random().toString(36).slice(2, 7);

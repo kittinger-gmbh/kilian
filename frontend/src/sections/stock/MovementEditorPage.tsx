@@ -755,8 +755,8 @@ function MovementEditor({
           : { manufacturerNumber: prefill.manufacturerNumber }),
       returnTo: `${LIST}/${id}`,
     });
-    ownNavigation.current = "/artikelverwaltung/artikel/neu";
-    void navigate(`/artikelverwaltung/artikel/neu?${query}`);
+    ownNavigation.current = "/artikel/neu";
+    void navigate(`/artikel/neu?${query}`);
   };
 
   const reasonName = reasons.find((reason) => reason.id === state.reasonId)?.name ?? "";

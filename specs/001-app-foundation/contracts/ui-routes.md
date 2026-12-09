@@ -30,7 +30,7 @@ When MSAL cannot renew a token, or the API returns 401, the SPA shows `session.e
 |---|---|---|
 | `/` | — | redirect to `/start` |
 | `/start` | `sections.start.view` | Start section: greeting "Willkommen, {displayName}!" (FR-022), empty sidebar |
-| `/artikelverwaltung` | `sections.articles.view` | Artikelverwaltung section, empty sidebar |
+| `/artikel` | `sections.articles.view` | Artikel section (article list) |
 | `/admin` | `sections.admin.view` | Admin section, empty sidebar |
 | known route without permission | — | "Kein Zugriff" page (FR-023), HTTP-independent |
 | unknown route | — | "Seite nicht gefunden" page with link to Start (FR-023) |
@@ -48,7 +48,7 @@ When MSAL cannot renew a token, or the API returns 401, the SPA shows `session.e
 | Key | Text |
 |---|---|
 | nav.start | Start |
-| nav.articles | Artikelverwaltung |
+| nav.articles | Artikel |
 | nav.admin | Admin |
 | nav.label | Hauptmenü |
 | skip.toContent | Zum Inhalt springen |

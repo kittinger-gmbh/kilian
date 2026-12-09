@@ -13,7 +13,7 @@ import { chooseOption, optionTextsOf } from "../selectHelpers";
 //     `stock=inStock|noStock|negative`; it is reset by "Filter zurücksetzen" and starts again on page 1.
 //   - "Negativer Bestand" lists the articles whose total stock is below 0 (007, research R16, tasks T062).
 
-const ROUTE = "/artikelverwaltung/artikel";
+const ROUTE = "/artikel";
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
 const KERZEN = "00000000-0000-0000-0000-0000000000c2";
 

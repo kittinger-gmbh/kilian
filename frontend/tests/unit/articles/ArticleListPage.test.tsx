@@ -10,7 +10,7 @@ import { json, renderAt, text } from "../detailsTestUtils";
 import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Artikelliste"; research R4):
-//   - `/artikelverwaltung/artikel` (permission `articles.view`) renders the h1 "Artikelliste" inside the
+//   - `/artikel` (permission `articles.view`) renders the h1 "Artikelliste" inside the
 //     real shell (routes via `renderAt`). Browser title "Artikelliste – KILIAN".
 //   - The list is `GET /api/articles` with `status=active` (switch off) or `status=all` (switch on), the
 //     criteria as in `articleQuery.ts`; sorted and paged by the server (50 per page).
@@ -23,7 +23,7 @@ import { chooseOption, optionTextsOf } from "../selectHelpers";
 //     `aria-controls`).
 //   - The search field is debounced by 300 ms; a request that is replaced is aborted.
 
-const ROUTE = "/artikelverwaltung/artikel";
+const ROUTE = "/artikel";
 const PAGE_SIZE = 50;
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
 const PAPIERHAUS = "00000000-0000-0000-0000-0000000000a2";
@@ -351,7 +351,7 @@ describe("Article list page (US3)", () => {
     it("links the add button to the new-article form", async () => {
       renderAt(ROUTE, editor);
       await ready();
-      expect(addLinks()[0]!.getAttribute("href")).toBe("/artikelverwaltung/artikel/neu");
+      expect(addLinks()[0]!.getAttribute("href")).toBe("/artikel/neu");
     });
 
     it("hides the reset button until a criterion is set", async () => {
@@ -621,7 +621,7 @@ describe("Article list page (US3)", () => {
       renderAt(ROUTE, editor);
       await screen.findByText("Es gibt noch keine Artikel.");
       const link = screen.getByRole("link", { name: "Neuen Artikel anlegen" });
-      expect(link.getAttribute("href")).toBe("/artikelverwaltung/artikel/neu");
+      expect(link.getAttribute("href")).toBe("/artikel/neu");
     });
 
     it("hides the link in the empty state without articles.edit", async () => {

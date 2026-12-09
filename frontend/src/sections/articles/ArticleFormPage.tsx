@@ -28,7 +28,7 @@ import type { ArticleDetails, ArticleInput } from "./types";
 import styles from "./ArticleFormPage.module.css";
 import { ViewState } from "../../components/ViewState";
 
-const LIST = "/artikelverwaltung/artikel";
+const LIST = "/artikel";
 /** Where a delivery returns to after an article was created from it (research R10). */
 const RETURN_PREFIX = "/start/lagerbewegungen/";
 
@@ -684,7 +684,7 @@ function ArticleForm({
       return;
     }
     // One step back when the page was reached inside the app, else the list.
-    if (location.key === "default") void navigate("/artikelverwaltung/artikel");
+    if (location.key === "default") void navigate("/artikel");
     else void navigate(-1);
   };
 

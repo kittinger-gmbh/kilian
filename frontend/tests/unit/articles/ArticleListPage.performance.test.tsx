@@ -10,7 +10,7 @@ import { json, renderAt } from "../detailsTestUtils";
 // request for the next page; the search is debounced by 300 ms, so a 10-character search sends exactly
 // one request. Budgets are generous (jsdom is much slower than a browser), as in VendorsPage.performance.
 
-const ROUTE = "/artikelverwaltung/artikel";
+const ROUTE = "/artikel";
 // 2000 ms: shared CI runners vary by about 2x in jsdom (steps measured between 470 and 1100 ms).
 const BUDGET_MS = 2000;
 const TOTAL = 120;

@@ -9,7 +9,7 @@ import { json, renderAt, text } from "../detailsTestUtils";
 import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Erweiterte Suche"; openapi `listArticles`):
-//   - `/artikelverwaltung/suche` (permission `articles.view`) renders the h1 "Erweiterte Suche" inside the
+//   - `/artikel/suche` (permission `articles.view`) renders the h1 "Erweiterte Suche" inside the
 //     real shell. Browser title "Erweiterte Suche – KILIAN".
 //   - All fields are optional: "Name enthält", "Lieferant", "Kategorie", "VK von" / "VK bis", "EK von" /
 //     "EK bis", "EAN", and the radio group "Status" ("Alle", "Aktiv", "Deaktiviert"; default "Alle").
@@ -23,7 +23,7 @@ import { chooseOption, optionTextsOf } from "../selectHelpers";
 //     no row actions; pagination as the list (50 per page). Focus moves to the result heading.
 //   - Mounting with a query string restores the form; the search runs only when `run=1` is present.
 
-const ROUTE = "/artikelverwaltung/suche";
+const ROUTE = "/artikel/suche";
 const PAGE_SIZE = 50;
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
 const PAPIERHAUS = "00000000-0000-0000-0000-0000000000a2";

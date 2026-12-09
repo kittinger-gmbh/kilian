@@ -469,10 +469,7 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
       <tr className={grouped ? styles.groupHead : undefined}>
         <td className={tableStyles.name}>
           <span className={tableStyles.nameText}>
-            <Link
-              className={tableStyles.nameLink}
-              to={`/artikelverwaltung/artikel/${row.article.id}`}
-            >
+            <Link className={tableStyles.nameLink} to={`/artikel/${row.article.id}`}>
               {row.article.name}
             </Link>
           </span>

@@ -10,7 +10,7 @@ import { admin, json, renderAt } from "../detailsTestUtils";
 import { optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article form", edit mode; research R10):
-//   - `/artikelverwaltung/artikel/:id/bearbeiten` (permission `articles.edit`) renders the form of the
+//   - `/artikel/:id/bearbeiten` (permission `articles.edit`) renders the form of the
 //     create page, filled with the article from GET /api/articles/{id} (values, EANs, ETag).
 //   - h1 "{name} bearbeiten", browser title "{name} bearbeiten – KILIAN", back link "Zurück".
 //   - The selling price is stored and never changes by itself. The suggestion hint and the button
@@ -25,7 +25,7 @@ import { optionTextsOf } from "../selectHelpers";
 //   Texts without a key in de.ts yet are written out as the contract words them.
 
 const ID = "0195f6a0-0000-7000-8000-000000000001";
-const LIST = "/artikelverwaltung/artikel";
+const LIST = "/artikel";
 const DETAILS = `${LIST}/${ID}`;
 const EDIT = `${DETAILS}/bearbeiten`;
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
