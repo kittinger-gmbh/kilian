@@ -111,3 +111,7 @@ The full list, with the image scan and the infrastructure build, is in [quicksta
 - Merging to `main` builds one image (tagged with the git SHA) and deploys it to **dev** (`deploy.yml`).
 - **Prod is never deployed automatically.** Run the manual workflow **Promote to prod** (`promote-prod.yml`) from `main` with the SHA of an image that has already passed in dev. It refuses a SHA without a successful dev deployment (including the `/health/ready` smoke test). The same workflow is the prod rollback: promote an older SHA.
 - If the GitHub plan is upgraded, additionally add required reviewers to the `prod` environment.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Ferdinand Kittinger Gesellschaft m.b.H.
