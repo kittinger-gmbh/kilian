@@ -9,10 +9,10 @@ import { admin, at, json, renderAt } from "../detailsTestUtils";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article list", "Article details",
 // "Confirmations"; research R10):
-//   - List rows (`/artikelverwaltung/artikel`), column "Aktionen": "{name} bearbeiten" (link to the edit
+//   - List rows (`/artikel`), column "Aktionen": "{name} bearbeiten" (link to the edit
 //     page), "{name} deaktivieren" (active rows) or "{name} reaktivieren" (deactivated rows, switch on),
 //     "{name} löschen" (Admins only, `articles.delete`). Icon buttons named by their label.
-//   - Details (`/artikelverwaltung/artikel/:id`): the same names in the header, "Zurück" first.
+//   - Details (`/artikel/:id`): the same names in the header, "Zurück" first.
 //   - Deactivate / reactivate: PUT /api/articles/{id}/active with `{ isActive }` and `If-Match` = the
 //     row's ETag, after a ConfirmDialog. Delete: DELETE /api/articles/{id} with `If-Match`, 204.
 //   - 412 → "Der Artikel wurde inzwischen geändert. Die aktuellen Werte werden angezeigt." and a refresh;
@@ -21,7 +21,7 @@ import { admin, at, json, renderAt } from "../detailsTestUtils";
 //   - Focus returns to the opener after Abbrechen or Escape.
 //   Texts without a key in de.ts yet are written out as the contract words them.
 
-const LIST = "/artikelverwaltung/artikel";
+const LIST = "/artikel";
 const STUMPENKERZE = "0195f6a0-0000-7000-8000-000000000001";
 const HALTER = "0195f6a0-0000-7000-8000-000000000002";
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";

@@ -59,7 +59,7 @@ export function EntryTable({ entries, newIds, showActions, renderActions, busy }
               <span className={tableStyles.nameText}>
                 <Link
                   className={tableStyles.nameLink}
-                  to={`/artikelverwaltung/artikel/${entry.article.id}`}
+                  to={`/artikel/${entry.article.id}`}
                 >
                   {entry.article.name}
                 </Link>

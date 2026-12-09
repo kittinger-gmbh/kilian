@@ -63,14 +63,14 @@ describe("AuthGate", () => {
   });
 
   it("starts loginRedirect with the requested path when there is no account", async () => {
-    window.history.replaceState(null, "", "/artikelverwaltung?x=1");
+    window.history.replaceState(null, "", "/artikel?x=1");
     const client = fakeClient();
     renderGate(client);
 
     await waitFor(() => expect(client.loginRedirect).toHaveBeenCalledOnce());
     expect(client.loginRedirect).toHaveBeenCalledWith({
       scopes,
-      state: "/artikelverwaltung?x=1",
+      state: "/artikel?x=1",
     });
     expect(screen.queryByText("Geheimer Inhalt")).toBeNull();
     expect(screen.getByText("Wird geladen …")).toBeTruthy();
@@ -78,12 +78,12 @@ describe("AuthGate", () => {
 
   it("restores a local path after the redirect", async () => {
     const client = fakeClient({
-      handleRedirectPromise: vi.fn().mockResolvedValue(redirectResult("/artikelverwaltung")),
+      handleRedirectPromise: vi.fn().mockResolvedValue(redirectResult("/artikel")),
     });
     renderGate(client);
 
     expect(await screen.findByText("Geheimer Inhalt")).toBeTruthy();
-    expect(window.location.pathname).toBe("/artikelverwaltung");
+    expect(window.location.pathname).toBe("/artikel");
     expect(client.loginRedirect).not.toHaveBeenCalled();
   });
 

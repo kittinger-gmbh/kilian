@@ -194,7 +194,7 @@ test.describe("Articles US2: EANs of an article", () => {
     });
     const ownEan = randomEan();
     try {
-      await signInAs(page, "user", "/artikelverwaltung/artikel/neu");
+      await signInAs(page, "user", "/artikel/neu");
       await expect(
         page.getByRole("heading", { level: 1, name: t("articles.new.title") }),
       ).toBeVisible();
@@ -249,7 +249,7 @@ test.describe("Articles US2: EANs of an article", () => {
 
       // The details page shows the EANs as printed; the custom one carries its badge.
       const id = await articleIdOf(request, seeded.vendorId, "Stumpenkerze rot");
-      await signInAs(page, "user", `/artikelverwaltung/artikel/${id}`);
+      await signInAs(page, "user", `/artikel/${id}`);
       await expect(page.getByRole("listitem").filter({ hasText: printed(ownEan) })).toBeVisible();
       const customEan = page.getByRole("listitem").filter({ hasText: /^2 100000 \d{6}/ });
       await expect(customEan).toBeVisible();
@@ -258,7 +258,7 @@ test.describe("Articles US2: EANs of an article", () => {
       await expectNoAxeViolations(page);
 
       // An EAN another article carries is refused on save, with the link to that article.
-      await signInAs(page, "user", "/artikelverwaltung/artikel/neu");
+      await signInAs(page, "user", "/artikel/neu");
       await choose(
         page.getByRole("combobox", { name: t("articles.form.vendor") }),
         seeded.vendorName,
@@ -281,7 +281,7 @@ test.describe("Articles US2: EANs of an article", () => {
       );
       await expect(refusal.getByRole("link", { name: `Kerzen Vorlage ${tag}` })).toHaveAttribute(
         "href",
-        new RegExp(`/artikelverwaltung/artikel/${owner.id}$`),
+        new RegExp(`/artikel/${owner.id}$`),
       );
       await expectNoHorizontalScroll(page);
       await expectNoAxeViolations(page);

@@ -10,7 +10,7 @@ import { admin, json, renderAt } from "../detailsTestUtils";
 import { chooseOption, optionTextsOf } from "../selectHelpers";
 
 // Contract (specs/004-article-management/contracts/ui-routes.md, "Article form"; research R10):
-//   - `/artikelverwaltung/artikel/neu` (permission `articles.edit`) renders the h1 "Neuer Artikel" and
+//   - `/artikel/neu` (permission `articles.edit`) renders the h1 "Neuer Artikel" and
 //     the browser title "Neuer Artikel – KILIAN" inside the real shell (routes via `renderAt`).
 //   - Fields in this order: Lieferant (select, active vendors by name), Kategorie (select, active leaves
 //     by display name), Name (text), EK netto and VK brutto (decimal text fields, disabled with a hint
@@ -24,7 +24,7 @@ import { chooseOption, optionTextsOf } from "../selectHelpers";
 //   - After a successful create: status bar "Artikel „{name}“ wurde angelegt.", vendor and category stay
 //     selected, the other fields are cleared and the focus moves to Name.
 
-const ROUTE = "/artikelverwaltung/artikel/neu";
+const ROUTE = "/artikel/neu";
 const ARTICLE_ID = "0195f6a0-0000-7000-8000-000000000001";
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
 const PAPIERHAUS = "00000000-0000-0000-0000-0000000000a2";
@@ -472,13 +472,13 @@ describe("Article form page: create (US1)", () => {
   });
 
   it("leaves with Abbrechen and saves nothing", async () => {
-    const router = renderAt(ROUTE, admin, ["/artikelverwaltung/artikel", ROUTE]);
+    const router = renderAt(ROUTE, admin, ["/artikel", ROUTE]);
     await ready();
     await fillValid();
 
     await userEvent.click(screen.getByRole("button", { name: t("articles.form.cancel") }));
 
-    expect(router.state.location.pathname).toBe("/artikelverwaltung/artikel");
+    expect(router.state.location.pathname).toBe("/artikel");
     expect(posts()).toHaveLength(0);
   });
 
@@ -602,7 +602,7 @@ describe("Article form page: create (US1)", () => {
           "Die Herstellerartikelnummer ist beim Artikel „Teelicht weiß“ bereits vergeben.",
     );
     expect(within(message).getByRole("link", { name: "Teelicht weiß" }).getAttribute("href")).toBe(
-      `/artikelverwaltung/artikel/${ARTICLE_ID}`,
+      `/artikel/${ARTICLE_ID}`,
     );
     expect(manufacturerField().getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(manufacturerField());

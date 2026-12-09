@@ -1,4 +1,4 @@
-# UI Contract: Article Management (Artikelverwaltung)
+# UI Contract: Article Management (Artikel)
 
 **Feature**: [spec.md](../spec.md) | **Data model**: [data-model.md](../data-model.md) | **API**: [openapi.yaml](./openapi.yaml)
 
@@ -18,17 +18,17 @@ with stock. Statements below are replaced in place.
 
 | Route | Permission | Renders | Title |
 |---|---|---|---|
-| `/artikelverwaltung` | `sections.articles.view` | redirect (replace) to `/artikelverwaltung/artikel` | |
-| `/artikelverwaltung/artikel` | `articles.view` | article list | "Artikelliste – KILIAN" |
-| `/artikelverwaltung/artikel/neu` | `articles.edit` | article form (create) | "Neuer Artikel – KILIAN" |
-| `/artikelverwaltung/artikel/:id` | `articles.view` | article details | "{name} – KILIAN" (fallback "Artikel – KILIAN") |
-| `/artikelverwaltung/artikel/:id/bearbeiten` | `articles.edit` | article form (edit) | "{name} bearbeiten – KILIAN" |
-| `/artikelverwaltung/suche` | `articles.view` | advanced search | "Erweiterte Suche – KILIAN" |
+| `/artikel` | `sections.articles.view` | redirect (replace) to `/artikel` | |
+| `/artikel` | `articles.view` | article list | "Artikelliste – KILIAN" |
+| `/artikel/neu` | `articles.edit` | article form (create) | "Neuer Artikel – KILIAN" |
+| `/artikel/:id` | `articles.view` | article details | "{name} – KILIAN" (fallback "Artikel – KILIAN") |
+| `/artikel/:id/bearbeiten` | `articles.edit` | article form (edit) | "{name} bearbeiten – KILIAN" |
+| `/artikel/suche` | `articles.view` | advanced search | "Erweiterte Suche – KILIAN" |
 
 Sidebar ("Aktionen") of the section, in this order: **Artikelliste**, **Neuer Artikel**, **Erweiterte
 Suche**; `aria-current="page"` on the current link (details and edit pages mark "Artikelliste"). On phones
-the three appear as sub-entries under "Artikelverwaltung" in the menu (guidelines 3c). The header tab
-"Artikelverwaltung" is now visible to Users.
+the three appear as sub-entries under "Artikel" in the menu (guidelines 3c). The header tab
+"Artikel" is now visible to Users.
 
 Query string of the list: `q`, `name`, `vendorId`, `categoryId`, `sellingPriceFrom`, `sellingPriceTo`,
 `inactive=1` (switch on), `page`. Of the search: the API parameter names of `listArticles` plus `page`;
@@ -39,7 +39,7 @@ Query string of the list: `q`, `name`, `vendorId`, `categoryId`, `sellingPriceFr
 Shown as `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`: "9,90 €", right-aligned,
 `tabular-nums`. Entered with comma or point ("3,98", "3.98"), `inputmode="decimal"`, at most two decimals.
 
-## Artikelliste (`/artikelverwaltung/artikel`)
+## Artikelliste (`/artikel`)
 
 - `h1` "Artikelliste".
 - **Toolbar** (wrapping row above the table):
@@ -132,7 +132,7 @@ Unterkategorien und kann nicht gewählt werden."; prices required "Bitte geben S
 format "Bitte einen Betrag eingeben, z. B. 3,98.", outOfRange "Der Preis muss zwischen 0,01 € und
 99.999,99 € liegen.", tooManyDecimals "Höchstens zwei Nachkommastellen."
 
-## Article details (`/artikelverwaltung/artikel/:id`)
+## Article details (`/artikel/:id`)
 
 Per guidelines 3a:
 
@@ -161,7 +161,7 @@ Per guidelines 3a:
   nicht rückgängig gemacht werden." / "Endgültig löschen" (red). Success "Artikel „{name}“ wurde
   gelöscht." From the details page, back to the list with that message.
 
-## Erweiterte Suche (`/artikelverwaltung/suche`)
+## Erweiterte Suche (`/artikel/suche`)
 
 - `h1` "Erweiterte Suche". Form (grid, two columns from 768 px), all optional:
   "Name enthält" (hint "Alle Wörter müssen vorkommen, in beliebiger Reihenfolge."), "Herstellerartikelnummer"

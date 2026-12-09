@@ -22,7 +22,7 @@ const EAN = "4006381333931";
 const PRINT_LABEL = "Etiketten drucken für „Stumpenkerze rot“";
 const EDIT_LABEL = "Stumpenkerze rot bearbeiten";
 const NO_EAN_HINT = "Für Etiketten wird eine EAN benötigt.";
-const path = `/artikelverwaltung/artikel/${id}`;
+const path = `/artikel/${id}`;
 
 const article = (eans: { ean: string; isCustom: boolean; isMain: boolean }[]) => ({
   id,

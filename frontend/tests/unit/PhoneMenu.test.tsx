@@ -60,13 +60,13 @@ describe("phone burger menu", () => {
     expect(links.map((l) => l.textContent)).toEqual([
       "Start",
       "Kassa",
-      "Artikelverwaltung",
+      "Artikel",
       "Admin",
     ]);
     expect(links[0]!.getAttribute("aria-current")).toBe("page");
 
     await user.click(links[2]!);
-    expect(router.state.location.pathname).toBe("/artikelverwaltung/artikel");
+    expect(router.state.location.pathname).toBe("/artikel");
     expect(document.querySelector("dialog")!.hasAttribute("open")).toBe(false);
     expect(screen.getByRole("banner").textContent).toContain("Artikelliste");
     expect(screen.queryByRole("navigation", { name: "Hauptmenü" })).toBeNull();

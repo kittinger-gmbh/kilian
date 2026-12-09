@@ -381,7 +381,7 @@ open-count endpoint). The admin tiles "Lagerorte" and "Bewegungsgründe" (`Admin
 
 ## 3d. Server-paged list (reference: "Artikelliste", `ArticleListPage`)
 
-Used when the data set is too large to load once. The article list (`/artikelverwaltung/artikel`,
+Used when the data set is too large to load once. The article list (`/artikel`,
 feature 004) keeps the structure of section 3 (`h1`, toolbar, table, status bar, banding, fixed columns,
 cards below 768 px) and adds the following. Its code is `useArticleList.ts` (state, requests), `articleQuery.ts`
 (address and API parameters), `ArticleFilters.tsx`, `Pagination.tsx`, `ArticleTable.tsx` and `ArticleListPage.tsx`.
@@ -474,8 +474,8 @@ bis` as accessible names); the first input takes the focus. The popover has `rol
   `data-tone="info"`; deactivate and reactivate are quiet icon buttons in the accent and success tone; delete is
   a quiet icon button in the danger tone for Admins. Each opens a `ConfirmDialog` (section 5). The list is read again after a change, so the row leaves
   the list when it was deleted or deactivated.
-- **Add button**: `ListToolbar` with `addHref` to `/artikelverwaltung/artikel/neu`, only with `articles.edit`.
-- **Advanced search** (`/artikelverwaltung/suche`) uses the same table (mode `search`: adds the EK netto and
+- **Add button**: `ListToolbar` with `addHref` to `/artikel/neu`, only with `articles.edit`.
+- **Advanced search** (`/artikel/suche`) uses the same table (mode `search`: adds the EK netto and
   Status columns, no row actions; the form has the field "Herstellerartikelnummer" after "Name enthält"), the same count pattern ("Kein Artikel gefunden." for 0, "1 Artikel
   gefunden", "{n} Artikel gefunden") and `Pagination`. After "Suchen" the result heading takes focus.
 

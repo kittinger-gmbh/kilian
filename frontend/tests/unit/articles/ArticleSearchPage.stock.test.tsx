@@ -12,7 +12,7 @@ import { chooseOption, optionTextsOf } from "../selectHelpers";
 //     all locations, deactivated marked; hint "Nur Artikel mit Bestand an diesem Lagerort.").
 //   - result columns "Bestand" and, with a location, "Bestand {Lagerort}".
 
-const ROUTE = "/artikelverwaltung/suche";
+const ROUTE = "/artikel/suche";
 const DEKOWELT = "00000000-0000-0000-0000-0000000000a1";
 const KERZEN = "00000000-0000-0000-0000-0000000000c2";
 const REGAL = "00000000-0000-0000-0000-0000000000e1";

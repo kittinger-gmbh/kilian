@@ -171,7 +171,7 @@ export function ArticleTable({
               <span className={tableStyles.nameText}>
                 <Link
                   className={tableStyles.nameLink}
-                  to={`/artikelverwaltung/artikel/${article.id}`}
+                  to={`/artikel/${article.id}`}
                 >
                   {article.name}
                 </Link>

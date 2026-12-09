@@ -9,7 +9,7 @@ import { json, renderAt, text } from "../detailsTestUtils";
 // VK brutto (after "bis") and Bestand; it cycles ascending, descending, off; the request carries `sort` and `dir`; the active
 // column header has `aria-sort`; the stacked phone filters show the buttons beside their fields.
 
-const ROUTE = "/artikelverwaltung/artikel";
+const ROUTE = "/artikel";
 
 const viewer: CurrentUser = {
   id: "00000000-0000-0000-0000-000000000001",

@@ -16,7 +16,7 @@ import { seedTaxRate } from "./seedTaxRate";
 // The database persists across tests: the vendor, the category and the tax rate and account behind
 // the articles are seeded through the API with random names, and everything is deleted again at the end.
 
-const LIST = "/artikelverwaltung/artikel";
+const LIST = "/artikel";
 
 async function signInAs(page: Page, persona: string, path: string) {
   await page.goto(`${path}${path.includes("?") ? "&" : "?"}as=${persona}`);

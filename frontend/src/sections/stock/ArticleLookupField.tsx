@@ -182,7 +182,7 @@ export function ArticleLookupField({
       <>
         {before}
         <a
-          href={`/artikelverwaltung/artikel/${article.id}`}
+          href={`/artikel/${article.id}`}
           target="_blank"
           rel="noopener noreferrer"
         >

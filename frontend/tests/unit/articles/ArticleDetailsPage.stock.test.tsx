@@ -49,7 +49,7 @@ const viewer: CurrentUser = {
 };
 
 const fetchMock = vi.fn();
-const path = `/artikelverwaltung/artikel/${id}`;
+const path = `/artikel/${id}`;
 
 function serve(article: unknown) {
   fetchMock.mockImplementation((url: string) => {

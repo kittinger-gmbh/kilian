@@ -47,14 +47,14 @@ function sidebarLinks() {
 describe("header and sidebar of the Inventur section", () => {
   beforeEach(() => setViewport(false));
 
-  it("shows Inventur after Artikelverwaltung in the header", () => {
-    renderApp("/artikelverwaltung/artikel", inventoryAdmin);
+  it("shows Inventur after Artikel in the header", () => {
+    renderApp("/artikel", inventoryAdmin);
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Artikelverwaltung", "Inventur"]);
+    ).toEqual(["Artikel", "Inventur"]);
   });
 
   it("hides the section without sections.inventory.view", () => {

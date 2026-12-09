@@ -130,7 +130,7 @@ function renderDialog(initial?: { name?: string; ean?: string }) {
   return render(
     <AuthContext.Provider value={auth}>
       <SessionContext.Provider value={{ user: viewer, reload: async () => {} }}>
-        <MemoryRouter initialEntries={["/artikelverwaltung/artikel"]}>
+        <MemoryRouter initialEntries={["/artikel"]}>
           <ArticleSearchDialog initial={initial} onPick={onPick} onClose={onClose} />
         </MemoryRouter>
       </SessionContext.Provider>

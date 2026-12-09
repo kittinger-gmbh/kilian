@@ -42,13 +42,13 @@ describe("MainNav", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       "Start",
       "Kassa",
-      "Artikelverwaltung",
+      "Artikel",
       "Admin",
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/start",
       "/kassa",
-      "/artikelverwaltung",
+      "/artikel",
       "/admin",
     ]);
   });
@@ -75,7 +75,7 @@ describe("MainNav", () => {
   });
 
   it("marks only the link of the current route with aria-current", () => {
-    renderNav("/artikelverwaltung");
+    renderNav("/artikel");
 
     const nav = screen.getByRole("navigation", { name: "Hauptmenü" });
     const [start, , articles, admin] = within(nav).getAllByRole("link");

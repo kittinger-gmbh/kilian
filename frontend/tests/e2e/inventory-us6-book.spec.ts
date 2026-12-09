@@ -476,7 +476,7 @@ test.describe("Inventory US6: close, reopen, book", () => {
     });
 
     await test.step("the article list filters Negativer Bestand and resets it", async () => {
-      await signInAs(page, "/artikelverwaltung/artikel", "admin");
+      await signInAs(page, "/artikel", "admin");
       const toggle = page.getByRole("button", { name: "Filter", exact: true });
       if (await toggle.isVisible()) await toggle.click();
       const stock = page.getByRole("combobox", { name: /^(Filter )?Bestand( |$)/ });

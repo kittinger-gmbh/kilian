@@ -39,7 +39,7 @@ import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
 import { Badge } from "../../components/Badge";
 
-const LIST = "/artikelverwaltung/artikel";
+const LIST = "/artikel";
 
 function stampText(stamp: Stamp): string {
   const params = { date: formatDate(stamp.at), time: formatTime(stamp.at) };
@@ -61,7 +61,7 @@ function reference(name: string, isActive: boolean, link: string | null): ReactN
   );
 }
 
-/** Read-only details of one article (`/artikelverwaltung/artikel/:id`) with the full history below. */
+/** Read-only details of one article (`/artikel/:id`) with the full history below. */
 export function ArticleDetailsPage() {
   const { id = "" } = useParams();
   const { api, history, setActive, remove } = useResourceApi("/api/articles");

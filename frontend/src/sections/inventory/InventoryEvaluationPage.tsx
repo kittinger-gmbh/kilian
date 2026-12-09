@@ -471,7 +471,7 @@ function Row({ row, frozen }: { row: EvaluationRow; frozen: boolean }) {
           <span className={tableStyles.nameText}>
             <Link
               className={tableStyles.nameLink}
-              to={`/artikelverwaltung/artikel/${row.article.id}`}
+              to={`/artikel/${row.article.id}`}
             >
               {row.article.name}
             </Link>
