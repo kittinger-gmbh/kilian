@@ -210,6 +210,8 @@ test.describe("Inventory US3: manual count", () => {
 
   /** Types the EAN into the field the way a scanner does, then Enter (keyboard only). */
   async function scan(page: Page, ean: string) {
+    // The scan field gets the focus back only after the previous dialog has closed; typing earlier would go nowhere.
+    await expect(page.getByRole("textbox", { name: "EAN scannen oder eingeben" })).toBeFocused();
     await page.keyboard.type(ean);
     await page.keyboard.press("Enter");
   }

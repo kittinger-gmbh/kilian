@@ -1,0 +1,6 @@
+# CVE-2026-136270 (libc6 2.39-0ubuntu8.12, fixed in 8.13)
+# Ignored 2026-12-09: the Microsoft base image mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra
+# (and the 10.0.16 patch tag, same digest) still ships libc6 2.39-0ubuntu8.12, so no fixed base image exists yet.
+# Remove when the base image ships libc6 2.39-0ubuntu8.13.
+# Expires: 2026-12-09 (re-check then)
+CVE-2026-136270
