@@ -127,7 +127,17 @@ public sealed class OverviewEndpointTests : IClassFixture<KilianFactory>
         Assert.Equal(new[] { 4, 3, 2, 1 }, transactions.Select(t => t.GetProperty("number").GetInt32()).ToList());
         Assert.Equal(new[] { "withdrawal", "deposit", "sale", "sale" }, transactions.Select(t => t.GetProperty("kind").GetString()).ToList());
         Assert.Equal(2, transactions[3].GetProperty("lineCount").GetInt32());
+
+        // Each receipt carries its total, returns and discounts; they add up to the day figures. Cash movements carry none.
+        Assert.Equal((16.20m, 0.00m, 2.80m), Receipt(transactions[3]));
+        Assert.Equal((-4.50m, -4.50m, 0.00m), Receipt(transactions[2]));
+        Assert.Equal(JsonValueKind.Null, transactions[1].GetProperty("total").ValueKind);
+        Assert.Equal(JsonValueKind.Null, transactions[1].GetProperty("returnsTotal").ValueKind);
+        Assert.Equal(JsonValueKind.Null, transactions[1].GetProperty("discountsTotal").ValueKind);
     }
+
+    private static (decimal Total, decimal Returns, decimal Discounts) Receipt(JsonElement element) =>
+        (element.GetProperty("total").GetDecimal(), element.GetProperty("returnsTotal").GetDecimal(), element.GetProperty("discountsTotal").GetDecimal());
 
     private static (decimal Rate, decimal Gross, decimal Net, decimal Tax) Tax(JsonElement element) =>
         (element.GetProperty("taxRate").GetDecimal(), element.GetProperty("gross").GetDecimal(), element.GetProperty("net").GetDecimal(), element.GetProperty("tax").GetDecimal());

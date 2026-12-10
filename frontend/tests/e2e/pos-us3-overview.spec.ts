@@ -25,10 +25,6 @@ async function signInAs(page: Page, persona: string, path: string) {
 
 const scanField = (page: Page) => page.getByRole("textbox", { name: t("pos.scan.label") });
 
-/** Figures of the overview: the `dd` next to a `dt` with the label. */
-const figure = (page: Page, label: string | RegExp) =>
-  page.locator("dt", { hasText: label }).locator("xpath=..").locator("dd");
-
 for (const [viewportName, config] of Object.entries(posViewports)) {
   test.describe(`US3 overview at ${viewportName}`, () => {
     test.use(config);
@@ -50,7 +46,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
       await expect(page.getByText(/Verkauf \d+ über .* abgeschlossen\./)).toBeVisible();
 
-      // The overview: the balance is the most prominent figure; the target balance equals it.
+      // The day screen of the register.
       await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);
       await expect(
         page.getByRole("heading", {
@@ -58,22 +54,23 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
           name: /^Tagesabschluss /,
         }),
       ).toBeVisible();
-      await expect(
-        page.getByText(new RegExp(`Kassastand\\s${money(candle.sellingPrice)}`)),
-      ).toBeVisible();
-      // The calculation of the target balance (issue #120): opening balance + gross sales = Soll-Kassastand.
+      // The calculation of the target balance (issue #120): gross sales = Barumsatz; opening balance + Barumsatz =
+      // Soll-Kassastand.
       const calculation = page.getByRole("table", { name: t("pos.closing.calc.title") });
       const calcRow = (label: string) => calculation.getByRole("row").filter({ hasText: label });
       await expect(calcRow(t("pos.overview.openingBalance"))).toContainText(new RegExp(money(0)));
       await expect(calcRow(t("pos.overview.turnover"))).toContainText(
+        new RegExp(`\\(1\\).*${money(candle.sellingPrice)}`),
+      );
+      await expect(calcRow(t("pos.closing.calc.cashTurnover"))).toContainText(
         new RegExp(money(candle.sellingPrice)),
       );
       await expect(calcRow(t("pos.closing.calc.expected"))).toContainText(
         new RegExp(money(candle.sellingPrice)),
       );
-      await expect(figure(page, t("pos.overview.sales"))).toHaveText("1");
 
       // The tax table shows the sale at the rate of the article (20 %).
+      await page.getByRole("button", { name: t("pos.overview.taxTable") }).click();
       const taxTable = page.getByRole("table", { name: t("pos.overview.taxTable") });
       await expect(taxTable.getByRole("row", { name: /20/ })).toContainText(
         new RegExp(money(candle.sellingPrice)),

@@ -96,8 +96,8 @@ function refusalText(error: ConflictError): string {
 
 /**
  * The day screen of a register (`/kassa/:id/tagesabschluss`, feature 014; it replaces the overview of feature 010): first the
- * review of the whole business day (figures, turnover per tax rate, and the collapsed sections deposits, withdrawals, card
- * payments and receipts), then, on "Tag abschließen", the count (as a total or by denomination in a dialog), the difference
+ * review of the whole business day (the calculation of the Soll-Kassastand and the collapsed sections turnover per tax
+ * rate, receipts with total, returns, discounts and the day's sums, card payments, deposits and withdrawals), then, on "Tag abschließen", the count (as a total or by denomination in a dialog), the difference
  * and the final "Tag abschließen", enabled only when the count equals the target ("Soll-Bestand"). A closed day is shown
  * read-only. The day and the receipts page live in the address (guideline 3d): `datum`, and `page` (left out on page 1).
  * Only `counted` and `expectedLastNumber` are sent when closing; a booking in between (`lastNumberChanged`) refreshes the
@@ -162,7 +162,6 @@ function DayScreen({
   const closingsApi = useClosingsApi();
   const navigate = useNavigate();
   const headingId = useId();
-  const taxId = useId();
   const coarse = useCoarsePointer();
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -570,14 +569,17 @@ function DayScreen({
           ? t("pos.closing.title", { date: dayTitle })
           : t("pos.closing.documentTitle", { register: overview.register.name })}
       </h1>
-      <p className={styles.balance}>
-        {t("pos.overview.balance", { amount: formatEuro(overview.balance) })}
-      </p>
       <p className={styles.dayLine}>
         <span className={styles.dayStatus}>{dayStatus}</span>
       </p>
 
-      {figures !== null && <DayCalculation figures={figures} />}
+      {figures !== null && (
+        <DayCalculation
+          figures={figures}
+          depositCount={deposits.length}
+          withdrawalCount={withdrawals.length}
+        />
+      )}
 
       {isOpen && (
         <div className={styles.reviewActions}>
@@ -619,30 +621,8 @@ function DayScreen({
 
       {figures !== null && (
         <>
-          <dl className={styles.figures}>
-            <Figure label={t("pos.overview.sales")} value={String(figures.salesCount)} />
-            <Figure label={t("pos.overview.returns")} value={formatEuro(figures.returnsTotal)} />
-            <Figure
-              label={t("pos.overview.discounts")}
-              value={formatEuro(figures.discountsTotal)}
-            />
-            {figures.cardCount > 0 && (
-              <>
-                <Figure
-                  label={t("pos.overview.cashTurnover")}
-                  value={formatEuro(figures.cashTurnover)}
-                />
-                <Figure
-                  label={t("pos.overview.cardTurnover", { count: figures.cardCount })}
-                  value={formatEuro(figures.cardTurnover)}
-                />
-              </>
-            )}
-          </dl>
-
-          <section className={styles.block} aria-labelledby={taxId}>
-            <h2 id={taxId}>{t("pos.overview.taxTable")}</h2>
-            <table className={tableStyles.table} aria-labelledby={taxId}>
+          <Collapsible title={t("pos.overview.taxTable")}>
+            <table className={tableStyles.table} aria-label={t("pos.overview.taxTable")}>
               <thead>
                 <tr>
                   <th scope="col">{t("pos.tax.rate")}</th>
@@ -676,11 +656,114 @@ function DayScreen({
                 ))}
               </tbody>
             </table>
-          </section>
+          </Collapsible>
+        </>
+      )}
 
-          {movementSection(t("pos.overview.deposits"), deposits)}
-          {movementSection(t("pos.overview.withdrawals"), withdrawals)}
-
+      <Collapsible title={`${t("pos.closing.receipts")} (${overview.totalCount})`}>
+        {overview.transactions.length === 0 ? (
+          <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
+        ) : (
+          <>
+            <table className={tableStyles.table} aria-label={t("pos.closing.receipts")}>
+              <colgroup>
+                <col className={styles.colNumber} />
+                <col className={styles.colTime} />
+                <col />
+                <col className={styles.colAmount} />
+                <col className={styles.colAmount} />
+                <col className={styles.colAmount} />
+                <col />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">{t("pos.tx.number")}</th>
+                  <th scope="col">{t("pos.tx.time")}</th>
+                  <th scope="col">{t("pos.tx.kind")}</th>
+                  <th scope="col" className={tableStyles.numeric}>
+                    {t("pos.tx.amount")}
+                  </th>
+                  <th scope="col" className={tableStyles.numeric}>
+                    {t("pos.overview.returns")}
+                  </th>
+                  <th scope="col" className={tableStyles.numeric}>
+                    {t("pos.overview.discounts")}
+                  </th>
+                  <th scope="col">{t("pos.tx.person")}</th>
+                  <th scope="col">{t("pos.tx.paymentMethod")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.transactions.map((transaction) => (
+                  <tr key={transaction.id}>
+                    <td data-label={t("pos.tx.number")}>{detailsLink(transaction)}</td>
+                    <td className={tableStyles.labelled} data-label={t("pos.tx.time")}>
+                      {formatTime(transaction.recordedAt)}
+                    </td>
+                    <td className={tableStyles.labelled} data-label={t("pos.tx.kind")}>
+                      <span>{t(KIND_KEY[transaction.kind])}</span>
+                      {transaction.cancelledBy !== null && (
+                        <>
+                          {" "}
+                          <Badge tone="danger">{t("pos.tx.cancelled")}</Badge>
+                        </>
+                      )}
+                    </td>
+                    <td
+                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                      data-label={t("pos.tx.amount")}
+                    >
+                      {optionalEuro(transaction.total ?? transaction.amount)}
+                    </td>
+                    <td
+                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                      data-label={t("pos.overview.returns")}
+                    >
+                      {optionalEuro(transaction.returnsTotal)}
+                    </td>
+                    <td
+                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                      data-label={t("pos.overview.discounts")}
+                    >
+                      {optionalEuro(transaction.discountsTotal)}
+                    </td>
+                    <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
+                      {transaction.recordedBy}
+                    </td>
+                    <td className={tableStyles.labelled} data-label={t("pos.tx.paymentMethod")}>
+                      {paymentMethodText(transaction.paymentMethod)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {figures !== null && (
+                // The sums of the whole day, not of this page (the list is paged).
+                <tfoot>
+                  <tr>
+                    <th scope="row" colSpan={3}>
+                      {t("pos.closing.receipts.total")}
+                    </th>
+                    <td className={tableStyles.numeric} data-label={t("pos.tx.amount")}>
+                      {formatEuro(figures.grossTurnover)}
+                    </td>
+                    <td className={tableStyles.numeric} data-label={t("pos.overview.returns")}>
+                      {formatEuro(figures.returnsTotal)}
+                    </td>
+                    <td className={tableStyles.numeric} data-label={t("pos.overview.discounts")}>
+                      {formatEuro(figures.discountsTotal)}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+            <Pagination page={overview.page} pageCount={pageCount} onPageChange={onPageChange} />
+          </>
+        )}
+      </Collapsible>
+      {figures !== null && (
+        <>
           <Collapsible
             title={`${t("pos.closing.cards.title")} (${figures.cardPayments.length}) · ${formatEuro(figures.cardTurnover)}`}
             className={styles.cards}
@@ -760,71 +843,10 @@ function DayScreen({
               </table>
             )}
           </Collapsible>
+          {movementSection(t("pos.overview.deposits"), deposits)}
+          {movementSection(t("pos.overview.withdrawals"), withdrawals)}
         </>
       )}
-
-      <Collapsible title={`${t("pos.closing.receipts")} (${overview.totalCount})`}>
-        {overview.transactions.length === 0 ? (
-          <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
-        ) : (
-          <>
-            <table className={tableStyles.table} aria-label={t("pos.closing.receipts")}>
-              <colgroup>
-                <col className={styles.colNumber} />
-                <col className={styles.colTime} />
-                <col />
-                <col className={styles.colAmount} />
-                <col />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th scope="col">{t("pos.tx.number")}</th>
-                  <th scope="col">{t("pos.tx.time")}</th>
-                  <th scope="col">{t("pos.tx.kind")}</th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.tx.amount")}
-                  </th>
-                  <th scope="col">{t("pos.tx.person")}</th>
-                  <th scope="col">{t("pos.tx.paymentMethod")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.transactions.map((transaction) => (
-                  <tr key={transaction.id}>
-                    <td data-label={t("pos.tx.number")}>{detailsLink(transaction)}</td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.time")}>
-                      {formatTime(transaction.recordedAt)}
-                    </td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.kind")}>
-                      <span>{t(KIND_KEY[transaction.kind])}</span>
-                      {transaction.cancelledBy !== null && (
-                        <>
-                          {" "}
-                          <Badge tone="danger">{t("pos.tx.cancelled")}</Badge>
-                        </>
-                      )}
-                    </td>
-                    <td
-                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
-                      data-label={t("pos.tx.amount")}
-                    >
-                      {formatEuro(transaction.amount)}
-                    </td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
-                      {transaction.recordedBy}
-                    </td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.paymentMethod")}>
-                      {paymentMethodText(transaction.paymentMethod)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <Pagination page={overview.page} pageCount={pageCount} onPageChange={onPageChange} />
-          </>
-        )}
-      </Collapsible>
 
       <ConfirmDialog
         open={reopening}
@@ -854,11 +876,7 @@ function paymentMethodText(method: RegisterTransaction["paymentMethod"]): string
   }
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
+/** An optional amount of the receipt list (generated as `number | string | null`); a dash without one. */
+function optionalEuro(value: number | string | null | undefined): string {
+  return value === null || value === undefined ? "–" : formatEuro(Number(value));
 }

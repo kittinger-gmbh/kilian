@@ -41,3 +41,10 @@
 .total td.operator {
   color: var(--color-text);
 }
+
+/* The intermediate sum (Barumsatz): a thin rule above, semibold. */
+.subtotal th,
+.subtotal td {
+  border-top: 1px solid var(--color-border);
+  font-weight: var(--weight-semibold);
+}

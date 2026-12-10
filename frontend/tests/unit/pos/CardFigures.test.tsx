@@ -140,12 +140,6 @@ function openOverview(overview: RegisterOverview) {
   renderRoutes(overviewRoutes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
 }
 
-/** The value of the figure with this label: the `dd` of the `dt`. */
-const figure = (label: string | RegExp) => {
-  const term = screen.getByText(label, { selector: "dt" });
-  return term.parentElement?.querySelector("dd")?.textContent ?? "";
-};
-
 const closingRoutes = [
   {
     path: "/kassa/:id/tagesabschluss",
@@ -186,11 +180,13 @@ afterEach(() => {
 });
 
 describe("overview card figures", () => {
-  it("shows davon bar and davon Karte with the number of payments under the turnover", async () => {
+  it("shows the sales count, davon bar, davon Karte, Rücknahmen and Rabatte no longer below the calculation", async () => {
     openOverview(cardOverview());
     await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
-    expect(figure("davon bar")).toBe(eur(15));
-    expect(figure("davon Karte (2 Zahlungen)")).toBe(eur(40));
+    expect(screen.queryByText("Verkäufe (Anzahl)", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("davon bar", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText(/davon Karte/, { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Rabatte", { selector: "dt" })).toBeNull();
   });
 
   it("subtracts the card payments in the calculation and ends on the Soll-Kassastand", async () => {
@@ -201,12 +197,13 @@ describe("overview card figures", () => {
       .getAllByRole("row")
       .map((row) => row.textContent);
     expect(rows).toEqual([
-      `Anfangsbestand${eur(100)}`,
-      `+Umsatz brutto${eur(55)}`,
+      `Umsatz brutto (3)${eur(55)}`,
       `−Stornos (0)${eur(0)}`,
-      `−Kartenzahlungen${eur(40)}`,
-      `+Einlagen${eur(0)}`,
-      `−Entnahmen${eur(0)}`,
+      `−Kartenzahlungen (2)${eur(40)}`,
+      `=Barumsatz${eur(15)}`,
+      `+Anfangsbestand${eur(100)}`,
+      `+Einlagen (0)${eur(0)}`,
+      `−Entnahmen (0)${eur(0)}`,
       `=Soll-Kassastand${eur(115)}`,
     ]);
   });
@@ -217,7 +214,7 @@ describe("overview card figures", () => {
     expect(screen.queryByText("davon bar", { selector: "dt" })).toBeNull();
     expect(screen.queryByText(/davon Karte/, { selector: "dt" })).toBeNull();
     const table = screen.getByRole("table", { name: "Berechnung des Soll-Kassastands" });
-    expect(within(table).queryByText("Kartenzahlungen")).toBeNull();
+    expect(within(table).queryByText(/^Kartenzahlungen/)).toBeNull();
     expect(within(table).getByText("Soll-Kassastand")).toBeTruthy();
   });
 
@@ -226,10 +223,9 @@ describe("overview card figures", () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: /^Belege/ }));
     const table = (await screen.findByRole("table", { name: "Belege" })) as HTMLElement;
     expect(within(table).getByRole("columnheader", { name: "Zahlart" })).toBeTruthy();
-    const cells = within(table)
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) => within(row).getAllByRole("cell")[5]?.textContent);
+    const cells = [...table.querySelectorAll("tbody tr")].map(
+      (row) => within(row as HTMLElement).getAllByRole("cell")[7]?.textContent,
+    );
     expect(cells).toEqual(["Bar + Karte", "Karte", "Bar"]);
   });
 
