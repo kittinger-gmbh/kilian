@@ -60,6 +60,7 @@ export function SectionLinks({ links, onNavigate, nested }: SectionLinksProps) {
           <li key={link.path}>
             <Link
               to={link.path}
+              state={link.state}
               onClick={onNavigate}
               aria-current={isCurrent ? "page" : undefined}
               className={isCurrent ? `${styles.link} ${styles.active}` : styles.link}

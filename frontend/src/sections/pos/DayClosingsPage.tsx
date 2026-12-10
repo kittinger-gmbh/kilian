@@ -10,6 +10,7 @@ import { formatEuro } from "../articles/formatEuro";
 import { germanDate } from "./posFormat";
 import { useClosingsApi, type ClosingListItem, type ClosingListPage } from "./useClosingsApi";
 import { usePosApi } from "./usePosApi";
+import { RegisterBar } from "./RegisterBar";
 import styles from "./DayClosingsPage.module.css";
 import { ViewState } from "../../components/ViewState";
 import { Badge } from "../../components/Badge";
@@ -170,6 +171,7 @@ function Closings({
       aria-labelledby={headingId}
       aria-busy={shown.key !== requestKey}
     >
+      <RegisterBar name={registerName} />
       <h1 id={headingId} className={styles.title}>
         {t("pos.closings.title", { register: registerName ?? "" })}
       </h1>

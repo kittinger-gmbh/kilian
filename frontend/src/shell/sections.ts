@@ -5,6 +5,8 @@ export interface SectionLink {
   path: string;
   label: MessageKey;
   requiredPermission: Permission;
+  /** Router state handed to the target. */
+  state?: unknown;
 }
 
 export interface Section {
@@ -61,7 +63,12 @@ export const sections: readonly Section[] = [
         label: "nav.pos.closing",
         requiredPermission: "pos.sell",
       },
-      { path: "/kassa", label: "nav.pos.switch", requiredPermission: "pos.sell" },
+      {
+        path: "/kassa",
+        label: "nav.pos.switch",
+        requiredPermission: "pos.sell",
+        state: { chooseRegister: true },
+      },
     ],
   },
   {

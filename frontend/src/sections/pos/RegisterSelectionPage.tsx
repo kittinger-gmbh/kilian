@@ -9,6 +9,7 @@ import { useSession } from "../../session/useSession";
 import { handedOver } from "../articles/handedOver";
 import { cardTerminalStatusText } from "../admin/cardTerminals/cardTerminalStatus";
 import { formatEuro } from "../articles/formatEuro";
+import { wantsRegisterSelection } from "./chooseRegister";
 import { readLastRegister, writeLastRegister } from "./lastRegister";
 import { usePosApi } from "./usePosApi";
 import type { Register } from "./types";
@@ -32,6 +33,13 @@ function preselected(registers: readonly Register[]): string | null {
     return remembered;
   }
   return active.length === 1 ? (active[0]?.id ?? null) : null;
+}
+
+/** The address that opens a register: its closing screen while an earlier day is still open, else the sale screen. */
+function registerPath(register: Register): string {
+  return register.dayStatus === "closingMissing"
+    ? `/kassa/${encodeURIComponent(register.id)}/tagesabschluss`
+    : `/kassa/${encodeURIComponent(register.id)}`;
 }
 
 /** The status line of a tile: text per day state, with an icon; a missing closing is a warning. */
@@ -89,6 +97,11 @@ export function RegisterSelectionPage() {
   const headingId = useId();
   // A message handed over by another page (after a day closing) is shown once: the address is replaced without it.
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
+  // "Kasse wechseln" (router state) and a handed-over message show the selection instead of reopening the last register.
+  // Decided once on arrival: the replacement that drops the message from the state must not start the auto-open.
+  const [suppressAutoOpen] = useState(
+    () => wantsRegisterSelection(location.state) || handedOver(location.state) !== null,
+  );
   const dismissMessage = useCallback(() => setMessage(null), []);
   useEffect(() => {
     if (handedOver(location.state)) {
@@ -139,17 +152,22 @@ export function RegisterSelectionPage() {
     }
   }, [selectedId]);
 
+  // The register of the last visit opens by itself while it is still active; the history entry is replaced, so Back
+  // does not return to a selection that would open it again.
+  const remembered = suppressAutoOpen || load?.status !== "ready" ? null : readLastRegister();
+  const autoOpen = active.find((register) => register.id === remembered) ?? null;
+  const autoOpenPath = autoOpen ? registerPath(autoOpen) : null;
+  useEffect(() => {
+    if (autoOpenPath !== null) void navigate(autoOpenPath, { replace: true });
+  }, [autoOpenPath, navigate]);
+
   const open = (register: Register) => {
     writeLastRegister(register.id);
-    void navigate(
-      register.dayStatus === "closingMissing"
-        ? `/kassa/${encodeURIComponent(register.id)}/tagesabschluss`
-        : `/kassa/${encodeURIComponent(register.id)}`,
-    );
+    void navigate(registerPath(register));
   };
 
   let body;
-  if (load === null) {
+  if (load === null || autoOpen !== null) {
     body = <ViewState kind="loading" />;
   } else if (load.status === "error") {
     body = (

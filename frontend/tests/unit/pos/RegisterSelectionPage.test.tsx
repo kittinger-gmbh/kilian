@@ -36,6 +36,7 @@ const selectionRoutes = [
   { path: "/kassa/:id", element: <main>Verkauf</main> },
   { path: "/kassa/:id/tagesabschluss", element: <main>Tagesabschluss</main> },
   { path: "/admin/kassen", element: <main>Kassen</main> },
+  { path: "/start", element: <main>Start</main> },
 ];
 
 function open(registers: Register[], user = cashier) {
@@ -91,7 +92,11 @@ describe("register tiles", () => {
 describe("preselection", () => {
   it("preselects the register remembered on this browser and focuses it", async () => {
     window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_2_ID);
-    open([REGISTER_1, REGISTER_2]);
+    setLayout(true);
+    servePos({ registers: [REGISTER_1, REGISTER_2] });
+    // Reached by "Kasse wechseln", so the remembered register is preselected instead of opened.
+    const router = renderRoutes(selectionRoutes, "/start", cashier);
+    await router.navigate("/kassa", { state: { chooseRegister: true } });
 
     const remembered = await tile("Kasse 2");
     expect(isPressed(remembered)).toBe(true);
@@ -178,5 +183,76 @@ describe("message handed over from the closing screen", () => {
     });
     expect(await screen.findByText("Tag 13.11.2026 abgeschlossen.")).toBeTruthy();
     await waitFor(() => expect(router.state.location.state).toBeNull());
+  });
+});
+
+describe("opening the last register automatically", () => {
+  it("opens the sale screen of the remembered register and replaces the history entry", async () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_ID);
+    setLayout(true);
+    servePos({ registers: [REGISTER_1, REGISTER_2] });
+    const router = renderRoutes(selectionRoutes, "/start", cashier);
+    await router.navigate("/kassa");
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/kassa/${REGISTER_ID}`));
+    await router.navigate(-1);
+    expect(router.state.location.pathname).toBe("/start");
+  });
+
+  it("opens the closing screen when the remembered register misses a closing", async () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_2_ID);
+    const router = open([REGISTER_1, REGISTER_2]);
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/kassa/${REGISTER_2_ID}/tagesabschluss`),
+    );
+  });
+
+  it("shows the loading state, not the selection, while it decides", () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_ID);
+    open([REGISTER_1, REGISTER_2]);
+    expect(screen.queryByRole("button", { name: "Kassa öffnen" })).toBeNull();
+  });
+
+  it("shows the selection when the remembered register is deactivated", async () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_3_ID);
+    const router = open([REGISTER_1, REGISTER_2, REGISTER_3]);
+    await tile("Kasse 1");
+    expect(router.state.location.pathname).toBe("/kassa");
+  });
+
+  it("shows the selection when the remembered register no longer exists", async () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, "gone");
+    const router = open([REGISTER_1, REGISTER_2]);
+    await tile("Kasse 1");
+    expect(router.state.location.pathname).toBe("/kassa");
+  });
+
+  it("shows the selection when nothing is remembered, even with one register", async () => {
+    const router = open([REGISTER_1]);
+    await tile("Kasse 1");
+    expect(router.state.location.pathname).toBe("/kassa");
+  });
+
+  it("shows the selection after Kasse wechseln (router state chooseRegister)", async () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_ID);
+    setLayout(true);
+    servePos({ registers: [REGISTER_1, REGISTER_2] });
+    const router = renderRoutes(selectionRoutes, `/kassa/${REGISTER_ID}`, cashier);
+    await router.navigate("/kassa", { state: { chooseRegister: true } });
+    await tile("Kasse 1");
+    expect(router.state.location.pathname).toBe("/kassa");
+  });
+
+  it("does not open a register when a message is handed over", async () => {
+    window.localStorage.setItem(LAST_REGISTER_KEY, REGISTER_ID);
+    setLayout(true);
+    servePos({ registers: [REGISTER_1, REGISTER_2] });
+    const router = renderRoutes(selectionRoutes, `/kassa/${REGISTER_2_ID}/tagesabschluss`, cashier);
+    await router.navigate("/kassa", {
+      state: { statusMessage: { tone: "success", text: "Tag 13.11.2026 abgeschlossen." } },
+    });
+    expect(await screen.findByText("Tag 13.11.2026 abgeschlossen.")).toBeTruthy();
+    await tile("Kasse 1");
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(router.state.location.pathname).toBe("/kassa");
   });
 });

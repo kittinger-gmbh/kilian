@@ -40,6 +40,17 @@ function openSale(wide = false) {
   return router;
 }
 
+describe("register header", () => {
+  it("names the register in the title and links Kasse wechseln to the selection", async () => {
+    const router = openSale();
+    await ready();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Kasse 1");
+    await userEvent.click(screen.getByRole("link", { name: "Kasse wechseln" }));
+    expect(router.state.location.pathname).toBe("/kassa");
+    expect(router.state.location.state).toEqual({ chooseRegister: true });
+  });
+});
+
 const scanField = () => screen.getByRole("textbox", { name: SCAN_LABEL });
 const basketLines = () => screen.queryAllByTestId("basket-line");
 const liveText = () =>

@@ -173,6 +173,14 @@ afterEach(() => {
 });
 
 describe("TransactionDetailsPage", () => {
+  it("shows the register name and a Kasse wechseln link to the selection", async () => {
+    open(SALE_ID, [sale()]);
+    expect((await screen.findByTestId("register-name")).textContent).toContain("Kasse 1");
+    expect(screen.getByRole("link", { name: "Kasse wechseln" }).getAttribute("href")).toBe(
+      "/kassa",
+    );
+  });
+
   it("titles a sale with its number and links back to the overview", async () => {
     open(SALE_ID, [sale()]);
     expect(await screen.findByRole("heading", { level: 1, name: "Verkauf 2" })).toBeTruthy();

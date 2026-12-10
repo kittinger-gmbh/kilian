@@ -83,7 +83,11 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(
         page.getByText(new RegExp(`Entnahme 2 über ${money(60)} gespeichert\\.`)),
       ).toBeVisible();
-      await page.goto(`/kassa?as=user`);
+      // "Kasse wechseln" shows the selection; a plain /kassa would reopen the last register.
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: t("nav.pos.switch") })
+        .click();
       await expect(tile()).toContainText(new RegExp(`Kassastand\\s${money(40)}`));
 
       await expectNoHorizontalOverflow(page);

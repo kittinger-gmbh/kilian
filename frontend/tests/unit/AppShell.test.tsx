@@ -109,6 +109,14 @@ describe("AppShell", () => {
       ]);
     });
 
+    it("asks the selection for Kasse wechseln, so it does not reopen the last register", async () => {
+      const router = renderApp("/kassa/5", cashier);
+      const aside = screen.getByRole("complementary", { name: "Aktionen" });
+      await userEvent.click(within(aside).getByRole("link", { name: "Kasse wechseln" }));
+      expect(router.state.location.pathname).toBe("/kassa");
+      expect(router.state.location.state).toEqual({ chooseRegister: true });
+    });
+
     it("shows no register entries on the selection page", () => {
       renderApp("/kassa", cashier);
       const aside = screen.getByRole("complementary", { name: "Aktionen" });

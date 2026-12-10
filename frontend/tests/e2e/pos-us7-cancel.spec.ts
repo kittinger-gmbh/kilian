@@ -80,7 +80,11 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       ).toHaveCount(0);
 
       // Balance is back at zero; the register starts from 0,00 €.
-      await signInAs(page, "user", "/kassa");
+      // "Kasse wechseln" shows the selection; a plain /kassa would reopen the last register.
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: t("nav.pos.switch") })
+        .click();
       await expect(tile()).toContainText(new RegExp(`Kassastand\\s${money(0)}`));
 
       await expectNoHorizontalOverflow(page);

@@ -17,6 +17,7 @@ import { formatRate, germanDate } from "./posFormat";
 import type { DayClosing, RegisterOverview, RegisterTransaction, TransactionKind } from "./types";
 import { useClosingsApi } from "./useClosingsApi";
 import { usePosApi } from "./usePosApi";
+import { RegisterBar } from "./RegisterBar";
 import styles from "./DayClosingPage.module.css";
 import { ViewState } from "../../components/ViewState";
 
@@ -370,6 +371,7 @@ function DayScreen({
   if (step === "count" && isOpen && figures && day) {
     return (
       <section className={styles.page} aria-labelledby={headingId} data-density="touch">
+        <RegisterBar name={overview.register.name} />
         <h1 id={headingId} className={styles.title}>
           {t("pos.closing.title", { date: dayTitle })}
         </h1>
@@ -561,6 +563,7 @@ function DayScreen({
       aria-busy={answer.key !== requestKey}
       data-density="touch"
     >
+      <RegisterBar name={overview.register.name} />
       <h1 id={headingId} className={styles.title}>
         {day
           ? t("pos.closing.title", { date: dayTitle })
