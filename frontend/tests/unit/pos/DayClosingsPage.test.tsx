@@ -30,6 +30,7 @@ const routes = [
     ),
   },
   { path: "/kassa/:id/tagesabschluss", element: <main>Tagesabschluss</main> },
+  { path: "/kassa", element: <main>Auswahl</main> },
 ];
 
 beforeEach(() => {
@@ -67,6 +68,14 @@ const yesterdayClosing = closingOf({
 });
 
 describe("DayClosingsPage", () => {
+  it("shows the register name and a Kasse wechseln link that asks for the selection", async () => {
+    const { router } = openList([todayClosing]);
+    expect((await screen.findByTestId("register-name")).textContent).toContain("Kasse 1");
+    await userEvent.click(screen.getByRole("link", { name: "Kasse wechseln" }));
+    expect(router.state.location.pathname).toBe("/kassa");
+    expect(router.state.location.state).toEqual({ chooseRegister: true });
+  });
+
   it("sets the document title to Tagesabschlüsse with the register name", async () => {
     openList([todayClosing]);
     await screen.findByRole("columnheader", { name: "Datum" });

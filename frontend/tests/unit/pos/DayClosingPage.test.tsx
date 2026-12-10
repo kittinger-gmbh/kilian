@@ -52,6 +52,14 @@ afterEach(() => {
 });
 
 describe("DayClosingPage", () => {
+  it("shows the register name and a Kasse wechseln link that asks for the selection", async () => {
+    const { router } = openClosing();
+    expect((await screen.findByTestId("register-name")).textContent).toContain("Kasse 1");
+    await userEvent.click(screen.getByRole("link", { name: "Kasse wechseln" }));
+    expect(router.state.location.pathname).toBe("/kassa");
+    expect(router.state.location.state).toEqual({ chooseRegister: true });
+  });
+
   it("shows the business day, the target and the two counting modes", async () => {
     openClosing();
     expect(

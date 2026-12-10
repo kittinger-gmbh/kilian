@@ -10,7 +10,7 @@ import {
 import { Link, useBlocker, useParams } from "react-router";
 import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { CashRegisterIcon, SearchIcon } from "../../components/Icons";
+import { SearchIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
@@ -41,6 +41,7 @@ import { useClosingsApi } from "./useClosingsApi";
 import { useScan } from "./useScan";
 import { useCardTerminal } from "./useCardTerminal";
 import { usePosApi } from "./usePosApi";
+import { RegisterBar } from "./RegisterBar";
 import styles from "./SalePage.module.css";
 import { ViewState } from "../../components/ViewState";
 
@@ -381,9 +382,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
 
   return (
     <div className={styles.page} data-layout={wide ? "split" : "stacked"} data-density="touch">
-      <h1 className={styles.title}>
-        <CashRegisterIcon size={28} /> {register.name}
-      </h1>
+      <RegisterBar name={register.name} heading />
 
       {step === "pay" ? (
         <PaymentStep

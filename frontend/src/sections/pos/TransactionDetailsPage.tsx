@@ -13,6 +13,7 @@ import { newId } from "./newId";
 import { useCashApi } from "./useCashApi";
 import { usePosApi } from "./usePosApi";
 import type { RegisterTransactionDetails } from "./types";
+import { RegisterBar } from "./RegisterBar";
 import styles from "./TransactionDetailsPage.module.css";
 import { ViewState } from "../../components/ViewState";
 import { Badge } from "../../components/Badge";
@@ -181,6 +182,7 @@ export function TransactionDetailsPage() {
   return (
     <section className={styles.page} aria-labelledby={headingId} data-density="touch">
       <BackLink fallback={overviewPath} />
+      <RegisterBar name={transaction.register.name} />
       <h1 id={headingId} className={styles.title}>
         {title}
       </h1>

@@ -10,13 +10,6 @@
   --status-bar-offset: var(--sticky-height);
 }
 
-.title {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  margin: 0;
-}
-
 .grid {
   display: grid;
   /* minmax(0, …): a wide total or line never widens the column past the page (no horizontal scrolling at 360 px). */
