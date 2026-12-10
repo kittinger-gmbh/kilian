@@ -12,12 +12,12 @@
 
 Adds the top-level section **Kunden** (customers), the admin page **Rabattstufen** (discount levels), an address directory imported automatically from the official Austrian address register, and the link between a sale and a customer at the till.
 
-Builds on [004-article-management](../004-article-management/spec.md) (list, search and detail page patterns; internal EAN rules), [010-pos-checkout](../010-pos-checkout/spec.md) (scanning, discounts, sale records, cancellations) and [014-day-closing-review](../014-day-closing-review/spec.md) (day figures). It amends 010 in one point: 010 states that "the customer is not identified (no customer data is recorded)"; after this feature, a sale MAY be linked to one customer.
+Builds on [004-article-management](../004-article-management/spec.md) (list, search and detail page patterns; internal EAN rules), [010-pos-checkout](../010-pos-checkout/spec.md) (scanning, discounts, sale records, cancellations) and [014-day-closing-review](../014-day-closing-review/spec.md) (day figures). It amends 010 in two points: 010 states that "the customer is not identified (no customer data is recorded)"; after this feature, a sale MAY be linked to one customer. And 010 FR-019 allows line discounts in euros only; after this feature, a line discount is either an amount in euros or a percentage (FR-027b).
 
 ### Decisions taken with the maintainer (2026-12-10)
 
 - **Barcode range**: customer cards use their own range: a fixed 7-digit prefix starting with `21`, different from the article prefix `2100000` and not mostly zeros (proposed: `2147391`), then 5 digits, then the GS1 check digit. The 5 digits come from a counter that goes through a fixed scramble, so consecutive cards do not look consecutive; numbers are never repeated or reused.
-- **Discount stacking**: the customer percentage and the manual whole-sale percentage are **added** and applied once to the line totals (after line discounts); a whole-sale discount in euros is subtracted afterwards.
+- **Discount stacking**: the customer percentage is the **default line discount** of every eligible line. A line discount entered by the cashier **replaces** that default (it is not added). The manual whole-sale discount (€ or %) then applies to the line totals as in 010. Line discounts can be entered in € or %. (Revised in the clarification session; it replaces the first decision "percentages added".)
 - **Address data**: PLZ, Ort and street are searchable dropdowns fed by the official Austrian address register (BEV, CC BY 4.0), reduced to PLZ, Ort and street names. The data is refreshed by a scheduled job without any manual step. No external lookup service is queried while typing.
 - **Deactivate vs delete**: a customer with sales can only be deactivated. An Admin can **anonymise** a customer after confirmation: all personal data is wiped, including from the change history; the record stays, deactivated, so its sales remain linked together. A customer without sales can be deleted outright by any User.
 - **Pre-printed cards** must carry a number from the customer range.
@@ -30,6 +30,7 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 ### Session 2026-12-10
 
 - Q: Should the customer discount apply to every article, or can some be excluded? → A: A category can exclude its articles ("kein Kundenrabatt"); the setting also covers its subcategories.
+- Q: Given per-category exclusion, how is the customer discount applied? → A: On line level, as each eligible line's default line discount. Editing the line discount replaces the default instead of adding to it. The whole-sale discount (€ or %) follows sequentially as in 010. Line discounts can be entered in € or %.
 - Q: Should KILIAN batch-print labels with unassigned card numbers to stock blank cards? → A: No; labels are printed per existing customer only.
 - Q: How are the customer numbers shared between generated and externally pre-printed cards? → A: One shared range, no split; a pre-printed card whose number was already issued is refused and the customer gets a new number.
 - Q: How long may customer personal data be kept? → A: A customer (active or deactivated) without a sale for 3 years — counted from the last linked sale, or from creation if there is none — is anonymised automatically, or deleted if it has no sales; Admins see the upcoming candidates.
@@ -60,11 +61,11 @@ A User opens **Kunden** from the main navigation. A list shows the customers wit
 
 ### User Story 2 - Link a customer at the till and apply their discount (Priority: P1)
 
-At the till, the cashier scans the customer's card at any point before payment. The sale shows the customer's name and discount level, and the customer discount is applied to the whole basket on top of any manual discounts. A customer without a card is found with the **Kunde suchen** button, which searches all customer attributes. The cashier can remove or replace the customer before payment. The completed sale records the customer and the discount applied.
+At the till, the cashier scans the customer's card at any point before payment. The sale shows the customer's name and discount level, and every eligible line gets the customer percentage as its default line discount ("10 % Kundenrabatt"). The cashier can overwrite it on a line with another discount in € or %, which replaces the default. A whole-sale discount applies on top, as before. A customer without a card is found with the **Kunde suchen** button, which searches all customer attributes. The cashier can remove or replace the customer before payment. The completed sale records the customer and the discount applied.
 
 **Why this priority**: This is the business value of the feature: regular customers get their discount and their sales are recorded.
 
-**Independent Test**: Put articles worth € 100.00 in the basket, scan a card of a customer with 10 %, add a 5 % whole-sale discount and a € 10.00 line discount, and check the total, the recorded sale and the customer's sales list.
+**Independent Test**: Put articles worth € 100.00 in the basket, scan a card of a customer with 10 %, overwrite one line's discount, add a 5 % whole-sale discount, and check the total, the recorded sale and the customer's sales list.
 
 **Acceptance Scenarios**:
 
@@ -72,12 +73,13 @@ At the till, the cashier scans the customer's card at any point before payment. 
 2. **Given** a sale with a linked customer, **When** another customer card is scanned, **Then** the cashier is asked whether to replace the linked customer; only one customer is linked at a time.
 3. **Given** a scanned number from the customer range that belongs to no customer, or to a deactivated or anonymised customer, **When** it is scanned, **Then** a German error says so and the sale is unchanged.
 4. **Given** the button "Kunde suchen", **When** the cashier types a term, **Then** active customers whose first name, last name, street, house number, PLZ, Ort, email, phone or card number contain the term are listed (case-insensitive; with several words every word must match some attribute) with name, address and card number, and picking one links them to the sale.
-5. **Given** a basket with line amounts of € 100.00 and a € 10.00 line discount (line totals € 90.00), a customer with 10 % and a manual whole-sale discount of 5 %, **When** the total is computed, **Then** the combined 15 % is applied once: discount € 13.50, total € 76.50.
-6. **Given** the same basket with a manual whole-sale discount of € 5.00 instead of 5 %, **When** the total is computed, **Then** the customer's 10 % is applied first (€ 9.00) and the € 5.00 afterwards: total € 76.00.
-7. **Given** a linked customer, **When** the cashier removes the customer before payment, **Then** the customer discount is removed and the total is recomputed.
-8. **Given** a completed sale with a linked customer, **When** it is stored, **Then** the sale records the customer, the discount level's name and percentage at that moment, and the customer discount amount; later changes to the level or the customer do not change the stored sale.
-9. **Given** a basket with a € 50.00 line in a category marked "kein Kundenrabatt" and a € 50.00 line in another category, a customer with 10 % and a manual whole-sale discount of 5 %, **When** the total is computed, **Then** the excluded line gets 5 % (€ 2.50), the other 15 % (€ 7.50): total € 90.00; the sale shows which lines got no customer discount.
-10. **Given** a linked customer's sale is cancelled (Storno), **When** the cancellation is recorded, **Then** it is linked to the same customer.
+5. **Given** a basket with one line of € 100.00 and a customer with 10 %, **When** the customer is linked, **Then** the line shows the line discount "10 % Kundenrabatt" (€ 10.00) and the line total € 90.00; lines added later get the same default.
+6. **Given** that line, **When** the cashier changes its line discount to 15 %, or to € 12.00, **Then** the new discount replaces the customer default (line total € 85.00, or € 88.00) and the line no longer shows "Kundenrabatt"; setting it to 0 removes the discount from that line.
+7. **Given** the line with the customer default (line total € 90.00) and a whole-sale discount of 5 %, **When** the total is computed, **Then** the 5 % applies to € 90.00: total € 85.50; with a whole-sale discount of € 5.00 instead: total € 85.00.
+8. **Given** a linked customer, **When** the cashier removes the customer before payment, **Then** the customer defaults are removed from all lines, line discounts the cashier entered stay, and the total is recomputed; replacing the customer replaces the defaults with the new customer's percentage.
+9. **Given** a completed sale with a linked customer, **When** it is stored, **Then** the sale records the customer, the discount level's name and percentage at that moment, and the customer discount amount; later changes to the level or the customer do not change the stored sale.
+10. **Given** a basket with a € 50.00 line in a category marked "kein Kundenrabatt" and a € 50.00 line in another category, a customer with 10 % and a whole-sale discount of 5 %, **When** the total is computed, **Then** the excluded line has no default line discount (€ 50.00), the other has "10 % Kundenrabatt" (€ 45.00), and the 5 % applies to € 95.00: total € 90.25. The cashier may still give the excluded line a manual line discount.
+11. **Given** a linked customer's sale is cancelled (Storno), **When** the cancellation is recorded, **Then** it is linked to the same customer.
 
 ---
 
@@ -171,10 +173,11 @@ From a customer's detail page, the User prints the card number as a label on the
 
 - A scanned value that is a valid EAN in the customer range is always treated as a customer card, never as an article; article EANs in the customer range are refused when articles are created or edited (existing article EANs are checked once when the feature is introduced, and any conflict is reported before the range is used).
 - An article's category is marked "kein Kundenrabatt" while it is in an open basket: the line keeps the eligibility it had when added.
-- Combined percentage (customer plus manual whole-sale percentage) above 100 % is capped at 100 %; the total never becomes negative.
+- A line that already has a cashier-entered line discount when the customer is linked keeps it; the customer default is applied only to lines without a line discount.
+- A line with the customer default whose count changes keeps the percentage, so its discount amount follows the new line amount; a line discount in euros stays the entered amount and is refused if it would exceed the line amount (as in 010).
 - A discount level of 0 % still links the customer; no discount line is shown.
-- A sale with return lines and a linked customer: the customer percentage applies to all lines, including returns, so a return is refunded at the customer's discounted price (the manual whole-sale discount stays refused with return lines, as in 010).
-- Rounding: the customer discount is computed in whole cents with the same rounding and distribution over lines as the whole-sale discount in 010.
+- A sale with return lines and a linked customer: eligible return lines get the customer default too, so a return is refunded at the customer's discounted price (the whole-sale discount stays refused with return lines, as in 010).
+- Rounding: a percentage line discount (customer default or entered) is computed from the line amount and rounded to whole cents half away from zero, sign-aware for return lines.
 - The customer's discount level is changed or the customer is deactivated while a sale with them is open: the sale keeps the state from when the customer was linked; at payment, a deactivated customer is refused with a German message and the cashier can remove them.
 - The customer counter range (100,000 numbers) is exhausted: generating a number fails with a German error; pre-printed card numbers in the range can still be entered if free.
 - Two people save new customers at the same time: each gets a different card number.
@@ -226,11 +229,12 @@ From a customer's detail page, the User prints the card number as a label on the
 - **FR-023**: Scanning a number in the customer range that belongs to no active customer MUST show a German error naming the case (unknown card, deactivated customer) and leave the sale unchanged.
 - **FR-024**: The checkout MUST offer a "Kunde suchen" button that searches active customers with one search field over first name, last name, street, house number, PLZ, Ort, email, phone and card number (case-insensitive, substring; with several words every word MUST match some attribute) and links the chosen one.
 - **FR-025**: A sale MUST be linked to at most one customer; scanning or choosing another customer MUST ask before replacing; the cashier MUST be able to remove the customer before payment.
-- **FR-026**: While a customer is linked, the sale MUST show the customer's name, discount level and the resulting customer discount amount.
-- **FR-027**: The customer percentage MUST be added to a manual whole-sale percentage discount and the sum (capped at 100 %) applied once to the line totals (after line discounts) of all lines eligible for the customer discount; lines not eligible (FR-027a) get only the manual percentage. A manual whole-sale discount in euros MUST be applied after the customer percentage. The customer percentage MUST apply also to eligible return lines.
+- **FR-026**: While a customer is linked, the sale MUST show the customer's name, discount level and the sum of the customer default discounts; each line with the default MUST show it as "{p} % Kundenrabatt".
+- **FR-027**: While a customer is linked, every eligible line (FR-027a) without a cashier-entered line discount MUST get the customer percentage as its default line discount, including lines added later and eligible return lines. A line discount entered by the cashier MUST replace the default (not add to it); entering 0 removes the line's discount. Removing the customer MUST remove the defaults and keep entered line discounts; replacing the customer MUST replace the defaults. The whole-sale discount (€ or %) MUST then apply to the line totals as in 010 FR-020 to FR-022.
 - **FR-027a**: Admins MUST be able to mark a category as "kein Kundenrabatt" (feature 003). A line is not eligible for the customer discount when its article's category, or any of that category's parent categories, is so marked; articles without a category are eligible. The eligibility is decided when the line is added and recorded with the sale.
-- **FR-028**: The resulting discount MUST be rounded to whole cents and distributed over the lines as the whole-sale discount in 010; the server MUST recompute all amounts.
-- **FR-029**: A completed sale MUST record the linked customer, the discount level's name and percentage at the time, and the customer discount amount; these MUST NOT change afterwards.
+- **FR-027b**: A line discount MUST be either an amount in euros (as in 010 FR-019) or a percentage greater than 0 and at most 100 with up to two decimals, for every sale, with or without a customer. A percentage is applied to the line amount and rounded to whole cents half away from zero (sign-aware).
+- **FR-028**: The server MUST recompute all amounts, including the customer defaults, from the lines, the linked customer and the entered discounts.
+- **FR-029**: A completed sale MUST record the linked customer, the discount level's name and percentage at the time, and per line whether its discount is the customer default or entered by the cashier, its kind (€ or %) and its amount; the customer discount of the sale is the sum of the default line discounts. These MUST NOT change afterwards.
 - **FR-030**: A cancellation of a sale linked to a customer MUST be linked to the same customer.
 - **FR-031**: At payment, a linked customer who has been deactivated or anonymised in the meantime MUST be refused with a German message; the cashier can remove the customer and continue.
 - **FR-032**: The day's figure "Rabatte" in the day closing MUST include customer discounts, and the receipt details MUST show the customer discount and the linked customer.
@@ -277,7 +281,8 @@ From a customer's detail page, the User prints the card number as a label on the
 - **Category (existing, feature 003)**: gains the setting "kein Kundenrabatt", inherited by its subcategories.
 - **Discount level (Rabattstufe)**: name, percentage 0–100 %, default mark (at most one). Assigned to zero or more customers.
 - **Card number (Kundenkarte)**: EAN-13 in the customer range; issued once, never reused; either supplied (pre-printed) or generated.
-- **Sale link**: on a sale or cancellation: the customer, the level name and percentage at the time, the customer discount amount.
+- **Sale link**: on a sale or cancellation: the customer, the level name and percentage at the time, the sum of the customer default discounts.
+- **Line discount (existing, feature 010)**: gains a kind (€ or %) and a source (customer default or entered by the cashier).
 - **Address directory (Adressverzeichnis)**: PLZ, Ort per PLZ, streets per PLZ and Ort; reference date; import status (last check, last import, last error).
 - **Customer history entry**: time, person, changed fields; personal values wiped on anonymisation.
 
@@ -286,7 +291,7 @@ From a customer's detail page, the User prints the card number as a label on the
 ### Measurable Outcomes
 
 - **SC-001**: A cashier links a customer by scanning the card in under 2 seconds, and by "Kunde suchen" in under 15 seconds.
-- **SC-002**: In 100 % of tested baskets (including returns, line discounts, percentage and euro whole-sale discounts), the total matches a hand calculation by the rule in FR-027 to the cent.
+- **SC-002**: In 100 % of tested baskets (including returns, excluded categories, overwritten defaults, € and % line discounts, € and % whole-sale discounts), the total matches a hand calculation by FR-027 to the cent.
 - **SC-003**: A new customer with address can be entered in under 60 seconds; with the directory loaded, PLZ and Ort need no more than 4 keystrokes and one choice.
 - **SC-004**: No two customers ever receive the same card number, and no card number in the customer range is ever taken for an article.
 - **SC-005**: After anonymisation, a search for any of the customer's former personal data (name, address, email, phone) finds nothing anywhere in the application, including the history, while their sales total is unchanged.
@@ -298,7 +303,7 @@ From a customer's detail page, the User prints the card number as a label on the
 - Customers are private persons with Austrian addresses; foreign addresses (enter such customers without an address), companies and VAT numbers are out of scope.
 - First and last name are required; all other fields are optional so a card can be issued with minimal data (data minimisation).
 - The customer prefix is `2147391` unless the maintainer chooses another 7-digit `21…` prefix during planning; it gives 100,000 card numbers.
-- The customer discount also applies to return lines; manual whole-sale discounts with returns remain refused as in 010.
+- The customer default also applies to eligible return lines; whole-sale discounts with returns remain refused as in 010.
 - Linking a customer to a sale after payment, loyalty points, vouchers, customer-specific prices, designing or ordering printed plastic cards, batch-printing labels with unassigned card numbers, sending emails to customers and a GDPR data export are out of scope.
 - Receipts are not printed (as in 010), so nothing customer-related appears on a printed receipt.
 - The address directory only covers PLZ, Ort and street; house numbers are not checked.
