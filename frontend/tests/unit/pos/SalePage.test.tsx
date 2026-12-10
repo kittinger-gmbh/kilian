@@ -176,6 +176,17 @@ describe("search dialog", () => {
 });
 
 describe("totals and actions", () => {
+  it("groups Bezahlen with Verkauf verwerfen, and Einlage and Entnahme with Rabatt auf Verkauf (issue #118)", async () => {
+    openSale();
+    await ready();
+    const payGroup = pay().parentElement;
+    expect(screen.getByRole("button", { name: "Verkauf verwerfen" }).parentElement).toBe(payGroup);
+    const discountGroup = screen.getByRole("button", { name: "Rabatt auf Verkauf" }).parentElement;
+    expect(discountGroup).not.toBe(payGroup);
+    expect(screen.getByRole("button", { name: "Einlage" }).parentElement).toBe(discountGroup);
+    expect(screen.getByRole("button", { name: "Entnahme" }).parentElement).toBe(discountGroup);
+  });
+
   it("enables Bezahlen only with at least one line", async () => {
     const user = userEvent.setup();
     openSale();

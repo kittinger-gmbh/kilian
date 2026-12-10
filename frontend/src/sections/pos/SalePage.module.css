@@ -184,7 +184,7 @@
 /* The panel buttons: 56 px, "Rabatt auf Verkauf" too. */
 .pay {
   composes: button primary from "../../components/Button.module.css";
-  flex: 1 1 8rem;
+  flex: 1 1 100%;
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }
@@ -196,11 +196,13 @@
 }
 
 .saleDiscount {
+  flex-basis: 100%;
   min-height: var(--control-height);
 }
 
 .discard {
   composes: button danger from "../../components/Button.module.css";
+  flex: 1 1 100%;
   padding: 0 var(--space-5);
   font-size: var(--text-lg);
 }

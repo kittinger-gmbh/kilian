@@ -38,7 +38,7 @@ abschließen"). Admin sidebar and tiles: "Erlöskonten" → **Konten**; new **Ka
 ## Sales screen (`/kassa/:id`)
 
 Layout ≥ 1024 px: basket (left, 2/3) and side panel (right: total, "Bezahlen", "Rabatt auf Verkauf", "Einlage", "Entnahme",
-"Verkauf verwerfen"). Below 1024 px: stacked, total and "Bezahlen" in a sticky bottom bar.
+"Verkauf verwerfen"). In the side panel "Bezahlen" and "Verkauf verwerfen" are stacked full width, "Rabatt auf Verkauf" full width below them, "Einlage" and "Entnahme" side by side (issue #118). Below 1024 px: stacked, total and "Bezahlen" in a sticky bottom bar.
 
 - **Scan field** (top, label "Barcode scannen oder Artikel suchen", 56 px, `inputmode="none"` on coarse pointers with a
   keyboard toggle button "Tastatur"); "Erweiterte Suche" button (56 px) next to it. Focus returns here after every action.
