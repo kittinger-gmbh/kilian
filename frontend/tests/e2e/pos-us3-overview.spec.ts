@@ -61,14 +61,17 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(
         page.getByText(new RegExp(`Kassastand\\s${money(candle.sellingPrice)}`)),
       ).toBeVisible();
-      await expect(figure(page, t("pos.overview.openingBalance"))).toHaveText(new RegExp(money(0)));
+      // The calculation of the target balance (issue #120): opening balance + gross sales = Soll-Kassastand.
+      const calculation = page.getByRole("table", { name: t("pos.closing.calc.title") });
+      const calcRow = (label: string) => calculation.getByRole("row").filter({ hasText: label });
+      await expect(calcRow(t("pos.overview.openingBalance"))).toContainText(new RegExp(money(0)));
+      await expect(calcRow(t("pos.overview.turnover"))).toContainText(
+        new RegExp(money(candle.sellingPrice)),
+      );
+      await expect(calcRow(t("pos.closing.calc.expected"))).toContainText(
+        new RegExp(money(candle.sellingPrice)),
+      );
       await expect(figure(page, t("pos.overview.sales"))).toHaveText("1");
-      await expect(figure(page, t("pos.overview.turnover"))).toHaveText(
-        new RegExp(money(candle.sellingPrice)),
-      );
-      await expect(figure(page, t("pos.overview.expected"))).toHaveText(
-        new RegExp(money(candle.sellingPrice)),
-      );
 
       // The tax table shows the sale at the rate of the article (20 %).
       const taxTable = page.getByRole("table", { name: t("pos.overview.taxTable") });

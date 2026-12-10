@@ -74,6 +74,12 @@ public sealed record DayFiguresResponse(
     /// <summary>The card part of sales and cancellations (refunds negative).</summary>
     public decimal CardTurnover { get; init; }
 
+    /// <summary>The gross sum of the sales (cash part plus card part, all payment methods); <see cref="GrossTurnover"/> less <see cref="CancellationsGross"/>.</summary>
+    public decimal SalesGross { get; init; }
+
+    /// <summary>The gross sum of the cancellations (cash part plus card part, all payment methods; negative).</summary>
+    public decimal CancellationsGross { get; init; }
+
     /// <summary>The number of sales with a card part.</summary>
     public int CardCount { get; init; }
 
@@ -145,6 +151,8 @@ public static class DayFigures
         {
             CashTurnover = cashTurnover,
             CardTurnover = cardTurnover,
+            SalesGross = turnover.Where(t => t.Kind == TransactionKind.Sale).Sum(t => t.Total ?? t.Amount),
+            CancellationsGross = turnover.Where(t => t.Kind == TransactionKind.Cancellation).Sum(t => t.Total ?? t.Amount),
             CardCount = cardCount,
             PaymentMethods =
             [

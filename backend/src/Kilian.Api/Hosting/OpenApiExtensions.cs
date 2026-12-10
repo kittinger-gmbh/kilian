@@ -1192,6 +1192,7 @@ public static class OpenApiExtensions
                 "openingBalance", "salesCount", "grossTurnover", "returnsTotal", "cancellationsCount", "cancellationsTotal", "discountsTotal",
                 "taxTotals", "deposits", "withdrawals", "expectedBalance", "lastNumber",
                 "cashTurnover", "cardTurnover", "cardCount", "paymentMethods", "cardPayments",
+                "salesGross", "cancellationsGross",
             },
             Properties = new Dictionary<string, IOpenApiSchema>
             {
@@ -1212,6 +1213,9 @@ public static class OpenApiExtensions
                 ["cardCount"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                 ["paymentMethods"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = Ref("PaymentMethodFigure") },
                 ["cardPayments"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = Ref("DayCardPayment") },
+                // Issue #120: the gross sales and cancellations (all payment methods) of the closing calculation.
+                ["salesGross"] = Ref("Money"),
+                ["cancellationsGross"] = Ref("Money"),
             },
         };
 

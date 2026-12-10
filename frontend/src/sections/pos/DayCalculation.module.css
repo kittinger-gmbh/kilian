@@ -1,0 +1,43 @@
+/* The sum of the day: operator, label, amount. Narrow enough for a phone, so it stays a table at every width. */
+.calculation {
+  width: 100%;
+  max-width: 28rem;
+  border-collapse: collapse;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.calculation th,
+.calculation td {
+  padding: var(--space-2) var(--space-2);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.label {
+  font-weight: var(--weight-regular, 400);
+  overflow-wrap: anywhere;
+}
+
+.operator {
+  width: 1.5rem;
+  padding-inline-end: 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.calculation td.amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.total th,
+.total td {
+  border-top: 2px solid var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.total td.operator {
+  color: var(--color-text);
+}

@@ -25,6 +25,8 @@ export function figuresOf(balance: number, lastNumber: number): DayFigures {
     openingBalance: 100,
     salesCount: 2,
     grossTurnover: 65.6,
+    salesGross: 65.6,
+    cancellationsGross: 0,
     returnsTotal: 0,
     cancellationsCount: 0,
     cancellationsTotal: 0,

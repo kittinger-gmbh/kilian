@@ -10,6 +10,7 @@ import { SegmentedControl } from "../../components/SegmentedControl";
 import { formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../articles/formatEuro";
+import { DayCalculation } from "./DayCalculation";
 import { DenominationDialog } from "./DenominationDialog";
 import { totalCents, type DenominationCounts } from "./denominations";
 import { Pagination } from "../articles/Pagination";
@@ -576,6 +577,34 @@ function DayScreen({
         <span className={styles.dayStatus}>{dayStatus}</span>
       </p>
 
+      {figures !== null && <DayCalculation figures={figures} />}
+
+      {isOpen && (
+        <div className={styles.reviewActions}>
+          <button
+            type="button"
+            tabIndex={0}
+            className={styles.submit}
+            data-touch="primary"
+            onClick={startCount}
+          >
+            {t("pos.closing.submit")}
+          </button>
+        </div>
+      )}
+      {day?.status === "closed" && day.canReopen && day.closingId && (
+        <div className={styles.reviewActions}>
+          <button
+            type="button"
+            tabIndex={0}
+            className={styles.countButton}
+            data-touch="primary"
+            onClick={() => setReopening(true)}
+          >
+            {t("pos.banner.reopen")}
+          </button>
+        </div>
+      )}
       {closing && (
         <p className={styles.record}>
           {t("pos.closing.record", {
@@ -591,12 +620,12 @@ function DayScreen({
       {figures !== null && (
         <>
           <dl className={styles.figures}>
-            <Figure
-              label={t("pos.overview.openingBalance")}
-              value={formatEuro(figures.openingBalance)}
-            />
             <Figure label={t("pos.overview.sales")} value={String(figures.salesCount)} />
-            <Figure label={t("pos.overview.turnover")} value={formatEuro(figures.grossTurnover)} />
+            <Figure label={t("pos.overview.returns")} value={formatEuro(figures.returnsTotal)} />
+            <Figure
+              label={t("pos.overview.discounts")}
+              value={formatEuro(figures.discountsTotal)}
+            />
             {figures.cardCount > 0 && (
               <>
                 <Figure
@@ -609,23 +638,6 @@ function DayScreen({
                 />
               </>
             )}
-            <Figure label={t("pos.overview.returns")} value={formatEuro(figures.returnsTotal)} />
-            <Figure
-              label={t("pos.overview.cancellations", { count: figures.cancellationsCount })}
-              value={formatEuro(figures.cancellationsTotal)}
-            />
-            <Figure
-              label={t("pos.overview.discounts")}
-              value={formatEuro(figures.discountsTotal)}
-            />
-            <Figure label={t("pos.overview.deposits")} value={formatEuro(figures.deposits)} />
-            <Figure label={t("pos.overview.withdrawals")} value={formatEuro(figures.withdrawals)} />
-            <Figure
-              label={
-                figures.cardCount > 0 ? t("pos.overview.expectedCash") : t("pos.overview.expected")
-              }
-              value={formatEuro(figures.expectedBalance)}
-            />
           </dl>
 
           <section className={styles.block} aria-labelledby={taxId}>
@@ -814,32 +826,6 @@ function DayScreen({
         )}
       </Collapsible>
 
-      {isOpen && (
-        <div className={styles.reviewActions}>
-          <button
-            type="button"
-            tabIndex={0}
-            className={styles.submit}
-            data-touch="primary"
-            onClick={startCount}
-          >
-            {t("pos.closing.submit")}
-          </button>
-        </div>
-      )}
-      {day?.status === "closed" && day.canReopen && day.closingId && (
-        <div className={styles.reviewActions}>
-          <button
-            type="button"
-            tabIndex={0}
-            className={styles.countButton}
-            data-touch="primary"
-            onClick={() => setReopening(true)}
-          >
-            {t("pos.banner.reopen")}
-          </button>
-        </div>
-      )}
       <ConfirmDialog
         open={reopening}
         title={t("pos.closings.reopen.title")}

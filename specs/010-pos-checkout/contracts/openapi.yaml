@@ -602,7 +602,7 @@ components:
         (refunds negative), cardCount the number of sales with a card part, paymentMethods the cash and card rows (a split
         sale counts under both) and cardPayments the card parts in transaction order. expectedBalance moves by cash only.
         A closing snapshot written before 013 has none of the card fields: they read as 0 and empty lists.
-      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments]
+      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments, salesGross, cancellationsGross]
       properties:
         openingBalance: { $ref: "#/components/schemas/Money" }
         salesCount: { type: integer }
@@ -621,6 +621,8 @@ components:
         cardCount: { type: integer }
         paymentMethods: { type: array, items: { $ref: "#/components/schemas/PaymentMethodFigure" } }
         cardPayments: { type: array, items: { $ref: "#/components/schemas/DayCardPayment" } }
+        salesGross: { $ref: "#/components/schemas/Money" }
+        cancellationsGross: { $ref: "#/components/schemas/Money" }
     RegisterOverview:
       type: object
       required: [register, balance, dayStatus, transactions, page, totalCount]
