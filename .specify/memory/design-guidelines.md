@@ -855,7 +855,7 @@ named here.
 - **Figures.** The total, the amount due and the change of the payment step are `--text-3xl` (2.5 rem), semibold,
   `tabular-nums`; the change in the sticky bar is `--text-xl`. Amounts use `formatEuro`.
 - **Layout.** From 1024 px two columns: the basket on the left (2fr), the actions (totals, "Bezahlen", "Verkauf verwerfen") on
-  the right (1fr). Below 1024 px the columns are stacked and the actions form a sticky action bar
+  the right (1fr). In the side panel "Bezahlen" and "Verkauf verwerfen" are stacked, both full width; "Rabatt auf Verkauf" is full width below them; "Einlage" and "Entnahme" sit side by side below that (issue #118). Below 1024 px the columns are stacked and the actions form a sticky action bar
   (`position: sticky; bottom: 0` inside the scrolling `main`, section 3j, full width through a negative margin of `--page-padding`, safe-area
   padding, top border, `--shadow-1`, `--color-bg`, `data-sticky-bar` while stacked), exactly like the one of the movement editor (section 3h); the page sets
   `--status-bar-offset` so the status bar sits above it. The layout follows a media query, not the user agent.
