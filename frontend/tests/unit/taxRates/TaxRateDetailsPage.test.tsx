@@ -243,7 +243,7 @@ describe("Tax rate details page (US5)", () => {
     expect(screen.getByRole("link", { name: t("common.back") }).getAttribute("href")).toBe(
       "/admin/steuersaetze",
     );
-    expect(document.title).toBe(`${t("taxRates.details.title")} – KILIAN`);
+    await waitFor(() => expect(document.title).toBe(`${t("taxRates.details.title")} – KILIAN`));
   });
 
   it("shows the forbidden page for Users and sends no data request", async () => {

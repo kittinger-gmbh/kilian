@@ -222,10 +222,13 @@ test.describe("Inventory US2: auto scan", () => {
       }
       const next = pagination.getByRole("button", { name: "Weiter" });
       if ((await next.count()) === 0 || (await next.isDisabled())) break;
+      const current = Number(await pagination.locator('[aria-current="page"]').textContent());
       await Promise.all([
         page.waitForResponse((response) => response.url().includes("/entries?page=")),
         next.click(),
       ]);
+      // The response arrives before the new rows render: read on only once the next page is the current one.
+      await expect(pagination.locator('[aria-current="page"]')).toHaveText(String(current + 1));
     }
     return names;
   }

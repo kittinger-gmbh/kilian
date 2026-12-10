@@ -33,7 +33,7 @@ async function typeOnPad(page: Page, keys: string[]) {
   for (const key of keys) {
     await page.getByRole("group").getByRole("button", { name: key, exact: true }).click();
   }
-  await page.getByRole("button", { name: t("numberPad.ok") }).click();
+  await page.getByRole("button", { name: t("numberPad.ok"), exact: true }).click();
 }
 
 /** Opens the cash dialog of the sales page ("Einlage" or "Entnahme") and enters the amount and reason. */

@@ -23,6 +23,8 @@ const money = (value: number) => formatEuro(value).replace(/ /g, "\\s");
 
 /** SC-002: the confirmation shows within 5 s of the terminal's result. */
 const WITHIN_MS = 5_000;
+/** Waiting for the card prompt is not the timed check; a loaded CI runner can take longer to show it. */
+const PROMPT_MS = 15_000;
 
 async function signInAs(page: Page, persona: string, path: string) {
   await page.goto(`${path}?as=${persona}`);
@@ -169,7 +171,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await restButton(page).click();
       await expect(
         page.getByText(t("pos.card.progress.waitingForCard"), { exact: false }),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      ).toBeVisible({ timeout: PROMPT_MS });
       await expect(
         page.getByText(t("pos.card.cashPart", { cash: formatEuro(20), change: formatEuro(30) })),
       ).toBeVisible();

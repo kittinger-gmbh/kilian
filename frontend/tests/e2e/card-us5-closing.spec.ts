@@ -69,7 +69,7 @@ async function enterCount(page: Page, text: string) {
   await field.click();
   const pad = page
     .getByRole("dialog")
-    .filter({ has: page.getByRole("button", { name: t("numberPad.ok") }) });
+    .filter({ has: page.getByRole("button", { name: t("numberPad.ok"), exact: true }) });
   await expect(pad).toBeVisible();
   const clear = pad.getByRole("button", { name: t("numberPad.delete") });
   for (let remaining = (await field.inputValue()).length; remaining > 0; remaining--) {
@@ -78,7 +78,7 @@ async function enterCount(page: Page, text: string) {
   for (const key of text) {
     await pad.getByRole("button", { name: key, exact: true }).click();
   }
-  await pad.getByRole("button", { name: t("numberPad.ok") }).click();
+  await pad.getByRole("button", { name: t("numberPad.ok"), exact: true }).click();
 }
 
 /** A fake pairing code nothing has used in this app instance yet, most likely. */

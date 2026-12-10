@@ -78,7 +78,8 @@ export default defineConfig({
   fullyParallel: true,
   // The list reporter prints every test with its duration on CI too (Playwright's default there is `dot`).
   reporter: "list",
-  use: { baseURL: "http://localhost:8080" },
+  // A failed test keeps its trace in test-results, which CI uploads, so a flaky failure can be replayed.
+  use: { baseURL: "http://localhost:8080", trace: "retain-on-failure" },
   projects: [
     {
       name: "phone",

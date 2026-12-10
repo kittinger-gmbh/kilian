@@ -19,6 +19,8 @@ if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.sho
 
 afterEach(() => {
   cleanup();
+  // Pages set the title in an effect; a title left over from the previous test must not satisfy the next one.
+  document.title = "";
 });
 
 // jsdom has no CSS.escape; user-event needs it to walk a radio group with the arrow keys.

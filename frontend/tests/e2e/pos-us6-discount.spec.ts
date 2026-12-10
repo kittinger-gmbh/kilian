@@ -59,7 +59,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await dialog.getByRole("button", { name: /^Prozent/ }).click();
       await page.getByRole("button", { name: "1", exact: true }).click();
       await page.getByRole("button", { name: "0", exact: true }).click();
-      await page.getByRole("button", { name: t("numberPad.ok") }).click();
+      await page.getByRole("button", { name: t("numberPad.ok"), exact: true }).click();
       await dialog.getByRole("button", { name: "Übernehmen" }).click();
       // The totals are a description list: the term and its definition are separate elements.
       const totals = page.getByRole("region", { name: t("pos.sale.sticky") });

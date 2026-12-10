@@ -54,7 +54,7 @@ async function enter(page: Page, field: Locator, text: string) {
   await field.click();
   const pad = page
     .getByRole("dialog")
-    .filter({ has: page.getByRole("button", { name: t("numberPad.ok") }) })
+    .filter({ has: page.getByRole("button", { name: t("numberPad.ok"), exact: true }) })
     // The count dialog of the denominations contains the pad dialog: the pad is the innermost match.
     .last();
   await expect(pad).toBeVisible();
@@ -65,7 +65,7 @@ async function enter(page: Page, field: Locator, text: string) {
   for (const key of text) {
     await pad.getByRole("button", { name: key, exact: true }).click();
   }
-  await pad.getByRole("button", { name: t("numberPad.ok") }).click();
+  await pad.getByRole("button", { name: t("numberPad.ok"), exact: true }).click();
   await expect(pad).toBeHidden();
 }
 

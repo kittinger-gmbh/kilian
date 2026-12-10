@@ -93,7 +93,7 @@ describe("Drucker details (admin)", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Einrichtung" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Verlauf" })).toBeTruthy();
     expect(text(document.body)).toContain("Zuletzt gemeldet: 02.03.2026 11:15:30");
-    expect(document.title).toBe("Laden – KILIAN");
+    await waitFor(() => expect(document.title).toBe("Laden – KILIAN"));
   });
 
   it("shows the install command in a box and copies it with a status message", async () => {

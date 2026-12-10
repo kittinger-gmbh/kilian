@@ -113,9 +113,11 @@ async function expectOnlyGermanTexts(page: Page) {
     body
       .querySelectorAll('[role="group"] > button > span:nth-child(-n+2)')
       .forEach((data) => data.remove());
-    // The printer card of the start page names the printers (data that earlier specs created).
+    // The printer and card terminal cards of the start page name the devices (data that earlier specs created).
     body
-      .querySelectorAll('a[href^="/drucker/"] > span:first-child')
+      .querySelectorAll(
+        'a[href^="/drucker/"] > span:first-child, a[href^="/admin/kartenterminals/"] > span:first-child',
+      )
       .forEach((data) => data.remove());
     document.body.after(body);
     const visible = body.innerText;

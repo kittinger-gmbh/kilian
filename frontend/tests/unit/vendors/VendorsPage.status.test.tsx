@@ -289,8 +289,10 @@ describe("VendorsPage: deactivate and reactivate (US3)", () => {
     const dlg = await dialogEl();
     expect(within(dlg).getByText(t("vendors.deactivate.title"))).toBeTruthy();
     expect(dlg.textContent).toContain(t("vendors.deactivate.body", { name: "Bunt AG" }));
-    expect(document.activeElement).toBe(
-      within(dlg).getByRole("button", { name: t("vendors.form.cancel") }),
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dlg).getByRole("button", { name: t("vendors.form.cancel") }),
+      ),
     );
     expect(puts()).toHaveLength(0);
 
