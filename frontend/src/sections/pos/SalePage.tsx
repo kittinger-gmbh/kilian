@@ -435,7 +435,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                     }}
                   />
                   <CameraScanButton
-                    mode="continuous"
+                    mode="once"
                     onCode={(digits) => {
                       setChangeCents(null);
                       setNotice(null);
