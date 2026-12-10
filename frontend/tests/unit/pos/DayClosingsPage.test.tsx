@@ -79,7 +79,7 @@ describe("DayClosingsPage", () => {
   it("sets the document title to Tagesabschlüsse with the register name", async () => {
     openList([todayClosing]);
     await screen.findByRole("columnheader", { name: "Datum" });
-    expect(document.title).toBe("Tagesabschlüsse Kasse 1 – KILIAN");
+    await waitFor(() => expect(document.title).toBe("Tagesabschlüsse Kasse 1 – KILIAN"));
   });
 
   it("lists the closings with the columns of the contract, newest first", async () => {

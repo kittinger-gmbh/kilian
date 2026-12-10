@@ -554,6 +554,7 @@ describe("Delivery line print actions (US3, T063)", () => {
 
     const first = await screen.findByRole("button", { name: FIRST });
     const remove = screen.getByRole("button", { name: `${CANDLE_NAME} entfernen` });
+    await screen.findByRole("button", { name: SECOND });
 
     expect(first.parentElement).toBe(remove.parentElement);
     expect(secondButton().parentElement).toBe(remove.parentElement);

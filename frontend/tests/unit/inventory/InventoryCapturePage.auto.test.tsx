@@ -205,7 +205,7 @@ describe("InventoryCapturePage: Automatikmodus (US2)", () => {
     renderPage();
     const input = await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
 
-    expect(document.activeElement).toBe(input);
+    await waitFor(() => expect(document.activeElement).toBe(input));
     expect(hintOf(input)).toContain("Enter übernimmt.");
   });
 

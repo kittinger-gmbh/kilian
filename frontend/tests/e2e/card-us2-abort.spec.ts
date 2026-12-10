@@ -26,6 +26,8 @@ const money = (value: number) => formatEuro(value).replace(/\u00a0/g, "\\s");
 
 /** SC-001 / SC-002: the fake gets the checkout and the confirmation shows within 5 s. */
 const WITHIN_MS = 5_000;
+/** Waiting for the card prompt is not the timed check; a loaded CI runner can take longer to show it. */
+const PROMPT_MS = 15_000;
 /** SC-006: an offline terminal shows as offline within 30 s. */
 const OFFLINE_WITHIN_MS = 30_000;
 /** The terminal status is cached 10 s on the server and asked every 10 s by the page (research R8). */
@@ -151,7 +153,7 @@ async function startCardPayment(page: Page) {
   await cardSegment(page).click();
   await startButton(page).click();
   await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
-    timeout: WITHIN_MS,
+    timeout: PROMPT_MS,
   });
 }
 

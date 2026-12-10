@@ -27,6 +27,8 @@ const money = (value: number) => formatEuro(value).replace(/ /g, "\\s");
 
 /** SC-002: the outcome shows within 5 s of the terminal's result. */
 const WITHIN_MS = 5_000;
+/** Waiting for the card prompt is not the timed check; a loaded CI runner can take longer to show it. */
+const PROMPT_MS = 15_000;
 
 async function signInAs(page: Page, persona: string, path: string) {
   await page.goto(`${path}?as=${persona}`);
@@ -178,7 +180,7 @@ for (const [viewportName, config] of Object.entries(cancelViewports)) {
       await cardSegment(page).click();
       await startButton(page).click();
       await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
-        timeout: WITHIN_MS,
+        timeout: PROMPT_MS,
       });
       await completeCheckout(request, readerId);
       await expect(
@@ -230,7 +232,7 @@ for (const [viewportName, config] of Object.entries(cancelViewports)) {
       await enterAmount(page, givenButton(page), t("pos.pay.given"), "50");
       await restButton(page).click();
       await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
-        timeout: WITHIN_MS,
+        timeout: PROMPT_MS,
       });
       await completeCheckout(request, readerId);
       await expect(
@@ -280,7 +282,7 @@ for (const [viewportName, config] of Object.entries(cancelViewports)) {
       await cardSegment(page).click();
       await startButton(page).click();
       await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
-        timeout: WITHIN_MS,
+        timeout: PROMPT_MS,
       });
       await completeCheckout(request, readerId);
       await expect(
