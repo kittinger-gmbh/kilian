@@ -12234,7 +12234,9 @@
           "cardTurnover",
           "cardCount",
           "paymentMethods",
-          "cardPayments"
+          "cardPayments",
+          "salesGross",
+          "cancellationsGross"
         ],
         "type": "object",
         "properties": {
@@ -12297,6 +12299,12 @@
             "items": {
               "$ref": "#/components/schemas/DayCardPayment"
             }
+          },
+          "salesGross": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "cancellationsGross": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },

@@ -23,6 +23,8 @@ const cardFigures: DayFigures = {
   openingBalance: 100,
   salesCount: 3,
   grossTurnover: 55,
+  salesGross: 55,
+  cancellationsGross: 0,
   returnsTotal: 0,
   cancellationsCount: 0,
   cancellationsTotal: 0,
@@ -191,11 +193,22 @@ describe("overview card figures", () => {
     expect(figure("davon Karte (2 Zahlungen)")).toBe(eur(40));
   });
 
-  it("labels the expected balance as cash (Soll-Bestand (bar)) when the day has card payments", async () => {
+  it("subtracts the card payments in the calculation and ends on the Soll-Kassastand", async () => {
     openOverview(cardOverview());
     await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
-    expect(screen.getByText("Soll-Bestand (bar)", { selector: "dt" })).toBeTruthy();
-    expect(figure("Soll-Bestand (bar)")).toBe(eur(115));
+    const table = screen.getByRole("table", { name: "Berechnung des Soll-Kassastands" });
+    const rows = within(table)
+      .getAllByRole("row")
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      `Anfangsbestand${eur(100)}`,
+      `+Umsatz brutto${eur(55)}`,
+      `−Stornos (0)${eur(0)}`,
+      `−Kartenzahlungen${eur(40)}`,
+      `+Einlagen${eur(0)}`,
+      `−Entnahmen${eur(0)}`,
+      `=Soll-Kassastand${eur(115)}`,
+    ]);
   });
 
   it("keeps the cash-only figures for a day without card payments", async () => {
@@ -203,8 +216,9 @@ describe("overview card figures", () => {
     await screen.findByRole("heading", { level: 1, name: /^Tagesabschluss / });
     expect(screen.queryByText("davon bar", { selector: "dt" })).toBeNull();
     expect(screen.queryByText(/davon Karte/, { selector: "dt" })).toBeNull();
-    expect(screen.getByText("Soll-Bestand", { selector: "dt" })).toBeTruthy();
-    expect(screen.queryByText("Soll-Bestand (bar)", { selector: "dt" })).toBeNull();
+    const table = screen.getByRole("table", { name: "Berechnung des Soll-Kassastands" });
+    expect(within(table).queryByText("Kartenzahlungen")).toBeNull();
+    expect(within(table).getByText("Soll-Kassastand")).toBeTruthy();
   });
 
   it("lists the payment method of every transaction in the column Zahlart", async () => {

@@ -137,6 +137,46 @@ public sealed class DayFiguresTests
         Assert.Equal(new (string, int, decimal)[] { ("cash", 1, 5.00m), ("card", 2, 7.00m) }, methods);
     }
 
+    // Sales and cancellations gross (feature 014, issue #120): a cash sale of 4,00 €, a split sale of 12,00 € (5,00 € cash, 7,00 € card), the
+    // card cancellation of 10,00 € (card part negative), a deposit of 20,00 € and a withdrawal of 12,50 €. Opening balance 10,00 €.
+    private static DayFiguresResponse GrossDay() =>
+        DayFigures.Compute(
+            10.00m,
+            [
+                new FigureTransaction(9, TransactionKind.Sale, 4.00m, null),
+                new FigureTransaction(10, TransactionKind.Sale, 5.00m, null, Total: 12.00m, CardAmount: 7.00m),
+                new FigureTransaction(11, TransactionKind.Cancellation, 0m, null, Total: -10.00m, CardAmount: -10.00m),
+                new FigureTransaction(12, TransactionKind.Deposit, 20.00m, null),
+                new FigureTransaction(13, TransactionKind.Withdrawal, -12.50m, null),
+            ],
+            [],
+            []);
+
+    [Fact]
+    public void GrossDay_SalesGrossIsTheSumOfTheSaleTotalsOfAllPaymentMethods() => Assert.Equal(16.00m, GrossDay().SalesGross);
+
+    [Fact]
+    public void GrossDay_CancellationsGrossIsTheNegativeCardCancellationTotal() => Assert.Equal(-10.00m, GrossDay().CancellationsGross);
+
+    [Fact]
+    public void GrossDay_SalesGrossPlusCancellationsGrossEqualsGrossTurnover()
+    {
+        var figures = GrossDay();
+
+        Assert.Equal(figures.GrossTurnover, figures.SalesGross + figures.CancellationsGross);
+    }
+
+    [Fact]
+    public void GrossDay_ExpectedBalanceIsTheOpeningBalancePlusTheGrossFiguresMinusTheCardTurnoverPlusDepositsAndWithdrawals()
+    {
+        var figures = GrossDay();
+
+        Assert.Equal(
+            figures.ExpectedBalance,
+            figures.OpeningBalance + figures.SalesGross + figures.CancellationsGross - figures.CardTurnover + figures.Deposits + figures.Withdrawals);
+        Assert.Equal(26.50m, figures.ExpectedBalance);
+    }
+
     [Fact]
     public void CashOnlyDay_CashTurnoverEqualsTheGrossTurnoverAndCardFiguresAreZero()
     {

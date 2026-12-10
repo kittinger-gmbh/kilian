@@ -1958,6 +1958,8 @@ export interface components {
             cardCount: number;
             paymentMethods: components["schemas"]["PaymentMethodFigure"][];
             cardPayments: components["schemas"]["DayCardPayment"][];
+            salesGross: components["schemas"]["Money"];
+            cancellationsGross: components["schemas"]["Money"];
         };
         /** @enum {string} */
         DayStatus: "none" | "open" | "closed" | "closingMissing";

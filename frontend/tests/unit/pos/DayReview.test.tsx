@@ -6,7 +6,7 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DayClosingPage } from "../../../src/sections/pos/DayClosingPage";
 import type { RegisterTransaction } from "../../../src/sections/pos/types";
-import { REGISTER_ID, cashier, renderRoutes, setLayout } from "./posTestUtils";
+import { REGISTER_ID, cashier, eur, renderRoutes, setLayout } from "./posTestUtils";
 import { CLOSING_ID, closingOf, overviewOf, serveClosing } from "./closingTestUtils";
 
 const routes = [
@@ -68,6 +68,36 @@ describe("day review", () => {
       "false",
     );
     expect((await sectionButton(/^Belege \(1\)/)).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows the calculation of the Soll-Kassastand, with the close button right after it", async () => {
+    const overview = overviewOf({ balance: 165.6 });
+    const figures = overview.day!.figures!;
+    figures.cancellationsCount = 1;
+    figures.cancellationsGross = -10;
+    figures.deposits = 20;
+    figures.withdrawals = -5;
+    serveClosing({ overviews: [overview] });
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
+
+    const table = await screen.findByRole("table", { name: "Berechnung des Soll-Kassastands" });
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .map((row) => row.textContent),
+    ).toEqual([
+      `Anfangsbestand${eur(100)}`,
+      `+Umsatz brutto${eur(65.6)}`,
+      `−Stornos (1)${eur(10)}`,
+      `+Einlagen${eur(20)}`,
+      `−Entnahmen${eur(5)}`,
+      `=Soll-Kassastand${eur(165.6)}`,
+    ]);
+    const button = screen.getByRole("button", { name: "Tag abschließen" });
+    expect(table.nextElementSibling?.contains(button)).toBe(true);
+    // Everything else follows the button.
+    const tax = screen.getByText("Umsatz nach Steuersatz");
+    expect(button.compareDocumentPosition(tax) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opening a section lists its entries with the details link", async () => {
