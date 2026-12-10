@@ -19,7 +19,11 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 - **Barcode range**: customer cards use their own range: a fixed 7-digit prefix starting with `21`, different from the article prefix `2100000` and not mostly zeros (proposed: `2147391`), then 5 digits, then the GS1 check digit. The 5 digits come from a counter that goes through a fixed scramble, so consecutive cards do not look consecutive; numbers are never repeated or reused.
 - **Discount stacking**: the customer percentage and the manual whole-sale percentage are **added** and applied once to the line totals (after line discounts); a whole-sale discount in euros is subtracted afterwards.
 - **Address data**: PLZ, Ort and street are searchable dropdowns fed by the official Austrian address register (BEV, CC BY 4.0), reduced to PLZ, Ort and street names. The data is refreshed by a scheduled job without any manual step. No external lookup service is queried while typing.
-- **Deactivate vs delete**: a customer with sales can only be deactivated. An Admin can **anonymise** a customer after confirmation: all personal data is wiped, including from the change history; the record stays, deactivated, so its sales remain linked together. A customer without sales can be deleted outright by an Admin.
+- **Deactivate vs delete**: a customer with sales can only be deactivated. An Admin can **anonymise** a customer after confirmation: all personal data is wiped, including from the change history; the record stays, deactivated, so its sales remain linked together. A customer without sales can be deleted outright by any User.
+- **Pre-printed cards** must carry a number from the customer range.
+- **List filtering**: the customer list has column filters in the table header (filter row as on the article list) and no global search box. The checkout's "Kunde suchen" keeps one search field over all attributes.
+- **Duplicates**: saving warns (without blocking) about a customer with the same name and place and about a customer with the same address.
+- **Card printing** reuses the label printing of [006-label-printing](../006-label-printing/spec.md).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -29,17 +33,18 @@ A User opens **Kunden** from the main navigation. A list shows the customers wit
 
 **Why this priority**: Without customers there is nothing to link at the till; this is the base of every other story.
 
-**Independent Test**: Create a customer without a card number, one with a pre-printed card number and one with an invalid number; check the list, the generated number, the refused number and the default discount level.
+**Independent Test**: Create a customer without a card number, one with a pre-printed card number and one with an invalid number; check the list and its column filters, the generated number, the refused number and the default discount level.
 
 **Acceptance Scenarios**:
 
-1. **Given** the section Kunden, **When** the User opens it, **Then** a list shows active customers sorted by last name then first name, 50 per page, with the count ("38 von 120 Kunden"), a search field, quick filters (discount level, "Deaktivierte anzeigen") and a "Neuer Kunde" action.
-2. **Given** the search field, **When** the User types a term, **Then** customers whose first name, last name, street, house number, PLZ, Ort, email, phone or card number contain the term are listed (case-insensitive; several words must all match somewhere).
+1. **Given** the section Kunden, **When** the User opens it, **Then** a list shows active customers sorted by last name then first name, 50 per page, with the count ("38 von 120 Kunden"), a filter row in the table header, the switch "Deaktivierte anzeigen" and a "Neuer Kunde" action; there is no global search box.
+2. **Given** the filter row, **When** the User types into the filter of a column (Name, Adresse, E-Mail, Telefon, Kartennummer) or picks a discount level, **Then** only customers matching every set filter are listed (text filters case-insensitive, substring; the Name filter matches first or last name, the Adresse filter matches street, house number, PLZ or Ort).
 3. **Given** the new-customer form, **When** it opens, **Then** the discount level is pre-set to the level marked as default (none if no default exists), and the card number is empty with the hint that it is generated on saving.
 4. **Given** a valid new customer without card number, **When** the User saves, **Then** a card number from the customer range is assigned, shown on the detail page, and it differs from every number issued before.
 5. **Given** a scanned or typed card number, **When** the User saves, **Then** the number is accepted only if it is a valid EAN-13 inside the customer range and not used by another customer; otherwise a German error names the problem (wrong check digit, outside the customer range, already assigned to another customer).
 6. **Given** an existing customer, **When** the User changes data and saves, **Then** the change is stored and recorded in the customer's history; if someone else changed the customer in the meantime, the User is told in German and sees the current state.
-7. **Given** the first name, last name, PLZ and Ort of a new customer match an existing customer, **When** the User saves, **Then** a warning names the possible duplicate and the User can open it or save anyway.
+7. **Given** the first name, last name, PLZ and Ort of a customer being saved match another customer, **When** the User saves, **Then** a warning names the possible duplicate and the User can open it or save anyway.
+8. **Given** the street, house number, PLZ and Ort of a customer being saved match another customer, **When** the User saves, **Then** a warning names the customer(s) at that address and the User can open them or save anyway.
 
 ---
 
@@ -56,7 +61,7 @@ At the till, the cashier scans the customer's card at any point before payment. 
 1. **Given** an open sale, **When** the cashier scans a valid card number from the customer range, **Then** the sale is linked to that customer, the customer's name and discount level are shown in the sale, and no article is added.
 2. **Given** a sale with a linked customer, **When** another customer card is scanned, **Then** the cashier is asked whether to replace the linked customer; only one customer is linked at a time.
 3. **Given** a scanned number from the customer range that belongs to no customer, or to a deactivated or anonymised customer, **When** it is scanned, **Then** a German error says so and the sale is unchanged.
-4. **Given** the button "Kunde suchen", **When** the cashier types a term, **Then** active customers matching any attribute (as in Story 1) are listed with name, address and card number, and picking one links them to the sale.
+4. **Given** the button "Kunde suchen", **When** the cashier types a term, **Then** active customers whose first name, last name, street, house number, PLZ, Ort, email, phone or card number contain the term are listed (case-insensitive; with several words every word must match some attribute) with name, address and card number, and picking one links them to the sale.
 5. **Given** a basket with line amounts of € 100.00 and a € 10.00 line discount (line totals € 90.00), a customer with 10 % and a manual whole-sale discount of 5 %, **When** the total is computed, **Then** the combined 15 % is applied once: discount € 13.50, total € 76.50.
 6. **Given** the same basket with a manual whole-sale discount of € 5.00 instead of 5 %, **When** the total is computed, **Then** the customer's 10 % is applied first (€ 9.00) and the € 5.00 afterwards: total € 76.00.
 7. **Given** a linked customer, **When** the cashier removes the customer before payment, **Then** the customer discount is removed and the total is recomputed.
@@ -121,7 +126,7 @@ When entering an address, the User picks the PLZ from a searchable dropdown; Ort
 
 ### User Story 6 - Deactivate, anonymise or delete a customer (Priority: P2)
 
-A customer who no longer comes is deactivated: they disappear from the list and from checkout search, and their card is refused at the till. When a customer asks for erasure, an Admin anonymises them: after a confirmation, all personal data and their history entries are wiped; the record remains, deactivated, so the linked sales still belong together. A customer without any sales can be deleted outright by an Admin.
+A customer who no longer comes is deactivated: they disappear from the list and from checkout search, and their card is refused at the till. When a customer asks for erasure, an Admin anonymises them: after a confirmation, all personal data and their history entries are wiped; the record remains, deactivated, so the linked sales still belong together. A customer without any sales can be deleted outright by any User.
 
 **Why this priority**: Needed for GDPR compliance and housekeeping; not needed on the first day of use.
 
@@ -132,8 +137,24 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 1. **Given** an active customer, **When** a User deactivates them, **Then** they are hidden from the list unless "Deaktivierte anzeigen" is on, shown with the badge "Deaktiviert", not offered in checkout search, and their card is refused at the till; reactivating reverses this.
 2. **Given** a customer with linked sales, **When** an Admin chooses "Löschen", **Then** the action offered is "Anonymisieren" with a confirmation that states what is wiped and that it cannot be undone.
 3. **Given** the Admin confirms anonymisation, **When** it is done, **Then** first name, last name, address, PLZ, Ort, email and phone are wiped from the customer and from every history entry; the record is shown as "Anonymisierter Kunde" with an internal number, is deactivated, cannot be reactivated or edited, its card number stays blocked for ever, and its linked sales and revenue remain visible on its detail page.
-4. **Given** a customer without linked sales, **When** an Admin deletes them after confirmation, **Then** the customer and their history are removed; the card number is never issued again.
-5. **Given** a User without the Admin role, **When** they view a customer, **Then** anonymise and delete are not offered, and any attempt is refused.
+4. **Given** a customer without linked sales, **When** a User or Admin deletes them after confirmation, **Then** the customer and their history are removed; the card number is never issued again.
+5. **Given** a User without the Admin role, **When** they view a customer with linked sales, **Then** anonymise is not offered, and any attempt is refused.
+
+---
+
+### User Story 7 - Print a customer card label (Priority: P3)
+
+From a customer's detail page, the User prints the card number as a label on the shop's label printer, using the label printing of feature 006, to stick on a blank loyalty card.
+
+**Why this priority**: Convenient for issuing cards without pre-printed stock; customers can be linked by search without a card.
+
+**Independent Test**: Print one label for a customer and scan it at the till: the customer is linked.
+
+**Acceptance Scenarios**:
+
+1. **Given** an active customer, **When** the User chooses "Kundenkarte drucken" on the detail page, **Then** the quantity dialog of 006 opens (default 1, at most 50) and the labels are printed on the label printer with the feedback of 006.
+2. **Given** a printed label, **When** it is scanned at the till, **Then** it decodes to the customer's card number and links the customer on the first scan.
+3. **Given** a deactivated or anonymised customer, **When** the detail page is shown, **Then** "Kundenkarte drucken" is not offered.
 
 ### Edge Cases
 
@@ -157,16 +178,16 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 **Section and list**
 
 - **FR-001**: The system MUST offer a top-level section "Kunden" in the main navigation, after "Artikel".
-- **FR-002**: The customer list MUST follow the article list pattern: table with name (link to the details, "Deaktiviert" badge), PLZ and Ort, email, phone, discount level and card number; row actions; 50 per page with the page in the address; count "X von Y Kunden"; sortable columns as in 008; deactivated customers hidden unless "Deaktivierte anzeigen" is on.
-- **FR-003**: The list search MUST match the term against first name, last name, street, house number, PLZ, Ort, email, phone and card number (case-insensitive, substring); with several words, every word MUST match some attribute.
-- **FR-004**: The list MUST offer a quick filter by discount level (including "ohne Rabattstufe") and a reset of all filters.
+- **FR-002**: The customer list MUST follow the article list pattern: table with the columns Name (last and first name, link to the details, "Deaktiviert" badge), Adresse (street and house number, PLZ and Ort), E-Mail, Telefon, Rabattstufe and Kartennummer; row actions; 50 per page with the page in the address; count "X von Y Kunden"; sortable columns as in 008; deactivated customers hidden unless "Deaktivierte anzeigen" is on.
+- **FR-003**: The list MUST offer a filter in the table header for every column, and no global search box: text filters for Name (matches first or last name), Adresse (matches street, house number, PLZ or Ort), E-Mail, Telefon and Kartennummer (case-insensitive, substring; spaces ignored in the card number), and a dropdown for Rabattstufe (including "ohne Rabattstufe"). A customer is listed when it matches every set filter. Filters are kept in the address like the article list.
+- **FR-004**: The list MUST offer a reset of all filters; on phones the filters follow the article list's phone layout.
 
 **Customer data**
 
 - **FR-005**: A customer MUST have first name, last name, street, house number, PLZ, Ort, email, phone, discount level (optional), card number and status (active, deactivated, anonymised).
 - **FR-006**: First name and last name MUST be required; all other personal fields MUST be optional. Text fields MUST be trimmed and limited to reasonable lengths (names 100, street 150, house number 30, Ort 100, email 254, phone 40 characters).
 - **FR-007**: Email MUST be validated for format; phone MUST contain only digits, spaces and "+ / - ( )"; PLZ MUST be four digits (Austrian addresses).
-- **FR-008**: On saving, the system MUST warn about a possible duplicate when another customer has the same first name, last name, PLZ and Ort, and MUST let the User open it or save anyway.
+- **FR-008**: On saving, the system MUST warn about possible duplicates when another customer has the same first name, last name, PLZ and Ort, or the same street, house number, PLZ and Ort (case-insensitive, ignoring spaces), and MUST let the User open them or save anyway.
 - **FR-009**: Every change to a customer MUST be recorded in a history with time, person and changed fields, viewable on the detail page.
 - **FR-010**: Changes MUST be protected against concurrent edits as in the rest of the application: a stale edit is refused, and the User is told in German and shown the current state.
 
@@ -191,7 +212,7 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 
 - **FR-022**: The scan input MUST recognise a valid EAN-13 within the customer prefix as a customer card and link the customer to the open sale; it MUST NOT look it up as an article.
 - **FR-023**: Scanning a number in the customer range that belongs to no active customer MUST show a German error naming the case (unknown card, deactivated customer) and leave the sale unchanged.
-- **FR-024**: The checkout MUST offer a "Kunde suchen" button that searches active customers by any attribute as in FR-003 and links the chosen one.
+- **FR-024**: The checkout MUST offer a "Kunde suchen" button that searches active customers with one search field over first name, last name, street, house number, PLZ, Ort, email, phone and card number (case-insensitive, substring; with several words every word MUST match some attribute) and links the chosen one.
 - **FR-025**: A sale MUST be linked to at most one customer; scanning or choosing another customer MUST ask before replacing; the cashier MUST be able to remove the customer before payment.
 - **FR-026**: While a customer is linked, the sale MUST show the customer's name, discount level and the resulting customer discount amount.
 - **FR-027**: The customer percentage MUST be added to a manual whole-sale percentage discount and the sum (capped at 100 %) applied once to the sum of line totals (after line discounts); a manual whole-sale discount in euros MUST be applied after the customer percentage. The customer percentage MUST apply also when the sale has return lines.
@@ -203,7 +224,7 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 
 **Customer details and revenue**
 
-- **FR-033**: The customer detail page MUST show the customer data, the card number (as digits and as a barcode image), the discount level, status, the history and the section "Verkäufe".
+- **FR-033**: The customer detail page MUST show the customer data, the card number (as digits and as a barcode image), the discount level, status, the history and the section "Verkäufe", and the actions edit, deactivate/reactivate, "Kundenkarte drucken", delete (without sales) and, for Admins, anonymise (with sales).
 - **FR-034**: "Verkäufe" MUST list all sales and cancellations linked to the customer, newest first, 50 per page, with date and time, register, number, kind, total and customer discount, each opening the sale's details.
 - **FR-035**: "Gesamtumsatz" MUST be the sum of the totals (gross) of all linked sales minus the totals of their cancellations, shown with the number of sales.
 
@@ -219,14 +240,21 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 **Deactivation, anonymisation, deletion**
 
 - **FR-042**: Users MUST be able to deactivate and reactivate customers.
-- **FR-043**: An Admin MUST be able to delete a customer without linked sales after confirmation; the customer and their history are removed; the card number stays blocked.
+- **FR-043**: Users and Admins MUST be able to delete a customer without linked sales after confirmation; the customer and their history are removed; the card number stays blocked. A customer with linked sales MUST NOT be deletable.
 - **FR-044**: For a customer with linked sales, an Admin MUST be able to anonymise after confirmation: all personal fields (first name, last name, street, house number, PLZ, Ort, email, phone) are wiped from the customer and from all their history entries; the record stays, deactivated and read-only, shown as "Anonymisierter Kunde" with an internal number; sales stay linked to it; its card number stays blocked.
 - **FR-045**: Anonymisation MUST be irreversible and MUST itself be recorded (time and person, no personal data).
 - **FR-046**: Personal data of customers MUST NOT appear in logs or telemetry.
 
 **Permissions**
 
-- **FR-047**: Viewing, creating and editing customers, deactivating and reactivating them and linking them at the till MUST be allowed for the roles User and Admin; deleting, anonymising, replacing a card number and managing discount levels and the address directory status MUST be Admin-only. All checks MUST be enforced on the server.
+**Card printing**
+
+- **FR-047**: The customer detail page MUST offer "Kundenkarte drucken" for active customers; it MUST reuse the label printing of 006 (label printer, quantity dialog 1–50, one confirmed action, German feedback, no duplicate prints on repeated clicks, logging without personal data).
+- **FR-048**: The customer label MUST show the card number as an EAN-13 barcode with its digits in human-readable form, readable by the shop's scanners on the first scan; it MUST NOT show a price.
+
+**Permissions**
+
+- **FR-049**: Viewing, creating, editing, deleting (without linked sales), deactivating and reactivating customers, printing their card labels and linking them at the till MUST be allowed for the roles User and Admin; anonymising, replacing a card number, managing discount levels and viewing the address directory status MUST be Admin-only. All checks MUST be enforced on the server.
 
 ### Key Entities
 
@@ -247,15 +275,15 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 - **SC-004**: No two customers ever receive the same card number, and no card number in the customer range is ever taken for an article.
 - **SC-005**: After anonymisation, a search for any of the customer's former personal data (name, address, email, phone) finds nothing anywhere in the application, including the history, while their sales total is unchanged.
 - **SC-006**: The address directory is never older than one published reference date plus one week, without anyone doing anything.
-- **SC-007**: Customer list search over 10,000 customers returns results while typing (under 1 second).
+- **SC-007**: Column filtering of the customer list over 10,000 customers returns results while typing (under 1 second).
 
 ## Assumptions
 
 - Customers are private persons with Austrian addresses; foreign addresses, companies and VAT numbers are out of scope.
 - First and last name are required; all other fields are optional so a card can be issued with minimal data (data minimisation).
-- The customer prefix is `2147391` unless the maintainer chooses another 7-digit `21…` prefix during planning; it gives 100,000 card numbers. Pre-printed cards are printed within this range.
+- The customer prefix is `2147391` unless the maintainer chooses another 7-digit `21…` prefix during planning; it gives 100,000 card numbers.
 - The customer discount also applies to return lines; manual whole-sale discounts with returns remain refused as in 010.
-- Linking a customer to a sale after payment, loyalty points, vouchers, customer-specific prices, printing customer cards, sending emails to customers and a GDPR data export are out of scope.
+- Linking a customer to a sale after payment, loyalty points, vouchers, customer-specific prices, designing or ordering printed plastic cards, sending emails to customers and a GDPR data export are out of scope.
 - Receipts are not printed (as in 010), so nothing customer-related appears on a printed receipt.
 - The address directory only covers PLZ, Ort and street; house numbers are not checked.
 - The scheduled refresh can reach the BEV download from the hosting environment; its URL and file layout are settled during planning.
