@@ -531,6 +531,9 @@ components:
         cancelledBy: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
         cancels: { oneOf: [{ $ref: "#/components/schemas/TransactionRef" }, { type: "null" }] }
         paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null], description: "Feature 013: how the sale was paid; null for cash movements" }
+        total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: cash part plus card part (negative on a cancellation); null for cash movements" }
+        returnsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: the line totals of the return lines (negative on a sale, positive on a cancellation); null for cash movements" }
+        discountsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: transaction discount plus line discounts (positive on a sale, negative on a cancellation); null for cash movements" }
     TransactionRef:
       type: object
       required: [id, number]
@@ -593,7 +596,7 @@ components:
       description: >-
         Signed as booked (decided with T088; the contract was silent). Amounts are signed by their effect on the cash
         balance: withdrawals are negative, cancellations (cancellationsTotal, and the cancelled sales' amounts in
-        grossTurnover) are negative, returnsTotal is the negative line total of the return lines, and deposits and sales
+        grossTurnover) are negative, returnsTotal is the line total of the return lines net of cancellations (negative), and deposits and sales
         are positive. discountsTotal is positive for sales and negative where a cancellation reverses its sale's discount.
         expectedBalance = openingBalance + the sum of all transaction amounts of the day. The client shows the signs as
         they are (German money format with a minus sign in front of negative amounts) and does not flip them.

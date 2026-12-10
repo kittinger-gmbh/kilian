@@ -105,16 +105,7 @@ describe("AppShell", () => {
         ["Verkauf", "/kassa/5"],
         ["Tagesabschlüsse", "/kassa/5/tagesabschluesse"],
         ["Tagesabschluss", "/kassa/5/tagesabschluss"],
-        ["Kasse wechseln", "/kassa"],
       ]);
-    });
-
-    it("asks the selection for Kasse wechseln, so it does not reopen the last register", async () => {
-      const router = renderApp("/kassa/5", cashier);
-      const aside = screen.getByRole("complementary", { name: "Aktionen" });
-      await userEvent.click(within(aside).getByRole("link", { name: "Kasse wechseln" }));
-      expect(router.state.location.pathname).toBe("/kassa");
-      expect(router.state.location.state).toEqual({ chooseRegister: true });
     });
 
     it("shows no register entries on the selection page", () => {

@@ -2645,6 +2645,12 @@ export interface components {
             cancels?: null | components["schemas"]["TransactionRef"];
             /** @enum {null|string} */
             paymentMethod?: "cash" | "card" | "cashAndCard" | null;
+            /** Format: double */
+            total?: null | number | string;
+            /** Format: double */
+            returnsTotal?: null | number | string;
+            /** Format: double */
+            discountsTotal?: null | number | string;
         };
         RegisterTransactionDetails: {
             /** Format: uuid */
@@ -2684,6 +2690,10 @@ export interface components {
             turnoverAfter?: null | number | string;
             /** Format: uuid */
             stockMovementId?: null | string;
+            /** Format: double */
+            returnsTotal?: null | number | string;
+            /** Format: double */
+            discountsTotal?: null | number | string;
         };
         RegisterTransactionLink: {
             /** Format: uuid */

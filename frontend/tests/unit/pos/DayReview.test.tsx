@@ -55,11 +55,18 @@ afterEach(() => vi.unstubAllGlobals());
 const sectionButton = (name: RegExp) => screen.findByRole("button", { name });
 
 describe("day review", () => {
-  it("shows the figures and the four sections collapsed, with count and total in the heading", async () => {
+  it("shows the figures and the five sections collapsed, in order, with count and total in the heading", async () => {
     serveClosing({ overviews: [dayWithEntries()] });
     renderRoutes(routes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
 
-    expect(await screen.findByText("Umsatz nach Steuersatz")).toBeTruthy();
+    expect((await sectionButton(/^Umsatz nach Steuersatz$/)).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent?.replace(/ \(.*$/, "")),
+    ).toEqual(["Umsatz nach Steuersatz", "Belege", "Kartenzahlungen", "Einlagen", "Entnahmen"]);
     const deposits = await sectionButton(/^Einlagen \(2\)/);
     expect(deposits.textContent).toContain("30,00");
     expect(deposits.getAttribute("aria-expanded")).toBe("false");
@@ -86,17 +93,20 @@ describe("day review", () => {
         .getAllByRole("row")
         .map((row) => row.textContent),
     ).toEqual([
-      `Anfangsbestand${eur(100)}`,
-      `+Umsatz brutto${eur(65.6)}`,
+      `Umsatz brutto (2)${eur(65.6)}`,
       `−Stornos (1)${eur(10)}`,
-      `+Einlagen${eur(20)}`,
-      `−Entnahmen${eur(5)}`,
+      `=Barumsatz${eur(55.6)}`,
+      `+Anfangsbestand${eur(100)}`,
+      `+Einlagen (0)${eur(20)}`,
+      `−Entnahmen (0)${eur(5)}`,
       `=Soll-Kassastand${eur(165.6)}`,
     ]);
+    // The balance is shown once: as the Soll-Kassastand of the calculation.
+    expect(screen.queryByText(/^Kassastand /)).toBeNull();
     const button = screen.getByRole("button", { name: "Tag abschließen" });
     expect(table.nextElementSibling?.contains(button)).toBe(true);
     // Everything else follows the button.
-    const tax = screen.getByText("Umsatz nach Steuersatz");
+    const tax = screen.getByRole("button", { name: "Umsatz nach Steuersatz" });
     expect(button.compareDocumentPosition(tax) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -118,6 +128,45 @@ describe("day review", () => {
     const receipts = await screen.findByRole("table", { name: "Belege" });
     expect(within(receipts).getAllByRole("link")).toHaveLength(1);
     expect(receipts.textContent).toContain("Bar");
+  });
+
+  it("shows each receipt's total, returns and discounts, and the sums of the day", async () => {
+    const user = userEvent.setup();
+    const overview = overviewOf();
+    const figures = overview.day!.figures!;
+    figures.grossTurnover = 45;
+    figures.returnsTotal = -5;
+    figures.discountsTotal = 2;
+    overview.transactions = [
+      tx({
+        number: 1,
+        kind: "sale",
+        amount: 10,
+        total: 45,
+        returnsTotal: -5,
+        discountsTotal: 2,
+        paymentMethod: "cashAndCard",
+      }),
+    ];
+    serveClosing({ overviews: [overview] });
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/tagesabschluss`, cashier);
+
+    await user.click(await sectionButton(/^Belege/));
+    const table = await screen.findByRole("table", { name: "Belege" });
+    for (const column of ["Betrag", "Rücknahmen", "Rabatte"]) {
+      expect(within(table).getByRole("columnheader", { name: column })).toBeTruthy();
+    }
+    // The amount is the total of the receipt (cash and card), not only its cash part.
+    const cells = within(table.querySelector("tbody tr") as HTMLElement).getAllByRole("cell");
+    expect(cells.slice(3, 6).map((cell) => cell.textContent)).toEqual([eur(45), eur(-5), eur(2)]);
+    const sum = table.querySelector("tfoot tr") as HTMLElement;
+    expect(within(sum).getByRole("rowheader").textContent).toBe("Summe des Tages");
+    expect(
+      within(sum)
+        .getAllByRole("cell")
+        .slice(0, 3)
+        .map((cell) => cell.textContent),
+    ).toEqual([eur(45), eur(-5), eur(2)]);
   });
 
   it("has no axe violations with the review open", async () => {

@@ -97,7 +97,7 @@ public sealed record DayFiguresResponse(
 /// </summary>
 public static class DayFigures
 {
-    /// <summary>Gross turnover is the sum of sale and cancellation amounts (cancellations are negative), returns the negative sale lines.</summary>
+    /// <summary>Gross turnover is the sum of sale and cancellation amounts (cancellations are negative), returns the return lines net of cancellations (<see cref="IsReturnLine"/>).</summary>
     public static DayFiguresResponse Compute(
         decimal openingBalance,
         IEnumerable<FigureTransaction> transactions,
@@ -139,7 +139,7 @@ public static class DayFigures
             OpeningBalance: openingBalance,
             SalesCount: rows.Count(t => t.Kind == TransactionKind.Sale),
             GrossTurnover: turnover.Sum(t => t.Total ?? t.Amount),
-            ReturnsTotal: lineRows.Where(l => l.Kind == TransactionKind.Sale && l.Count < 0m).Sum(l => l.LineTotal),
+            ReturnsTotal: lineRows.Where(l => IsReturnLine(l.Kind, l.Count)).Sum(l => l.LineTotal),
             CancellationsCount: rows.Count(t => t.Kind == TransactionKind.Cancellation),
             CancellationsTotal: rows.Where(t => t.Kind == TransactionKind.Cancellation).Sum(t => t.Amount),
             DiscountsTotal: discounts,
@@ -213,7 +213,15 @@ public static class DayFigures
     }
 
     /// <summary>+1 for a sale, −1 for a cancellation (its discounts are reversed), 0 for the other kinds.</summary>
-    private static decimal Sign(TransactionKind kind) => kind switch
+    /// <summary>
+    /// A return line, net of cancellations: a negative line of a sale, or a positive line of a cancellation (the cancelled return, whose
+    /// line total reverts it). Shared by the day figures and the receipt list, so the receipts' returns add up to <c>returnsTotal</c>.
+    /// </summary>
+    public static bool IsReturnLine(TransactionKind kind, decimal count) =>
+        kind == TransactionKind.Sale ? count < 0m : kind == TransactionKind.Cancellation && count > 0m;
+
+    /// <summary>The sign of a transaction's sale figures: +1 for a sale, −1 for a cancellation, 0 for cash movements.</summary>
+    public static decimal Sign(TransactionKind kind) => kind switch
     {
         TransactionKind.Sale => 1m,
         TransactionKind.Cancellation => -1m,

@@ -63,12 +63,6 @@ export const sections: readonly Section[] = [
         label: "nav.pos.closing",
         requiredPermission: "pos.sell",
       },
-      {
-        path: "/kassa",
-        label: "nav.pos.switch",
-        requiredPermission: "pos.sell",
-        state: { chooseRegister: true },
-      },
     ],
   },
   {

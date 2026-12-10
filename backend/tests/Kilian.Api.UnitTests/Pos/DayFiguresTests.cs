@@ -51,6 +51,18 @@ public sealed class DayFiguresTests
     public void ReturnsTotal_IsTheLineTotalsOfNegativeSaleLines() => Assert.Equal(-4.50m, Hand().ReturnsTotal);
 
     [Fact]
+    public void ReturnsTotal_IsNetOfACancelledReturn()
+    {
+        // Cancellation 6 reverts sale 2: its line has the count +1 and the line total +4,50 €.
+        var cancellation = new FigureTransaction(6, TransactionKind.Cancellation, 4.50m, null);
+        FigureLine[] lines = [.. Lines, new(TransactionKind.Cancellation, 1m, 4.50m, 0m)];
+
+        var figures = DayFigures.Compute(10.00m, [Sale1, Sale2, Cancellation3, Deposit4, Withdrawal5, cancellation], lines, TaxTotals);
+
+        Assert.Equal(0.00m, figures.ReturnsTotal);
+    }
+
+    [Fact]
     public void Cancellations_CountAndTotal()
     {
         var figures = Hand();

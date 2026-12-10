@@ -64,6 +64,12 @@ public sealed record RegisterTransactionDetails(
     decimal? TurnoverAfter,
     Guid? StockMovementId)
 {
+    /// <summary>Sales and cancellations: the line totals of the return lines (as in the transaction list); <c>null</c> for cash movements.</summary>
+    public decimal? ReturnsTotal { get; init; }
+
+    /// <summary>Sales and cancellations: the transaction discount plus the line discounts (as in the transaction list); <c>null</c> for cash movements.</summary>
+    public decimal? DiscountsTotal { get; init; }
+
     /// <summary>The contract's <c>PaymentMethod</c> value of a stored payment method (<c>cash</c>, <c>card</c>, <c>cashAndCard</c>); <c>null</c> for cash movements.</summary>
     public static string? PaymentMethodName(Pos.PaymentMethod? method) => method switch
     {
@@ -155,13 +161,17 @@ public sealed record RegisterTransactionDetails(
             row.CardAmount,
             card,
             row.TurnoverAfter,
-            row.StockMovementId);
+            row.StockMovementId)
+        {
+            ReturnsTotal = isSaleKind ? lines.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,
+            DiscountsTotal = isSaleKind ? DayFigures.Sign(row.Kind) * ((row.DiscountAmount ?? 0m) + lines.Sum(l => l.LineDiscount)) : null,
+        };
     }
 }
 
 /// <summary>
-/// The <c>RegisterTransaction</c> schema: one row of the overview's transaction list (the journal fields, the line count and the cancellation
-/// links; lines, totals and payment only in <see cref="RegisterTransactionDetails"/>).
+/// The <c>RegisterTransaction</c> schema: one row of the overview's transaction list (the journal fields, the line count, the cancellation
+/// links and, for sales and cancellations, the total, returns and discounts; lines and payment only in <see cref="RegisterTransactionDetails"/>).
 /// </summary>
 public sealed record RegisterTransactionSummary(
     Guid Id,
@@ -177,6 +187,15 @@ public sealed record RegisterTransactionSummary(
     TransactionRef? Cancels,
     string? PaymentMethod)
 {
+    /// <summary>Sales and cancellations: the total, cash part plus card part (negative on a cancellation); <c>null</c> for cash movements.</summary>
+    public decimal? Total { get; init; }
+
+    /// <summary>Sales and cancellations: the line totals of the return lines (negative on a sale, positive on a cancellation that reverts them); <c>null</c> for cash movements.</summary>
+    public decimal? ReturnsTotal { get; init; }
+
+    /// <summary>Sales and cancellations: the transaction discount plus the line discounts (positive on a sale, negative on a cancellation); <c>null</c> for cash movements.</summary>
+    public decimal? DiscountsTotal { get; init; }
+
     /// <summary>
     /// The rows of one page of a business day, in the given order, with the line count of each sale or cancellation and the links between a
     /// sale and its cancellation (both directions, also when the other side is on another page).
@@ -187,10 +206,10 @@ public sealed record RegisterTransactionSummary(
         CancellationToken cancellationToken)
     {
         var ids = rows.Select(r => r.Id).ToList();
-        var lineCounts = await db.RegisterSaleLines.AsNoTracking().Where(l => ids.Contains(l.TransactionId))
-            .GroupBy(l => l.TransactionId)
-            .Select(g => new { Id = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
+        var lines = await db.RegisterSaleLines.AsNoTracking().Where(l => ids.Contains(l.TransactionId))
+            .Select(l => new { l.TransactionId, l.Count, l.LineTotal, l.LineDiscount })
+            .ToListAsync(cancellationToken);
+        var linesOf = lines.ToLookup(l => l.TransactionId);
 
         var cancelledBy = await db.RegisterTransactions.AsNoTracking()
             .Where(t => t.CancelsTransactionId != null && ids.Contains(t.CancelsTransactionId.Value))
@@ -202,7 +221,11 @@ public sealed record RegisterTransactionSummary(
             .Select(t => new TransactionRef(t.Id, t.Number))
             .ToDictionaryAsync(t => t.Id, cancellationToken);
 
-        return rows.Select(row => new RegisterTransactionSummary(
+        return rows.Select(row =>
+        {
+            var isSaleKind = row.Kind is TransactionKind.Sale or TransactionKind.Cancellation;
+            var own = linesOf[row.Id].ToList();
+            return new RegisterTransactionSummary(
             row.Id,
             row.Number,
             RegisterTransactionDetails.KindName(row.Kind),
@@ -211,10 +234,17 @@ public sealed record RegisterTransactionSummary(
             row.Amount,
             row.BalanceAfter,
             row.Reason,
-            row.Kind is TransactionKind.Sale or TransactionKind.Cancellation ? lineCounts.GetValueOrDefault(row.Id) : null,
+            isSaleKind ? own.Count : null,
             cancelledBy.GetValueOrDefault(row.Id),
             row.CancelsTransactionId is { } target ? cancels.GetValueOrDefault(target) : null,
-            RegisterTransactionDetails.PaymentMethodName(row.PaymentMethod)))
-            .ToList();
+            RegisterTransactionDetails.PaymentMethodName(row.PaymentMethod))
+            {
+                Total = isSaleKind ? row.Total ?? row.Amount : null,
+                ReturnsTotal = isSaleKind ? own.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,
+                DiscountsTotal = isSaleKind
+                    ? DayFigures.Sign(row.Kind) * ((row.DiscountAmount ?? 0m) + own.Sum(l => l.LineDiscount))
+                    : null,
+            };
+        }).ToList();
     }
 }

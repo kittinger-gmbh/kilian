@@ -11,6 +11,8 @@ interface Row {
   label: string;
   operator: string;
   amount: number;
+  /** An intermediate sum: drawn with a rule above and shown signed. */
+  subtotal?: boolean;
 }
 
 /**
@@ -22,18 +24,36 @@ function row(key: string, label: string, effect: number, usual: string): Row {
   return { key, label, operator, amount: Math.abs(effect) };
 }
 
+/** A label with its number of entries ("Einlagen (2)"). */
+const counted = (label: string, count: number) => `${label} (${count})`;
+
 /**
- * The calculation of the expected cash balance (Soll-Kassastand) of a day: opening balance plus gross sales minus
- * cancellations minus card payments plus deposits minus withdrawals. The card row only shows on a day with card payments.
+ * The calculation of the expected cash balance (Soll-Kassastand) of a day: gross sales minus cancellations minus card
+ * payments give the cash turnover (Barumsatz); opening balance plus Barumsatz plus deposits minus withdrawals give the
+ * Soll-Kassastand. The card row only shows on a day with card payments. Every booking row names its number of entries.
  */
-export function DayCalculation({ figures }: { figures: DayFigures }) {
+export function DayCalculation({
+  figures,
+  depositCount,
+  withdrawalCount,
+}: {
+  figures: DayFigures;
+  depositCount: number;
+  withdrawalCount: number;
+}) {
+  // Computed from the rows above it, so the column adds up to the cent.
+  const cashTurnover = figures.salesGross + figures.cancellationsGross - figures.cardTurnover;
   const rows: Row[] = [
-    // The sum starts here, so the opening balance carries no operator.
+    // The sum starts here, so the gross sales carry no operator.
     {
-      ...row("opening", t("pos.overview.openingBalance"), figures.openingBalance, PLUS),
+      ...row(
+        "sales",
+        counted(t("pos.overview.turnover"), figures.salesCount),
+        figures.salesGross,
+        PLUS,
+      ),
       operator: "",
     },
-    row("sales", t("pos.overview.turnover"), figures.salesGross, PLUS),
     row(
       "cancellations",
       t("pos.overview.cancellations", { count: figures.cancellationsCount }),
@@ -41,17 +61,37 @@ export function DayCalculation({ figures }: { figures: DayFigures }) {
       MINUS,
     ),
     ...(figures.cardTurnover !== 0
-      ? [row("card", t("pos.closing.calc.card"), -figures.cardTurnover, MINUS)]
+      ? [
+          row(
+            "card",
+            counted(t("pos.closing.calc.card"), figures.cardPayments.length),
+            -figures.cardTurnover,
+            MINUS,
+          ),
+        ]
       : []),
-    row("deposits", t("pos.overview.deposits"), figures.deposits, PLUS),
-    row("withdrawals", t("pos.overview.withdrawals"), figures.withdrawals, MINUS),
+    {
+      key: "cash",
+      label: t("pos.closing.calc.cashTurnover"),
+      operator: "=",
+      amount: cashTurnover,
+      subtotal: true,
+    },
+    row("opening", t("pos.overview.openingBalance"), figures.openingBalance, PLUS),
+    row("deposits", counted(t("pos.overview.deposits"), depositCount), figures.deposits, PLUS),
+    row(
+      "withdrawals",
+      counted(t("pos.overview.withdrawals"), withdrawalCount),
+      figures.withdrawals,
+      MINUS,
+    ),
   ];
 
   return (
     <table className={styles.calculation} aria-label={t("pos.closing.calc.title")}>
       <tbody>
         {rows.map((entry) => (
-          <tr key={entry.key}>
+          <tr key={entry.key} className={entry.subtotal ? styles.subtotal : undefined}>
             <td className={styles.operator}>{entry.operator}</td>
             <th scope="row" className={styles.label}>
               {entry.label}
