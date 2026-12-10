@@ -1,0 +1,830 @@
+openapi: 3.1.0
+info:
+  title: kilian API – customers
+  version: 0.15.0
+  description: |
+    Endpoints added by feature 015. Extends the contracts of 001–014; the contract test merges `paths` and `components` of all
+    features in folder order, and a later feature wins for a schema defined twice.
+
+    Redefined here: `Permission` (+ `sections.customers.view`, `customers.view`, `customers.edit`, `customers.manage`,
+    `discountLevels.view`, `discountLevels.manage`).
+
+    Amended in their own contract files in the implementing PR (added properties given here as separate shapes):
+    - 010 `SaleInput` + `customer: SaleCustomerInput | null`.
+    - 010 `SaleLineInput` + `lineDiscountPercent: Percent | null`, `lineDiscountSource: LineDiscountSource` (default `entered`),
+      `customerDiscountEligible: boolean` (default `true`). `lineDiscount` and `lineDiscountPercent` are mutually exclusive.
+    - 010 `SaleLine` + `lineDiscountPercent: Percent | null`, `lineDiscountSource: LineDiscountSourceStored`,
+      `customerDiscountEligible: boolean`.
+    - 010 `RegisterTransaction` + `customer: CustomerLink | null`; `RegisterTransactionDetails` + `customer: SaleCustomer | null`.
+    - 013 card payment `sale` (a `SaleInput`) carries the same additions; payments stored before the deploy read as "entered", eligible.
+    - 003/004 `CategoryInput`, `CategoryUpdateInput`, `Category`, `CategoryDetails` + `noCustomerDiscount: boolean` (default `false`);
+      history field `noCustomerDiscount`.
+    - 005/006 `LookupArticle` (and the article search result rows the till uses) + `customerDiscountEligible: boolean`.
+    - 004 article EAN validation + code `customerRange` (an EAN with prefix `2147391`).
+    - 003 `HistoryEntityType` + `customer`, `discountLevel`; `HistoryEvent` + `anonymised`, `cardReplaced`.
+
+    Permissions (research R8, plan): `customers.view` / `customers.edit` for User and Admin; `customers.manage` (anonymise, replace card,
+    retention list, address directory status) and `discountLevels.manage` Admin only; `discountLevels.view` for both. Linking a customer
+    at the till additionally needs `pos.sell`. No token → 401, missing permission → 403.
+
+    Personal data never travels in a URL: filters, search terms and card numbers are sent in JSON bodies (`POST …/query`, `…/search`,
+    `…/card-lookup`, `…/duplicates`). Path ids are opaque UUIDs.
+
+    Concurrency (constitution): customer and discount level reads return `ETag`; `PUT`, `DELETE`, `…/active`, `…/anonymise`,
+    `…/card`, `…/default` require `If-Match` (428/412).
+
+    Bodies: `application/json` (else 415), at most 16 KB (else 413). Validation errors are codes
+    ([data-model.md](../data-model.md#validation-codes-api)).
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ------------------------------------------------------------------ customers
+  /api/customers/query:
+    post:
+      operationId: queryCustomers
+      summary: One page of the customer list with the column filters and sort (FR-002–FR-004)
+      description: Permission `customers.view`. Anonymised customers are listed only with `includeInactive` and show no personal data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerQuery" }
+      responses:
+        "200":
+          description: The page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPage" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/customers/search:
+    post:
+      operationId: searchCustomers
+      summary: Till search over all attributes of active customers, at most 20 (FR-024)
+      description: Permission `customers.view` and `pos.sell`. Every word of `term` must match one attribute (substring, case-insensitive).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [term]
+              properties:
+                term: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: Matches by last name, first name
+          content:
+            application/json:
+              schema: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/CustomerSummary" } }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/customers/card-lookup:
+    post:
+      operationId: lookupCustomerCard
+      summary: The customer of a scanned card number (FR-022, FR-023)
+      description: |
+        Permission `customers.view` and `pos.sell`. 404 `unknownCard` when no customer holds the number (including numbers of
+        deleted, anonymised or replaced cards); 409 `customerInactive` for a deactivated customer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cardNumber]
+              properties:
+                cardNumber: { type: string, pattern: "^[0-9]{13}$" }
+      responses:
+        "200":
+          description: The customer with the discount snapshot the till keeps
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerSummary" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CustomerRefused" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+  /api/customers/duplicates:
+    post:
+      operationId: findCustomerDuplicates
+      summary: Possible duplicates by name and place, and by address (FR-008); never blocks
+      description: Permission `customers.edit`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DuplicateQuery" }
+      responses:
+        "200":
+          description: Up to 5 matches of each kind
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [byName, byAddress]
+                properties:
+                  byName: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/CustomerSummary" } }
+                  byAddress: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/CustomerSummary" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/customers:
+    post:
+      operationId: createCustomer
+      summary: Create a customer; without `cardNumber` one is generated (FR-011–FR-014)
+      description: Permission `customers.edit`. `discountLevelId` absent → the default level (if any); explicit `null` → none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerCreateInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetails" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+  /api/customers/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getCustomer
+      summary: Customer details with revenue (FR-033, FR-035)
+      description: Permission `customers.view`.
+      responses:
+        "200":
+          description: The customer
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateCustomer
+      summary: Change the customer's data (not the card number); refused for anonymised customers
+      description: Permission `customers.edit`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Changed
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetails" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteCustomer
+      summary: Delete a customer without linked sales, with its history (FR-043); the card number stays blocked
+      description: Permission `customers.edit`. 409 `customerHasSales` when any sale or cancellation links the customer.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/customers/{id}/active:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: setCustomerActive
+      summary: Deactivate or reactivate (FR-042); refused for anonymised customers
+      description: Permission `customers.edit`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActiveInput" }
+      responses:
+        "200":
+          description: Changed
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/customers/{id}/anonymise:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    post:
+      operationId: anonymiseCustomer
+      summary: Wipe the personal data, also from the history; keep the record and its sales (FR-044, FR-045). Irreversible.
+      description: Permission `customers.manage`. 409 `customerHasNoSales` (delete it instead) or `customerAnonymised`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Anonymised
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetails" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/customers/{id}/card:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: replaceCustomerCard
+      summary: Replace a lost card with a supplied or generated number; the old number stays blocked (FR-015)
+      description: Permission `customers.manage`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cardNumber: { type: [string, "null"], description: "Absent or null: generate" }
+      responses:
+        "200":
+          description: Replaced
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerDetails" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/customers/{id}/sales:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    get:
+      operationId: listCustomerSales
+      summary: Sales and cancellations linked to the customer, newest first, 50 per page (FR-034)
+      description: Permission `customers.view` and `registers.view`.
+      responses:
+        "200":
+          description: The page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerSalesPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+  /api/customers/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getCustomerHistory
+      summary: Change history (FR-009); personal values are absent after anonymisation
+      description: Permission `customers.view`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+  /api/customers/{id}/card-labels:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    post:
+      operationId: printCustomerCardLabels
+      summary: Print the card number as labels on a label printer (FR-047, FR-048; 006 behaviour)
+      description: |
+        Permission `customers.edit` and `labels.print`. Same printer refusals, idempotency by `jobId` and result as `printLabels`
+        (006/011); 409 `customerInactive` for a deactivated or anonymised customer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jobId, printerId, count]
+              properties:
+                jobId: { type: string, format: uuid }
+                printerId: { type: string, format: uuid }
+                count: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: Outcome as 006
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelPrintResult" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CustomerRefused" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+  /api/customers/retention-due:
+    get:
+      operationId: listCustomersDueForRetention
+      summary: Customers due for automatic anonymisation or deletion within 30 days (FR-046b)
+      description: Permission `customers.manage`.
+      responses:
+        "200":
+          description: By due date
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [customer, dueOn, action]
+                  properties:
+                    customer: { $ref: "#/components/schemas/CustomerSummary" }
+                    dueOn: { type: string, format: date }
+                    action: { type: string, enum: [anonymise, delete] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ------------------------------------------------------------------ discount levels
+  /api/discount-levels:
+    get:
+      operationId: listDiscountLevels
+      summary: All discount levels by name, with the number of customers using each
+      description: Permission `discountLevels.view`.
+      responses:
+        "200":
+          description: The levels
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DiscountLevel" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createDiscountLevel
+      summary: Create a level (FR-017)
+      description: Permission `discountLevels.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiscountLevelInput" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscountLevel" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/discount-levels/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getDiscountLevel
+      summary: One level
+      description: Permission `discountLevels.view`.
+      responses:
+        "200":
+          description: The level
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscountLevel" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+    put:
+      operationId: updateDiscountLevel
+      summary: Change name or percentage; open sales keep their snapshot, completed sales are unchanged
+      description: Permission `discountLevels.manage`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiscountLevelInput" }
+      responses:
+        "200":
+          description: Changed
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscountLevel" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+    delete:
+      operationId: deleteDiscountLevel
+      summary: Delete a level no customer uses (FR-020)
+      description: Permission `discountLevels.manage`. 409 `discountLevelInUse` with `customerCount`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409": { $ref: "#/components/responses/CustomerRefused" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/discount-levels/{id}/default:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: setDefaultDiscountLevel
+      summary: Mark this level as default (`true`) or clear the mark (`false`); at most one default (FR-018)
+      description: Permission `discountLevels.manage`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isDefault]
+              properties:
+                isDefault: { type: boolean }
+      responses:
+        "200":
+          description: Changed
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiscountLevel" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/discount-levels/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getDiscountLevelHistory
+      summary: Change history
+      description: Permission `discountLevels.view`.
+      responses:
+        "200": { $ref: "#/components/responses/History" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+
+  # ------------------------------------------------------------------ address directory
+  /api/address-directory/places:
+    get:
+      operationId: listAddressPlaces
+      summary: PLZ and places whose PLZ starts with `plz` or whose place contains `q`, at most 30 (FR-040)
+      description: Permission `customers.edit`. Empty list when no directory is loaded (`status.available` false).
+      parameters:
+        - { name: plz, in: query, schema: { type: string, pattern: "^[0-9]{1,4}$" } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Matches
+          content:
+            application/json:
+              schema: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/AddressPlace" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/address-directory/streets:
+    get:
+      operationId: listAddressStreets
+      summary: Streets of a PLZ and place containing `q`, at most 30 (FR-040)
+      description: Permission `customers.edit`.
+      parameters:
+        - { name: plz, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}$" } }
+        - { name: place, in: query, required: true, schema: { type: string, maxLength: 100 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
+      responses:
+        "200":
+          description: Matches by name
+          content:
+            application/json:
+              schema: { type: array, maxItems: 30, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/address-directory/status:
+    get:
+      operationId: getAddressDirectoryStatus
+      summary: Reference date in use, attribution, last check, import and error (FR-038, FR-039)
+      description: Permission `customers.view` (attribution and availability); the operational fields only with `customers.manage`, else `null`.
+      responses:
+        "200":
+          description: The status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressDirectoryStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+components:
+  responses:
+    CustomerValidationProblem:
+      description: Invalid input (field → codes)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+    CustomerRefused:
+      description: Refused by a customer rule
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/CustomerRefusal" }
+  schemas:
+    Permission:
+      type: string
+      description: 001–013 values plus the six of feature 015.
+      enum:
+        - sections.start.view
+        - sections.articles.view
+        - articles.view
+        - articles.edit
+        - articles.delete
+        - sections.admin.view
+        - vendors.view
+        - vendors.manage
+        - taxRates.view
+        - taxRates.manage
+        - proceedsAccounts.view
+        - proceedsAccounts.manage
+        - categories.view
+        - categories.manage
+        - stockLocations.view
+        - stockLocations.manage
+        - movementReasons.view
+        - movementReasons.manage
+        - stockMovements.view
+        - stockMovements.edit
+        - labels.print
+        - sections.inventory.view
+        - inventory.view
+        - inventory.count
+        - inventory.manage
+        - sections.pos.view
+        - pos.sell
+        - registers.view
+        - registers.manage
+        - printers.view
+        - printers.queue.clear
+        - printers.manage
+        - cardTerminals.view
+        - cardTerminals.manage
+        - cardTerminals.pin.view
+        - sections.customers.view
+        - customers.view
+        - customers.edit
+        - customers.manage
+        - discountLevels.view
+        - discountLevels.manage
+    Percent:
+      type: number
+      minimum: 0
+      maximum: 100
+      multipleOf: 0.01
+    CustomerStatus:
+      type: string
+      enum: [active, deactivated, anonymised]
+    DiscountLevelRef:
+      type: object
+      required: [id, name, percent]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        percent: { $ref: "#/components/schemas/Percent" }
+    CustomerInput:
+      type: object
+      required: [firstName, lastName]
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        street: { type: [string, "null"], maxLength: 150 }
+        houseNumber: { type: [string, "null"], maxLength: 30 }
+        plz: { type: [string, "null"], pattern: "^[1-9][0-9]{3}$" }
+        place: { type: [string, "null"], maxLength: 100 }
+        email: { type: [string, "null"], maxLength: 254 }
+        phone: { type: [string, "null"], maxLength: 40 }
+        discountLevelId: { type: [string, "null"], format: uuid }
+    CustomerCreateInput:
+      allOf:
+        - { $ref: "#/components/schemas/CustomerInput" }
+        - type: object
+          properties:
+            cardNumber: { type: [string, "null"], description: "Pre-printed card; spaces and hyphens ignored; absent or null: generate" }
+    CustomerSummary:
+      type: object
+      required: [id, number, status, displayName, cardNumber, discountLevel]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        status: { $ref: "#/components/schemas/CustomerStatus" }
+        displayName: { type: string, description: '"{lastName} {firstName}", or "Anonymisierter Kunde Nr. {number}"' }
+        firstName: { type: [string, "null"] }
+        lastName: { type: [string, "null"] }
+        street: { type: [string, "null"] }
+        houseNumber: { type: [string, "null"] }
+        plz: { type: [string, "null"] }
+        place: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        cardNumber: { type: [string, "null"] }
+        discountLevel: { oneOf: [{ $ref: "#/components/schemas/DiscountLevelRef" }, { type: "null" }] }
+    CustomerDetails:
+      allOf:
+        - { $ref: "#/components/schemas/CustomerSummary" }
+        - type: object
+          required: [revenue, salesCount, hasSales, streetInDirectory, created, changed]
+          properties:
+            revenue: { $ref: "#/components/schemas/Money", description: "Σ sale totals − Σ cancellation totals (FR-035)" }
+            salesCount: { type: integer, description: "Sales minus cancelled ones" }
+            hasSales: { type: boolean, description: "Any linked sale or cancellation (decides delete vs anonymise)" }
+            streetInDirectory: { type: [boolean, "null"], description: "null when no directory is loaded or no street is set" }
+            lastSaleAt: { type: [string, "null"], format: date-time }
+            retentionDueOn: { type: [string, "null"], format: date, description: "Only for customers.manage" }
+            created: { $ref: "#/components/schemas/ChangeStamp" }
+            changed: { $ref: "#/components/schemas/ChangeStamp" }
+    CustomerQuery:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        address: { type: string, maxLength: 150 }
+        email: { type: string, maxLength: 254 }
+        phone: { type: string, maxLength: 40 }
+        cardNumber: { type: string, maxLength: 20 }
+        discountLevel: { type: string, description: 'A level id, or "none"' }
+        includeInactive: { type: boolean, default: false }
+        sort: { type: string, enum: [name, address, email, phone, discountLevel, cardNumber], default: name }
+        direction: { type: string, enum: [asc, desc], default: asc }
+        page: { type: integer, minimum: 1, default: 1 }
+    CustomerPage:
+      type: object
+      required: [items, page, pageSize, total, totalAll]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CustomerSummary" } }
+        page: { type: integer }
+        pageSize: { type: integer, const: 50 }
+        total: { type: integer, description: "Matching the filters" }
+        totalAll: { type: integer, description: "All customers in the shown status set" }
+    DuplicateQuery:
+      type: object
+      properties:
+        id: { type: [string, "null"], format: uuid, description: "The customer being edited (excluded)" }
+        firstName: { type: [string, "null"] }
+        lastName: { type: [string, "null"] }
+        street: { type: [string, "null"] }
+        houseNumber: { type: [string, "null"] }
+        plz: { type: [string, "null"] }
+        place: { type: [string, "null"] }
+    CustomerSalesPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, kind, recordedAt, register, number, total, customerDiscount]
+            properties:
+              id: { type: string, format: uuid }
+              kind: { type: string, enum: [sale, cancellation] }
+              recordedAt: { type: string, format: date-time }
+              register: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+              number: { type: integer }
+              total: { $ref: "#/components/schemas/Money" }
+              customerDiscount: { $ref: "#/components/schemas/Money" }
+              cancelled: { type: boolean }
+        page: { type: integer }
+        pageSize: { type: integer, const: 50 }
+        total: { type: integer }
+    CustomerRefusal:
+      allOf:
+        - { $ref: "#/components/schemas/ProblemDetails" }
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              enum:
+                - unknownCard
+                - customerInactive
+                - customerAnonymised
+                - customerHasSales
+                - customerHasNoSales
+                - customerRangeExhausted
+                - cardNumberTaken
+                - discountLevelInUse
+                - printerNotFound
+                - notLabelPrinter
+                - printerUnavailable
+                - jobIdReused
+            customerCount: { type: integer }
+    DiscountLevelInput:
+      type: object
+      required: [name, percent]
+      properties:
+        name: { type: string, maxLength: 100 }
+        percent: { $ref: "#/components/schemas/Percent" }
+    DiscountLevel:
+      type: object
+      required: [id, name, percent, isDefault, customerCount, created, changed]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        percent: { $ref: "#/components/schemas/Percent" }
+        isDefault: { type: boolean }
+        customerCount: { type: integer }
+        created: { $ref: "#/components/schemas/ChangeStamp" }
+        changed: { $ref: "#/components/schemas/ChangeStamp" }
+    AddressPlace:
+      type: object
+      required: [plz, place]
+      properties:
+        plz: { type: string }
+        place: { type: string }
+    AddressDirectoryStatus:
+      type: object
+      required: [available, referenceDate, attribution]
+      properties:
+        available: { type: boolean }
+        referenceDate: { type: [string, "null"], format: date }
+        attribution: { type: [string, "null"], description: '"© Österreichisches Adressregister, Stichtagsdaten vom TT.MM.JJJJ"' }
+        lastCheckAt: { type: [string, "null"], format: date-time }
+        lastImportAt: { type: [string, "null"], format: date-time }
+        lastSuccessAt: { type: [string, "null"], format: date-time }
+        lastError: { type: [string, "null"] }
+        lastRetentionRun: { type: [string, "null"], format: date-time }
+    # --- shapes of the amendments listed in the description
+    LineDiscountSource:
+      type: string
+      enum: [entered, customer]
+    LineDiscountSourceStored:
+      type: string
+      enum: [none, entered, customer]
+    SaleCustomerInput:
+      type: object
+      required: [id, discountPercent, discountLevelName]
+      description: The snapshot the till took when the customer was linked
+      properties:
+        id: { type: string, format: uuid }
+        discountPercent: { $ref: "#/components/schemas/Percent" }
+        discountLevelName: { type: [string, "null"] }
+    CustomerLink:
+      type: object
+      required: [id, displayName, status]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        status: { $ref: "#/components/schemas/CustomerStatus" }
+    SaleCustomer:
+      allOf:
+        - { $ref: "#/components/schemas/CustomerLink" }
+        - type: object
+          required: [discountPercent, discountLevelName, customerDiscount]
+          properties:
+            discountPercent: { $ref: "#/components/schemas/Percent" }
+            discountLevelName: { type: [string, "null"] }
+            customerDiscount: { $ref: "#/components/schemas/Money" }
