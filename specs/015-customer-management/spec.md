@@ -10,7 +10,7 @@
 
 ## Overview
 
-Adds the top-level section **Kunden** (customers), the admin page **Rabattstufen** (discount levels), an address directory imported automatically from the official Austrian address register, and the link between a sale and a customer at the till.
+Adds the top-level section **Kunden** (customers), the admin page **Rabattstufen** (discount levels), a postcode list (PLZ-Verzeichnis) from the RTR open data for PLZ and Ort dropdowns, and the link between a sale and a customer at the till.
 
 Builds on [004-article-management](../004-article-management/spec.md) (list, search and detail page patterns; internal EAN rules), [010-pos-checkout](../010-pos-checkout/spec.md) (scanning, discounts, sale records, cancellations) and [014-day-closing-review](../014-day-closing-review/spec.md) (day figures). It amends 010 in two points: 010 states that "the customer is not identified (no customer data is recorded)"; after this feature, a sale MAY be linked to one customer. And 010 FR-019 allows line discounts in euros only; after this feature, a line discount is either an amount in euros or a percentage (FR-027b).
 
@@ -18,7 +18,7 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 
 - **Barcode range**: customer cards use their own range: a fixed 7-digit prefix starting with `21`, different from the article prefix `2100000` and not mostly zeros (proposed: `2147391`), then 5 digits, then the GS1 check digit. The 5 digits come from a counter that goes through a fixed scramble, so consecutive cards do not look consecutive; numbers are never repeated or reused.
 - **Discount stacking**: the customer percentage is the **default line discount** of every eligible line. A line discount entered by the cashier **replaces** that default (it is not added). The manual whole-sale discount (€ or %) then applies to the line totals as in 010. Line discounts can be entered in € or %. (Revised in the clarification session; it replaces the first decision "percentages added".)
-- **Address data**: PLZ, Ort and street are searchable dropdowns fed by the official Austrian address register (BEV, CC BY 4.0), reduced to PLZ, Ort and street names. The data is refreshed by a scheduled job without any manual step. No external lookup service is queried while typing.
+- **Address data** (2026-12-11; replaces the BEV decision of 2026-12-10, because the BEV address register is unavailable): PLZ and Ort are searchable dropdowns fed by the RTR open-data postcode table (`https://data.rtr.at/api/v1/tables/plz.json`), refreshed by a scheduled job without any manual step. Street and house number are free text with no lookup. There is no address validation beyond PLZ and Ort; full validation (e.g. against the BEV register) may follow in a later feature. No external lookup service is queried while typing.
 - **Deactivate vs delete**: a customer with sales can only be deactivated. An Admin can **anonymise** a customer after confirmation: all personal data is wiped, including from the change history; the record stays, deactivated, so its sales remain linked together. A customer without sales can be deleted outright by any User.
 - **Pre-printed cards** must carry a number from the customer range.
 - **List filtering**: the customer list has column filters in the table header (filter row as on the article list) and no global search box. The checkout's "Kunde suchen" keeps one search field over all attributes.
@@ -35,6 +35,10 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 - Q: How are the customer numbers shared between generated and externally pre-printed cards? → A: One shared range, no split; a pre-printed card whose number was already issued is refused and the customer gets a new number.
 - Q: How long may customer personal data be kept? → A: A customer (active or deactivated) without a sale for 3 years — counted from the last linked sale, or from creation if there is none — is anonymised automatically, or deleted if it has no sales; Admins see the upcoming candidates.
 - Q: Can customers have addresses outside Austria? → A: No, Austria only; a foreign customer is entered without an address.
+
+### Session 2026-12-11
+
+- Q: Which address data source is used? → A: Only the RTR postcode table for PLZ and Ort dropdowns; street and house number free text; BEV address register dropped (unavailable), full validation may follow later.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -117,23 +121,23 @@ On a customer's detail page, the User sees the customer data and a section **Ver
 
 ---
 
-### User Story 5 - Enter addresses from the official address directory (Priority: P2)
+### User Story 5 - Enter PLZ and Ort from the official postcode list (Priority: P2)
 
-When entering an address, the User picks the PLZ from a searchable dropdown; Ort follows from the PLZ (or is chosen when a PLZ covers several places); the street is picked from a searchable dropdown limited to that PLZ and Ort. The house number (including staircase and door, e.g. "12/3/5") is typed. The directory is refreshed automatically from the official Austrian address register.
+When entering an address, the User picks the PLZ and Ort from searchable dropdowns fed by the RTR postcode list. Typing digits into PLZ offers matching PLZ with their Ort (e.g. "6020 Innsbruck"); typing a place name into Ort offers matching places with their PLZ; choosing a PLZ fills in Ort, and choosing a place fills in PLZ and Ort. The street and house number (including staircase and door, e.g. "12/3/5") are typed freely and are not looked up. The list is refreshed automatically when RTR publishes a new version.
 
-**Why this priority**: Improves data quality, but customers can be managed and linked without it.
+**Why this priority**: Improves data quality for PLZ and Ort, but customers can be managed and linked without it.
 
-**Independent Test**: With the directory loaded, enter PLZ "6020": Ort "Innsbruck" is filled in, and typing "Maria" in the street field offers "Maria-Theresien-Straße".
+**Independent Test**: With the list loaded, type "6020" into PLZ and check that "6020 Innsbruck" is offered and fills in Ort; type "Innsbruck" into Ort and check that it offers the PLZ; type a street freely and check that it is saved without any lookup or note.
 
 **Acceptance Scenarios**:
 
-1. **Given** the address directory is loaded, **When** the User types into the PLZ field, **Then** matching PLZ with their Ort are offered; choosing one fills in Ort, or lets the User choose among the places of that PLZ.
-2. **Given** a PLZ and Ort are chosen, **When** the User types into the street field, **Then** streets of that PLZ and Ort containing the typed text are offered.
-3. **Given** a street that is not (yet) in the directory, **When** the User types it, **Then** it can be kept as typed, with a visible note "Straße nicht im Adressregister"; PLZ and Ort must come from the directory.
-4. **Given** the directory has never been loaded, **When** the User enters an address, **Then** PLZ, Ort and street are plain text fields with format checks only, and a note says the directory is not available.
-5. **Given** the scheduled refresh, **When** a newer reference date is published, **Then** the directory is replaced without a manual step; while it runs, the previous directory stays usable; if it fails, the previous directory stays and the failure is visible to Admins and in monitoring.
-6. **Given** an Admin, **When** they look at the directory status in Admin, **Then** the reference date of the data in use, the time of the last check and the last error (if any) are shown, and the source is credited as "© Österreichisches Adressregister, Stichtagsdaten vom TT.MM.JJJJ".
-7. **Given** existing customers, **When** the directory is refreshed and a stored street is no longer in it, **Then** the customer is unchanged and their detail page shows the note "Straße nicht im Adressregister".
+1. **Given** the postcode list is loaded, **When** the User types digits into the PLZ field, **Then** matching PLZ with their Ort are offered (e.g. "6020 Innsbruck"); choosing one fills in Ort.
+2. **Given** the postcode list is loaded, **When** the User types a place name into the Ort field, **Then** matching places are offered with their PLZ (a place with several PLZ, e.g. Wien, lists each PLZ); choosing one fills in both PLZ and Ort.
+3. **Given** a PLZ and Ort from the list, **When** the User types a street and house number, **Then** they are kept as typed; no lookup is made, no note is shown, and nothing is sent to an external service.
+4. **Given** the postcode list has never been loaded, **When** the User enters an address, **Then** PLZ and Ort are plain text fields with format checks only (PLZ four digits), and a note says the PLZ-Verzeichnis is not available.
+5. **Given** the scheduled job, **When** RTR publishes a newer version (the version id changes), **Then** the list is replaced without a manual step; while it runs, the previous list stays usable; if it fails, the previous list stays and the failure is visible to Admins and in monitoring.
+6. **Given** an Admin, **When** they look at the postcode list status in Admin, **Then** the version id and publication date in use, the time of the last check, the last successful update and the last error (if any) are shown, together with the source credit required by FR-039.
+7. **Given** existing customers, **When** a newer list no longer contains a stored PLZ, **Then** the customer is unchanged and their detail page shows the note "PLZ nicht mehr im PLZ-Verzeichnis".
 
 ---
 
@@ -183,7 +187,7 @@ From a customer's detail page, the User prints the card number as a label on the
 - Two people save new customers at the same time: each gets a different card number.
 - A pre-printed card number that was already issued (to any customer, including deleted or anonymised ones, or generated for someone else) is refused with a German message naming the case; the User can save without a number to have one generated and hand out a printed label instead (Story 7).
 - Email given in an invalid format is refused; phone accepts digits, spaces, "+", "/", "-" and "()" only.
-- The address directory refresh fails repeatedly: the previous data stays in use, and the error remains visible until a refresh succeeds.
+- The postcode list refresh fails repeatedly: the previous list stays in use, and the error remains visible until a refresh succeeds.
 - A customer is anonymised while one of their sales is shown on another screen: the sale stays linked; only the name now reads "Anonymisierter Kunde".
 
 ## Requirements *(mandatory)*
@@ -245,13 +249,13 @@ From a customer's detail page, the User prints the card number as a label on the
 - **FR-034**: "Verkäufe" MUST list all sales and cancellations linked to the customer, newest first, 50 per page, with date and time, register, number, kind, total and customer discount, each opening the sale's details.
 - **FR-035**: "Gesamtumsatz" MUST be the sum of the totals (gross) of all linked sales minus the totals of their cancellations, shown with the number of sales.
 
-**Address directory**
+**Postcode list (PLZ-Verzeichnis)**
 
-- **FR-036**: The system MUST hold an address directory of Austrian PLZ, the places (Ort) of each PLZ and the streets of each PLZ and Ort, derived from the official Austrian address register (BEV, reference-date data, CC BY 4.0). House numbers are not part of it.
-- **FR-037**: A scheduled job MUST check for a newer reference date at least weekly and, if found, import it without any manual step; while importing, the previous directory MUST remain in use; a failed import MUST leave the previous directory in place.
-- **FR-038**: Admins MUST see the directory status: reference date in use, last check, last successful import and last error; failures MUST also be reported to monitoring.
-- **FR-039**: The source MUST be credited wherever the directory is used as "© Österreichisches Adressregister, Stichtagsdaten vom TT.MM.JJJJ".
-- **FR-040**: In the customer form, PLZ, Ort and street MUST be searchable dropdowns as described in Story 5; PLZ and Ort MUST be taken from the directory when it is loaded; a street not in the directory MAY be kept with the note "Straße nicht im Adressregister".
+- **FR-036**: The system MUST hold the postcode list from the RTR open-data postcode table (`https://data.rtr.at/api/v1/tables/plz.json`), containing the PLZ and Ort of every row that is valid today (`gueltigbis` empty or in the future). Each PLZ MUST map to exactly one Ort; several PLZ MAY share an Ort. Only PLZ and Ort are held; streets and house numbers are not part of the list.
+- **FR-037**: A scheduled job MUST check the list's version (version id and publication date) at least weekly and, when RTR publishes a newer version, import it without any manual step; while importing, the previous list MUST remain in use; a failed import MUST leave the previous list in place.
+- **FR-038**: Admins MUST see the postcode list status: version id and publication date in use, last check, last successful update and last error; failures MUST also be reported to monitoring.
+- **FR-039**: The source MUST be credited wherever the postcode list is used, as its licence requires. The exact credit wording is to be verified during planning (see Assumptions).
+- **FR-040**: In the customer form, PLZ and Ort MUST be searchable dropdowns fed by the postcode list (Story 5). When the list is loaded, PLZ and Ort MUST be a pair from the list; when it has never been loaded, they are plain text with format checks and a note. Street and house number are free text with no lookup and no note.
 - **FR-041**: Typed address input MUST NOT be sent to any external service.
 
 **Deactivation, anonymisation, deletion**
@@ -273,7 +277,7 @@ From a customer's detail page, the User prints the card number as a label on the
 
 **Permissions**
 
-- **FR-049**: Viewing, creating, editing, deleting (without linked sales), deactivating and reactivating customers, printing their card labels and linking them at the till MUST be allowed for the roles User and Admin; anonymising, replacing a card number, managing discount levels, marking categories "kein Kundenrabatt", viewing the address directory status and viewing the customers due for automatic anonymisation MUST be Admin-only. All checks MUST be enforced on the server.
+- **FR-049**: Viewing, creating, editing, deleting (without linked sales), deactivating and reactivating customers, printing their card labels and linking them at the till MUST be allowed for the roles User and Admin; anonymising, replacing a card number, managing discount levels, marking categories "kein Kundenrabatt", viewing the postcode list status and viewing the customers due for automatic anonymisation MUST be Admin-only. All checks MUST be enforced on the server.
 
 ### Key Entities
 
@@ -283,7 +287,7 @@ From a customer's detail page, the User prints the card number as a label on the
 - **Card number (Kundenkarte)**: EAN-13 in the customer range; issued once, never reused; either supplied (pre-printed) or generated.
 - **Sale link**: on a sale or cancellation: the customer, the level name and percentage at the time, the sum of the customer default discounts.
 - **Line discount (existing, feature 010)**: gains a kind (€ or %) and a source (customer default or entered by the cashier).
-- **Address directory (Adressverzeichnis)**: PLZ, Ort per PLZ, streets per PLZ and Ort; reference date; import status (last check, last import, last error).
+- **Postcode list (PLZ-Verzeichnis)**: PLZ, Ort; version id and publication date; refresh status (last check, last update, last error).
 - **Customer history entry**: time, person, changed fields; personal values wiped on anonymisation.
 
 ## Success Criteria *(mandatory)*
@@ -292,10 +296,10 @@ From a customer's detail page, the User prints the card number as a label on the
 
 - **SC-001**: A cashier links a customer by scanning the card in under 2 seconds, and by "Kunde suchen" in under 15 seconds.
 - **SC-002**: In 100 % of tested baskets (including returns, excluded categories, overwritten defaults, € and % line discounts, € and % whole-sale discounts), the total matches a hand calculation by FR-027 to the cent.
-- **SC-003**: A new customer with address can be entered in under 60 seconds; with the directory loaded, PLZ and Ort need no more than 4 keystrokes and one choice.
+- **SC-003**: A new customer with address can be entered in under 60 seconds; with the postcode list loaded, PLZ and Ort need no more than 4 keystrokes and one choice.
 - **SC-004**: No two customers ever receive the same card number, and no card number in the customer range is ever taken for an article.
 - **SC-005**: After anonymisation, a search for any of the customer's former personal data (name, address, email, phone) finds nothing anywhere in the application, including the history, while their sales total is unchanged.
-- **SC-006**: The address directory is never older than one published reference date plus one week, without anyone doing anything.
+- **SC-006**: The postcode list is never more than 7 days behind a published RTR version, without anyone doing anything.
 - **SC-007**: Column filtering of the customer list over 10,000 customers returns results while typing (under 1 second).
 
 ## Assumptions
@@ -306,7 +310,8 @@ From a customer's detail page, the User prints the card number as a label on the
 - The customer default also applies to eligible return lines; whole-sale discounts with returns remain refused as in 010.
 - Linking a customer to a sale after payment, loyalty points, vouchers, customer-specific prices, designing or ordering printed plastic cards, batch-printing labels with unassigned card numbers, sending emails to customers and a GDPR data export are out of scope.
 - Receipts are not printed (as in 010), so nothing customer-related appears on a printed receipt.
-- The address directory only covers PLZ, Ort and street; house numbers are not checked.
-- The scheduled refresh can reach the BEV download from the hosting environment; its URL and file layout are settled during planning.
+- The postcode list only covers PLZ and Ort. Street and house number are not validated; full address validation (e.g. against an official address register) is out of scope and may follow in a later feature.
+- The scheduled job can reach data.rtr.at from the hosting environment.
+- The RTR attribution wording is to be verified during planning: the source is believed to be open data of RTR-GmbH under CC BY 4.0, which is not yet verified, so no credit text is fixed in this spec.
 - Sales are retained as required in 010 (at least 7 years); anonymisation therefore wipes the person, not the sales.
 - Retention of customer personal data: until erasure is requested, or 3 years after the last linked sale (or creation), whichever comes first (FR-046a).
