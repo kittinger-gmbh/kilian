@@ -21,8 +21,12 @@ public sealed record LabelPrintResult(
 /// <summary>The body of <c>POST /api/printer-connector/jobs/{id}/result</c> (contract <c>ConnectorJobResult</c>); read by hand.</summary>
 public sealed record ConnectorJobResult(string? Outcome, string? Reason);
 
-/// <summary>One entry of the snapshot stored in <see cref="LabelPrintJob.Items"/>: what is printed, whatever happens to the article later (FR-010).</summary>
-public sealed record LabelSnapshotItem(Guid ArticleId, string Ean, decimal Price, int Count);
+/// <summary>
+/// One entry of the snapshot stored in <see cref="LabelPrintJob.Items"/>: what is printed, whatever happens to the article later (FR-010).
+/// An article label has an <see cref="ArticleId"/> and a <see cref="Price"/>; a customer card label (feature 015, US6) has the
+/// <see cref="CustomerId"/> and no price, so its label carries the card number only.
+/// </summary>
+public sealed record LabelSnapshotItem(Guid? ArticleId, string Ean, decimal? Price, int Count, Guid? CustomerId = null);
 
 /// <summary>
 /// The lifecycle of a label print job (data-model.md, research R9). Every status transition is one conditional update
@@ -44,6 +48,17 @@ public sealed class LabelPrintService(
     private readonly ILogger _logger = loggers.CreateLogger("Kilian.Api.Labels");
     private readonly LabelPrintingOptions _options = options.Value;
 
+    /// <summary>A checked print, ready to be stored as a job: the snapshot, the canonical hash and the counts of the response.</summary>
+    private sealed record PreparedPrint(
+        Guid JobId,
+        Guid PrinterId,
+        byte[] Hash,
+        IReadOnlyList<LabelSnapshotItem> Snapshot,
+        int ArticleCount,
+        int LabelCount,
+        string ActorId,
+        string Subject);
+
     // ------------------------------------------------------------------ POST /api/label-prints
 
     /// <summary>
@@ -53,30 +68,9 @@ public sealed class LabelPrintService(
     public async Task<IResult> PrintAsync(LabelPrintRequest request, string actorId, CancellationToken cancellationToken)
     {
         var started = time.GetTimestamp();
-        var printer = await db.Printers.AsNoTracking()
-            .Where(p => p.Id == request.PrinterId)
-            .Select(p => new { p.Model, HasCertificate = p.CertificateDer != null })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (printer is null)
+        if (await PrinterRefusalAsync(request.JobId, request.PrinterId, cancellationToken) is { } refusal)
         {
-            return Refused(request.JobId, StatusCodes.Status404NotFound, "printerNotFound", null);
-        }
-
-        if (PrinterModels.TypeOf(printer.Model) != PrinterType.Label)
-        {
-            return Refused(request.JobId, StatusCodes.Status409Conflict, "notLabelPrinter", null);
-        }
-
-        var reportedState = await db.PrinterStates.AsNoTracking()
-            .Where(state => state.PrinterId == request.PrinterId)
-            .Select(state => new { state.Status, state.ReportedAt })
-            .FirstOrDefaultAsync(cancellationToken);
-        var reported = reportedState?.ReportedAt is null ? null : reportedState.Status;
-        var connected = printer.HasCertificate && await presence.IsConnectedAsync(request.PrinterId, cancellationToken);
-        var effective = PrinterStatus.Effective(printer.HasCertificate, connected, reported);
-        if (!PrinterStatus.IsAvailable(effective))
-        {
-            return Refused(request.JobId, StatusCodes.Status409Conflict, "printerUnavailable", null, PrinterResponseValues.StatusName(effective));
+            return refusal;
         }
 
         var ids = request.Items.Select(item => item.ArticleId).ToList();
@@ -105,16 +99,99 @@ public sealed class LabelPrintService(
             return Refused(request.JobId, StatusCodes.Status409Conflict, "priceTooHigh", tooExpensive.ArticleId);
         }
 
-        var hash = Hash(request.Items);
-        var articleCount = request.Items.Count;
-        var labelCount = request.Items.Sum(item => item.Count);
+        var snapshot = request.Items
+            .Select(item => new LabelSnapshotItem(item.ArticleId, articles[item.ArticleId].Ean!, articles[item.ArticleId].SellingPrice, item.Count))
+            .ToList();
+        return await PrintPreparedAsync(
+            new PreparedPrint(
+                request.JobId,
+                request.PrinterId,
+                Hash(request.Items),
+                snapshot,
+                request.Items.Count,
+                request.Items.Sum(item => item.Count),
+                actorId,
+                "ArticleIds=" + string.Join(',', ids)),
+            started,
+            cancellationToken);
+    }
 
-        var existing = await Existing(request.JobId, cancellationToken);
+    /// <summary>
+    /// Prints the card number of a customer as a label without price (feature 015, US6; FR-047, FR-048). The same printer checks, job,
+    /// idempotency by <paramref name="jobId"/> and outcome as <see cref="PrintAsync"/>. The caller has checked that the customer is active.
+    /// The job holds the card EAN and the <c>CustomerId</c>, never a name.
+    /// </summary>
+    public async Task<IResult> PrintCardLabelAsync(
+        Guid jobId,
+        Guid printerId,
+        Guid customerId,
+        string cardEan,
+        int count,
+        string actorId,
+        CancellationToken cancellationToken)
+    {
+        var started = time.GetTimestamp();
+        if (await PrinterRefusalAsync(jobId, printerId, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var snapshot = new List<LabelSnapshotItem> { new(null, cardEan, null, count, customerId) };
+        return await PrintPreparedAsync(
+            new PreparedPrint(
+                jobId,
+                printerId,
+                CardHash(customerId, count),
+                snapshot,
+                1,
+                count,
+                actorId,
+                "CustomerId=" + customerId.ToString("D")),
+            started,
+            cancellationToken);
+    }
+
+    /// <summary>The printer checks (research R7): <c>printerNotFound</c>, <c>notLabelPrinter</c>, <c>printerUnavailable</c>; <c>null</c> when the printer can take a job.</summary>
+    private async Task<IResult?> PrinterRefusalAsync(Guid jobId, Guid printerId, CancellationToken cancellationToken)
+    {
+        var printer = await db.Printers.AsNoTracking()
+            .Where(p => p.Id == printerId)
+            .Select(p => new { p.Model, HasCertificate = p.CertificateDer != null })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (printer is null)
+        {
+            return Refused(jobId, StatusCodes.Status404NotFound, "printerNotFound", null);
+        }
+
+        if (PrinterModels.TypeOf(printer.Model) != PrinterType.Label)
+        {
+            return Refused(jobId, StatusCodes.Status409Conflict, "notLabelPrinter", null);
+        }
+
+        var reportedState = await db.PrinterStates.AsNoTracking()
+            .Where(state => state.PrinterId == printerId)
+            .Select(state => new { state.Status, state.ReportedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        var reported = reportedState?.ReportedAt is null ? null : reportedState.Status;
+        var connected = printer.HasCertificate && await presence.IsConnectedAsync(printerId, cancellationToken);
+        var effective = PrinterStatus.Effective(printer.HasCertificate, connected, reported);
+        if (!PrinterStatus.IsAvailable(effective))
+        {
+            return Refused(jobId, StatusCodes.Status409Conflict, "printerUnavailable", null, PrinterResponseValues.StatusName(effective));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Stores the job (or finds the one with the same <c>jobId</c>), rings the printer and waits for the outcome. A reused <c>jobId</c> with
+    /// other content or another printer is refused (<c>jobIdReused</c>).
+    /// </summary>
+    private async Task<IResult> PrintPreparedAsync(PreparedPrint print, long started, CancellationToken cancellationToken)
+    {
+        var existing = await Existing(print.JobId, cancellationToken);
         if (existing is null)
         {
-            var snapshot = request.Items
-                .Select(item => new LabelSnapshotItem(item.ArticleId, articles[item.ArticleId].Ean!, articles[item.ArticleId].SellingPrice, item.Count))
-                .ToList();
             var now = time.GetUtcNow();
 
             // Operational data only: rows older than 24 h are removed before each insert (no background job).
@@ -122,14 +199,14 @@ public sealed class LabelPrintService(
 
             db.LabelPrintJobs.Add(new LabelPrintJob
             {
-                Id = request.JobId,
-                PrinterId = request.PrinterId,
+                Id = print.JobId,
+                PrinterId = print.PrinterId,
                 CreatedAt = now,
-                ActorId = actorId,
-                Items = JsonSerializer.Serialize(snapshot, SnapshotJson),
-                ItemsHash = hash,
-                ArticleCount = articleCount,
-                LabelCount = labelCount,
+                ActorId = print.ActorId,
+                Items = JsonSerializer.Serialize(print.Snapshot, SnapshotJson),
+                ItemsHash = print.Hash,
+                ArticleCount = print.ArticleCount,
+                LabelCount = print.LabelCount,
                 Status = LabelPrintStatus.Pending,
             });
             try
@@ -141,7 +218,7 @@ public sealed class LabelPrintService(
             {
                 // A parallel request with the same jobId inserted first: wait on that job instead.
                 db.ChangeTracker.Clear();
-                existing = await Existing(request.JobId, cancellationToken);
+                existing = await Existing(print.JobId, cancellationToken);
                 if (existing is null)
                 {
                     throw;
@@ -150,34 +227,38 @@ public sealed class LabelPrintService(
 
             if (existing is null)
             {
-                await RingAsync(request.PrinterId, request.JobId, cancellationToken);
+                await RingAsync(print.PrinterId, print.JobId, cancellationToken);
             }
         }
 
-        if (existing is not null && (!existing.ItemsHash.AsSpan().SequenceEqual(hash) || existing.PrinterId != request.PrinterId))
+        if (existing is not null && (!existing.ItemsHash.AsSpan().SequenceEqual(print.Hash) || existing.PrinterId != print.PrinterId))
         {
-            return Refused(request.JobId, StatusCodes.Status409Conflict, "jobIdReused", null);
+            return Refused(print.JobId, StatusCodes.Status409Conflict, "jobIdReused", null);
         }
 
-        var (outcome, reason) = await AwaitOutcomeAsync(request.JobId, cancellationToken);
-        var result = new LabelPrintResult(outcome, reason, articleCount, labelCount);
+        var (outcome, reason) = await AwaitOutcomeAsync(print.JobId, cancellationToken);
+        var result = new LabelPrintResult(outcome, reason, print.ArticleCount, print.LabelCount);
         _logger.LogInformation(
-            "LabelPrint {JobId} PrinterId={PrinterId} {Outcome} {Reason} {ArticleCount} {LabelCount} {DurationMs} ArticleIds={ArticleIds} UserOid={UserOid}",
-            request.JobId,
-            request.PrinterId,
+            "LabelPrint {JobId} PrinterId={PrinterId} {Outcome} {Reason} {ArticleCount} {LabelCount} {DurationMs} {Subject} UserOid={UserOid}",
+            print.JobId,
+            print.PrinterId,
             outcome,
             reason ?? "-",
-            articleCount,
-            labelCount,
+            print.ArticleCount,
+            print.LabelCount,
             (long)time.GetElapsedTime(started).TotalMilliseconds,
-            string.Join(',', ids),
-            actorId);
+            print.Subject,
+            print.ActorId);
         return Results.Ok(result);
     }
 
     /// <summary>The canonical hash of a request: <c>articleId:count</c> per item, in order (detects a reused <c>jobId</c> with other items).</summary>
     public static byte[] Hash(IReadOnlyList<LabelPrintItem> items) =>
         SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(';', items.Select(item => $"{item.ArticleId:D}:{item.Count}"))));
+
+    /// <summary>The canonical hash of a card print: the customer and the count (never equal to an article hash, which starts with a GUID).</summary>
+    public static byte[] CardHash(Guid customerId, int count) =>
+        SHA256.HashData(Encoding.UTF8.GetBytes($"customer:{customerId:D}:{count}"));
 
     private Task<LabelPrintJob?> Existing(Guid jobId, CancellationToken cancellationToken) =>
         db.LabelPrintJobs.AsNoTracking().Where(job => job.Id == jobId).FirstOrDefaultAsync(cancellationToken);

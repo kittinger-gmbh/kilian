@@ -95,10 +95,20 @@ public sealed record CustomerDetails(
     int SalesCount,
     bool HasSales,
     DateTimeOffset? LastSaleAt,
+    DateOnly? RetentionDueOn,
     ChangeStamp Created,
     ChangeStamp Changed)
 {
-    public static CustomerDetails From(Customer customer, DiscountLevel? level, decimal revenue, int salesCount, bool hasSales, ChangeStamp created, ChangeStamp changed) =>
+    /// <summary>The details; <paramref name="retentionDueOn"/> is set only for the holders of <c>customers.manage</c> (null otherwise).</summary>
+    public static CustomerDetails From(
+        Customer customer,
+        DiscountLevel? level,
+        decimal revenue,
+        int salesCount,
+        bool hasSales,
+        DateOnly? retentionDueOn,
+        ChangeStamp created,
+        ChangeStamp changed) =>
         new(
             customer.Id,
             customer.Number,
@@ -118,6 +128,7 @@ public sealed record CustomerDetails(
             salesCount,
             hasSales,
             customer.LastSaleAt,
+            retentionDueOn,
             created,
             changed);
 }

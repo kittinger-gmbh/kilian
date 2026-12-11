@@ -16,7 +16,10 @@ import { CustomerTable } from "./CustomerTable";
 import tableStyles from "../../components/ListTable.module.css";
 import { useCustomerListStore, type CustomerFilterKey } from "./customerListStore";
 import { useCustomerApi, useDiscountLevelOptions, type CustomerListPageData } from "./useCustomers";
-import type { CustomerSortKey } from "./types";
+import type { CustomerSortKey, CustomerSummary } from "./types";
+import { CardLabelDialog } from "./CardLabelDialog";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import { labelSentToText } from "../labels/labelTexts";
 import styles from "./CustomerListPage.module.css";
 import { formatCount } from "./countText";
 
@@ -48,6 +51,9 @@ export function CustomerListPage() {
   const page = pageOf(searchParams.get("page"));
   const headingId = useId();
   const [attempt, setAttempt] = useState(0);
+  // The customer whose card label dialog is open, and the outcome message of the last card label print.
+  const [printing, setPrinting] = useState<CustomerSummary | null>(null);
+  const [message, setMessage] = useState<StatusMessage | null>(null);
   const [state, setState] = useState<LoadState>({ requestKey: null, data: null, error: null });
   const requestKey = JSON.stringify([filters, includeInactive, sort, direction, page, attempt]);
 
@@ -213,6 +219,7 @@ export function CustomerListPage() {
             busy={loading}
             canEdit={canEdit}
             canPrint={canPrint}
+            onPrint={(customer) => setPrinting(customer)}
             filterRow={phone ? undefined : <CustomerFilterRow {...filterFields} />}
           />
           {noMatches ? (
@@ -229,6 +236,22 @@ export function CustomerListPage() {
           )}
         </>
       )}
+      {printing && (
+        <CardLabelDialog
+          customerId={printing.id}
+          customerName={printing.displayName}
+          cardNumber={printing.cardNumber ?? ""}
+          onClose={() => setPrinting(null)}
+          onPrinted={(result) => {
+            setPrinting(null);
+            setMessage({
+              tone: "success",
+              text: labelSentToText(result.labelCount, result.customerName, result.printerName),
+            });
+          }}
+        />
+      )}
+      <StatusBar message={message} onDismiss={() => setMessage(null)} />
     </section>
   );
 }

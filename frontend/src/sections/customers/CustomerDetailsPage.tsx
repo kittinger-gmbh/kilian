@@ -13,8 +13,11 @@ import { useSession } from "../../session/sessionContext";
 import { formatEuro } from "../articles/formatEuro";
 import { handedOver } from "../articles/handedOver";
 import articleStyles from "../articles/ArticleDetailsPage.module.css";
+import { labelSentToText } from "../labels/labelTexts";
 import { CardBarcode } from "./cardBarcode";
+import { CardLabelDialog } from "./CardLabelDialog";
 import { groupCardNumber } from "./cardNumber";
+import { CustomerSales } from "./CustomerSales";
 import { useCustomerApi } from "./useCustomers";
 import type { CustomerDetails } from "./types";
 import styles from "./CustomerDetailsPage.module.css";
@@ -80,6 +83,12 @@ function Terms({ items }: { items: readonly (readonly [string, ReactNode])[] }) 
   );
 }
 
+/** A calendar date from the API ("2029-03-05") as the German form "05.03.2029". */
+function germanDate(iso: string): string {
+  const [year, month, day] = iso.split("-");
+  return `${day}.${month}.${year}`;
+}
+
 /** The customer's level as text, or "Keine Rabattstufe". */
 function levelText(customer: CustomerDetails): string {
   const level = customer.discountLevel;
@@ -101,6 +110,7 @@ export function CustomerDetailsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
+  const [printing, setPrinting] = useState(false);
   const dismissMessage = () => setMessage(null);
 
   // A message handed over by the form is shown once: the address is replaced without it.
@@ -135,6 +145,9 @@ export function CustomerDetailsPage() {
 
   const active = customer.status === "active";
   const canEdit = hasPermission("customers.edit");
+  const canPrint = hasPermission("labels.print");
+  // The retention date is for the holders of customers.manage only (the API sends null to the others).
+  const canManage = hasPermission("customers.manage");
   const title = anonymised
     ? t("customers.details.anonymisedTitle", { number: String(customer.number) })
     : customer.displayName;
@@ -164,6 +177,16 @@ export function CustomerDetailsPage() {
             >
               {t("customers.action.edit")}
             </Link>
+          )}
+          {active && canPrint && customer.cardNumber && (
+            <button
+              type="button"
+              tabIndex={0}
+              className={`${buttonStyles.button} ${buttonStyles.secondary}`}
+              onClick={() => setPrinting(true)}
+            >
+              {t("customers.action.printCard")}
+            </button>
           )}
         </div>
       </div>
@@ -217,8 +240,16 @@ export function CustomerDetailsPage() {
               ? t("customers.details.salesCount.one")
               : t("customers.details.salesCount", { count: salesCount })}
           </p>
+          {canManage && customer.retentionDueOn && (
+            <p>
+              {t("customers.details.retentionDue", {
+                date: germanDate(customer.retentionDueOn),
+              })}
+            </p>
+          )}
         </Group>
       </div>
+      <CustomerSales customerId={id} refreshKey={`${id}:${version}`} />
       <div className={detailsStyles.stamps} role="group" aria-label={t("common.details.stamps")}>
         <Fields
           items={[
@@ -233,6 +264,21 @@ export function CustomerDetailsPage() {
         refreshKey={`${id}:${version}`}
         {...HISTORY_FORMAT}
       />
+      {printing && customer.cardNumber && (
+        <CardLabelDialog
+          customerId={id}
+          customerName={customer.displayName}
+          cardNumber={customer.cardNumber}
+          onClose={() => setPrinting(false)}
+          onPrinted={(result) => {
+            setPrinting(false);
+            setMessage({
+              tone: "success",
+              text: labelSentToText(result.labelCount, result.customerName, result.printerName),
+            });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

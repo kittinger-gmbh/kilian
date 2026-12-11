@@ -26,5 +26,7 @@ export type LabelPrintOutcome =
   | { status: "notLabelPrinter" }
   /** 409 `printerUnavailable`: the printer cannot take a job now; `printerStatus` is its status. */
   | { status: "printerUnavailable"; printerStatus?: string }
+  /** 409 `customerInactive` / `customerAnonymised`: a card label of a customer who is not active (feature 015, US6). */
+  | { status: "customerRefused"; code: string }
   /** Network error, 5xx or any other refusal. */
   | { status: "error" };

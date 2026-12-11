@@ -13,6 +13,7 @@ import type {
   CustomerDetails,
   CustomerFilters,
   CustomerPage,
+  CustomerSalesPage,
   CustomerSummary,
   CustomerSortKey,
   CustomerWrite,
@@ -141,7 +142,14 @@ export function useCustomerApi() {
     [api],
   );
 
-  return { api, query, read, create, update, duplicates, history };
+  /** One page of the customer's sales (`page` is the only query value; personal data stays out of the URL). */
+  const sales = useCallback(
+    (id: string, page: number) =>
+      api.getJson<CustomerSalesPage>(`/api/customers/${encodeURIComponent(id)}/sales?page=${page}`),
+    [api],
+  );
+
+  return { api, query, read, create, update, duplicates, history, sales };
 }
 
 /** Runs a write and maps its refusals; a 409 `cardNumberTaken` and a 400 field error stay with their field. */

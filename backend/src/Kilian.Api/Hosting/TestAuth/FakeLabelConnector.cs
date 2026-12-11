@@ -26,8 +26,8 @@ public enum FakePrinterState
     NoResult,
 }
 
-/// <summary>One label as the fake connector recorded it: the EAN decoded from the image and the price of the job snapshot.</summary>
-public sealed record FakeRecordedLabel(string? Ean, decimal Price);
+/// <summary>One label as the fake connector recorded it: the EAN decoded from the image and the price of the job snapshot (null for a card label).</summary>
+public sealed record FakeRecordedLabel(string? Ean, decimal? Price);
 
 /// <summary>The labels of one fetched job, one entry per copy, in print order.</summary>
 public sealed record FakeRecordedJob(Guid JobId, IReadOnlyList<FakeRecordedLabel> Labels);
