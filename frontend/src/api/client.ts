@@ -477,6 +477,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         errors?: unknown;
         code?: unknown;
         count?: unknown;
+        customerCount?: unknown;
         stockTotal?: unknown;
         blockedBy?: unknown;
         ean?: unknown;
@@ -528,7 +529,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
                 ? (problem.preview as BookingPreview)
                 : undefined,
             input: typeof problem.input === "string" ? problem.input : undefined,
-            count: typeof problem.count === "number" ? problem.count : undefined,
+            // `customerCount` is the discount level refusal (discountLevelInUse); it is read as the count.
+            count:
+              typeof problem.count === "number"
+                ? problem.count
+                : typeof problem.customerCount === "number"
+                  ? problem.customerCount
+                  : undefined,
             stockTotal: typeof problem.stockTotal === "number" ? problem.stockTotal : undefined,
             blockedBy: toBlockedBy(blocked),
             ean: typeof problem.ean === "string" ? problem.ean : undefined,

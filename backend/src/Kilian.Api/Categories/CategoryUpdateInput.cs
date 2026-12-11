@@ -8,7 +8,7 @@ namespace Kilian.Api.Categories;
 /// Request body for changing a category. <c>name</c> and <c>proceedsAccountId</c> can change; <c>parentId</c> is refused with
 /// <c>notChangeable</c> whenever the body contains it, even with the current value.
 /// </summary>
-public sealed record CategoryUpdateInput(string? Name, Guid? ProceedsAccountId, [property: JsonIgnore] IReadOnlyList<string> NotChangeable)
+public sealed record CategoryUpdateInput(string? Name, Guid? ProceedsAccountId, [property: JsonIgnore] IReadOnlyList<string> NotChangeable, bool NoCustomerDiscount = false)
 {
     private static readonly string[] FixedProperties = ["parentId"];
 
@@ -19,7 +19,8 @@ public sealed record CategoryUpdateInput(string? Name, Guid? ProceedsAccountId, 
         new(
             JsonBody.GetString(root, "name"),
             Guid.TryParse(JsonBody.GetString(root, "proceedsAccountId"), out var accountId) ? accountId : null,
-            JsonBody.PresentFixed(root, FixedProperties));
+            JsonBody.PresentFixed(root, FixedProperties),
+            JsonBody.GetBoolean(root, "noCustomerDiscount") ?? false);
 
     /// <summary>Field name to error codes; empty when valid. At most one code per field.</summary>
     public IReadOnlyDictionary<string, string[]> Validate()

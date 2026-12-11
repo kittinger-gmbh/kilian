@@ -8,11 +8,15 @@ export const categoryHistoryFormat: HistoryFormat = {
     parent: t("categories.history.field.parent"),
     proceedsAccount: t("categories.history.field.proceedsAccount"),
     isActive: t("categories.history.field.isActive"),
+    noCustomerDiscount: t("categories.history.field.noCustomerDiscount"),
   },
   formatValue: (field: string, value: HistoryValue): string => {
     if (value === null) return "";
     if (field === "isActive") {
       return t(value === true ? "common.status.active" : "common.status.inactive");
+    }
+    if (field === "noCustomerDiscount") {
+      return t(value === true ? "categories.history.value.yes" : "categories.history.value.no");
     }
     if (typeof value === "object") {
       const snapshot = value as { accountNumber?: number; name: string };

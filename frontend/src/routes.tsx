@@ -15,6 +15,8 @@ import RegisterDetailsPage from "./sections/admin/registers/RegisterDetailsPage"
 import RegistersPage from "./sections/admin/registers/RegistersPage";
 import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
 import TaxRatesPage from "./sections/admin/taxRates/TaxRatesPage";
+import DiscountLevelDetailsPage from "./sections/admin/discountLevels/DiscountLevelDetailsPage";
+import DiscountLevelsPage from "./sections/admin/discountLevels/DiscountLevelsPage";
 import VendorDetailsPage from "./sections/admin/vendors/VendorDetailsPage";
 import VendorsPage from "./sections/admin/vendors/VendorsPage";
 import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
@@ -217,7 +219,7 @@ export const routes: RouteObject[] = [
         path: "/admin/rabattstufen",
         element: (
           <RequirePermission permission="discountLevels.manage">
-            <CustomerPlaceholderPage titleKey="discountLevels.list.title" />
+            <DiscountLevelsPage />
           </RequirePermission>
         ),
         handle: { title: t("discountLevels.list.title") },
@@ -226,7 +228,7 @@ export const routes: RouteObject[] = [
         path: "/admin/rabattstufen/:id",
         element: (
           <RequirePermission permission="discountLevels.manage">
-            <CustomerPlaceholderPage titleKey="discountLevels.details.title" />
+            <DiscountLevelDetailsPage />
           </RequirePermission>
         ),
         // The page replaces this with "{Name} – KILIAN" once the level is loaded.

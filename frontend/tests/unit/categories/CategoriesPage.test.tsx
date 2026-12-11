@@ -421,7 +421,11 @@ describe("CategoriesPage (US3)", () => {
       await chooseOption(accountField(dlg), "4030 – Erlöse 10 %");
       await save(dlg);
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(bodyOf(calls("POST")[0]!)).toEqual({ name: "Sommer", proceedsAccountId: "a30" });
+      expect(bodyOf(calls("POST")[0]!)).toEqual({
+        name: "Sommer",
+        proceedsAccountId: "a30",
+        noCustomerDiscount: false,
+      });
       expect(screen.getByRole("status").textContent).toContain(
         t("categories.created", { name: "Sommer" }),
       );
@@ -458,6 +462,7 @@ describe("CategoriesPage (US3)", () => {
         name: "Sterne",
         proceedsAccountId: "a20",
         parentId: "weih",
+        noCustomerDiscount: false,
       });
       expect(await screen.findByRole("link", { name: /^Sterne/ })).toBeTruthy();
     });
@@ -579,6 +584,7 @@ describe("CategoriesPage (US3)", () => {
       expect(JSON.parse(init.body as string)).toEqual({
         name: "Teelichter",
         proceedsAccountId: "a30",
+        noCustomerDiscount: false,
       });
       expect((init.headers as Record<string, string>)["If-Match"]).toBe('"wk-v1"');
       expect(screen.getByRole("status").textContent).toContain(

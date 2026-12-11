@@ -190,7 +190,11 @@ export default function CategoriesPage() {
       const target = categories.find((c) => c.id === dialog.edit);
       const result = await update(
         dialog.edit,
-        { name: values.name, proceedsAccountId: values.proceedsAccountId },
+        {
+          name: values.name,
+          proceedsAccountId: values.proceedsAccountId,
+          noCustomerDiscount: values.noCustomerDiscount,
+        },
         etag,
       );
       if (result.kind === "saved") {

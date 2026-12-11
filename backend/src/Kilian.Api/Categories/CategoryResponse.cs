@@ -26,6 +26,7 @@ public sealed record CategoryResponse(
     bool IsLeaf,
     int SubcategoryCount,
     int ActiveArticleCount,
+    bool NoCustomerDiscount,
     string Etag)
 {
     /// <summary><paramref name="category"/> must have its <see cref="Category.ProceedsAccount"/> loaded; <paramref name="parentName"/> is <c>null</c> for top-level categories.</summary>
@@ -40,6 +41,7 @@ public sealed record CategoryResponse(
             subcategoryCount == 0,
             subcategoryCount,
             activeArticleCount,
+            category.NoCustomerDiscount,
             Hosting.ETags.Format(category.RowVersion));
 }
 
@@ -57,6 +59,7 @@ public sealed record CategoryDetails(
     bool IsLeaf,
     int SubcategoryCount,
     int ActiveArticleCount,
+    bool NoCustomerDiscount,
     string Etag,
     ChangeStamp Created,
     ChangeStamp LastChanged,
@@ -74,6 +77,7 @@ public sealed record CategoryDetails(
             category.IsLeaf,
             category.SubcategoryCount,
             category.ActiveArticleCount,
+            category.NoCustomerDiscount,
             category.Etag,
             created,
             lastChanged,

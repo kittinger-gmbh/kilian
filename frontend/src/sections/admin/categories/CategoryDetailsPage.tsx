@@ -97,6 +97,26 @@ export default function CategoryDetailsPage() {
   }, [name]);
   const family = useMemo(() => (category ? familyOf(category) : []), [category]);
 
+  // The parent reference of a subcategory does not carry "Kein Kundenrabatt": the parent is read for it.
+  const parentId = category?.parent?.id ?? null;
+  const [parentExcluded, setParentExcluded] = useState<{ id: string; excluded: boolean } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (parentId === null) return;
+    let cancelled = false;
+    get<Dto>(parentId).then(
+      (parentDto) => {
+        if (!cancelled) setParentExcluded({ id: parentId, excluded: parentDto.noCustomerDiscount });
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [get, parentId]);
+  const inherited = parentId !== null && parentExcluded?.id === parentId && parentExcluded.excluded;
+
   const leave = (statusMessage: StatusMessage) => navigate(LIST, { state: { statusMessage } });
   const gone = () => leave({ tone: "error", text: t("categories.gone") });
 
@@ -116,6 +136,7 @@ export default function CategoryDetailsPage() {
         name: item.name,
         proceedsAccount: item.proceedsAccount,
         parent: dto.parent ?? null,
+        noCustomerDiscount: dto.noCustomerDiscount,
         etag: item.etag,
       };
     },
@@ -128,7 +149,11 @@ export default function CategoryDetailsPage() {
   ): Promise<CategorySubmitResult> => {
     const result = await update(
       id,
-      { name: values.name, proceedsAccountId: values.proceedsAccountId },
+      {
+        name: values.name,
+        proceedsAccountId: values.proceedsAccountId,
+        noCustomerDiscount: values.noCustomerDiscount,
+      },
       etag ?? "",
     );
     if (result.kind === "saved") {
@@ -259,6 +284,14 @@ export default function CategoryDetailsPage() {
     t("categories.column.activeArticles"),
     category.activeArticleCount.toLocaleString("de-DE"),
   ]);
+  if (inherited && category.parent) {
+    extra.push([
+      t("categories.details.customerDiscount"),
+      t("categories.noCustomerDiscount.inherited", { parent: category.parent.displayName }),
+    ]);
+  } else if (category.noCustomerDiscount) {
+    extra.push([t("categories.details.customerDiscount"), t("categories.noCustomerDiscount")]);
+  }
 
   return (
     <section className={styles.page} aria-labelledby={headingId}>

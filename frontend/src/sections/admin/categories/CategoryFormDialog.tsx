@@ -14,12 +14,15 @@ import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import { ViewState } from "../../../components/ViewState";
+import { useSession } from "../../../session/useSession";
 
 /** What the form submits: the parent only when adding a subcategory. */
 export interface CategoryFormValues {
   name: string;
   proceedsAccountId: string;
   parentId?: string;
+  /** "Kein Kundenrabatt": no customer discount on this category and its subcategories. */
+  noCustomerDiscount: boolean;
 }
 
 /** An active proceeds account offered in the select. */
@@ -34,6 +37,7 @@ export interface EditableCategory {
   name: string;
   proceedsAccount: { id: string; accountNumber: number; name: string; isActive: boolean };
   parent: { id: string; displayName: string } | null;
+  noCustomerDiscount: boolean;
   etag: string;
 }
 
@@ -353,6 +357,7 @@ function EditCategory({
       loadAccounts={loadAccounts}
       initialName={category.name}
       initialAccount={category.proceedsAccount}
+      initialNoCustomerDiscount={category.noCustomerDiscount}
       initialConflict={conflict}
       parentText={category.parent?.displayName}
     />
@@ -373,6 +378,8 @@ interface CategoryFormProps {
   initialName?: string;
   /** Edit mode: the current account, kept selectable even when deactivated. */
   initialAccount?: EditableCategory["proceedsAccount"];
+  /** Edit mode: the stored "Kein Kundenrabatt" value (the add form starts unchecked). */
+  initialNoCustomerDiscount?: boolean;
   /** Edit mode: when it changes, the values are reset (after a 412 re-read). */
   version?: number;
   /** Shows `categories.conflict` above the fields until the next save. */
@@ -393,12 +400,17 @@ function CategoryForm({
   onParentUnavailable,
   initialName = "",
   initialAccount,
+  initialNoCustomerDiscount = false,
   version = 0,
   initialConflict = false,
   parentText,
 }: CategoryFormProps) {
+  const { hasPermission } = useSession();
+  // "Kein Kundenrabatt" is an Admin setting (categories.manage); other holders see the stored value unchanged.
+  const canSetDiscount = hasPermission("categories.manage");
   const [name, setName] = useState(initialName);
   const [accountId, setAccountId] = useState(initialAccount?.id ?? "");
+  const [noCustomerDiscount, setNoCustomerDiscount] = useState(initialNoCustomerDiscount);
   const [loadedOptions, setLoadedOptions] = useState<AccountOption[]>([]);
   const [conflict, setConflict] = useState(initialConflict);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -409,6 +421,7 @@ function CategoryForm({
     setSeenVersion(version);
     setName(initialName);
     setAccountId(initialAccount?.id ?? "");
+    setNoCustomerDiscount(initialNoCustomerDiscount);
     setConflict(initialConflict);
     setErrors({});
     setFailed(false);
@@ -420,6 +433,8 @@ function CategoryForm({
   const parentRef = useRef(parent);
   const nameErrorId = useId();
   const accountErrorId = useId();
+  const discountCheckId = useId();
+  const discountHintId = useId();
 
   useEffect(() => {
     loadRef.current = loadAccounts;
@@ -521,6 +536,7 @@ function CategoryForm({
       result = await onSubmit({
         name: trimmed,
         proceedsAccountId: accountId,
+        noCustomerDiscount,
         ...(mode === "add" && parent ? { parentId: parent.id } : {}),
       });
     } catch {
@@ -626,6 +642,23 @@ function CategoryForm({
           </p>
         )}
       </div>
+      {canSetDiscount && (
+        <div className={styles.field}>
+          <label htmlFor={discountCheckId} className={styles.check}>
+            <input
+              id={discountCheckId}
+              type="checkbox"
+              checked={noCustomerDiscount}
+              aria-describedby={discountHintId}
+              onChange={(event) => setNoCustomerDiscount(event.target.checked)}
+            />
+            {t("categories.noCustomerDiscount")}
+          </label>
+          <p id={discountHintId} className={styles.hint}>
+            {t("categories.noCustomerDiscount.hint")}
+          </p>
+        </div>
+      )}
       {failed && (
         <p role="alert" className={styles.error}>
           {t("common.saveFailed")}
