@@ -14,6 +14,7 @@ export const CANDLE: LookupArticle = {
   mainEan: CANDLE_EAN,
   sellingPrice: 3.5,
   stockTotal: 2.5,
+  customerDiscountEligible: true,
   stockAtLocation: 1,
 };
 
@@ -28,6 +29,7 @@ export const PAPER: LookupArticle = {
   mainEan: null,
   sellingPrice: null,
   stockTotal: 0,
+  customerDiscountEligible: true,
   stockAtLocation: 0,
 };
 

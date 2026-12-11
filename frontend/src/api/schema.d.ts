@@ -2210,7 +2210,8 @@ export interface components {
             active: boolean;
         };
         CustomerCardInput: {
-            cardNumber: null | string;
+            /** @description Absent or null: generate */
+            cardNumber?: null | string;
         };
         CustomerCardLabelRequest: {
             /** Format: uuid */
@@ -2219,6 +2220,10 @@ export interface components {
             printerId: string;
             /** Format: int32 */
             count: number | string;
+        };
+        CustomerCreateInput: components["schemas"]["CustomerInput"] & {
+            /** @description Pre-printed card; spaces and hyphens ignored; absent or null: generate */
+            cardNumber?: null | string;
         };
         CustomerDetails: {
             /** Format: uuid */
@@ -2250,20 +2255,16 @@ export interface components {
             changed: components["schemas"]["ChangeStamp"];
         };
         CustomerInput: {
-            firstName: null | string;
-            lastName: null | string;
-            street: null | string;
-            houseNumber: null | string;
-            plz: null | string;
-            place: null | string;
-            email: null | string;
-            phone: null | string;
-            discountLevelId: null | string;
-            /** @default false */
-            discountLevelGiven: boolean;
-            cardNumber?: null | string;
+            firstName: string;
+            lastName: string;
+            street?: null | string;
+            houseNumber?: null | string;
+            plz?: null | string;
+            place?: null | string;
+            email?: null | string;
+            phone?: null | string;
             /** Format: uuid */
-            discountLevelGuid?: null | string;
+            discountLevelId?: null | string;
         };
         CustomerLinkResponse: {
             /** Format: uuid */
@@ -2300,6 +2301,13 @@ export interface components {
              * @default 1
              */
             page: number | string;
+        };
+        CustomerRefusal: components["schemas"]["ProblemDetails"] & {
+            /** @enum {string} */
+            code: "unknownCard" | "customerNotFound" | "customerInactive" | "customerAnonymised" | "customerHasSales" | "customerHasNoSales" | "customerRangeExhausted" | "cardNumberTaken" | "discountLevelInUse" | "printerNotFound" | "notLabelPrinter" | "printerUnavailable" | "jobIdReused";
+            customerCount?: number;
+            /** @description Only with customerInactive from lookupCustomerCard (409) */
+            displayName?: string;
         };
         CustomerSale: {
             /** Format: uuid */
@@ -2455,13 +2463,13 @@ export interface components {
         };
         DuplicateQuery: {
             /** Format: uuid */
-            id: null | string;
-            firstName: null | string;
-            lastName: null | string;
-            street: null | string;
-            houseNumber: null | string;
-            plz: null | string;
-            place: null | string;
+            id?: null | string;
+            firstName?: null | string;
+            lastName?: null | string;
+            street?: null | string;
+            houseNumber?: null | string;
+            plz?: null | string;
+            place?: null | string;
         };
         DuplicateResult: {
             byName: components["schemas"]["DuplicateMatch"][];
@@ -2767,6 +2775,10 @@ export interface components {
             /** Format: double */
             quantity: number | string;
         };
+        /** @enum {string} */
+        LineDiscountSource: "entered" | "customer";
+        /** @enum {string} */
+        LineDiscountSourceStored: "none" | "entered" | "customer";
         LocationRef: {
             /** Format: uuid */
             id: string;
@@ -2786,7 +2798,7 @@ export interface components {
             /** Format: double */
             sellingPrice: null | number | string;
             stockTotal: components["schemas"]["Quantity"];
-            customerDiscountEligible?: boolean;
+            customerDiscountEligible: boolean;
             stockAtLocation?: components["schemas"]["Quantity"];
         };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
@@ -3235,6 +3247,17 @@ export interface components {
         Role: "Admin" | "User";
         /** @description Not 0; negative = return line. One decimal, −999.9 to 999.9. */
         SaleCount: number;
+        SaleCustomerInput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: double */
+            discountPercent: number;
+            discountLevelName: null | string;
+        };
+        SaleCustomerRefusal: components["schemas"]["ProblemDetails"] & {
+            /** @enum {string} */
+            code: "customerNotFound" | "customerInactive";
+        };
         SaleCustomerResponse: {
             /** Format: uuid */
             id: string;
@@ -3254,13 +3277,7 @@ export interface components {
             paymentMethod: null | string;
             /** Format: double */
             given?: null | number | string;
-            customer?: {
-                /** Format: uuid */
-                id: string;
-                /** Format: double */
-                discountPercent: number | string;
-                discountLevelName: null | string;
-            };
+            customer?: components["schemas"]["SaleCustomerInput"] | null;
         };
         SaleLine: {
             /** Format: int32 */
@@ -3280,8 +3297,14 @@ export interface components {
             account: components["schemas"]["AccountRef"];
             /** Format: double */
             lineDiscountPercent?: null | number | string;
-            lineDiscountSource?: string;
-            customerDiscountEligible?: boolean;
+            lineDiscountSource: components["schemas"]["LineDiscountSourceStored"];
+            customerDiscountEligible: boolean;
+        };
+        SaleLineCustomerFields: {
+            /** Format: double */
+            lineDiscountPercent?: null | number;
+            lineDiscountSource: components["schemas"]["LineDiscountSourceStored"];
+            customerDiscountEligible: boolean;
         };
         SaleLineInput: {
             /** Format: uuid */
@@ -3290,7 +3313,19 @@ export interface components {
             unitPrice: components["schemas"]["Money"];
             lineDiscount?: components["schemas"]["Money"];
             ean?: null | string;
+            /** Format: double */
+            lineDiscountPercent?: null | number;
+            lineDiscountSource?: components["schemas"]["LineDiscountSource"];
+            customerDiscountEligible?: boolean;
         };
+        SaleLineInputCustomerFields: {
+            /** Format: double */
+            lineDiscountPercent?: null | number;
+            lineDiscountSource?: components["schemas"]["LineDiscountSource"];
+            customerDiscountEligible?: boolean;
+        };
+        /** @enum {string} */
+        SaleValidationCode: "lineDiscount.ambiguous" | "lineDiscountPercent.outOfRange" | "lineDiscountPercent.tooManyDecimals" | "lineDiscount.noCustomer";
         StockLocation: {
             /** Format: uuid */
             id: string;
@@ -4544,7 +4579,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -4722,7 +4757,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CustomerInput"];
+                "application/json": components["schemas"]["CustomerCreateInput"];
             };
         };
         responses: {
@@ -4768,7 +4803,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Payload Too Large */
@@ -4905,7 +4940,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -4996,7 +5031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -5126,7 +5161,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -5219,7 +5254,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -5311,7 +5346,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Precondition Failed */
@@ -5505,7 +5540,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Conflict */
@@ -5514,7 +5549,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Payload Too Large */
@@ -5653,7 +5688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Conflict */
@@ -5662,7 +5697,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["CustomerRefusal"];
                 };
             };
             /** @description Payload Too Large */

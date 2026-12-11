@@ -15,6 +15,7 @@ const KERZE: PosArticle = {
   eans: ["4006381333931"],
   mainEan: "4006381333931",
   stockTotal: 4,
+  customerDiscountEligible: true,
   sellingPrice: 9.9,
 };
 

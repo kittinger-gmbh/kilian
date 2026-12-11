@@ -1136,7 +1136,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -1357,7 +1357,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CustomerInput"
+                "$ref": "#/components/schemas/CustomerCreateInput"
               }
             }
           },
@@ -1409,7 +1409,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -1576,7 +1576,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -1674,7 +1674,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -1839,7 +1839,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -1946,7 +1946,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -2067,7 +2067,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -2314,7 +2314,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -2324,7 +2324,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -2458,7 +2458,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -2468,7 +2468,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CustomerRefusal"
                 }
               }
             }
@@ -13939,16 +13939,14 @@
         }
       },
       "CustomerCardInput": {
-        "required": [
-          "cardNumber"
-        ],
         "type": "object",
         "properties": {
           "cardNumber": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Absent or null: generate"
           }
         }
       },
@@ -13977,6 +13975,25 @@
             "format": "int32"
           }
         }
+      },
+      "CustomerCreateInput": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CustomerInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cardNumber": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "Pre-printed card; spaces and hyphens ignored; absent or null: generate"
+              }
+            }
+          }
+        ]
       },
       "CustomerDetails": {
         "required": [
@@ -14130,82 +14147,61 @@
       "CustomerInput": {
         "required": [
           "firstName",
-          "lastName",
-          "street",
-          "houseNumber",
-          "plz",
-          "place",
-          "email",
-          "phone",
-          "discountLevelId"
+          "lastName"
         ],
         "type": "object",
         "properties": {
           "firstName": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "maxLength": 100,
+            "type": "string"
           },
           "lastName": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "maxLength": 100,
+            "type": "string"
           },
           "street": {
+            "maxLength": 150,
             "type": [
               "null",
               "string"
             ]
           },
           "houseNumber": {
+            "maxLength": 30,
             "type": [
               "null",
               "string"
             ]
           },
           "plz": {
+            "pattern": "^[1-9][0-9]{3}$",
             "type": [
               "null",
               "string"
             ]
           },
           "place": {
+            "maxLength": 100,
             "type": [
               "null",
               "string"
             ]
           },
           "email": {
+            "maxLength": 254,
             "type": [
               "null",
               "string"
             ]
           },
           "phone": {
+            "maxLength": 40,
             "type": [
               "null",
               "string"
             ]
           },
           "discountLevelId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "discountLevelGiven": {
-            "type": "boolean",
-            "default": false
-          },
-          "cardNumber": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "discountLevelGuid": {
             "type": [
               "null",
               "string"
@@ -14345,6 +14341,46 @@
             "default": 1
           }
         }
+      },
+      "CustomerRefusal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemDetails"
+          },
+          {
+            "required": [
+              "code"
+            ],
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "unknownCard",
+                  "customerNotFound",
+                  "customerInactive",
+                  "customerAnonymised",
+                  "customerHasSales",
+                  "customerHasNoSales",
+                  "customerRangeExhausted",
+                  "cardNumberTaken",
+                  "discountLevelInUse",
+                  "printerNotFound",
+                  "notLabelPrinter",
+                  "printerUnavailable",
+                  "jobIdReused"
+                ],
+                "type": "string"
+              },
+              "customerCount": {
+                "type": "integer"
+              },
+              "displayName": {
+                "type": "string",
+                "description": "Only with customerInactive from lookupCustomerCard (409)"
+              }
+            }
+          }
+        ]
       },
       "CustomerSale": {
         "required": [
@@ -14985,15 +15021,6 @@
         }
       },
       "DuplicateQuery": {
-        "required": [
-          "id",
-          "firstName",
-          "lastName",
-          "street",
-          "houseNumber",
-          "plz",
-          "place"
-        ],
         "type": "object",
         "properties": {
           "id": {
@@ -16288,6 +16315,21 @@
           }
         }
       },
+      "LineDiscountSource": {
+        "enum": [
+          "entered",
+          "customer"
+        ],
+        "type": "string"
+      },
+      "LineDiscountSourceStored": {
+        "enum": [
+          "none",
+          "entered",
+          "customer"
+        ],
+        "type": "string"
+      },
       "LocationRef": {
         "required": [
           "id",
@@ -16317,7 +16359,8 @@
           "eans",
           "mainEan",
           "sellingPrice",
-          "stockTotal"
+          "stockTotal",
+          "customerDiscountEligible"
         ],
         "type": "object",
         "properties": {
@@ -18267,6 +18310,52 @@
         "type": "number",
         "description": "Not 0; negative = return line. One decimal, −999.9 to 999.9."
       },
+      "SaleCustomerInput": {
+        "required": [
+          "id",
+          "discountPercent",
+          "discountLevelName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "discountPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "discountLevelName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SaleCustomerRefusal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemDetails"
+          },
+          {
+            "required": [
+              "code"
+            ],
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "customerNotFound",
+                  "customerInactive"
+                ],
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "SaleCustomerResponse": {
         "required": [
           "id",
@@ -18358,32 +18447,14 @@
             "format": "double"
           },
           "customer": {
-            "required": [
-              "id",
-              "discountPercent",
-              "discountLevelName"
-            ],
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SaleCustomerInput"
               },
-              "discountPercent": {
-                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-                "type": [
-                  "number",
-                  "string"
-                ],
-                "format": "double"
-              },
-              "discountLevelName": {
-                "type": [
-                  "null",
-                  "string"
-                ]
+              {
+                "type": "null"
               }
-            }
+            ]
           }
         }
       },
@@ -18398,7 +18469,9 @@
           "distributedDiscount",
           "lineTotal",
           "taxRate",
-          "account"
+          "account",
+          "lineDiscountSource",
+          "customerDiscountEligible"
         ],
         "type": "object",
         "properties": {
@@ -18464,7 +18537,29 @@
             "format": "double"
           },
           "lineDiscountSource": {
-            "type": "string"
+            "$ref": "#/components/schemas/LineDiscountSourceStored"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SaleLineCustomerFields": {
+        "required": [
+          "lineDiscountSource",
+          "customerDiscountEligible"
+        ],
+        "type": "object",
+        "properties": {
+          "lineDiscountPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lineDiscountSource": {
+            "$ref": "#/components/schemas/LineDiscountSourceStored"
           },
           "customerDiscountEligible": {
             "type": "boolean"
@@ -18498,8 +18593,48 @@
               "null",
               "string"
             ]
+          },
+          "lineDiscountPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lineDiscountSource": {
+            "$ref": "#/components/schemas/LineDiscountSource"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
           }
         }
+      },
+      "SaleLineInputCustomerFields": {
+        "type": "object",
+        "properties": {
+          "lineDiscountPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lineDiscountSource": {
+            "$ref": "#/components/schemas/LineDiscountSource"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SaleValidationCode": {
+        "enum": [
+          "lineDiscount.ambiguous",
+          "lineDiscountPercent.outOfRange",
+          "lineDiscountPercent.tooManyDecimals",
+          "lineDiscount.noCustomer"
+        ],
+        "type": "string"
       },
       "StockLocation": {
         "required": [

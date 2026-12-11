@@ -23,9 +23,9 @@ export type CustomerCardInput = components["schemas"]["CustomerCardInput"];
 
 /**
  * The body of create and update. `discountLevelId` is read as given: absent on create means the default level,
- * `null` means none. The server derives that from the key, so `discountLevelGiven` is not sent.
+ * `null` means none. The server derives that from the key. `cardNumber` applies to create only.
  */
-export type CustomerWrite = Omit<components["schemas"]["CustomerInput"], "discountLevelGiven">;
+export type CustomerWrite = components["schemas"]["CustomerCreateInput"];
 
 /** The columns the list sorts by (the server's `Sorts`). */
 export const CUSTOMER_SORT_KEYS = [

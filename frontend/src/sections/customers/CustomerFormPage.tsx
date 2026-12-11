@@ -227,8 +227,8 @@ function CustomerForm({
   /** The request body: an absent level key on create means the default, so `none` is sent as `null`. */
   const buildInput = (): CustomerWrite => {
     const input: CustomerWrite = {
-      firstName: nullIfEmpty(values.firstName),
-      lastName: nullIfEmpty(values.lastName),
+      firstName: values.firstName.trim(),
+      lastName: values.lastName.trim(),
       street: nullIfEmpty(values.street),
       houseNumber: nullIfEmpty(values.houseNumber),
       plz: nullIfEmpty(values.plz),
@@ -304,8 +304,8 @@ function CustomerForm({
       // The duplicate check first: matches open the dialog, which never blocks.
       const matches = await duplicates({
         id: customerId ?? null,
-        firstName: nullIfEmpty(values.firstName),
-        lastName: nullIfEmpty(values.lastName),
+        firstName: values.firstName.trim(),
+        lastName: values.lastName.trim(),
         street: nullIfEmpty(values.street),
         houseNumber: nullIfEmpty(values.houseNumber),
         plz: nullIfEmpty(values.plz),
