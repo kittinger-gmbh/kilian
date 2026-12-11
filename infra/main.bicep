@@ -179,6 +179,24 @@ module app 'modules/containerapp.bicep' = {
   }
 }
 
+// Customer retention sweep (feature 015, R1): same image and identity as the app, run daily with `--job maintenance`.
+module maintenanceJob 'modules/maintenancejob.bicep' = {
+  name: 'maintenancejob'
+  dependsOn: [acrPull] // the registry role must exist before the first image pull
+  params: {
+    environmentName: environmentName
+    location: location
+    managedEnvironmentId: app.outputs.managedEnvironmentId
+    acrLoginServer: registry.properties.loginServer
+    userAssignedIdentityId: identity.id
+    image: image
+    releaseVersion: releaseVersion
+    sqlConnectionString: 'Server=tcp:${sql.outputs.serverFqdn};Database=${sql.outputs.databaseName};Authentication=Active Directory Managed Identity;User Id=${identity.properties.clientId};Encrypt=True'
+    appInsightsConnectionString: monitoring.outputs.connectionString
+    userAssignedIdentityClientId: identity.properties.clientId
+  }
+}
+
 module alerts 'modules/alerts.bicep' = if (deployAlerts) {
   name: 'alerts'
   params: {

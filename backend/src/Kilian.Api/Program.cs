@@ -9,6 +9,7 @@ using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
 using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
+using Kilian.Api.Maintenance;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Pos;
 using Kilian.Api.Printers;
@@ -22,6 +23,12 @@ using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
 using Kilian.Api.Vendors;
 using Microsoft.Extensions.Options;
+
+// A scheduled job (Container Apps Job, feature 015 R1) runs on a plain host: no web host, no migrations.
+if (MaintenanceJob.IsRequested(args))
+{
+    return await MaintenanceJob.RunAsync(args);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -93,5 +100,6 @@ if (testAuthEnabled)
 app.MapSpaFallback();
 
 app.Run();
+return 0;
 
 public partial class Program;

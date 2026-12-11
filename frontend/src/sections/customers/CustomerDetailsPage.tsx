@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Badge } from "../../components/Badge";
 import buttonStyles from "../../components/Button.module.css";
 import { BackLink } from "../../components/BackLink";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DetailsPlaceholder, detailsStyles, Fields } from "../../components/DetailsParts";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { HistorySection, type HistoryEntry, type Stamp } from "../../components/HistoryList";
@@ -17,8 +18,15 @@ import { labelSentToText } from "../labels/labelTexts";
 import { CardBarcode } from "./cardBarcode";
 import { CardLabelDialog } from "./CardLabelDialog";
 import { groupCardNumber } from "./cardNumber";
+import {
+  closedCustomerTexts,
+  customerConfirmTexts,
+  customerDoneText,
+  type CustomerConfirmKind,
+} from "./confirmTexts";
 import { CustomerSales } from "./CustomerSales";
-import { useCustomerApi } from "./useCustomers";
+import { ReplaceCardDialog } from "./ReplaceCardDialog";
+import { useCustomerApi, type CustomerActionResult } from "./useCustomers";
 import type { CustomerDetails } from "./types";
 import styles from "./CustomerDetailsPage.module.css";
 
@@ -102,15 +110,26 @@ function levelText(customer: CustomerDetails): string {
 /** One customer (`/kunden/:id`): the groups, the card as digits and barcode, and the history. */
 export function CustomerDetailsPage() {
   const { id = "" } = useParams();
-  const { read, history } = useCustomerApi();
+  const { read, history, setActive, remove, anonymise, replaceCard } = useCustomerApi();
   const { hasPermission } = useSession();
   const load = useCallback((customerId: string) => read(customerId), [read]);
-  const { state, version, retry } = useDetails(load, id);
+  const { state, version, refresh, retry } = useDetails(load, id);
   const headingId = useId();
   const navigate = useNavigate();
   const location = useLocation();
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
   const [printing, setPrinting] = useState(false);
+  // The action awaiting its confirmation, and the card replacement dialog.
+  const [pending, setPending] = useState<CustomerConfirmKind | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  // The customer as the last action returned it, with the ETag of that response (the next If-Match).
+  const [saved, setSaved] = useState<{
+    id: string;
+    customer: CustomerDetails;
+    etag: string;
+  } | null>(null);
+  // Counts the actions that changed the customer; the history and the sales are read again on each.
+  const [changes, setChanges] = useState(0);
   const dismissMessage = () => setMessage(null);
 
   // A message handed over by the form is shown once: the address is replaced without it.
@@ -120,7 +139,11 @@ export function CustomerDetailsPage() {
     }
   }, [location, navigate]);
 
-  const customer = state.status === "ready" ? state.details.customer : null;
+  const loaded = state.status === "ready" ? state.details : null;
+  const current =
+    saved?.id === id ? saved : loaded ? { id, customer: loaded.customer, etag: loaded.etag } : null;
+  const customer = current?.customer ?? null;
+  const etag = current?.etag ?? "";
   const anonymised = customer?.status === "anonymised";
   const name = customer
     ? anonymised
@@ -153,6 +176,86 @@ export function CustomerDetailsPage() {
     : customer.displayName;
   const revenue = Number(customer.revenue);
   const salesCount = Number(customer.salesCount);
+  const hasSales = customer.hasSales;
+  const confirmName = { name: customer.displayName, number: customer.number };
+  // Header actions by status and permission (ui-routes "Customer details"); an anonymised customer has none.
+  const canDeactivate = !anonymised && canEdit;
+  const canDelete = !anonymised && canEdit && !hasSales;
+  const canAnonymise = !anonymised && canManage && hasSales;
+  const canReplaceCard = active && canManage;
+
+  /** Shows a refusal or conflict: a gone customer goes back to the list, otherwise the page is read again. */
+  const refusal = (result: CustomerActionResult) => {
+    if (result.kind === "gone") {
+      void navigate(LIST, {
+        state: { statusMessage: { tone: "error", text: t("customers.gone") } },
+      });
+      return;
+    }
+    setMessage({
+      tone: "warning",
+      text: t(result.kind === "conflict" ? "customers.conflict" : "customers.refused"),
+    });
+    setSaved(null);
+    refresh();
+  };
+
+  /** A done action: the customer it returned is shown and the history and sales are read again. */
+  const accept = (result: Extract<CustomerActionResult, { kind: "done" }>) => {
+    if (result.customer) setSaved({ id, customer: result.customer, etag: result.etag });
+    setChanges((count) => count + 1);
+  };
+
+  /** Runs the confirmed action; resolves `true` when the dialog must stay open (network failure, retry possible). */
+  const confirmPending = async (): Promise<boolean> => {
+    if (pending === null) return false;
+    const kind = pending;
+    const result =
+      kind === "delete"
+        ? await remove(id, etag)
+        : kind === "anonymise"
+          ? await anonymise(id, etag)
+          : await setActive(id, kind === "reactivate", etag);
+    if (result.kind === "failed") return true;
+    setPending(null);
+    if (result.kind === "done" && kind === "delete") {
+      void navigate(LIST, {
+        state: { statusMessage: { tone: "success", text: customerDoneText(kind, confirmName) } },
+      });
+    } else if (result.kind === "done") {
+      accept(result);
+      setMessage({ tone: "success", text: customerDoneText(kind, confirmName) });
+    } else {
+      refusal(result);
+    }
+    return false;
+  };
+
+  /** Replaces the card; a taken number is answered inside the dialog, which then stays open. */
+  const replaceCardNumber = async (cardNumber: string | null): Promise<CustomerActionResult> => {
+    const result = await replaceCard(id, cardNumber, etag);
+    if (
+      result.kind === "cardNumberTaken" ||
+      result.kind === "invalid" ||
+      result.kind === "failed"
+    ) {
+      return result;
+    }
+    setReplacing(false);
+    if (result.kind === "done") {
+      accept(result);
+      const number = result.customer?.cardNumber;
+      if (number) {
+        setMessage({
+          tone: "success",
+          text: t("customers.cardNumber.assigned", { number: groupCardNumber(number) }),
+        });
+      }
+    } else {
+      refusal(result);
+    }
+    return result;
+  };
 
   return (
     <section className={detailsStyles.page} aria-labelledby={headingId}>
@@ -186,6 +289,46 @@ export function CustomerDetailsPage() {
               onClick={() => setPrinting(true)}
             >
               {t("customers.action.printCard")}
+            </button>
+          )}
+          {canDeactivate && (
+            <button
+              type="button"
+              tabIndex={0}
+              className={`${buttonStyles.button} ${buttonStyles.secondary}`}
+              onClick={() => setPending(active ? "deactivate" : "reactivate")}
+            >
+              {active ? t("customers.action.deactivate") : t("customers.action.reactivate")}
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              tabIndex={0}
+              className={`${buttonStyles.button} ${buttonStyles.secondary}`}
+              onClick={() => setPending("delete")}
+            >
+              {t("customers.action.delete")}
+            </button>
+          )}
+          {canAnonymise && (
+            <button
+              type="button"
+              tabIndex={0}
+              className={`${buttonStyles.button} ${buttonStyles.secondary}`}
+              onClick={() => setPending("anonymise")}
+            >
+              {t("customers.action.anonymise")}
+            </button>
+          )}
+          {canReplaceCard && (
+            <button
+              type="button"
+              tabIndex={0}
+              className={`${buttonStyles.button} ${buttonStyles.secondary}`}
+              onClick={() => setReplacing(true)}
+            >
+              {t("customers.action.replaceCard")}
             </button>
           )}
         </div>
@@ -249,7 +392,7 @@ export function CustomerDetailsPage() {
           )}
         </Group>
       </div>
-      <CustomerSales customerId={id} refreshKey={`${id}:${version}`} />
+      <CustomerSales customerId={id} refreshKey={`${id}:${version}:${changes}`} />
       <div className={detailsStyles.stamps} role="group" aria-label={t("common.details.stamps")}>
         <Fields
           items={[
@@ -261,7 +404,7 @@ export function CustomerDetailsPage() {
       <HistorySection
         collapsible
         loadHistory={() => history(id)}
-        refreshKey={`${id}:${version}`}
+        refreshKey={`${id}:${version}:${changes}`}
         {...HISTORY_FORMAT}
       />
       {printing && customer.cardNumber && (
@@ -278,6 +421,15 @@ export function CustomerDetailsPage() {
             });
           }}
         />
+      )}
+      <ConfirmDialog
+        open={pending !== null}
+        {...(pending ? customerConfirmTexts(pending, confirmName) : closedCustomerTexts)}
+        onCancel={() => setPending(null)}
+        onConfirm={confirmPending}
+      />
+      {replacing && (
+        <ReplaceCardDialog onCancel={() => setReplacing(false)} onSubmit={replaceCardNumber} />
       )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>

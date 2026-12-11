@@ -46,3 +46,14 @@ export interface CustomerFilters {
   cardNumber: string;
   discountLevel: string;
 }
+
+/**
+ * One customer due for automatic anonymisation or deletion (`listCustomersDueForRetention`). Local until the generated
+ * schema has the endpoint (T104); the one-line swap is to the schema's `components["schemas"]` entry.
+ */
+export interface RetentionDueItem {
+  customer: CustomerSummary & { lastSaleAt: string | null };
+  /** `YYYY-MM-DD` */
+  dueOn: string;
+  action: "anonymise" | "delete";
+}

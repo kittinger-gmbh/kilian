@@ -30,7 +30,8 @@ public static class TelemetryExtensions
     }
 
     /// <summary>Adds OpenTelemetry with the selected exporter. W3C trace context is the .NET default.</summary>
-    public static WebApplicationBuilder AddKilianTelemetry(this WebApplicationBuilder builder)
+    public static TBuilder AddKilianTelemetry<TBuilder>(this TBuilder builder)
+        where TBuilder : IHostApplicationBuilder
     {
         switch (SelectExporter(builder.Configuration))
         {

@@ -40,6 +40,40 @@ public static class CustomerHistory
         ("status", JsonValue.Create(StatusName(customer.Status))),
     ];
 
+    /// <summary>
+    /// Feature 015 US5 (T099, R7): a copy of the entry without the personal changes; the event, time, actor and the other changes are kept.
+    /// An entry whose changes are all personal stays, with an empty change list. The original entry is not modified.
+    /// </summary>
+    public static HistoryEntry Scrub(HistoryEntry entry)
+    {
+        var kept = new JsonArray();
+        if (JsonNode.Parse(entry.Changes) is JsonArray changes)
+        {
+            foreach (var change in changes)
+            {
+                var field = change?["field"]?.GetValue<string>();
+                if (field is null || !PersonalFields.Contains(field))
+                {
+                    kept.Add(change?.DeepClone());
+                }
+            }
+        }
+
+        return new HistoryEntry
+        {
+            Id = entry.Id,
+            EntityType = entry.EntityType,
+            EntityId = entry.EntityId,
+            Event = entry.Event,
+            OccurredAt = entry.OccurredAt,
+            ActorId = entry.ActorId,
+            ActorName = entry.ActorName,
+            CausedById = entry.CausedById,
+            CausedByName = entry.CausedByName,
+            Changes = kept.ToJsonString(),
+        };
+    }
+
     public static string StatusName(CustomerStatus status) => status switch
     {
         CustomerStatus.Active => "active",

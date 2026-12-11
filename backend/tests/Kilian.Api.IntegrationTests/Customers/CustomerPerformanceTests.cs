@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Kilian.Api.Data;
 using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kilian.Api.IntegrationTests.Customers;
@@ -28,6 +29,9 @@ namespace Kilian.Api.IntegrationTests.Customers;
 public sealed class CustomerPerformanceTests : IClassFixture<KilianFactory>, IAsyncLifetime
 {
     private const int FinalizeSamples = 20;
+
+    private static readonly SemaphoreSlim SeedLock = new(1, 1);
+    private static bool _seeded;
 
     private readonly KilianFactory _factory;
 
@@ -60,18 +64,29 @@ public sealed class CustomerPerformanceTests : IClassFixture<KilianFactory>, IAs
             await connection.OpenAsync();
         }
 
-        var seed = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "backend", "tests", "Seed", "customers-performance.sql"));
-        await using (var seedCommand = connection.CreateCommand())
+        // InitializeAsync runs for every test but the fixture (and its database) is shared: seed once, the seed refuses a second run.
+        await SeedLock.WaitAsync();
+        try
         {
-            seedCommand.CommandText = seed;
-            seedCommand.CommandTimeout = 600;
-            await seedCommand.ExecuteNonQueryAsync();
+            if (!_seeded)
+            {
+                var seed = await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "backend", "tests", "Seed", "customers-performance.sql"));
+                await using var seedCommand = connection.CreateCommand();
+                seedCommand.CommandText = seed;
+                seedCommand.CommandTimeout = 600;
+                await seedCommand.ExecuteNonQueryAsync();
+                _seeded = true;
+            }
+        }
+        finally
+        {
+            SeedLock.Release();
         }
 
         // One active customer with a level, read back as the till and the list would see it.
         await using var sample = connection.CreateCommand();
         sample.CommandText = """
-            SELECT TOP (1) c.Id, c.CardEan, c.Plz, c.Street, c.HouseNumber, c.FirstName, c.LastName, d.Id, d.Name, d.Percent
+            SELECT TOP (1) c.Id, c.CardEan, c.Plz, c.Street, c.HouseNumber, c.FirstName, c.LastName, d.Id, d.Name, d.[Percent]
             FROM dbo.Customers AS c
             JOIN dbo.DiscountLevels AS d ON d.Id = c.DiscountLevelId
             WHERE c.Status = 1

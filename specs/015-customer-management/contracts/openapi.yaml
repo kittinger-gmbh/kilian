@@ -613,6 +613,11 @@ components:
         email: { type: [string, "null"], maxLength: 254 }
         phone: { type: [string, "null"], maxLength: 40 }
         discountLevelId: { type: [string, "null"], format: uuid }
+    ActiveInput:
+      type: object
+      required: [active]
+      properties:
+        active: { type: boolean, description: "true reactivates, false deactivates" }
     CustomerCreateInput:
       allOf:
         - { $ref: "#/components/schemas/CustomerInput" }

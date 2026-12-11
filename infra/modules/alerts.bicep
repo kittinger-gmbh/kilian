@@ -151,3 +151,50 @@ union keyRejected, unclear
     actions: { actionGroups: [actionGroup.id] }
   }
 }
+
+// Maintenance job (feature 015, research R1, R15): the job logs "Maintenance job failed" or "RetentionFailed" when the run or a customer
+// fails, and "Maintenance job finished {Failed}" at the end (Failed = 0 on success). Alerts on a failure in the last 2 hours, or on no
+// successful run in 36 hours (the job runs daily; a missed run or a job that never starts has no failure line). Console logs are not
+// shipped to Log Analytics, so the rule reads the OpenTelemetry traces like the card-payment rule above.
+resource maintenanceJob 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-kilian-${environmentName}-maintenance'
+  location: location
+  kind: 'LogAlert'
+  properties: {
+    displayName: 'kilian ${environmentName}: maintenance job'
+    description: 'The maintenance job failed, or no run succeeded within 36 hours.'
+    severity: 2
+    enabled: true
+    scopes: [appInsightsId]
+    evaluationFrequency: 'PT1H'
+    windowSize: 'PT36H'
+    criteria: {
+      allOf: [
+        {
+          query: '''
+let lines = traces
+| where timestamp > ago(36h)
+| extend Template = coalesce(tostring(customDimensions["{OriginalFormat}"]), message);
+let failed = lines
+| where timestamp > ago(2h)
+| where Template startswith "Maintenance job failed" or Template startswith "RetentionFailed"
+| summarize Count = count()
+| where Count >= 1
+| extend Reason = "maintenance job failed";
+let succeeded = lines
+| where Template startswith "Maintenance job finished" and tostring(customDimensions.Failed) == "0"
+| summarize Count = count()
+| where Count == 0
+| extend Reason = "no successful maintenance run in 36 hours";
+union failed, succeeded
+'''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [actionGroup.id] }
+  }
+}

@@ -23,7 +23,7 @@ import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
 import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
 import { ArticleListPage } from "./sections/articles/ArticleListPage";
 import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
-import { CustomerPlaceholderPage } from "./sections/customers/CustomerPlaceholderPage";
+import { RetentionPage } from "./sections/admin/customerRetention/RetentionPage";
 import { CustomerDetailsPage } from "./sections/customers/CustomerDetailsPage";
 import { CustomerFormPage } from "./sections/customers/CustomerFormPage";
 import { CustomerListPage } from "./sections/customers/CustomerListPage";
@@ -241,7 +241,7 @@ export const routes: RouteObject[] = [
         path: "/admin/kunden-aufbewahrung",
         element: (
           <RequirePermission permission="customers.manage">
-            <CustomerPlaceholderPage titleKey="customers.retention.title" />
+            <RetentionPage />
           </RequirePermission>
         ),
         handle: { title: t("customers.retention.title") },

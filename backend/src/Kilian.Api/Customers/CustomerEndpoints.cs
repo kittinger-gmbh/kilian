@@ -21,7 +21,7 @@ namespace Kilian.Api.Customers;
 /// the customer because <c>DELETE /api/discount-levels/{id}</c> locks the level and then reads the customers that use it.
 /// </para>
 /// </summary>
-public static class CustomerEndpoints
+public static partial class CustomerEndpoints
 {
     public const int MaxBodyBytes = JsonBody.MaxBytes;
 
@@ -74,6 +74,8 @@ public static class CustomerEndpoints
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(CustomerInput)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.CustomersEdit);
+
+        MapEraseRoutes(group);
 
         group.MapGet("/{id:guid}/history", (Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
                 HistoryEndpoints.GetHistory(HistoryEntityType.Customer, id, db, cancellationToken))

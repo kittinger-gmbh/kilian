@@ -20,6 +20,7 @@ import type {
   DiscountLevelResponse,
   DuplicateQuery,
   DuplicateResult,
+  RetentionDueItem,
 } from "./types";
 
 /** The list criteria as the query body takes them: empty filters are left out. */
@@ -149,7 +150,62 @@ export function useCustomerApi() {
     [api],
   );
 
-  return { api, query, read, create, update, duplicates, history, sales };
+  /** Deactivate (`isActive` false) or reactivate, with the ETag of the read (`If-Match`). */
+  const setActive = useCallback(
+    (id: string, isActive: boolean, etag: string) =>
+      act(() =>
+        api.send<CustomerDetails>("PUT", `${customerPath(id)}/active`, {
+          body: { isActive },
+          etag,
+        }),
+      ),
+    [api],
+  );
+
+  const remove = useCallback(
+    (id: string, etag: string) => act(() => api.send("DELETE", customerPath(id), { etag })),
+    [api],
+  );
+
+  const anonymise = useCallback(
+    (id: string, etag: string) =>
+      act(() => api.send<CustomerDetails>("POST", `${customerPath(id)}/anonymise`, { etag })),
+    [api],
+  );
+
+  /** `cardNumber` null: the number is generated. */
+  const replaceCard = useCallback(
+    (id: string, cardNumber: string | null, etag: string) =>
+      act(() =>
+        api.send<CustomerDetails>("PUT", `${customerPath(id)}/card`, {
+          body: { cardNumber },
+          etag,
+        }),
+      ),
+    [api],
+  );
+
+  /** Customers due for retention within 30 days (`customers.manage`), by due date. */
+  const dueForRetention = useCallback(
+    () => api.getJson<RetentionDueItem[]>("/api/customers/retention-due"),
+    [api],
+  );
+
+  return {
+    api,
+    query,
+    read,
+    create,
+    update,
+    duplicates,
+    history,
+    sales,
+    setActive,
+    remove,
+    anonymise,
+    replaceCard,
+    dueForRetention,
+  };
 }
 
 /** Runs a write and maps its refusals; a 409 `cardNumberTaken` and a 400 field error stay with their field. */
@@ -167,6 +223,44 @@ async function save(request: () => Promise<{ data?: unknown }>): Promise<Custome
     if (error instanceof ConflictError && error.code === "customerInactive") {
       return { kind: "inactive" };
     }
+    return { kind: "failed" };
+  }
+}
+
+/**
+ * The outcome of one action on a customer (activate, delete, anonymise, replace the card). `done` carries the
+ * customer as the server returns it (none after a delete) and its new ETag; `cardNumberTaken` keeps the card dialog
+ * open; `conflict` is 412; `refused` is any other 409 (inactive, anonymised, has sales); `failed` is the rest.
+ */
+export type CustomerActionResult =
+  | { kind: "done"; customer: CustomerDetails | null; etag: string }
+  | { kind: "cardNumberTaken" }
+  /** A 400 for the supplied card number (the server checks it); the dialog keeps open. */
+  | { kind: "invalid" }
+  | { kind: "conflict" }
+  | { kind: "gone" }
+  | { kind: "refused" }
+  | { kind: "failed" };
+
+function customerPath(id: string): string {
+  return `/api/customers/${encodeURIComponent(id)}`;
+}
+
+/** Runs one action request and maps its refusals (see `CustomerActionResult`). */
+async function act(
+  request: () => Promise<{ data?: unknown; etag?: string | null }>,
+): Promise<CustomerActionResult> {
+  try {
+    const { data, etag } = await request();
+    return { kind: "done", customer: (data ?? null) as CustomerDetails | null, etag: etag ?? "" };
+  } catch (error) {
+    if (error instanceof ValidationError) return { kind: "invalid" };
+    if (error instanceof PreconditionFailedError) return { kind: "conflict" };
+    if (error instanceof NotFoundError) return { kind: "gone" };
+    if (error instanceof ConflictError && error.code === "cardNumberTaken") {
+      return { kind: "cardNumberTaken" };
+    }
+    if (error instanceof ConflictError) return { kind: "refused" };
     return { kind: "failed" };
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { ApiError, NetworkError, SessionExpiredError } from "../../api/client";
 import { ViewState } from "../../components/ViewState";
 import listStyles from "../../components/ListPage.module.css";
@@ -19,6 +19,7 @@ import { useCustomerApi, useDiscountLevelOptions, type CustomerListPageData } fr
 import type { CustomerSortKey, CustomerSummary } from "./types";
 import { CardLabelDialog } from "./CardLabelDialog";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
+import { handedOver } from "../articles/handedOver";
 import { labelSentToText } from "../labels/labelTexts";
 import styles from "./CustomerListPage.module.css";
 import { formatCount } from "./countText";
@@ -53,9 +54,19 @@ export function CustomerListPage() {
   const [attempt, setAttempt] = useState(0);
   // The customer whose card label dialog is open, and the outcome message of the last card label print.
   const [printing, setPrinting] = useState<CustomerSummary | null>(null);
-  const [message, setMessage] = useState<StatusMessage | null>(null);
+  // A message handed over by the details page (after a delete or a gone customer) is shown once.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
   const [state, setState] = useState<LoadState>({ requestKey: null, data: null, error: null });
   const requestKey = JSON.stringify([filters, includeInactive, sort, direction, page, attempt]);
+
+  // The handed-over message is shown once: the address is replaced without it.
+  useEffect(() => {
+    if (handedOver(location.state)) {
+      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location, navigate]);
 
   useEffect(() => {
     document.title = `${t("customers.list.title")} – KILIAN`;

@@ -33,7 +33,7 @@ DECLARE @Stammkunde uniqueidentifier = NEWID();
 DECLARE @Gold uniqueidentifier = NEWID();
 DECLARE @Silber uniqueidentifier = NEWID();
 
-INSERT INTO dbo.DiscountLevels (Id, Name, Percent, IsDefault)
+INSERT INTO dbo.DiscountLevels (Id, Name, [Percent], IsDefault)
 VALUES (@Stammkunde, N'Stammkunde', 10.00, 1),
        (@Gold, N'Gold', 15.00, 0),
        (@Silber, N'Silber', 5.00, 0);
