@@ -12707,7 +12707,9 @@
           "MenuLockActivated",
           "MenuLockFailed",
           "PinViewed",
-          "PinRenewed"
+          "PinRenewed",
+          "Anonymised",
+          "CardReplaced"
         ],
         "type": "string"
       },
@@ -14108,7 +14110,13 @@
           "printers.manage",
           "cardTerminals.view",
           "cardTerminals.manage",
-          "cardTerminals.pin.view"
+          "cardTerminals.pin.view",
+          "sections.customers.view",
+          "customers.view",
+          "customers.edit",
+          "customers.manage",
+          "discountLevels.view",
+          "discountLevels.manage"
         ],
         "type": "string"
       },

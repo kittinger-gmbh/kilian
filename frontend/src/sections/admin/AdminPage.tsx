@@ -4,6 +4,7 @@ import {
   BookmarkIcon,
   CashRegisterIcon,
   CreditCardIcon,
+  ListIcon,
   MapPinIcon,
   PercentIcon,
   PrinterIcon,
@@ -63,6 +64,16 @@ const tiles: Record<string, TileConfig> = {
     icon: <PrinterIcon size={32} />,
     api: "/api/printers",
     countAll: { textKey: "printers.tile.count" },
+  },
+  "/admin/rabattstufen": {
+    icon: <PercentIcon size={32} />,
+    api: "/api/discount-levels",
+    countAll: { textKey: "discountLevels.tileCount" },
+  },
+  "/admin/kunden-aufbewahrung": {
+    icon: <ListIcon size={32} />,
+    api: "/api/customers/retention-due",
+    countAll: { textKey: "customers.retention.tileCount" },
   },
 };
 

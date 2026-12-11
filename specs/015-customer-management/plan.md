@@ -17,7 +17,7 @@ customers three years after their last sale.
 
 How:
 
-- **Storage**: new tables `Customers`, `CustomerCardNumbers`, `DiscountLevels`; sequences `CustomerCardNumbers`, `CustomerNumbers`; new columns on
+- **Storage**: new tables `Customers`, `CustomerCardNumbers`, `DiscountLevels`; sequences `CustomerCardCounter`, `CustomerNumbers`; new columns on
   `Categories`, `RegisterTransactions`, `RegisterSaleLines`; history kinds. One additive migration ([data-model.md](./data-model.md)).
 - **API**: `/api/customers…`, `/api/discount-levels…`; amended sale input/records, category and lookup shapes
   ([contracts/openapi.yaml](./contracts/openapi.yaml)). Personal data only in bodies, never in URLs (R8); the till gets the slim `TillCustomer`, the duplicate check the slim `DuplicateMatch`.

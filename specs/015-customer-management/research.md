@@ -41,7 +41,7 @@ unavailable, effort out of proportion); an online geocoding API (personal data t
 
 **Decision**: EAN-13 = prefix `2147391` + 5-digit body + GS1 check digit (`Ean` module, weights 3/1). Body = `Scramble(counter)`:
 
-- `counter` comes from a new SQL sequence `CustomerCardNumbers` (`START 0`, `MAXVALUE 99999`, `NO CYCLE`, `NO CACHE`), like the article
+- `counter` comes from a new SQL sequence `CustomerCardCounter` (`START 0`, `MAXVALUE 99999`, `NO CYCLE`, `NO CACHE`), like the article
   sequence `CustomEanNumbers`.
 - `Scramble` is a keyed **4-round Feistel network on 17 bits** (two halves of 9 and 8 bits, round function a fixed integer hash of the
   half and a round constant) with **cycle walking**: apply the 17-bit permutation until the result is below 100 000. This is a bijection

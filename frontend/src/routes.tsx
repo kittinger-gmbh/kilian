@@ -21,6 +21,7 @@ import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
 import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
 import { ArticleListPage } from "./sections/articles/ArticleListPage";
 import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
+import { CustomerPlaceholderPage } from "./sections/customers/CustomerPlaceholderPage";
 import { InventoryCapturePage } from "./sections/inventory/InventoryCapturePage";
 import { InventoryEvaluationPage } from "./sections/inventory/InventoryEvaluationPage";
 import { InventoryRunListPage } from "./sections/inventory/InventoryRunListPage";
@@ -173,6 +174,72 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
         handle: { title: t("articles.search.title") },
+      },
+      {
+        path: "/kunden",
+        element: (
+          <RequirePermission permission="customers.view">
+            <CustomerPlaceholderPage titleKey="customers.list.title" />
+          </RequirePermission>
+        ),
+        handle: { title: t("customers.list.title") },
+      },
+      {
+        path: "/kunden/neu",
+        element: (
+          <RequirePermission permission="customers.edit">
+            <CustomerPlaceholderPage titleKey="customers.new.title" />
+          </RequirePermission>
+        ),
+        handle: { title: t("customers.new.title") },
+      },
+      {
+        path: "/kunden/:id",
+        element: (
+          <RequirePermission permission="customers.view">
+            <CustomerPlaceholderPage titleKey="customers.details.title" />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Nachname} {Vorname} – KILIAN" once the customer is loaded.
+        handle: { title: t("customers.details.title") },
+      },
+      {
+        path: "/kunden/:id/bearbeiten",
+        element: (
+          <RequirePermission permission="customers.edit">
+            <CustomerPlaceholderPage titleKey="customers.edit.title" />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Nachname} {Vorname} bearbeiten – KILIAN" once the customer is loaded.
+        handle: { title: t("customers.edit.title") },
+      },
+      {
+        path: "/admin/rabattstufen",
+        element: (
+          <RequirePermission permission="discountLevels.manage">
+            <CustomerPlaceholderPage titleKey="discountLevels.list.title" />
+          </RequirePermission>
+        ),
+        handle: { title: t("discountLevels.list.title") },
+      },
+      {
+        path: "/admin/rabattstufen/:id",
+        element: (
+          <RequirePermission permission="discountLevels.manage">
+            <CustomerPlaceholderPage titleKey="discountLevels.details.title" />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Name} – KILIAN" once the level is loaded.
+        handle: { title: t("discountLevels.details.title") },
+      },
+      {
+        path: "/admin/kunden-aufbewahrung",
+        element: (
+          <RequirePermission permission="customers.manage">
+            <CustomerPlaceholderPage titleKey="customers.retention.title" />
+          </RequirePermission>
+        ),
+        handle: { title: t("customers.retention.title") },
       },
       {
         path: "/admin",

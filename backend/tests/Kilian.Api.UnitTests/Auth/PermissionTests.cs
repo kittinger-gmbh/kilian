@@ -189,6 +189,9 @@ public sealed class PermissionTests
                 "articles.view",
                 "cardTerminals.view",
                 "categories.view",
+                "customers.edit",
+                "customers.view",
+                "discountLevels.view",
                 "inventory.count",
                 "inventory.view",
                 "labels.print",
@@ -199,6 +202,7 @@ public sealed class PermissionTests
                 "proceedsAccounts.view",
                 "registers.view",
                 "sections.articles.view",
+                "sections.customers.view",
                 "sections.inventory.view",
                 "sections.pos.view",
                 "sections.start.view",
@@ -219,6 +223,11 @@ public sealed class PermissionTests
                 "cardTerminals.view",
                 "categories.manage",
                 "categories.view",
+                "customers.edit",
+                "customers.manage",
+                "customers.view",
+                "discountLevels.manage",
+                "discountLevels.view",
                 "inventory.count",
                 "inventory.manage",
                 "inventory.view",
@@ -235,6 +244,7 @@ public sealed class PermissionTests
                 "registers.view",
                 "sections.admin.view",
                 "sections.articles.view",
+                "sections.customers.view",
                 "sections.inventory.view",
                 "sections.pos.view",
                 "sections.start.view",
@@ -445,5 +455,62 @@ public sealed class PermissionTests
         Assert.Contains("cardTerminals.view", Permissions.UserGrants);
         Assert.DoesNotContain("cardTerminals.manage", Permissions.UserGrants);
         Assert.DoesNotContain("cardTerminals.pin.view", Permissions.UserGrants);
+    }
+
+    [Theory]
+    [InlineData("sections.customers.view")]
+    [InlineData("customers.view")]
+    [InlineData("customers.edit")]
+    [InlineData("customers.manage")]
+    [InlineData("discountLevels.view")]
+    [InlineData("discountLevels.manage")]
+    public void Admin_HasEveryCustomerPermission(string permission) =>
+        Assert.True(Permissions.Has(Roles.Admin, permission));
+
+    [Theory]
+    [InlineData("sections.customers.view")]
+    [InlineData("customers.view")]
+    [InlineData("customers.edit")]
+    [InlineData("discountLevels.view")]
+    public void User_CanMaintainCustomersAndViewDiscountLevels(string permission) =>
+        Assert.True(Permissions.Has(Roles.User, permission));
+
+    [Fact]
+    public void User_CannotManageCustomerRetentionOrDiscountLevels()
+    {
+        Assert.False(Permissions.Has(Roles.User, "customers.manage"));
+        Assert.False(Permissions.Has(Roles.User, "discountLevels.manage"));
+    }
+
+    [Theory]
+    [InlineData("sections.customers.view")]
+    [InlineData("customers.view")]
+    [InlineData("customers.edit")]
+    [InlineData("customers.manage")]
+    [InlineData("discountLevels.view")]
+    [InlineData("discountLevels.manage")]
+    public void NoRole_HasNoCustomerPermission(string permission) =>
+        Assert.False(Permissions.Has(null, permission));
+
+    [Fact]
+    public void CustomerPermissionConstants_HaveTheDocumentedValues()
+    {
+        Assert.Equal("sections.customers.view", Permissions.CustomersSectionView);
+        Assert.Equal("customers.view", Permissions.CustomersView);
+        Assert.Equal("customers.edit", Permissions.CustomersEdit);
+        Assert.Equal("customers.manage", Permissions.CustomersManage);
+        Assert.Equal("discountLevels.view", Permissions.DiscountLevelsView);
+        Assert.Equal("discountLevels.manage", Permissions.DiscountLevelsManage);
+    }
+
+    [Fact]
+    public void CustomerPermissions_AreInAll()
+    {
+        Assert.Contains(Permissions.CustomersSectionView, Permissions.All);
+        Assert.Contains(Permissions.CustomersView, Permissions.All);
+        Assert.Contains(Permissions.CustomersEdit, Permissions.All);
+        Assert.Contains(Permissions.CustomersManage, Permissions.All);
+        Assert.Contains(Permissions.DiscountLevelsView, Permissions.All);
+        Assert.Contains(Permissions.DiscountLevelsManage, Permissions.All);
     }
 }

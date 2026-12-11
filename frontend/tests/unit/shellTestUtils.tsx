@@ -39,6 +39,12 @@ export const logoutRedirect = vi.fn();
 export const allPermissions: CurrentUser["permissions"] = [
   "sections.start.view",
   "sections.articles.view",
+  "sections.customers.view",
+  "customers.view",
+  "customers.edit",
+  "customers.manage",
+  "discountLevels.view",
+  "discountLevels.manage",
   "sections.admin.view",
   "vendors.manage",
   "articles.view",

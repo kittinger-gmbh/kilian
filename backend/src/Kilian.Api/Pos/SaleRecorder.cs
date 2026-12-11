@@ -338,6 +338,8 @@ internal static class SaleRecorder
                     Count = count,
                     UnitPrice = line.UnitPrice!.Value,
                     LineDiscount = line.LineDiscount ?? 0m,
+                    // Interim (feature 015): the database refuses a discount without a source; the full source logic follows in the sale tasks.
+                    LineDiscountSource = (line.LineDiscount ?? 0m) > 0m ? LineDiscountSource.Entered : LineDiscountSource.None,
                     DistributedDiscount = shares[index],
                     LineTotal = lineTotals[index] - Math.Sign(count) * shares[index],
                     TaxRate = article.TaxPercentage,
@@ -656,6 +658,9 @@ internal static class SaleRecorder
                     Count = -line.Count,
                     UnitPrice = line.UnitPrice,
                     LineDiscount = line.LineDiscount,
+                    LineDiscountPercent = line.LineDiscountPercent,
+                    LineDiscountSource = line.LineDiscountSource,
+                    CustomerDiscountEligible = line.CustomerDiscountEligible,
                     DistributedDiscount = -line.DistributedDiscount,
                     LineTotal = -line.LineTotal,
                     TaxRate = line.TaxRate,

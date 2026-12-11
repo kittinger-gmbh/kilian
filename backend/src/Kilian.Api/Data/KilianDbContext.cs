@@ -1,6 +1,8 @@
 using Kilian.Api.Articles;
 using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
+using Kilian.Api.Customers;
+using Kilian.Api.DiscountLevels;
 using Kilian.Api.History;
 using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
@@ -88,6 +90,12 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
 
     public DbSet<RegisterSaleTaxTotal> RegisterSaleTaxTotals => Set<RegisterSaleTaxTotal>();
 
+    public DbSet<Customer> Customers => Set<Customer>();
+
+    public DbSet<CustomerCardNumber> CustomerCardNumbers => Set<CustomerCardNumber>();
+
+    public DbSet<DiscountLevel> DiscountLevels => Set<DiscountLevel>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Vendor>(vendor =>
@@ -134,6 +142,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             category.Property(c => c.Id).ValueGeneratedNever();
             category.Property(c => c.Name).HasMaxLength(Category.NameMaxLength).UseCollation(NameCollation).IsRequired();
             category.Property(c => c.RowVersion).IsRowVersion();
+            category.Property(c => c.NoCustomerDiscount).HasDefaultValue(false);
             // A unique index treats NULL as a value, so two top-level categories with the same name collide; HasFilter(null)
             // keeps EF from adding the default "[ParentId] IS NOT NULL" filter that would let them through.
             category.HasIndex(c => new { c.ParentId, c.Name }).IsUnique().HasFilter(null);
@@ -631,6 +640,12 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 table.HasCheckConstraint(
                     "CK_RegisterTransactions_PaymentMethodCard",
                     "[PaymentMethod] IS NULL OR ([PaymentMethod] = 1 AND [CardAmount] IS NULL) OR ([PaymentMethod] IN (2, 3) AND [CardAmount] IS NOT NULL)");
+                // Feature 015: the customer snapshot is complete exactly when a customer is linked, and only sales and cancellations link one.
+                table.HasCheckConstraint(
+                    "CK_RegisterTransactions_CustomerSnapshot",
+                    "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) " +
+                    "OR ([CustomerId] IS NOT NULL AND [CustomerDiscountLevelName] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
+                table.HasCheckConstraint("CK_RegisterTransactions_CustomerKind", "[CustomerId] IS NULL OR [Kind] IN (1, 2)");
             });
             transaction.HasKey(t => t.Id);
             transaction.Property(t => t.Id).ValueGeneratedNever();
@@ -649,6 +664,9 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             transaction.Property(t => t.Given).HasPrecision(9, 2);
             transaction.Property(t => t.Change).HasPrecision(9, 2);
             transaction.Property(t => t.TurnoverAfter).HasPrecision(11, 2);
+            transaction.Property(t => t.CustomerDiscountLevelName).HasMaxLength(DiscountLevel.NameMaxLength);
+            transaction.Property(t => t.CustomerDiscountPercent).HasPrecision(5, 2);
+            transaction.Property(t => t.CustomerDiscountAmount).HasPrecision(9, 2);
             transaction.HasIndex(t => new { t.RegisterId, t.Number }).IsUnique();
             transaction.HasIndex(t => new { t.DayId, t.Number }).IsDescending(false, true)
                 .IncludeProperties(t => new { t.Kind, t.Amount, t.RecordedAt });
@@ -656,17 +674,26 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             transaction.HasIndex(t => t.StockMovementId);
             transaction.HasIndex(t => t.CardPaymentId).IsUnique().HasFilter("[CardPaymentId] IS NOT NULL");
             transaction.HasIndex(t => t.CardRefundId).IsUnique().HasFilter("[CardRefundId] IS NOT NULL");
+            transaction.HasIndex(t => new { t.CustomerId, t.RecordedAt }).IsDescending(false, true);
             transaction.HasOne<Register>().WithMany().HasForeignKey(t => t.RegisterId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<RegisterDay>().WithMany().HasForeignKey(t => t.DayId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<RegisterTransaction>().WithMany().HasForeignKey(t => t.CancelsTransactionId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<StockMovement>().WithMany().HasForeignKey(t => t.StockMovementId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<CardPayment>().WithMany().HasForeignKey(t => t.CardPaymentId).OnDelete(DeleteBehavior.NoAction);
             transaction.HasOne<CardRefund>().WithMany().HasForeignKey(t => t.CardRefundId).OnDelete(DeleteBehavior.NoAction);
+            transaction.HasOne<Customer>().WithMany().HasForeignKey(t => t.CustomerId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<RegisterSaleLine>(line =>
         {
-            line.ToTable("RegisterSaleLines", table => table.HasCheckConstraint("CK_RegisterSaleLines_Count", "[Count] <> 0"));
+            line.ToTable("RegisterSaleLines", table =>
+            {
+                table.HasCheckConstraint("CK_RegisterSaleLines_Count", "[Count] <> 0");
+                // Feature 015. No "Source = 0 <=> LineDiscount = 0": a percentage that rounds to 0.00 and an explicit removal are Source 1 with 0.
+                table.HasCheckConstraint("CK_RegisterSaleLines_DiscountSource", "[LineDiscountSource] BETWEEN 0 AND 2");
+                table.HasCheckConstraint("CK_RegisterSaleLines_NoDiscount", "[LineDiscountSource] <> 0 OR ([LineDiscount] = 0 AND [LineDiscountPercent] IS NULL)");
+                table.HasCheckConstraint("CK_RegisterSaleLines_CustomerPercent", "[LineDiscountSource] <> 2 OR [LineDiscountPercent] IS NOT NULL");
+            });
             line.HasKey(l => new { l.TransactionId, l.Position });
             line.Property(l => l.ArticleName).HasMaxLength(200).IsRequired();
             line.Property(l => l.Ean).HasColumnType("char(13)");
@@ -676,6 +703,9 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             line.Property(l => l.DistributedDiscount).HasPrecision(9, 2);
             line.Property(l => l.LineTotal).HasPrecision(9, 2);
             line.Property(l => l.TaxRate).HasPrecision(5, 2);
+            line.Property(l => l.LineDiscountPercent).HasPrecision(5, 2);
+            line.Property(l => l.LineDiscountSource).HasConversion<byte>().HasDefaultValue(LineDiscountSource.None);
+            line.Property(l => l.CustomerDiscountEligible).HasDefaultValue(true);
             line.HasIndex(l => l.ArticleId);
             line.HasIndex(l => l.TaxRateId);
             line.HasIndex(l => l.AccountId);
@@ -696,6 +726,70 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
             total.HasIndex(t => t.TaxRateId);
             total.HasOne<RegisterTransaction>().WithMany().HasForeignKey(t => t.TransactionId).OnDelete(DeleteBehavior.NoAction);
             total.HasOne<TaxRate>().WithMany().HasForeignKey(t => t.TaxRateId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // Customer management (feature 015). The migration makes both sequences NO CACHE (EF has no API for it): a restart must not skip numbers.
+        modelBuilder.HasSequence<int>("CustomerCardCounter").StartsAt(0).IncrementsBy(1).HasMin(0).HasMax(CustomerCards.MaxCounter).IsCyclic(false);
+        modelBuilder.HasSequence<int>("CustomerNumbers").StartsAt(1).IncrementsBy(1).HasMin(1).IsCyclic(false);
+
+        modelBuilder.Entity<DiscountLevel>(level =>
+        {
+            level.ToTable("DiscountLevels", table => table.HasCheckConstraint("CK_DiscountLevels_Percent", "[Percent] BETWEEN 0 AND 100"));
+            level.HasKey(l => l.Id);
+            level.Property(l => l.Id).ValueGeneratedNever();
+            level.Property(l => l.Name).HasMaxLength(DiscountLevel.NameMaxLength).UseCollation(NameCollation).IsRequired();
+            level.Property(l => l.Percent).HasPrecision(5, 2);
+            level.Property(l => l.RowVersion).IsRowVersion();
+            level.HasIndex(l => l.Name).IsUnique();
+            level.HasIndex(l => l.IsDefault).IsUnique().HasFilter("[IsDefault] = 1").HasDatabaseName("UX_DiscountLevels_OneDefault");
+        });
+
+        modelBuilder.Entity<Customer>(customer =>
+        {
+            customer.ToTable("Customers", table =>
+            {
+                table.HasCheckConstraint("CK_Customers_Status", "[Status] BETWEEN 1 AND 3");
+                table.HasCheckConstraint(
+                    "CK_Customers_Anonymised",
+                    "([Status] = 3 AND [FirstName] IS NULL AND [LastName] IS NULL AND [CardEan] IS NULL) " +
+                    "OR ([Status] <> 3 AND [FirstName] IS NOT NULL AND [LastName] IS NOT NULL AND [CardEan] IS NOT NULL)");
+                table.HasCheckConstraint("CK_Customers_Plz", "[Plz] IS NULL OR [Plz] LIKE '[1-9][0-9][0-9][0-9]'");
+            });
+            customer.HasKey(c => c.Id);
+            customer.Property(c => c.Id).ValueGeneratedNever();
+            customer.Property(c => c.Number).ValueGeneratedNever();
+            customer.Property(c => c.Status).HasConversion<byte>();
+            customer.Property(c => c.FirstName).HasMaxLength(Customer.NameMaxLength).UseCollation(NameCollation);
+            customer.Property(c => c.LastName).HasMaxLength(Customer.NameMaxLength).UseCollation(NameCollation);
+            customer.Property(c => c.Street).HasMaxLength(Customer.StreetMaxLength).UseCollation(NameCollation);
+            customer.Property(c => c.HouseNumber).HasMaxLength(Customer.HouseNumberMaxLength).UseCollation(NameCollation);
+            customer.Property(c => c.Plz).HasColumnType("char(4)");
+            customer.Property(c => c.Place).HasMaxLength(Customer.PlaceMaxLength).UseCollation(NameCollation);
+            customer.Property(c => c.Email).HasMaxLength(Customer.EmailMaxLength).UseCollation(NameCollation);
+            customer.Property(c => c.Phone).HasMaxLength(Customer.PhoneMaxLength);
+            customer.Property(c => c.CardEan).HasColumnType("char(13)");
+            customer.Property(c => c.RowVersion).IsRowVersion();
+            customer.HasIndex(c => c.Number).IsUnique();
+            customer.HasIndex(c => new { c.Status, c.LastName, c.FirstName });
+            customer.HasIndex(c => new { c.Status, c.LastSaleAt });
+            customer.HasIndex(c => new { c.Status, c.CreatedAt });
+            customer.HasIndex(c => c.Plz);
+            customer.HasIndex(c => c.CardEan).IsUnique().HasFilter("[CardEan] IS NOT NULL").HasDatabaseName("UX_Customers_CardEan");
+            customer.HasOne<DiscountLevel>().WithMany().HasForeignKey(c => c.DiscountLevelId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // Every card number ever issued; deliberately no foreign key to Customers: the row outlives the customer and keeps the number blocked.
+        modelBuilder.Entity<CustomerCardNumber>(card =>
+        {
+            card.ToTable("CustomerCardNumbers", table =>
+            {
+                table.HasCheckConstraint("CK_CustomerCardNumbers_Ean", "[Ean] LIKE '2147391[0-9][0-9][0-9][0-9][0-9][0-9]'");
+                table.HasCheckConstraint("CK_CustomerCardNumbers_Origin", "[Origin] BETWEEN 1 AND 2");
+            });
+            card.HasKey(c => c.Ean);
+            card.Property(c => c.Ean).HasColumnType("char(13)").ValueGeneratedNever();
+            card.Property(c => c.Origin).HasConversion<byte>();
+            card.HasIndex(c => c.CustomerId);
         });
     }
 }

@@ -15,6 +15,8 @@ public enum HistoryEntityType : byte
     Register = 9,
     Printer = 10,
     CardTerminal = 11,
+    Customer = 12,
+    DiscountLevel = 13,
 }
 
 /// <summary>The <c>HistoryEvent</c> schema.</summary>
@@ -33,6 +35,8 @@ public enum HistoryEvent : byte
     MenuLockFailed = 10,
     PinViewed = 11,
     PinRenewed = 12,
+    Anonymised = 13,
+    CardReplaced = 14,
 }
 
 /// <summary>

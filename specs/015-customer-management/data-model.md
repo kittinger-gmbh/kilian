@@ -109,7 +109,9 @@ removed on anonymisation) and `discountLevel` (`{id, name, percent}` snapshot), 
 
 ### Sequences
 
-`CustomerCardNumbers` (`int`, 0–99 999, `NO CYCLE`, `NO CACHE`) — the counter of R4. `CustomerNumbers` (`int`, start 1, `NO CACHE`).
+`CustomerCardCounter` (`int`, 0–99 999, `NO CYCLE`, `NO CACHE`) — the counter of R4. `CustomerNumbers` (`int`, start 1, `NO CACHE`).
+
+The card counter is named `CustomerCardCounter`, not `CustomerCardNumbers`: SQL Server tables and sequences share one name space, and the table `CustomerCardNumbers` exists (research R4). The table name is unchanged.
 
 ## Validation codes (API)
 

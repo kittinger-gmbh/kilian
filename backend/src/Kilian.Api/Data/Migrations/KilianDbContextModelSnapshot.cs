@@ -17,7 +17,7 @@ namespace Kilian.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -28,6 +28,14 @@ namespace Kilian.Api.Data.Migrations
                 .StartsAt(0L)
                 .HasMin(0L)
                 .HasMax(99999L);
+
+            modelBuilder.HasSequence<int>("CustomerCardCounter")
+                .StartsAt(0L)
+                .HasMin(0L)
+                .HasMax(99999L);
+
+            modelBuilder.HasSequence<int>("CustomerNumbers")
+                .HasMin(1L);
 
             modelBuilder.Entity("Kilian.Api.Articles.Article", b =>
                 {
@@ -241,6 +249,11 @@ namespace Kilian.Api.Data.Migrations
                         .HasColumnType("nvarchar(100)")
                         .UseCollation("Latin1_General_100_CI_AS");
 
+                    b.Property<bool>("NoCustomerDiscount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -261,6 +274,168 @@ namespace Kilian.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Categories", (string)null);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Customers.Customer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CardEan")
+                        .HasColumnType("char(13)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DiscountLevelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("FirstName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("HouseNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("LastName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<DateTimeOffset?>("LastSaleAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Place")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<string>("Plz")
+                        .HasColumnType("char(4)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Street")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CardEan")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Customers_CardEan")
+                        .HasFilter("[CardEan] IS NOT NULL");
+
+                    b.HasIndex("DiscountLevelId");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("Plz");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("Status", "LastSaleAt");
+
+                    b.HasIndex("Status", "LastName", "FirstName");
+
+                    b.ToTable("Customers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Customers_Anonymised", "([Status] = 3 AND [FirstName] IS NULL AND [LastName] IS NULL AND [CardEan] IS NULL) OR ([Status] <> 3 AND [FirstName] IS NOT NULL AND [LastName] IS NOT NULL AND [CardEan] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Customers_Plz", "[Plz] IS NULL OR [Plz] LIKE '[1-9][0-9][0-9][0-9]'");
+
+                            t.HasCheckConstraint("CK_Customers_Status", "[Status] BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Customers.CustomerCardNumber", b =>
+                {
+                    b.Property<string>("Ean")
+                        .HasColumnType("char(13)");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte>("Origin")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Ean");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("CustomerCardNumbers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerCardNumbers_Ean", "[Ean] LIKE '2147391[0-9][0-9][0-9][0-9][0-9][0-9]'");
+
+                            t.HasCheckConstraint("CK_CustomerCardNumbers_Origin", "[Origin] BETWEEN 1 AND 2");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.DiscountLevels.DiscountLevel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_CI_AS");
+
+                    b.Property<decimal>("Percent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DiscountLevels_OneDefault")
+                        .HasFilter("[IsDefault] = 1");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("DiscountLevels", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DiscountLevels_Percent", "[Percent] BETWEEN 0 AND 100");
+                        });
                 });
 
             modelBuilder.Entity("Kilian.Api.History.HistoryEntry", b =>
@@ -989,6 +1164,11 @@ namespace Kilian.Api.Data.Migrations
                         .HasPrecision(5, 1)
                         .HasColumnType("decimal(5,1)");
 
+                    b.Property<bool>("CustomerDiscountEligible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<decimal>("DistributedDiscount")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
@@ -999,6 +1179,15 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<decimal>("LineDiscount")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal?>("LineDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<byte>("LineDiscountSource")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
 
                     b.Property<decimal>("LineTotal")
                         .HasPrecision(9, 2)
@@ -1026,6 +1215,12 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("RegisterSaleLines", null, t =>
                         {
                             t.HasCheckConstraint("CK_RegisterSaleLines_Count", "[Count] <> 0");
+
+                            t.HasCheckConstraint("CK_RegisterSaleLines_CustomerPercent", "[LineDiscountSource] <> 2 OR [LineDiscountPercent] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_RegisterSaleLines_DiscountSource", "[LineDiscountSource] BETWEEN 0 AND 2");
+
+                            t.HasCheckConstraint("CK_RegisterSaleLines_NoDiscount", "[LineDiscountSource] <> 0 OR ([LineDiscount] = 0 AND [LineDiscountPercent] IS NULL)");
                         });
                 });
 
@@ -1119,6 +1314,21 @@ namespace Kilian.Api.Data.Migrations
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
 
+                    b.Property<decimal?>("CustomerDiscountAmount")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<string>("CustomerDiscountLevelName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("CustomerDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("DayId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1195,6 +1405,9 @@ namespace Kilian.Api.Data.Migrations
 
                     b.HasIndex("StockMovementId");
 
+                    b.HasIndex("CustomerId", "RecordedAt")
+                        .IsDescending(false, true);
+
                     b.HasIndex("DayId", "Number")
                         .IsDescending(false, true);
 
@@ -1214,6 +1427,10 @@ namespace Kilian.Api.Data.Migrations
                             t.HasCheckConstraint("CK_RegisterTransactions_Cancels", "([Kind] = 2 AND [CancelsTransactionId] IS NOT NULL) OR ([Kind] <> 2 AND [CancelsTransactionId] IS NULL)");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_CardAmountKind", "[CardAmount] IS NULL OR [Kind] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_RegisterTransactions_CustomerKind", "[CustomerId] IS NULL OR [Kind] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_RegisterTransactions_CustomerSnapshot", "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) OR ([CustomerId] IS NOT NULL AND [CustomerDiscountLevelName] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 4");
 
@@ -1854,6 +2071,14 @@ namespace Kilian.Api.Data.Migrations
                     b.Navigation("ProceedsAccount");
                 });
 
+            modelBuilder.Entity("Kilian.Api.Customers.Customer", b =>
+                {
+                    b.HasOne("Kilian.Api.DiscountLevels.DiscountLevel", null)
+                        .WithMany()
+                        .HasForeignKey("DiscountLevelId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
             modelBuilder.Entity("Kilian.Api.Inventory.InventoryBookingLine", b =>
                 {
                     b.HasOne("Kilian.Api.Inventory.InventoryRun", null)
@@ -2030,6 +2255,11 @@ namespace Kilian.Api.Data.Migrations
                     b.HasOne("Kilian.Api.Pos.CardRefund", null)
                         .WithMany()
                         .HasForeignKey("CardRefundId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Kilian.Api.Pos.RegisterDay", null)
