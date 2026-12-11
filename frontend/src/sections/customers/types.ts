@@ -6,6 +6,10 @@ export type CustomerSummary = components["schemas"]["CustomerSummary"];
 export type CustomerDetails = components["schemas"]["CustomerDetails"];
 /** One page of the list (`CustomerPage`). */
 export type CustomerPage = components["schemas"]["CustomerPage"];
+/** One page of a customer's sales and cancellations (`CustomerSalesPage`, newest first, 50 per page). */
+export type CustomerSalesPage = components["schemas"]["CustomerSalesPage"];
+/** A sale or cancellation of the customer (`CustomerSale`). */
+export type CustomerSale = components["schemas"]["CustomerSale"];
 /** A discount level as the level endpoint returns it. */
 export type DiscountLevelResponse = components["schemas"]["DiscountLevelResponse"];
 export type DuplicateMatch = components["schemas"]["DuplicateMatch"];

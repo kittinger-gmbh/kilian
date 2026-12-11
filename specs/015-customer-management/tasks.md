@@ -214,14 +214,14 @@ description: "Task list for customer management (Kunden)"
 
 ### Tests first
 
-- [ ] T085 [P] [US4] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Customers/CustomerSalesTests.cs`: `GET /api/customers/{id}/sales` newest first, 50 per page with `total`, rows with `kind`, `recordedAt`, register, number, `total`, `customerDiscount`, `cancelled`; `getCustomer` returns `revenue` = Σ sale totals − Σ cancellation totals (gross), `salesCount` = sales not cancelled, `hasSales`, `lastSaleAt` (FR-034, FR-035, US4-1–3); a customer without sales: revenue 0.00, `hasSales = false`; `retentionDueOn` only for `customers.manage`; 404 unknown id; the aggregate uses the `(CustomerId, RecordedAt DESC)` index. — Model: Haiku
-- [ ] T086 [P] [US4] Write failing component tests `frontend/tests/unit/customers/CustomerSales.test.tsx` (collapsible "Verkäufe" with the count, table Datum/Uhrzeit, Kassa, Nr., Art, Summe, Kundenrabatt, "Storniert" tag, 50 per page, rows open the receipt details, empty text "no sales linked", "Gesamtumsatz {€}" and "{n} Verkäufe", `retentionDueOn` line only for Admins, `vitest-axe`). — Model: Haiku
+- [x] T085 [P] [US4] Write failing integration tests `backend/tests/Kilian.Api.IntegrationTests/Customers/CustomerSalesTests.cs`: `GET /api/customers/{id}/sales` newest first, 50 per page with `total`, rows with `kind`, `recordedAt`, register, number, `total`, `customerDiscount`, `cancelled`; `getCustomer` returns `revenue` = Σ sale totals − Σ cancellation totals (gross), `salesCount` = sales not cancelled, `hasSales`, `lastSaleAt` (FR-034, FR-035, US4-1–3); a customer without sales: revenue 0.00, `hasSales = false`; `retentionDueOn` only for `customers.manage`; 404 unknown id; the aggregate uses the `(CustomerId, RecordedAt DESC)` index. — Model: Haiku
+- [x] T086 [P] [US4] Write failing component tests `frontend/tests/unit/customers/CustomerSales.test.tsx` (collapsible "Verkäufe" with the count, table Datum/Uhrzeit, Kassa, Nr., Art, Summe, Kundenrabatt, "Storniert" tag, 50 per page, rows open the receipt details, empty text "no sales linked", "Gesamtumsatz {€}" and "{n} Verkäufe", `retentionDueOn` line only for Admins, `vitest-axe`). — Model: Haiku
 
 ### Implementation
 
-- [ ] T087 [US4] Add the sales list and the revenue/`salesCount`/`hasSales`/`lastSaleAt`/`retentionDueOn` fields to `backend/src/Kilian.Api/Customers/CustomerEndpoints.cs` and `CustomerResponse.cs` (one indexed aggregate per details read). — Model: Haiku
-- [ ] T088 [US4] Regenerate API types; build `frontend/src/sections/customers/CustomerSales.tsx` (+ CSS) and add the **Umsatz** group and the **Verkäufe** section to `CustomerDetailsPage.tsx`; texts in `de.ts`. — Model: Haiku
-- [ ] T089 [US4] Write the Playwright journey `frontend/tests/e2e/customers-us4-sales.spec.ts` at 1280, 1024 and 360 px (quickstart journey 4): Anna's details list both transactions, "Gesamtumsatz" = sale − cancellation, a customer without sales shows € 0,00, rows link to the receipt details; axe. Run the US4 suites. — Model: Haiku
+- [x] T087 [US4] Add the sales list and the revenue/`salesCount`/`hasSales`/`lastSaleAt`/`retentionDueOn` fields to `backend/src/Kilian.Api/Customers/CustomerEndpoints.cs` and `CustomerResponse.cs` (one indexed aggregate per details read). — Model: Haiku
+- [x] T088 [US4] Regenerate API types; build `frontend/src/sections/customers/CustomerSales.tsx` (+ CSS) and add the **Umsatz** group and the **Verkäufe** section to `CustomerDetailsPage.tsx`; texts in `de.ts`. — Model: Haiku
+- [x] T089 [US4] Write the Playwright journey `frontend/tests/e2e/customers-us4-sales.spec.ts` at 1280, 1024 and 360 px (quickstart journey 4): Anna's details list both transactions, "Gesamtumsatz" = sale − cancellation, a customer without sales shows € 0,00, rows link to the receipt details; axe. Run the US4 suites. — Model: Haiku
 
 **Checkpoint**: sales and revenue are visible.
 

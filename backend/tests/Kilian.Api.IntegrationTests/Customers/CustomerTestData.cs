@@ -124,4 +124,18 @@ public static class CustomerTestData
             ("@c", customerId), ("@at", at));
         return transactionId;
     }
+
+    /// <summary>
+    /// The cancellation of a linked sale (feature 015, US4): same register, day and customer snapshot as the sale, negated amounts, the
+    /// next number of the register. Returns the cancellation's id.
+    /// </summary>
+    public static Task<Guid> SeedCancellationForCustomerAsync(KilianFactory factory, Guid saleId, DateTimeOffset? recordedAt = null) =>
+        PosTestData.ExecuteInsertAsync(
+            factory,
+            "INSERT INTO RegisterTransactions (Id, RegisterId, Number, Kind, DayId, RecordedAt, RecordedById, RecordedByName, Amount, BalanceAfter, " +
+            "Subtotal, Total, TurnoverAfter, CancelsTransactionId, CustomerId, CustomerDiscountLevelName, CustomerDiscountPercent, CustomerDiscountAmount) " +
+            "SELECT @id, s.RegisterId, (SELECT ISNULL(MAX(n.Number), 0) + 1 FROM RegisterTransactions n WHERE n.RegisterId = s.RegisterId), 2, " +
+            "s.DayId, @at, @by, 'Test', -s.Amount, 0, -s.Subtotal, -s.Total, 0, s.Id, s.CustomerId, s.CustomerDiscountLevelName, " +
+            "s.CustomerDiscountPercent, s.CustomerDiscountAmount FROM RegisterTransactions s WHERE s.Id = @sale",
+            ("@id", Guid.NewGuid()), ("@sale", saleId), ("@at", recordedAt ?? factory.Time.GetUtcNow()), ("@by", Guid.NewGuid()));
 }

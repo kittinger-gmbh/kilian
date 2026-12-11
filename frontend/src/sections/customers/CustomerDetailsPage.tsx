@@ -15,6 +15,7 @@ import { handedOver } from "../articles/handedOver";
 import articleStyles from "../articles/ArticleDetailsPage.module.css";
 import { CardBarcode } from "./cardBarcode";
 import { groupCardNumber } from "./cardNumber";
+import { CustomerSales } from "./CustomerSales";
 import { useCustomerApi } from "./useCustomers";
 import type { CustomerDetails } from "./types";
 import styles from "./CustomerDetailsPage.module.css";
@@ -80,6 +81,12 @@ function Terms({ items }: { items: readonly (readonly [string, ReactNode])[] }) 
   );
 }
 
+/** A calendar date from the API ("2029-03-05") as the German form "05.03.2029". */
+function germanDate(iso: string): string {
+  const [year, month, day] = iso.split("-");
+  return `${day}.${month}.${year}`;
+}
+
 /** The customer's level as text, or "Keine Rabattstufe". */
 function levelText(customer: CustomerDetails): string {
   const level = customer.discountLevel;
@@ -135,6 +142,8 @@ export function CustomerDetailsPage() {
 
   const active = customer.status === "active";
   const canEdit = hasPermission("customers.edit");
+  // The retention date is for the holders of customers.manage only (the API sends null to the others).
+  const canManage = hasPermission("customers.manage");
   const title = anonymised
     ? t("customers.details.anonymisedTitle", { number: String(customer.number) })
     : customer.displayName;
@@ -217,8 +226,16 @@ export function CustomerDetailsPage() {
               ? t("customers.details.salesCount.one")
               : t("customers.details.salesCount", { count: salesCount })}
           </p>
+          {canManage && customer.retentionDueOn && (
+            <p>
+              {t("customers.details.retentionDue", {
+                date: germanDate(customer.retentionDueOn),
+              })}
+            </p>
+          )}
         </Group>
       </div>
+      <CustomerSales customerId={id} refreshKey={`${id}:${version}`} />
       <div className={detailsStyles.stamps} role="group" aria-label={t("common.details.stamps")}>
         <Fields
           items={[

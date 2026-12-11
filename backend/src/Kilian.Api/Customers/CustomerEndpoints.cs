@@ -27,6 +27,7 @@ public static class CustomerEndpoints
     private const string ProblemJson = "application/problem+json";
     private const string LogCategory = "Kilian.Api.Customers";
     private const int MaxCardAttempts = 5;
+    private const int CustomerSalesPageSize = 50;
 
     public static IEndpointRouteBuilder MapCustomers(this IEndpointRouteBuilder endpoints)
     {
@@ -80,6 +81,16 @@ public static class CustomerEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(Permissions.CustomersView);
+
+        group.MapGet("/{id:guid}/sales", GetCustomerSales)
+            .WithName("listCustomerSales")
+            .WithSummary("Sales and cancellations linked to the customer, newest first, 50 per page (FR-034)")
+            .Produces<CustomerSalesPage>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization(Permissions.CustomersView)
+            .RequireAuthorization(Permissions.RegistersView);
 
         group.MapPost("/query", QueryCustomers)
             .WithName("queryCustomers")
@@ -627,6 +638,11 @@ public static class CustomerEndpoints
             .ToListAsync(cancellationToken);
         var sales = totals.FirstOrDefault(t => t.Kind == TransactionKind.Sale);
         var cancellations = totals.FirstOrDefault(t => t.Kind == TransactionKind.Cancellation);
+        // The retention date (FR-046a) is for the holders of customers.manage only, the same check that shows the actor. An anonymised
+        // customer has no retention left to show.
+        var retentionDueOn = showActor && customer.Status != CustomerStatus.Anonymised
+            ? CustomerRetention.DueOn(customer.LastSaleAt, customer.CreatedAt)
+            : (DateOnly?)null;
         var (created, changed) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.Customer, customer.Id, showActor, cancellationToken);
         return CustomerDetails.From(
             customer,
@@ -634,8 +650,56 @@ public static class CustomerEndpoints
             totals.Sum(t => t.Total),
             (sales?.Count ?? 0) - (cancellations?.Count ?? 0),
             totals.Count > 0,
+            retentionDueOn,
             created,
             changed);
+    }
+
+    /// <summary>
+    /// The sales and cancellations linked to the customer, newest first, 50 per page (FR-034). A sale is flagged <c>cancelled</c> when a
+    /// cancellation reverses it (the unique <c>CancelsTransactionId</c>).
+    /// </summary>
+    private static async Task<IResult> GetCustomerSales(Guid id, int? page, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        if (!await db.Customers.AsNoTracking().AnyAsync(c => c.Id == id, cancellationToken))
+        {
+            return Preconditions.NotFound();
+        }
+
+        var current = Math.Max(1, page ?? 1);
+        var rows = db.RegisterTransactions.AsNoTracking()
+            .Where(t => t.CustomerId == id && (t.Kind == TransactionKind.Sale || t.Kind == TransactionKind.Cancellation));
+        var total = await rows.CountAsync(cancellationToken);
+        var pageRows = await rows
+            .OrderByDescending(t => t.RecordedAt)
+            .ThenByDescending(t => t.Number)
+            .Skip((current - 1) * CustomerSalesPageSize)
+            .Take(CustomerSalesPageSize)
+            .Select(t => new
+            {
+                t.Id,
+                t.Kind,
+                t.RecordedAt,
+                t.RegisterId,
+                RegisterName = db.Registers.Where(r => r.Id == t.RegisterId).Select(r => r.Name).FirstOrDefault() ?? "",
+                t.Number,
+                Total = t.Total ?? 0m,
+                CustomerDiscount = t.CustomerDiscountAmount ?? 0m,
+                Cancelled = db.RegisterTransactions.Any(c => c.CancelsTransactionId == t.Id),
+            })
+            .ToListAsync(cancellationToken);
+        var items = pageRows
+            .Select(r => new CustomerSale(
+                r.Id,
+                r.Kind == TransactionKind.Sale ? "sale" : "cancellation",
+                r.RecordedAt,
+                new CustomerSaleRegister(r.RegisterId, r.RegisterName),
+                r.Number,
+                r.Total,
+                r.CustomerDiscount,
+                r.Cancelled))
+            .ToList();
+        return Results.Ok(new CustomerSalesPage(items, current, CustomerSalesPageSize, total));
     }
 
     private static HistoryEntry NewEntry(TimeProvider time, Guid id, HistoryEvent historyEvent, CurrentUser actor, IReadOnlyList<HistoryChange> changes) =>
