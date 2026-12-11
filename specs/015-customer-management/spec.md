@@ -40,6 +40,7 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 
 - Q: Which address data source is used? → A: Only the RTR postcode table for PLZ and Ort dropdowns; street and house number free text; BEV address register dropped (unavailable), full validation may follow later.
 - Q: Should addresses be checked against any directory for now? → A: No; address validation is dropped entirely; all address fields are plain text with format checks only.
+- Q: How are free-text addresses compared for the duplicate warning? → A: Ignoring case and spaces, with ß read as ss and "str."/"strasse" read as "straße"; house numbers compared as typed (case and spaces ignored).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -186,7 +187,7 @@ From a customer's detail page, the User prints the card number as a label on the
 - **FR-005**: A customer MUST have first name, last name, street, house number, PLZ, Ort, email, phone, discount level (optional), card number and status (active, deactivated, anonymised).
 - **FR-006**: First name and last name MUST be required; all other personal fields MUST be optional. Text fields MUST be trimmed and limited to reasonable lengths (names 100, street 150, house number 30, Ort 100, email 254, phone 40 characters).
 - **FR-007**: Email MUST be validated for format; phone MUST contain only digits, spaces and "+ / - ( )"; PLZ MUST be four digits (Austrian addresses).
-- **FR-008**: On saving, the system MUST warn about possible duplicates when another customer has the same first name, last name, PLZ and Ort, or the same street, house number, PLZ and Ort (case-insensitive, ignoring spaces), and MUST let the User open them or save anyway.
+- **FR-008**: On saving, the system MUST warn about possible duplicates when another customer has the same first name, last name, PLZ and Ort, or the same street, house number, PLZ and Ort (case-insensitive, ignoring spaces; in names and streets ß counts as ss, and in streets "str." and "strasse" count as "straße"), and MUST let the User open them or save anyway.
 - **FR-009**: Every change to a customer MUST be recorded in a history with time, person and changed fields, viewable on the detail page.
 - **FR-010**: Changes MUST be protected against concurrent edits as in the rest of the application: a stale edit is refused, and the User is told in German and shown the current state.
 
