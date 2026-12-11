@@ -264,6 +264,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/{id}/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sales and cancellations linked to the customer, newest first, 50 per page (FR-034) */
+        get: operations["listCustomerSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{id}/card-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Print the card number as a price-free label on a label printer (FR-047, FR-048) */
+        post: operations["printCustomerCardLabels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/query": {
         parameters: {
             query?: never;
@@ -2103,6 +2137,14 @@ export interface components {
             role: components["schemas"]["Role"] | null;
             permissions: components["schemas"]["Permission"][];
         };
+        CustomerCardLabelRequest: {
+            /** Format: uuid */
+            jobId: string;
+            /** Format: uuid */
+            printerId: string;
+            /** Format: int32 */
+            count: number | string;
+        };
         CustomerDetails: {
             /** Format: uuid */
             id: string;
@@ -2127,6 +2169,8 @@ export interface components {
             hasSales: boolean;
             /** Format: date-time */
             lastSaleAt: null | string;
+            /** Format: date */
+            retentionDueOn: null | string;
             created: components["schemas"]["ChangeStamp"];
             changed: components["schemas"]["ChangeStamp"];
         };
@@ -2181,6 +2225,35 @@ export interface components {
              * @default 1
              */
             page: number | string;
+        };
+        CustomerSale: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            recordedAt: string;
+            register: components["schemas"]["CustomerSaleRegister"];
+            /** Format: int32 */
+            number: number | string;
+            /** Format: double */
+            total: number | string;
+            /** Format: double */
+            customerDiscount: number | string;
+            cancelled: boolean;
+        };
+        CustomerSaleRegister: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CustomerSalesPage: {
+            items: components["schemas"]["CustomerSale"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            total: number | string;
         };
         CustomerSearchInput: {
             term: string;
@@ -4832,6 +4905,142 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
+            };
+        };
+    };
+    listCustomerSales: {
+        parameters: {
+            query?: {
+                page?: number | string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerSalesPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    printCustomerCardLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCardLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelPrintResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
