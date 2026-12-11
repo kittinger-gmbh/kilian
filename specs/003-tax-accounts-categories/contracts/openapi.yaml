@@ -11,6 +11,12 @@ info:
     earlier features: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`,
     `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`.
 
+    Amended by feature 015 (shapes as in 015, written in this file): `CategoryInput`, `CategoryUpdateInput`, `Category` and
+    `CategoryDetails` + `noCustomerDiscount` (boolean, default `false`, FR-027a; Admin only, inherited by subcategories);
+    `HistoryChange.field` + `noCustomerDiscount`; `HistoryEntityType` (backend enum, no contract enum) + `customer`, `discountLevel`;
+    `HistoryEvent` + `Anonymised`, `CardReplaced`. `Category` and `CategoryDetails` are redefined by 004 (which wins in the merge),
+    `HistoryChange` by 007 and `HistoryEvent` by 013: they carry the same additions.
+
     Permissions (FR-002): list and single read require `taxRates.view` / `proceedsAccounts.view` /
     `categories.view` (User and Admin); every change and the history require the matching `*.manage`
     (Admin). No token → 401, missing permission → 403.
@@ -613,6 +619,7 @@ components:
           type: [string, "null"]
           format: uuid
           description: An existing, active top-level category; absent or null for a top-level category. Fixed afterwards.
+        noCustomerDiscount: { type: boolean, default: false, description: "Feature 015 (FR-027a): Admin only; articles of this category and its subcategories get no customer default" }
     CategoryUpdateInput:
       type: object
       required: [name, proceedsAccountId]
@@ -620,6 +627,7 @@ components:
       properties:
         name: { type: string, maxLength: 100 }
         proceedsAccountId: { type: string, format: uuid }
+        noCustomerDiscount: { type: boolean, default: false, description: "Feature 015 (FR-027a): Admin only" }
     CategoryRef:
       type: object
       required: [id, displayName, isActive]
@@ -629,7 +637,7 @@ components:
         isActive: { type: boolean }
     Category:
       type: object
-      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, etag]
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, noCustomerDiscount, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Kerzen }
@@ -642,6 +650,7 @@ components:
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
         subcategoryCount: { type: integer }
+        noCustomerDiscount: { type: boolean, description: "Feature 015: set on this category (not inherited); subcategories show it as inherited in the details" }
         etag: { type: string, description: Changes whenever any category of the family changes }
     CategoryDetails:
       allOf:
@@ -691,7 +700,7 @@ components:
                 name: { type: string }
     HistoryEvent:
       type: string
-      enum: [Created, Changed, Deactivated, Reactivated, Deleted]
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Anonymised, CardReplaced]
     HistoryEntry:
       type: object
       required: [id, event, occurredAt, by, changes]
@@ -716,7 +725,7 @@ components:
       properties:
         field:
           type: string
-          enum: [name, calculationFactor, isActive, percentage, accountNumber, taxRate, parent, proceedsAccount]
+          enum: [name, calculationFactor, isActive, percentage, accountNumber, taxRate, parent, proceedsAccount, noCustomerDiscount]
         old:
           description: "Value before; `null` for `Created`. References are snapshots (`{id, percentage}`, `{id, accountNumber, name}`, `{id, name}`)."
           type: [string, number, boolean, object, "null"]

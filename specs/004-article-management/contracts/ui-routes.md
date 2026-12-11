@@ -122,7 +122,8 @@ Shown as `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`: "
     "Die Prüfziffer stimmt nicht. Bitte die EAN prüfen." · duplicate in list "Diese EAN ist bereits
     eingetragen." · custom limit "Ein Artikel kann nur eine eigene EAN haben." · too many "Höchstens 20 EANs
     pro Artikel." · assigned (server) "Die EAN {ean} gehört bereits zum Artikel „{name}“."
-    with the name as link · exhausted "Es sind keine eigenen EANs mehr frei."
+    with the name as link · exhausted "Es sind keine eigenen EANs mehr frei." · customer range (feature 015,
+    `customerRange`, prefix `2147391`) "Die Nummer liegt nicht im Kundenkartenbereich (2147391…)."
 
 Other messages: name required "Bitte geben Sie einen Namen ein."; too long "Der Name darf höchstens 200
 Zeichen lang sein."; vendor/category required "Bitte wählen Sie einen Lieferanten." / "Bitte wählen Sie

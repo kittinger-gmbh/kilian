@@ -13,6 +13,9 @@ info:
     `ChangeStamp`, `IfMatch`, `ETag`, `Location`, `PreconditionRequired`, `ActiveInput`, `History`,
     `MasterDataNotFound`, `MasterDataPreconditionFailed`, `VendorRef`, `CategoryRef`, `ArticleEan`, `HistoryEntry`.
 
+    Amended by feature 015 (R11): `LookupArticle` (and so the till's article search rows) + `customerDiscountEligible`
+    (boolean; false when the article's category or its parent is marked "kein Kundenrabatt").
+
     Amended 2026-11-01 (change plan C2–C5, C10): articles have no number (the database column stays, unused) and an
     optional manufacturer number; movements have no number and are named by `type` and `createdAt`
     (`MovementRef`); the lookup has `mode`; `GET /api/articles/{id}/stock-movements`; deactivating an article with
@@ -882,7 +885,7 @@ components:
 
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal]
+      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal, customerDiscountEligible]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -894,6 +897,7 @@ components:
         sellingPrice: { type: [number, "null"], description: "Feature 010 (research R9): VK brutto in euros, the price a register adds to a basket; `null` without one" }
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
+        customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
     ArticleLookupResult:
       type: object
       required: [kind]

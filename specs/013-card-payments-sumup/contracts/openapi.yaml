@@ -12,6 +12,12 @@ info:
     (+ `cardTerminalId`), `RegisterTransaction` (+ `paymentMethod`), `RegisterTransactionDetails` (+ `cardAmount`, `card`,
     `paymentMethod` enum from `PaymentMethod`), `DayFigures` (+ `cashTurnover`, `cardTurnover`, `cardCount`, `paymentMethods`,
     `cardPayments`; `grossTurnover` = Σ totals), `HistoryEntityType` (+ `cardTerminal`).
+    Feature 015 amendments (in this file, shapes as in 015): the card payment `sale` (a `SaleInput`) carries the same additions
+    as 010 (`customer`, the line fields `lineDiscountPercent`, `lineDiscountSource`, `customerDiscountEligible`) and the same
+    validation codes (`lineDiscount.ambiguous`, `lineDiscountPercent.outOfRange`, `lineDiscountPercent.tooManyDecimals`,
+    `lineDiscount.noCustomer`). Refusals `customerNotFound` and `customerInactive` are checked at start and at finalize. Card
+    payments stored before the deploy read as `entered` and eligible. `HistoryEvent` (redefined here) + `Anonymised`, `CardReplaced`.
+
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `IfMatch`, `ETag`, `Location`,
     `PreconditionRequired`, `MasterDataNotFound`, `MasterDataPreconditionFailed`, `ItemId`, `Money`, `SaleInput`,
     `RegisterTransactionDetails`, `TransactionRef`, `ChangeStamp`, `PosValidationProblem`, `PosConflict`.
@@ -414,7 +420,7 @@ components:
     HistoryEvent:
       type: string
       description: Redefined here (feature 013 adds the card terminal events; the values of 007 come first, append only).
-      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized, Closed, Reopened, Booked, MenuLockActivated, MenuLockFailed, PinViewed, PinRenewed]
+      enum: [Created, Changed, Deactivated, Reactivated, Deleted, Finalized, Closed, Reopened, Booked, MenuLockActivated, MenuLockFailed, PinViewed, PinRenewed, Anonymised, CardReplaced]
     CardTerminalStatus:
       type: string
       description: Effective status (research R8); the UI shows it in text. `lockInactive` only when a lock request once proved support and the lock is not active (R17).
@@ -572,6 +578,8 @@ components:
             - lastNumberChanged
             - notReopenable
             - idConflict
+            - customerNotFound
+            - customerInactive
             - noCardTerminal
             - terminalInactive
             - menuLockInactive
