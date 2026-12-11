@@ -140,9 +140,8 @@ test.describe.serial("US3 discount levels and category flag", () => {
         }
       });
 
-      // The refusal of a used level needs a customer that uses it. Customers are created through POST /api/customers, which
-      // US1 (T045) adds; until then this journey cannot be seeded. Remove the `fixme` once that endpoint is mapped.
-      test.fixme("journey 3: deleting a used level is refused with the number of customers", async ({
+      // The refusal of a used level needs a customer that uses it, seeded through POST /api/customers (US1, T045).
+      test("journey 3: deleting a used level is refused with the number of customers", async ({
         page,
         request,
       }) => {

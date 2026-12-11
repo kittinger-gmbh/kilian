@@ -67,10 +67,13 @@ public static class CustomerCards
         }
 
         var ean = normalised.Ean!;
-        return ean.Length == 13 && ean.StartsWith(Prefix, StringComparison.Ordinal)
+        return IsCustomerNumber(ean)
             ? new CustomerCardResult(ean, null)
             : new CustomerCardResult(null, "outsideCustomerRange");
     }
+
+    /// <summary>True for a normalised 13-digit EAN in the customer range (prefix <see cref="Prefix"/>). Article EANs must never be in it (FR-016).</summary>
+    public static bool IsCustomerNumber(string ean) => ean.Length == 13 && ean.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>
     /// The next free generated card number, or <c>null</c> when the sequence is exhausted. A number already in

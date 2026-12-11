@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kilian.Api.Customers;
 using Kilian.Api.Hosting;
 
 namespace Kilian.Api.Articles;
@@ -113,6 +114,10 @@ public sealed record ArticleInput(
             {
                 errors[$"eans[{i}]"] = [error];
             }
+            else if (CustomerCards.IsCustomerNumber(result.Ean!))
+            {
+                errors[$"eans[{i}]"] = ["customerRange"];
+            }
             else if (!seen.Add(result.Ean!))
             {
                 errors[$"eans[{i}]"] = ["duplicateInList"];
@@ -144,6 +149,10 @@ public sealed record ArticleInput(
         if (result.Error is { } error)
         {
             errors["mainEan"] = [error];
+        }
+        else if (CustomerCards.IsCustomerNumber(result.Ean!))
+        {
+            errors["mainEan"] = ["customerRange"];
         }
         else if (!NormalisedEans().Contains(result.Ean!, StringComparer.Ordinal))
         {

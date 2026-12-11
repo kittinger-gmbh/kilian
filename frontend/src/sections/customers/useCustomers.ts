@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ConflictError,
+  NotFoundError,
+  PreconditionFailedError,
+  SessionExpiredError,
+  ValidationError,
+  createApiClient,
+} from "../../api/client";
+import { useAuth } from "../../auth/authContext";
+import type { HistoryEntry } from "../../components/HistoryList";
+import type {
+  CustomerDetails,
+  CustomerFilters,
+  CustomerPage,
+  CustomerSummary,
+  CustomerSortKey,
+  CustomerWrite,
+  DiscountLevelResponse,
+  DuplicateQuery,
+  DuplicateResult,
+} from "./types";
+
+/** The list criteria as the query body takes them: empty filters are left out. */
+export interface QueryCriteria {
+  filters: CustomerFilters;
+  includeInactive: boolean;
+  sort: CustomerSortKey | null;
+  direction: "asc" | "desc";
+}
+
+/** The body of `POST /api/customers/query`. */
+export function queryBody(criteria: QueryCriteria, page: number): Record<string, unknown> {
+  const body: Record<string, unknown> = { includeInactive: criteria.includeInactive, page };
+  for (const [key, value] of Object.entries(criteria.filters)) {
+    if (value !== "") body[key] = value;
+  }
+  if (criteria.sort !== null) {
+    body.sort = criteria.sort;
+    body.direction = criteria.direction;
+  }
+  return body;
+}
+
+/** One page of the list with its counts as numbers (the schema types them as number or string). */
+export interface CustomerListPageData {
+  items: CustomerSummary[];
+  page: number;
+  pageSize: number;
+  /** Matching the criteria. */
+  total: number;
+  /** In the shown status set, whatever the criteria. */
+  totalAll: number;
+}
+
+/** A customer with the ETag that the next write sends as `If-Match`. */
+export interface CustomerRead {
+  customer: CustomerDetails;
+  etag: string;
+}
+
+/** The outcome of a save: `invalid` carries the field errors, `conflict` is 412, `inactive` a 409 `customerInactive`. */
+export type CustomerSaveResult =
+  | { kind: "saved"; customer: CustomerDetails }
+  | { kind: "invalid"; errors: Record<string, string[]> }
+  | { kind: "cardNumberTaken" }
+  | { kind: "conflict" }
+  | { kind: "inactive" }
+  | { kind: "gone" }
+  | { kind: "failed" };
+
+/** The customer API of the customer pages; each call maps the refusals the pages show. */
+export function useCustomerApi() {
+  const { client, account, scopes, onSessionExpired } = useAuth();
+  const api = useMemo(
+    () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
+    [client, account, scopes, onSessionExpired],
+  );
+
+  const query = useCallback(
+    async (
+      criteria: QueryCriteria,
+      page: number,
+      signal?: AbortSignal,
+    ): Promise<CustomerListPageData> => {
+      const { data } = await api.send<CustomerPage>("POST", "/api/customers/query", {
+        body: queryBody(criteria, page),
+        signal,
+      });
+      const result = data as CustomerPage;
+      return {
+        items: result.items,
+        page: Number(result.page),
+        pageSize: Number(result.pageSize),
+        total: Number(result.total),
+        totalAll: Number(result.totalAll),
+      } satisfies CustomerListPageData;
+    },
+    [api],
+  );
+
+  const read = useCallback(
+    async (id: string): Promise<CustomerRead> => {
+      const { data, etag } = await api.send<CustomerDetails>(
+        "GET",
+        `/api/customers/${encodeURIComponent(id)}`,
+      );
+      const customer = data as CustomerDetails;
+      return { customer, etag: etag ?? "" };
+    },
+    [api],
+  );
+
+  const create = useCallback(
+    (input: CustomerWrite) =>
+      save(() => api.send<CustomerDetails>("POST", "/api/customers", { body: input })),
+    [api],
+  );
+
+  const update = useCallback(
+    (id: string, input: CustomerWrite, etag: string) =>
+      save(() =>
+        api.send<CustomerDetails>("PUT", `/api/customers/${encodeURIComponent(id)}`, {
+          body: input,
+          etag,
+        }),
+      ),
+    [api],
+  );
+
+  const duplicates = useCallback(
+    (body: DuplicateQuery) =>
+      api
+        .send<DuplicateResult>("POST", "/api/customers/duplicates", { body })
+        .then((response) => response.data as DuplicateResult),
+    [api],
+  );
+
+  const history = useCallback(
+    (id: string) => api.getJson<HistoryEntry[]>(`/api/customers/${encodeURIComponent(id)}/history`),
+    [api],
+  );
+
+  return { api, query, read, create, update, duplicates, history };
+}
+
+/** Runs a write and maps its refusals; a 409 `cardNumberTaken` and a 400 field error stay with their field. */
+async function save(request: () => Promise<{ data?: unknown }>): Promise<CustomerSaveResult> {
+  try {
+    const { data } = await request();
+    return { kind: "saved", customer: data as CustomerDetails };
+  } catch (error) {
+    if (error instanceof ValidationError) return { kind: "invalid", errors: error.errors };
+    if (error instanceof PreconditionFailedError) return { kind: "conflict" };
+    if (error instanceof NotFoundError) return { kind: "gone" };
+    if (error instanceof ConflictError && error.code === "cardNumberTaken") {
+      return { kind: "cardNumberTaken" };
+    }
+    if (error instanceof ConflictError && error.code === "customerInactive") {
+      return { kind: "inactive" };
+    }
+    return { kind: "failed" };
+  }
+}
+
+/** The discount levels for the pickers: all of them, the default one first on the form. */
+export type LevelsState =
+  | { status: "loading" }
+  | { status: "ready"; levels: DiscountLevelResponse[] }
+  | { status: "error" };
+
+export function useDiscountLevelOptions(): LevelsState {
+  const { api } = useCustomerApi();
+  const [state, setState] = useState<LevelsState>({ status: "loading" });
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getJson<DiscountLevelResponse[]>("/api/discount-levels").then(
+      (levels) => {
+        if (!cancelled) setState({ status: "ready", levels });
+      },
+      (error: unknown) => {
+        if (!cancelled && !(error instanceof SessionExpiredError)) setState({ status: "error" });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  return state;
+}

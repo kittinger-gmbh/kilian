@@ -24,6 +24,9 @@ import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
 import { ArticleListPage } from "./sections/articles/ArticleListPage";
 import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
 import { CustomerPlaceholderPage } from "./sections/customers/CustomerPlaceholderPage";
+import { CustomerDetailsPage } from "./sections/customers/CustomerDetailsPage";
+import { CustomerFormPage } from "./sections/customers/CustomerFormPage";
+import { CustomerListPage } from "./sections/customers/CustomerListPage";
 import { InventoryCapturePage } from "./sections/inventory/InventoryCapturePage";
 import { InventoryEvaluationPage } from "./sections/inventory/InventoryEvaluationPage";
 import { InventoryRunListPage } from "./sections/inventory/InventoryRunListPage";
@@ -181,7 +184,7 @@ export const routes: RouteObject[] = [
         path: "/kunden",
         element: (
           <RequirePermission permission="customers.view">
-            <CustomerPlaceholderPage titleKey="customers.list.title" />
+            <CustomerListPage />
           </RequirePermission>
         ),
         handle: { title: t("customers.list.title") },
@@ -190,7 +193,7 @@ export const routes: RouteObject[] = [
         path: "/kunden/neu",
         element: (
           <RequirePermission permission="customers.edit">
-            <CustomerPlaceholderPage titleKey="customers.new.title" />
+            <CustomerFormPage />
           </RequirePermission>
         ),
         handle: { title: t("customers.new.title") },
@@ -199,21 +202,21 @@ export const routes: RouteObject[] = [
         path: "/kunden/:id",
         element: (
           <RequirePermission permission="customers.view">
-            <CustomerPlaceholderPage titleKey="customers.details.title" />
+            <CustomerDetailsPage />
           </RequirePermission>
         ),
         // The page replaces this with "{Nachname} {Vorname} – KILIAN" once the customer is loaded.
-        handle: { title: t("customers.details.title") },
+        handle: { title: t("customers.details.loadingTitle") },
       },
       {
         path: "/kunden/:id/bearbeiten",
         element: (
           <RequirePermission permission="customers.edit">
-            <CustomerPlaceholderPage titleKey="customers.edit.title" />
+            <CustomerFormPage />
           </RequirePermission>
         ),
         // The page replaces this with "{Nachname} {Vorname} bearbeiten – KILIAN" once the customer is loaded.
-        handle: { title: t("customers.edit.title") },
+        handle: { title: t("customers.edit.loadingTitle") },
       },
       {
         path: "/admin/rabattstufen",

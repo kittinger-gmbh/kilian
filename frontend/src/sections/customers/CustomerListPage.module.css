@@ -1,0 +1,18 @@
+.count {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.count:focus {
+  outline-offset: 2px;
+}
+
+.link {
+  color: var(--color-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.reset {
+  composes: button secondary from "../../components/Button.module.css";
+}
