@@ -185,7 +185,9 @@ paths:
     put:
       operationId: updateCustomer
       summary: Change the customer's data (not the card number); refused for anonymised customers
-      description: Permission `customers.edit`.
+      description: |
+        Permission `customers.edit`. 409 `customerInactive` for a deactivated customer, `customerAnonymised` for an anonymised one
+        (reactivate first, FR-042).
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -279,7 +281,9 @@ paths:
     put:
       operationId: replaceCustomerCard
       summary: Replace a lost card with a supplied or generated number; the old number stays blocked (FR-015)
-      description: Permission `customers.manage`.
+      description: |
+        Permission `customers.manage`. 409 `customerInactive` for a deactivated customer, `customerAnonymised` for an anonymised one
+        (reactivate first, FR-015, FR-042).
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:

@@ -42,6 +42,8 @@ Active | Deactivated → Anonymised   (customers.manage or retention sweep; only
 Active | Deactivated → (deleted)    (customers.edit or retention sweep; only without linked transactions)
 ```
 
+A deactivated customer allows only reactivate, delete (without sales) and anonymise (Admin, with sales); it cannot be edited (data or card
+number, refusal `customerInactive`) until reactivated, and it cannot be printed or linked.
 An anonymised customer cannot be edited, reactivated, printed, linked or deleted.
 
 ### `CustomerCardNumbers` – every card number ever issued
@@ -129,7 +131,7 @@ removed on anonymisation) and `discountLevel` (`{id, name, percent}` snapshot), 
 
 ## Refusal codes (409 unless noted)
 
-`unknownCard` (404, card lookup), `customerNotFound` (409 at sale finalize, as 010 `articleDeleted`), `customerInactive` (link/print/finalize),
+`unknownCard` (404, card lookup), `customerNotFound` (409 at sale finalize, as 010 `articleDeleted`), `customerInactive` (link/print/finalize, and edit or card replacement of a deactivated customer),
 `customerHasSales` (delete), `customerHasNoSales` (anonymise), `customerAnonymised` (any change to an anonymised record),
 `customerRangeExhausted`, `cardNumberTaken`, `discountLevelInUse` (+ `customerCount`), and the 006 print refusals unchanged. Stale `If-Match` → 412, missing → 428 (constitution).
 

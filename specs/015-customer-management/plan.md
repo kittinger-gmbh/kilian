@@ -167,9 +167,7 @@ options and telemetry.
 
 ## Open questions for the maintainer
 
-None blocking. To confirm during implementation (default in brackets):
-
-1. The card prefix (`2147391`).
+None.
 
 ## Complexity Tracking
 

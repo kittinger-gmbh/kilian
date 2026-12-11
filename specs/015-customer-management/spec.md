@@ -16,7 +16,7 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 
 ### Decisions taken with the maintainer (2026-12-10)
 
-- **Barcode range**: customer cards use their own range: a fixed 7-digit prefix starting with `21`, different from the article prefix `2100000` and not mostly zeros (proposed: `2147391`), then 5 digits, then the GS1 check digit. The 5 digits come from a counter that goes through a fixed scramble, so consecutive cards do not look consecutive; numbers are never repeated or reused.
+- **Barcode range**: customer cards use their own range: a fixed 7-digit prefix starting with `21`, different from the article prefix `2100000` and not mostly zeros (confirmed 2026-12-11: `2147391`), then 5 digits, then the GS1 check digit. The 5 digits come from a counter that goes through a fixed scramble, so consecutive cards do not look consecutive; numbers are never repeated or reused.
 - **Discount stacking**: the customer percentage is the **default line discount** of every eligible line. A line discount entered by the cashier **replaces** that default (it is not added). The manual whole-sale discount (€ or %) then applies to the line totals as in 010. Line discounts can be entered in € or %. (Revised in the clarification session; it replaces the first decision "percentages added".)
 - **Address data** (2026-12-11; replaces the earlier BEV and RTR decisions): no address lookup or validation for now. PLZ, Ort, street and house number are plain text fields with format checks only (PLZ: four digits, not starting with 0 (1000–9999)). Address lookup may follow in a later feature.
 - **Deactivate vs delete**: a customer with sales can only be deactivated. An Admin can **anonymise** a customer after confirmation: all personal data is wiped, including from the change history; the record stays, deactivated, so its sales remain linked together. A customer without sales can be deleted outright by any User.
@@ -46,6 +46,8 @@ Builds on [004-article-management](../004-article-management/spec.md) (list, sea
 - Q: Where are the customer list filters kept? → A: In memory only, never in the address (FR-003).
 - Q: How are GDPR access requests handled? → A: Manually by an Admin; no export function.
 - Q: Is there a time limit for entering a customer? → A: No (SC-003 removed). PLZ never starts with 0.
+
+- Q: Can a deactivated customer be edited or get a replacement card? → A: No; a deactivated customer cannot be edited at all (no data change, no card replacement); reactivate first. Card prefix 2147391 confirmed.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -140,7 +142,7 @@ A customer who no longer comes is deactivated: they disappear from the list and 
 
 **Acceptance Scenarios**:
 
-1. **Given** an active customer, **When** a User deactivates them, **Then** they are hidden from the list unless "Deaktivierte anzeigen" is on, shown with the badge "Deaktiviert", not offered in checkout search, and their card is refused at the till; reactivating reverses this.
+1. **Given** an active customer, **When** a User deactivates them, **Then** they are hidden from the list unless "Deaktivierte anzeigen" is on, shown with the badge "Deaktiviert", not offered in checkout search, and their card is refused at the till; reactivating reverses this. A deactivated customer cannot be edited and its card cannot be replaced until it is reactivated.
 2. **Given** a customer with linked sales, **When** an Admin chooses "Löschen", **Then** the action offered is "Anonymisieren" with a confirmation that states what is wiped and that it cannot be undone.
 3. **Given** the Admin confirms anonymisation, **When** it is done, **Then** first name, last name, address, PLZ, Ort, email and phone are wiped from the customer and from every history entry; the record is shown as "Anonymisierter Kunde" with an internal number, is deactivated, cannot be reactivated or edited, its card number stays blocked for ever, and its linked sales and revenue remain visible on its detail page.
 4. **Given** a customer without linked sales, **When** a User or Admin deletes them after confirmation, **Then** the customer and their history are removed; the card number is never issued again.
@@ -210,7 +212,7 @@ From a customer's detail page, the User prints the card number as a label on the
 - **FR-012**: When no card number is supplied, the system MUST generate one on saving from a counter that is never reset; the counter value MUST pass through a fixed, reversible scramble so that consecutively issued numbers do not look consecutive; no number may be issued twice.
 - **FR-013**: A supplied card number (scanned or typed, e.g. from a pre-printed card) MUST be accepted only when it is a valid EAN-13 within the customer prefix and has never been assigned to another customer (including deleted and anonymised ones). Spaces and hyphens MUST be ignored.
 - **FR-014**: Generated numbers MUST skip any number already taken by a supplied card.
-- **FR-015**: The card number MUST NOT be changeable after saving, except by replacing a lost card with a new supplied or generated number (permissions: FR-049); the old number then stays blocked.
+- **FR-015**: The card number MUST NOT be changeable after saving, except by replacing a lost card with a new supplied or generated number (permissions: FR-049; active customers only); the old number then stays blocked.
 - **FR-016**: Article EANs MUST NOT be accepted within the customer prefix.
 
 **Discount levels**
@@ -229,7 +231,7 @@ From a customer's detail page, the User prints the card number as a label on the
 - **FR-025**: A sale MUST be linked to at most one customer; scanning or choosing another customer MUST ask before replacing; the cashier MUST be able to remove the customer before payment (not once a card payment has started, see edge cases).
 - **FR-026**: While a customer is linked, the sale MUST show the customer's name, discount level and the sum of the customer default discounts; each line with the default MUST show it as "{p} % Kundenrabatt".
 - **FR-027**: While a customer is linked, every eligible line (FR-027a) without a cashier-entered line discount MUST get the customer percentage as its default line discount, including lines added later and eligible return lines. A line discount entered by the cashier MUST replace the default (not add to it); entering 0 removes the line's discount, and the line keeps none for the rest of the sale: no customer default is applied to it again, also not when the customer is replaced or linked again. Removing the customer MUST remove the defaults and keep entered line discounts; replacing the customer MUST replace the defaults. The whole-sale discount (€ or %) MUST then apply to the line totals as in 010 FR-020 to FR-022.
-- **FR-027a**: Marking a category as "kein Kundenrabatt" (feature 003) is Admin-only (permissions: FR-049). A line is not eligible for the customer discount when its article's category, or any of that category's parent categories, is so marked; articles without a category are eligible. The eligibility is decided when the line is added and recorded with the sale.
+- **FR-027a**: Marking a category as "kein Kundenrabatt" (feature 003) is Admin-only (permissions: FR-049). A line is not eligible for the customer discount when its article's category, or its parent category (categories have two levels), is so marked; articles without a category are eligible. The eligibility is decided when the line is added and recorded with the sale.
 - **FR-027b**: A line discount MUST be either an amount in euros (as in 010 FR-019) or a percentage greater than 0 and at most 100 with up to two decimals, for every sale, with or without a customer. A percentage is applied to the line amount and rounded to whole cents half away from zero (sign-aware). A percentage that rounds to € 0.00 is kept as a discount of € 0.00 with its percentage and source; it is valid and shown as such.
 - **FR-028**: The server MUST recompute every euro amount from the lines, the percentages and the entered discounts. The customer snapshot (level name and percentage from link time), each line's discount source and its eligibility are taken as sent by the till, because cashiers are trusted and may give any line discount anyway. The server still refuses a customer that does not exist or is not active at payment (FR-031).
 - **FR-029**: A completed sale MUST record the linked customer, the discount level's name and percentage at the time, and per line whether its discount is the customer default or entered by the cashier, its kind (€ or %) and its amount; the customer discount of the sale is the sum of the default line discounts. These MUST NOT change afterwards.
@@ -239,7 +241,7 @@ From a customer's detail page, the User prints the card number as a label on the
 
 **Customer details and revenue**
 
-- **FR-033**: The customer detail page MUST show the customer data, the card number (as digits and as a barcode image), the discount level, status, the history and the section "Verkäufe", and the actions edit, deactivate/reactivate, "Kundenkarte drucken", delete (without sales) and, for Admins, anonymise (with sales) and "Karte ersetzen" (FR-015).
+- **FR-033**: The customer detail page MUST show the customer data, the card number (as digits and as a barcode image), the discount level, status, the history and the section "Verkäufe", and the actions edit, deactivate/reactivate, "Kundenkarte drucken", delete (without sales) and, for Admins, anonymise (with sales) and "Karte ersetzen" (FR-015). For a deactivated customer the actions offered are reactivate, delete (without sales) and, for Admins, anonymise (with sales); edit, print and "Karte ersetzen" are not offered.
 - **FR-034**: "Verkäufe" MUST list all sales and cancellations linked to the customer, newest first, 50 per page, with date and time, register, number, kind, total and customer discount, each opening the sale's details.
 - **FR-035**: "Gesamtumsatz" MUST be the sum of the totals (gross) of all linked sales minus the totals of their cancellations, shown with the number of sales that were not cancelled.
 
@@ -250,7 +252,7 @@ From a customer's detail page, the User prints the card number as a label on the
 
 **Deactivation, anonymisation, deletion**
 
-- **FR-042**: Users MUST be able to deactivate and reactivate customers.
+- **FR-042**: Users MUST be able to deactivate and reactivate customers. A deactivated customer MUST NOT be edited (data or card number) until reactivated.
 - **FR-043**: Users and Admins MUST be able to delete a customer without linked sales after confirmation; the customer and their history are removed; the card number stays blocked. A customer with linked sales MUST NOT be deletable.
 - **FR-044**: For a customer with linked sales, anonymisation after confirmation (permissions: FR-049) wipes all personal fields (first name, last name, street, house number, PLZ, Ort, email, phone) from the customer and from all their history entries; the record stays, deactivated and read-only, shown as "Anonymisierter Kunde" with an internal number; sales stay linked to it; its card number stays blocked.
 - **FR-045**: Anonymisation MUST be irreversible and MUST itself be recorded (time and person, no personal data).
@@ -294,7 +296,7 @@ From a customer's detail page, the User prints the card number as a label on the
 
 - Customers are private persons with Austrian addresses; foreign addresses (enter such customers without an address), companies and VAT numbers are out of scope.
 - First and last name are required; all other fields are optional so a card can be issued with minimal data (data minimisation).
-- The customer prefix is `2147391` unless the maintainer chooses another 7-digit `21…` prefix during planning; it gives 100,000 card numbers.
+- The customer prefix is `2147391` (confirmed); it gives 100,000 card numbers.
 - The customer default also applies to eligible return lines; whole-sale discounts with returns remain refused as in 010.
 - Linking a customer to a sale after payment, loyalty points, vouchers, customer-specific prices, designing or ordering printed plastic cards, batch-printing labels with unassigned card numbers, sending emails to customers and a GDPR data export are out of scope. Requests for access or portability are answered manually by an Admin from the customer's details page; this feature has no export function.
 - Receipts are not printed (as in 010), so nothing customer-related appears on a printed receipt.

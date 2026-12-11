@@ -33,7 +33,7 @@ details) and are never written to the address; only `page` is in the URL of `/ku
 - Table columns and filter row (guidelines 3d, sort button 3o): **Name** (text, "Filter Name"; cell "{Nachname} {Vorname}" as link,
   badge "Deaktiviert" / "Anonymisiert"), **Adresse** (text; cell "{Straße} {Hausnummer}" and second line "{PLZ} {Ort}"), **E-Mail**
   (text), **Telefon** (text), **Rabattstufe** (searchable dropdown: "Alle Rabattstufen", "Ohne Rabattstufe", levels "{Name} ({p} %)"),
-  **Kartennummer** (text; cell in groups "2147391 12345 6"). Filters and sort are kept in memory only, never in the URL. Row actions: "Bearbeiten", "Kundenkarte drucken".
+  **Kartennummer** (text; cell in groups "2147391 12345 6"). Filters and sort are kept in memory only, never in the URL. Row actions: "Bearbeiten", "Kundenkarte drucken"; both are hidden for deactivated and anonymised rows.
 - Phone: card layout, filters behind "Filter (n)" as the article list.
 - Empty states: "Noch keine Kunden." with "Neuer Kunde"; no match: "Keine Kunden gefunden." under the filter row.
 
@@ -52,6 +52,7 @@ Form page as the article form (guidelines 3e). Groups:
 - Duplicate dialog "Möglicher Doppeleintrag" on save when `findCustomerDuplicates` returns matches: lists "Gleicher Name und Ort" and
   "Gleiche Adresse" (name, street and house number, PLZ and Ort of each match; no email or phone) with links (new tab); actions "Trotzdem speichern" (primary) and "Abbrechen".
 - Saved: toast "Kunde „{Name}“ gespeichert." and to the details. A generated number is named: "Kartennummer {Nummer} vergeben."
+- Opening `/kunden/:id/bearbeiten` for a deactivated customer shows the note "Deaktivierte Kunden können nicht bearbeitet werden." and a link back to the details; no form fields are offered (FR-042).
 
 ## Customer details (`/kunden/:id`)
 
@@ -62,6 +63,8 @@ Groups: **Person**, **Adresse**, **Kontakt**,
 also "Aufbewahrungsfrist bis {TT.MM.JJJJ}"). Collapsible **Verkäufe** (count in heading; table Datum/Uhrzeit, Kassa, Nr., Art, Summe, Kundenrabatt;
 "Storniert" tag; 50 per page; rows open the receipt details) and **Verlauf**.
 
+- Deactivated: the header actions are only "Reaktivieren", "Löschen" (no sales) or, for Admins, "Anonymisieren" (with sales), plus the
+  muted note "Deaktivierte Kunden können nicht bearbeitet werden."; "Bearbeiten", "Kundenkarte drucken" and "Karte ersetzen" are not offered.
 - Anonymised: title "Anonymisierter Kunde Nr. {n}", badge "Anonymisiert", only the groups Kundenkarte (without number), Umsatz,
   Verkäufe, Verlauf; no actions.
 - Confirm "Kunde löschen?": "„{Name}“ und der Verlauf werden endgültig gelöscht. Die Kartennummer wird nicht wieder vergeben."
