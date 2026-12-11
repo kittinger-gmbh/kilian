@@ -110,10 +110,12 @@ Row actions per kind:
 - **Add dialog** "Kategorie hinzufügen" / "Unterkategorie von Weihnachten hinzufügen": "Name",
   "Erlöskonto" (`<select>`, active accounts by number; for a subcategory preselected with the parent's
   account if active). For a subcategory the parent is shown as text "Übergeordnete Kategorie:
-  Weihnachten".
+  Weihnachten". Feature 015 (FR-027a): checkbox "Kein Kundenrabatt", hint "Gilt auch für alle Unterkategorien.",
+  Admins only (for a User the checkbox is read-only); unchecked by default.
 - **Edit dialog** "Kategorie bearbeiten": "Name", "Erlöskonto" (active accounts; a deactivated current
   account stays selected as "4010 – Alt (deaktiviert)"), parent as read-only text with "Die übergeordnete
-  Kategorie kann nicht geändert werden."
+  Kategorie kann nicht geändert werden.", checkbox "Kein Kundenrabatt" as in the add dialog.
+- **Details** (feature 015): a subcategory whose parent is marked shows "Kein Kundenrabatt (von {Oberkategorie})".
 - "Unterkategorie hinzufügen" on a deactivated top-level row is `aria-disabled` with the tooltip
   "Weihnachten muss zuerst reaktiviert werden." (US4-7).
 - Messages: duplicate "Eine Kategorie mit diesem Namen gibt es hier bereits.", account inactive "Dieses

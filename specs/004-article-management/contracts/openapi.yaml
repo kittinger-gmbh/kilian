@@ -17,6 +17,10 @@ info:
     redefined here. `deleteCategory` and `createCategory` already document `409 MasterDataConflict` (003);
     their refusal now also carries `hasArticles`.
 
+    Amended by feature 015: article EANs with the customer card prefix `2147391` are refused with `customerRange` (FR-016,
+    German: "Die Nummer liegt nicht im Kundenkartenbereich (2147391…)."); `Category` and `CategoryDetails` (+ `noCustomerDiscount`,
+    FR-027a; they win over 003 in the merge). Written here, as the redefinitions of this file.
+
     Permissions (FR-001, FR-003): list, read and history require `articles.view`; create, update and
     status change `articles.edit` (both User and Admin); delete `articles.delete` (Admin). No token → 401,
     missing permission → 403. `created.by` / `lastChanged.by` are always present for articles.
@@ -235,7 +239,7 @@ components:
         Invalid input or query; nothing saved. `errors` maps fields to codes: `name`: required | tooLong |
         invalidCharacters; `manufacturerNumber`: tooLong; `vendorId`, `categoryId`: required; `buyingPrice`, `sellingPrice`: required |
         outOfRange | tooManyDecimals; `eans`: tooMany | customLimit; `eans[i]`: invalidFormat | invalidLength |
-        invalidCheckDigit | duplicateInList; `isActive`: required; query fields: invalidNumber | outOfRange |
+        invalidCheckDigit | duplicateInList | customerRange (feature 015); `isActive`: required; query fields: invalidNumber | outOfRange |
         rangeReversed | invalidPattern | tooManyWords | invalidValue; `""`: invalidBody.
       content:
         application/problem+json:
@@ -384,7 +388,7 @@ components:
             lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
     Category:
       type: object
-      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, etag]
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, noCustomerDiscount, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Kerzen }
@@ -398,6 +402,7 @@ components:
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles }
         subcategoryCount: { type: integer }
         activeArticleCount: { type: integer, description: Active articles; for a parent the sum over its subcategories }
+        noCustomerDiscount: { type: boolean, description: "Feature 015 (FR-027a): set on this category; subcategories show it as inherited" }
         etag: { type: string, description: Changes whenever any category of the family changes }
     CategoryDetails:
       allOf:

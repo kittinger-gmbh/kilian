@@ -7,7 +7,7 @@ pull request as the code it describes.
 
 # Kilian Design Guidelines
 
-**Version**: 2.5.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-12-10
+**Version**: 2.6.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-12-11
 
 **Design system**: this file is the third layer of the design system in
 [`design-system/`](design-system/). [`kittinger.md`](design-system/kittinger.md) (company layer) and
@@ -16,7 +16,7 @@ order; this file describes how each page and component is built today. Where the
 does not fully meet the design system, the gap is listed in `kilian.md`, section 9 (the sections
 below name the rule and the code as it is), and this file is brought in line together with the code.
 
-**Changelog**: 2.5.0 (2026-12-10) section 3p: the day screen shows the balance once (the Soll-Kassastand of the calculation), counts every booking row, adds the intermediate sum "Barumsatz", collapses the tax table, moves Rücknahmen and Rabatte into the receipt list (with the total per receipt and the day's sums) and orders the sections Belege, Kartenzahlungen, Einlagen, Entnahmen; "Kasse wechseln" leaves the register sidebar. 2.4.0 (2026-12-10) section 3p: `/kassa` opens the last register by itself (loading state meanwhile, history entry replaced) and every register screen shows the register name with the link "Kasse wechseln" (`RegisterBar`). 2.3.0 (2026-12-02) adds the day screen of feature 014 to section 3p: review with collapsible sections (headings carry count and total, collapsed by default) and the count step, and the denomination count in a modal dialog (first field focused, Tab skips "−"/"+", Enter moves to the next field). 2.2.0 (2026-11-29) adds section 3r "Kartenzahlung" for the card payments of feature 013 (payment method control with its disabled reasons, cash part, card payment panel and its states, outcome banners, terminal status texts, admin terminal list, details page, add dialog, PIN reveal, closing screen block); the card terminal files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+**Changelog**: 2.6.0 (2026-12-11) adds section 3s "Kunde in der Kassa" for the customer bar, the customer search dialog, the "Kundenrabatt" line text, the muted "kein Kundenrabatt", the € | % line discount dialog and the locked bar during a card payment (feature 015); the customer pages of feature 015 are noted where they differ from articles (sections 3a, 3c, 3d, 3e, 3o) and the reference files list them. 2.5.0 (2026-12-10) section 3p: the day screen shows the balance once (the Soll-Kassastand of the calculation), counts every booking row, adds the intermediate sum "Barumsatz", collapses the tax table, moves Rücknahmen and Rabatte into the receipt list (with the total per receipt and the day's sums) and orders the sections Belege, Kartenzahlungen, Einlagen, Entnahmen; "Kasse wechseln" leaves the register sidebar. 2.4.0 (2026-12-10) section 3p: `/kassa` opens the last register by itself (loading state meanwhile, history entry replaced) and every register screen shows the register name with the link "Kasse wechseln" (`RegisterBar`). 2.3.0 (2026-12-02) adds the day screen of feature 014 to section 3p: review with collapsible sections (headings carry count and total, collapsed by default) and the count step, and the denomination count in a modal dialog (first field focused, Tab skips "−"/"+", Enter moves to the next field). 2.2.0 (2026-11-29) adds section 3r "Kartenzahlung" for the card payments of feature 013 (payment method control with its disabled reasons, cash part, card payment panel and its states, outcome banners, terminal status texts, admin terminal list, details page, add dialog, PIN reveal, closing screen block); the card terminal files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
 the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
 row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
@@ -326,6 +326,14 @@ Section order, top to bottom:
 8. Tests: component tests incl. forbidden/no request, 404, error + retry, every action, axe;
    Playwright at 360 and 1280 px with axe and the overflow check.
 
+**Customer details** (feature 015, `/kunden/:id`) differ from the article page in the actions and in the anonymised state. The
+header actions are "Bearbeiten", "Kundenkarte drucken", "Deaktivieren" or "Reaktivieren", "Löschen" (no sales) and, for
+Admins, "Anonymisieren" (with sales) and "Karte ersetzen". A deactivated customer offers only "Reaktivieren", "Löschen" or
+"Anonymisieren" with the muted note "Deaktivierte Kunden können nicht bearbeitet werden."; an anonymised customer has no
+actions. The groups are Person, Adresse, Kontakt, Kundenkarte (the number in digits and as a barcode image, the Rabattstufe)
+and Umsatz; "Verkäufe" and "Verlauf" are collapsible (section 3k). An anonymised customer is titled "Anonymisierter Kunde Nr. {n}"
+with the badge "Anonymisiert" and shows only Kundenkarte (without number), Umsatz, Verkäufe and Verlauf.
+
 ## 3b. Tree list (reference: "Kategorien" list)
 
 A two-level list (parents with subcategories) uses the same `<table>`, toolbar, banding, states and
@@ -378,6 +386,12 @@ erfassen", "Umlagern", "Korrektur" (count line: the text of the tile, muted when
 "Noch kein Lagerort angelegt") and "Lagerbewegungen" (count line: "{n} offen", "1 offen" or "Keine offenen", from the
 open-count endpoint). The admin tiles "Lagerorte" and "Bewegungsgründe" (`AdminPage.tsx`) are `IndexTile`s as well.
 `IndexTile` takes a `muted` flag for a note instead of a count; it reads the same, only the colour differs.
+
+**Admin tiles and the retention page** (feature 015). The admin index (section 3c) gains the tiles "Rabattstufen"
+("{n} Stufen") and "Aufbewahrungsfristen" ("{n} in 30 Tagen fällig", `customers.manage` only). The retention page
+(`/admin/kunden-aufbewahrung`) is a plain table (Kunde as link, Letzter Verkauf, Fällig am, Aktion "wird anonymisiert" or
+"wird gelöscht") with the intro text and the empty state "In den nächsten 30 Tagen ist kein Kunde fällig."; it has no filter
+row and no sort button (section 3o).
 
 ## 3d. Server-paged list (reference: "Artikelliste", `ArticleListPage`)
 
@@ -479,6 +493,15 @@ bis` as accessible names); the first input takes the focus. The popover has `rol
   Status columns, no row actions; the form has the field "Herstellerartikelnummer" after "Name enthält"), the same count pattern ("Kein Artikel gefunden." for 0, "1 Artikel
   gefunden", "{n} Artikel gefunden") and `Pagination`. After "Suchen" the result heading takes focus.
 
+**Customer list** (feature 015, `/kunden`) follows this pattern with three differences. It has a filter in the header row of
+every column and no search box: text filters for Name (first or last name), Adresse (street, house number, PLZ or Ort),
+E-Mail, Telefon and Kartennummer (substring, spaces ignored in the card number) and a searchable dropdown for Rabattstufe
+("Alle Rabattstufen", "Ohne Rabattstufe", then the levels as "{Name} ({p} %)"). Filters and sort are kept in memory only, a
+module-level store restored on return from a customer, and never in the address; only `page` is in the URL. This is a named
+deviation from the address rule of this section, because personal data must not reach the address (feature 015, FR-003).
+The Kartennummer cell groups the digits "2147391 12345 6". Row actions "Bearbeiten" and "Kundenkarte drucken" are hidden for
+deactivated and anonymised rows; the badges "Deaktiviert" and "Anonymisiert" follow the name link.
+
 ## 3i. Searchable dropdown (`SearchableSelect`)
 
 The one dropdown for master-data choices (vendor, category, location, reason, Von/Nach) and for the short
@@ -549,6 +572,13 @@ dialogs.
 - Reading the article shows the placeholder states of section 3a; a failed list of vendors or categories
   replaces the form with a `role="alert"` network text.
 - The document title is "{name} bearbeiten – KILIAN" (edit) or "Neuer Artikel – KILIAN" (create).
+
+**Customer form** (feature 015, `/kunden/neu`, `/kunden/:id/bearbeiten`) uses this pattern with the groups Person (Vorname,
+Nachname, required), Adresse (plain text, no lookup), Kontakt (E-Mail, Telefon) and Kundenkarte (Rabattstufe, pre-set to the
+default level on create, and Kartennummer, create only, with the camera button as on the EAN fields; empty means the number
+is generated on save). A duplicate dialog "Möglicher Doppeleintrag" can appear on save, with "Trotzdem speichern" as
+primary action; it never blocks. A deactivated customer's edit page shows the note "Deaktivierte Kunden können nicht
+bearbeitet werden." with a link back and no fields.
 
 ## 3f. EAN list field (`EanListField`, in the form page)
 
@@ -837,6 +867,10 @@ not started). Research R17 applies: the camera images stay in the browser and ne
   After the list has reloaded a visually hidden `role="status"` says "Sortiert nach {Spalte}, aufsteigend." / "…, absteigend." /
   "Sortierung aufgehoben." (`useSortAnnouncement`).
 
+**Customer sort** (feature 015): the customer list shows the sort button of this section on every column, with the same
+three states and names, but the sort lives in memory like the filters (section 3d), not in the address: the one
+deviation from the address rule of this section.
+
 ## 3p. Kassa (reference: `SalePage`, feature 010)
 
 The sales screens (`frontend/src/sections/pos/`) are used on a touch device at the counter, so targets are larger than
@@ -1093,6 +1127,41 @@ Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary tar
   a table (Zeit, Nr., Art, Betrag, Terminal, Beleg-Nr. SumUp) with the total row "Summe Karte" in semibold, and the muted hint
   "Kartenzahlungen sind nicht in der Kassa und werden nicht gezählt." above it. Without card payments that day the line
   "Keine Kartenzahlungen an diesem Tag." replaces the table. The block is not part of the denomination count (section 3p).
+
+## 3s. Kunde in der Kassa (reference: `SalePage`, feature 015)
+
+The customer is linked at the till (scan of a card or "Kunde suchen"), so the section adds to 3p and keeps its
+targets, layout and dialogs. Touch density as in 3p: every target of this section is `--control-height` (56 px) on the
+Kassa screens.
+
+- **Customer bar.** Above the basket while a customer is linked: the name in semibold, then the muted "{Rabattstufe} · {p} %",
+  and on the right the buttons "Kunde wechseln" and "Entfernen" (secondary buttons, 56 px). Without a customer the bar is
+  absent. Replacing asks with `ConfirmDialog` (section 5): "Kunde wechseln?" and the text "„{alt}“ durch „{neu}“ ersetzen?
+  Die Kundenrabatte werden neu berechnet."
+- **Lock.** Once a card payment has started (section 3r), the bar is locked: both buttons are disabled (opacity 0.5,
+  `cursor: not-allowed`) with no separate hint until the payment is finished or aborted.
+- **Search dialog** "Kunde suchen": a native `<dialog>` in the touch density (as the number pad and the discount dialog),
+  one text field "Name, Adresse, E-Mail, Telefon oder Kartennummer" focused on open, results as a list of buttons with
+  the name, "{PLZ} {Ort}" and the card number (never email or phone). Enter picks the first result, a tap picks any
+  result, Escape closes and focus returns to "Kunde suchen" (the scan field stays the place of focus after a pick). An
+  empty result is a muted line, not an error.
+- **Scan of a customer card.** A scanned number with the prefix `2147391` links the customer; it never adds an article.
+  Feedback goes to the status bar (section 4): "Unbekannte Kundenkarte {Nummer}." (error) and, for a deactivated customer,
+  "Kunde „{Name}“ ist deaktiviert." (error). A value with the prefix and a wrong check digit is an invalid EAN and is
+  handled as in 3p.
+- **Line text.** A line with the customer default shows "{p} % Kundenrabatt" in the discount position of the line
+  (the line amount struck through as for every discount, the discount in red with the true minus, then the total).
+  A line the cashier excluded, or one in a category marked "kein Kundenrabatt" (the category flag of feature 003), shows
+  "kein Kundenrabatt" in muted text while a customer is linked. Without a customer nothing is shown for it.
+- **Line discount dialog.** The dialog of 3p gains a `SegmentedControl` "€ | %" (the same control as the discount dialog
+  in section 3p, touch density), a value field with the number pad, "Übernehmen" (primary) and "Rabatt entfernen". Entering a value replaces the customer default; "Rabatt entfernen" (or 0) keeps the line without
+  discount for the rest of the sale.
+- **Totals.** "davon Kundenrabatt {€}" in muted text under the line discounts of the totals block; the amount is the
+  sum of the default line discounts.
+- **Refusal at payment.** "Kunde „{Name}“ ist nicht mehr aktiv. Bitte den Kunden entfernen." as a neutral
+  `ConfirmDialog` refusal (section 3p) with the primary action "Kunde entfernen"; the basket is kept.
+- **Receipt details.** "Kunde: {Name}" as a link (only with `customers.view`), "{Rabattstufe} · {p} %", and per line
+  "Kundenrabatt" or "Rabatt" with "{p} %" when a percentage was used.
 
 ## 4. Feedback: status bar
 
@@ -1399,5 +1468,9 @@ shared by the list and the search. A part moves to `components/` when a page out
   clear dialog, certificate dialog, install command box), start page card in `frontend/src/sections/start/StartPage.tsx`;
   contract `specs/011-printer-selection/contracts/ui-routes.md`; tests `frontend/tests/unit/printers/`,
   `frontend/tests/e2e/printers-us*.spec.ts`
+- Customers (feature 015, sections 3a, 3d, 3e, 3o, 3s): `frontend/src/sections/customers/` (`CustomerListPage.tsx`,
+  `CustomerTable.tsx`, `CustomerFilters.tsx`, `CustomerDetailsPage.tsx`, `CustomerFormPage.tsx` with their `.module.css`);
+  the customer bar, the search dialog and the line dialog of the Kassa in `frontend/src/sections/pos/`; contract
+  `specs/015-customer-management/contracts/ui-routes.md`; tests `frontend/tests/e2e/customers-us*.spec.ts`
 - Tests: `frontend/tests/unit/vendors/`, `frontend/tests/e2e/vendors-us*.spec.ts`; articles:
   `frontend/tests/unit/articles/`, `frontend/tests/e2e/articles-us*.spec.ts`

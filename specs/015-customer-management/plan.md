@@ -174,4 +174,4 @@ None.
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |---|---|---|
 | New Azure resource: Container Apps Job `kilian-maintenance` | Daily retention sweep (FR-046a) must run although the web app scales to zero | Hosted service in the app does not run while scaled to zero; `minReplicas = 1` costs ~€15–30/month; Functions/Logic Apps add a service category and a deployable |
-| New UI pattern: Kassa section 3s | The customer bar has no existing pattern | Reusing the basket header would hide the linked customer and the discount level |
+| Addition, not an exception: Kassa section 3s (`design-system/kilian.md` section 8 stays unchanged; section 5 gains the row "Till customer bar") | The customer bar has no existing pattern | Reusing the basket header would hide the linked customer and the discount level |

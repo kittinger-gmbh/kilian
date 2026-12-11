@@ -14,6 +14,11 @@ info:
     `getArticle`, `createArticle`, `updateArticle` list `eans` main first, then in the order they were added;
     `getStockMovement` and the movement save return `mainEan` per line article; `lookupArticle` returns `mainEan`.
 
+    Amended by feature 015: `LookupArticle` + `customerDiscountEligible` (R11). The label snapshot (internal, no contract
+    shape) gains an optional `customerId` and a nullable `price`; a customer card label (`POST /api/customers/{id}/card-labels`,
+    015) is printed with the card number as EAN and no price line (same label S0929120 and symbology path); `printLabels`
+    itself is unchanged.
+
     Permissions: user operations need `labels.print` (User and Admin). Connector operations need an
     app-only token with the app role `LabelConnector` (security scheme `entraApp`); a user token there → 403,
     a connector token on any user operation → 403. No token → 401.
@@ -201,7 +206,7 @@ components:
         mainEan: { type: [string, "null"], description: "`null`: the article has no EAN; labels cannot be printed" }
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, mainEan, sellingPrice, stockTotal]
+      required: [id, name, vendor, isActive, eans, mainEan, sellingPrice, stockTotal, customerDiscountEligible]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -214,6 +219,7 @@ components:
         sellingPrice: { type: [number, "null"], description: "Feature 010 (research R9): VK brutto in euros; `null` without one" }
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
+        customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
     HistoryChange:
       type: object
       required: [field, old, new]

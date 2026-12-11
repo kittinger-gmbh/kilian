@@ -16,9 +16,21 @@ info:
     `RegisterTransaction` (+ `paymentMethod`), `RegisterTransactionDetails` (+ `cardAmount`, `card`, `paymentMethod` from
     `PaymentMethod`), `DayFigures` (+ `cashTurnover`, `cardTurnover`, `cardCount`, `paymentMethods`, `cardPayments`;
     `grossTurnover` = Σ totals), `HistoryEntityType` (+ `cardTerminal`, backend enum only: no contract enum exists).
+    Feature 015 amendments (in this file, shapes as in 015): `SaleInput` (+ `customer`: `SaleCustomerInput | null`, the
+    snapshot taken when the customer was linked), `SaleLineInput` (+ `lineDiscountPercent`, `lineDiscountSource`,
+    `customerDiscountEligible`; `lineDiscount` and `lineDiscountPercent` are mutually exclusive), `SaleLine` (+ the stored
+    fields `lineDiscountPercent`, `lineDiscountSource` (`none` | `entered` | `customer`), `customerDiscountEligible`),
+    `RegisterTransaction` (+ `customer: CustomerLink | null`), `RegisterTransactionDetails` (+ `customer: SaleCustomer | null`),
+    `PosRefusal` (+ `customerNotFound`, `customerInactive`). Relaxed rule (010 FR-020 line discount > 0): `lineDiscountSource =
+    entered` with `lineDiscount = 0` (or neither amount nor percent) is the explicit removal of the discount and keeps the
+    customer default off that line. Validation codes of the sale (field `lines[i].…` or `customer`): `lineDiscount.ambiguous`,
+    `lineDiscountPercent.outOfRange`, `lineDiscountPercent.tooManyDecimals`, `lineDiscount.noCustomer`. The server recomputes
+    euro amounts only (FR-028); a customer that is missing or inactive at payment is refused (`customerNotFound`,
+    `customerInactive`). Sales stored before the deploy read as `entered`, eligible.
+
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
-    `LocationRef`, `ItemId`.
+    `LocationRef`, `ItemId`. `SaleCustomerInput`, `CustomerLink` and `SaleCustomer` are defined in 015's contract.
 
     Changed operations of earlier features (added to their contract files in the implementing PR):
     `listProceedsAccounts` gains `?kind=asset|proceeds`; `createProceedsAccount` accepts 2000–2999 without `taxRateId`
@@ -489,6 +501,18 @@ components:
         unitPrice: { $ref: "#/components/schemas/Money" }
         lineDiscount: { $ref: "#/components/schemas/Money" }
         ean: { type: [string, "null"], pattern: "^[0-9]{13}$" }
+        lineDiscountPercent:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 100
+          multipleOf: 0.01
+          description: "Feature 015: entered or defaulted as a percentage of the line amount; exclusive with `lineDiscount` (`lineDiscount.ambiguous`)"
+        lineDiscountSource:
+          type: string
+          enum: [entered, customer]
+          default: entered
+          description: "Feature 015: `customer` = the customer default (needs a linked customer, `lineDiscount.noCustomer`, and `lineDiscountPercent`); `entered` with `lineDiscount` 0 (or neither) = explicitly no discount"
+        customerDiscountEligible: { type: boolean, default: true, description: "Feature 015: eligibility recorded when the line was added (FR-027a)" }
     DiscountInput:
       type: object
       required: [kind, value]
@@ -504,6 +528,11 @@ components:
         discount: { oneOf: [{ $ref: "#/components/schemas/DiscountInput" }, { type: "null" }] }
         paymentMethod: { type: string, enum: [cash] }
         given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+        customer:
+          oneOf:
+            - $ref: "#/components/schemas/SaleCustomerInput"
+            - type: "null"
+          description: "Feature 015: the snapshot the till took when the customer was linked; `customerNotFound` / `customerInactive` at finalize"
     CashMovementInput:
       type: object
       required: [id, kind, amount, reason]
@@ -534,6 +563,7 @@ components:
         total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: cash part plus card part (negative on a cancellation); null for cash movements" }
         returnsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: the line totals of the return lines (negative on a sale, positive on a cancellation); null for cash movements" }
         discountsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: transaction discount plus line discounts (positive on a sale, negative on a cancellation); null for cash movements" }
+        customer: { oneOf: [{ $ref: "#/components/schemas/CustomerLink" }, { type: "null" }], description: "Feature 015: the linked customer of a sale or cancellation; null otherwise" }
     TransactionRef:
       type: object
       required: [id, number]
@@ -542,7 +572,7 @@ components:
         number: { type: integer }
     SaleLine:
       type: object
-      required: [position, articleId, articleName, count, unitPrice, lineDiscount, distributedDiscount, lineTotal, taxRate, account]
+      required: [position, articleId, articleName, count, unitPrice, lineDiscount, distributedDiscount, lineTotal, taxRate, account, lineDiscountSource, customerDiscountEligible]
       properties:
         position: { type: integer }
         articleId: { type: string, format: uuid }
@@ -555,6 +585,9 @@ components:
         lineTotal: { $ref: "#/components/schemas/Money" }
         taxRate: { type: number }
         account: { $ref: "#/components/schemas/AccountRef" }
+        lineDiscountPercent: { type: [number, "null"], minimum: 0, maximum: 100, multipleOf: 0.01, description: "Feature 015: set when the discount was entered or defaulted as a percentage" }
+        lineDiscountSource: { type: string, enum: [none, entered, customer], description: "Feature 015: `entered` with `lineDiscount` 0 and no percent is the explicit removal" }
+        customerDiscountEligible: { type: boolean, description: "Feature 015: eligibility when the line was added" }
     TaxTotal:
       type: object
       required: [taxRate, gross, net, tax]
@@ -591,6 +624,7 @@ components:
             change: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             turnoverAfter: { type: [number, "null"] }
             stockMovementId: { type: [string, "null"], format: uuid }
+            customer: { oneOf: [{ $ref: "#/components/schemas/SaleCustomer" }, { type: "null" }], description: "Feature 015: the customer with the discount snapshot and its Kundenrabatt sum; null without a customer" }
     DayFigures:
       type: object
       description: >-
@@ -699,6 +733,8 @@ components:
             - lastNumberChanged
             - notReopenable
             - idConflict
+            - customerNotFound
+            - customerInactive
         date: { type: string, format: date, description: dayNotClosed }
         article: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }
         available: { $ref: "#/components/schemas/Money" }

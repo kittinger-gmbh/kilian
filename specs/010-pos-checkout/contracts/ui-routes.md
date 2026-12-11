@@ -56,6 +56,22 @@ Layout ≥ 1024 px: basket (left, 2/3) and side panel (right: total, "Bezahlen",
 - **Leave guard**: confirmation "Verkauf verwerfen?" / "Der aktuelle Verkauf mit {n} Positionen wird verworfen." (one line: "mit 1 Position") with
   "Verwerfen" (danger) and "Abbrechen"; browser `beforeunload` while lines exist.
 
+**Feature 015 additions** (section 3s "Kunde in der Kassa" of `design-guidelines.md`; full text in the
+[015 ui-routes](../../015-customer-management/contracts/ui-routes.md), section "Kassa"):
+
+- **Customer bar** above the basket while a customer is linked: "{Name}" · "{Rabattstufe} · {p} %" · "Kunde wechseln" ·
+  "Entfernen". Linking the customer is optional; a sale without one stores no customer data.
+- **"Kunde suchen"** (56 px) next to the scan field, dialog with one term over the till fields; a scan of a 2147391 number goes
+  through the card lookup and never adds an article.
+- **Line discount** in € or % (`SegmentedControl` "€ | %", value, "Übernehmen", "Rabatt entfernen"); entering a value replaces
+  the customer default; "Rabatt entfernen" keeps the line without discount for the rest of the sale. A line with the
+  customer default shows "{p} % Kundenrabatt"; an excluded line shows the muted "kein Kundenrabatt".
+- **Totals**: "davon Kundenrabatt {€}" under the line discounts.
+- **Refusal** at finalize: "Kunde „{Name}“ ist nicht mehr aktiv. Bitte den Kunden entfernen." with "Kunde entfernen"
+  (`customerInactive`).
+- **Receipt details** (`TransactionDetailsPage`): "Kunde: {Name}" (link with `customers.view`), per line "Kundenrabatt" or
+  "Rabatt" with "{p} %" when a percentage.
+
 ## Payment step
 
 - Heading "Bezahlen", "Zu zahlen {Summe}" (2.5 rem); payment method segmented control with the single option "Bar"
