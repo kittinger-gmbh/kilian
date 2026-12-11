@@ -2,26 +2,23 @@
 
 **Feature**: [spec.md](./spec.md) | **Plan**: [plan.md](./plan.md) | **Date**: 2026-12-10
 
-Each item: Decision, Rationale, Alternatives considered. Facts marked **(unverified)** could not be checked from the authoring
-session (its network blocks `bev.gv.at`); task T001 verifies them before any importer code is written.
+Each item: Decision, Rationale, Alternatives considered. Numbers of removed items are not reused, so references stay stable.
 
 ## R1 Scheduled work under scale-to-zero
 
 **Decision**: One **Azure Container Apps Job** `kilian-maintenance` with a schedule trigger, in the existing Container Apps environment,
 running the same image with the argument `--job maintenance`. Cron `17 2 * * *` (UTC, i.e. 03:17/04:17 in Vienna), 0.5 vCPU / 1 GiB,
-replica timeout 30 min, retry limit 1, the app's user-assigned managed identity (SQL access as the app). One run does, in order:
+replica timeout 10 min, retry limit 1, the app's user-assigned managed identity (SQL access as the app). One run does one step:
 
-1. **Customer retention sweep** (FR-046a) — every run.
-2. **Address directory check** (FR-037) — every run: a conditional `GET` of the configured source (stored `ETag`/`Last-Modified`);
-   an import only when the file changed and its reference date is newer than the one in use.
+1. **Customer retention sweep** (FR-046a).
 
 `Program.cs` branches on `--job maintenance` before building the web host: it builds a plain `Host` with `KilianDbContext`, logging/
-OpenTelemetry and the two job services, runs them once and exits with 0 (success) or 1 (any step failed). It does **not** run migrations
+OpenTelemetry and the retention service, runs it once and exits with 0 (success) or 1 (the step failed). It does **not** run migrations
 (the web app owns them; the job checks `__EFMigrationsHistory` contains the migration it needs and exits 1 otherwise).
 
 **Rationale**: The web app scales to zero (`minReplicas = 0`, `infra/main.bicep`), so a `BackgroundService` like `CardPaymentSweeper`
-runs only while someone uses the app; holidays would stop the daily sweep (FR-046a "at least daily") and the weekly check (SC-006). A
-Container Apps Job stays in the same service category (Container Apps) and costs nothing within the monthly free grant (see plan, V).
+runs only while someone uses the app; holidays would stop the daily sweep (FR-046a "at least daily"). A Container Apps Job stays in the
+same service category (Container Apps) and costs nothing within the monthly free grant (see plan, V).
 
 **Alternatives considered**:
 - *Hosted service in the web app* – rejected: does not run while scaled to zero.
@@ -29,54 +26,16 @@ Container Apps Job stays in the same service category (Container Apps) and costs
 - *Azure Functions timer / Logic App* – rejected: a new service category and a second deployable.
 - *Run on app start + on first request of the day* – rejected: no run on days nobody signs in; the sweep's due dates would slip.
 
-## R2 BEV address register as the source of PLZ, Ort and street
+## R2 Address fields as plain text
 
-**Decision**: Import the BEV product **"Adressregister – Relationale Tabelle Stichtagsdaten"** (CC BY 4.0) and keep only three things:
-the PLZ, the place names of each PLZ, and the street names of each (PLZ, place). The importer streams the ZIP (never loads it whole),
-reads only the tables it needs, aggregates the distinct `(PLZ, place, street)` triples in memory and bulk-inserts them.
+**Decision**: Street, house number, PLZ and Ort are plain text fields with format and length checks only (FR-036): PLZ `^[1-9][0-9]{3}$`,
+lengths as in FR-006. No lookup, no dropdown, no directory, no import, and typed address input goes to no external service. Address
+lookup was dropped on 2026-12-11 and may follow in a later feature.
 
-What is known, all **(unverified)** and to be confirmed by T001 against the live download:
+**Rationale**: no extra data source, job step, tables or UI pattern; nothing to keep current.
 
-| Fact | Belief |
-|---|---|
-| Format | One ZIP with semicolon-separated CSV tables (relational export), UTF-8 or Windows-1252, header row |
-| Tables used | `ADRESSE` (address: `ADRCD`, `GKZ`, `OKZ`, `PLZ`, `SKZ`, …), `STRASSE` (`SKZ`, `STRASSENNAME`), `ORTSCHAFT` (`OKZ`, `ORTSNAME`), possibly `GEMEINDE` (`GKZ`, `GEMEINDENAME`) |
-| Size | ZIP in the low hundreds of MB; ~2.4 M addresses, ~65 000 streets, ~2 500 PLZ |
-| Cadence | Reference-date releases about twice a year (April, October) |
-| URL | Linked from `bev.gv.at` › Services › Downloads › Unentgeltliche Produkte › Adressregister; unknown whether the file URL is stable across releases |
-| Licence | CC BY 4.0, attribution "© Österreichisches Adressregister, Stichtagsdaten vom TT.MM.JJJJ" |
-| Reference date | In the file name and/or a metadata file inside the ZIP |
-
-**Place name ("Ort")**: an Austrian postal address names the place as in `6020 Innsbruck`. The register's *Ortschaft* is the closest
-match and is used as "Ort". A PLZ can cover several Ortschaften (the dropdown then offers them) and an Ortschaft several PLZ. If T001
-finds a postal place name (Zustellort / PLZ name) in the files, that one is preferred; the decision is recorded in this file then.
-
-**Design for the unknowns**: the source URL, the CSV encoding, delimiter, table and column names are options (`AddressDirectory:*`)
-with defaults set by T001; a tiny fixture ZIP built from the real headers (`backend/tests/Fixtures/address-register/`) pins the parser.
-If the URL changes per release, the job reads the download page and follows the first link matching a configured pattern
-(`AddressDirectory:LinkPattern`); a parse or layout mismatch fails the import loudly (FR-037/038), never half-imports.
-
-**Volume**: distinct triples ≈ 150 000–300 000 rows; with places ≈ 20 000 rows. ≈ 20–40 MB in SQL per version; two versions exist only
-during an import. Memory in the job: a `HashSet` of triples (strings interned per street/place) < 150 MB.
-
-**Rationale**: Offline, fast dropdowns; no personal data leaves the system (FR-041); official and free; meets the maintainer's choice.
-
-**Alternatives considered**: Photon/OSM online API (personal data to a third party, internet needed while typing); Post PLZ list only
-(no streets); full BEV with house numbers (0.5–1 GB, not asked for); a paid validation service (cost, third party).
-
-## R3 Swapping the address directory without downtime
-
-**Decision**: Versioned rows. `AddressDirectoryVersions` holds one row per import (reference date, source ETag, row counts, status
-`importing | active | retired`). `AddressPlaces` and `AddressStreets` carry `VersionId`. The import writes a new version with
-`SqlBulkCopy` (batches of 10 000, `TABLOCK` off), then in one short transaction sets the new version `active` and the old `retired`;
-readers always filter on the single active version (`AddressDirectoryState.ActiveVersionId`). Retired versions are deleted in batches
-of 5 000 afterwards (and at the start of the next run if a run died). A failed import marks its version `failed` and deletes its rows.
-
-**Rationale**: Readers never see a mix; the previous directory stays usable during and after a failed import (Story 5, scenario 5);
-Basic tier (5 DTU) copes with batched inserts at night.
-
-**Alternatives**: `TRUNCATE` + reload (directory empty during the import), table rename/`ALTER SCHEMA TRANSFER` (needs DDL rights the
-app identity does not have, and EF model drift), temporal tables (overkill).
+**Alternatives considered**: an official address register or a PLZ list as dropdown source (dropped by the maintainer: source
+unavailable, effort out of proportion); an online geocoding API (personal data to a third party).
 
 ## R4 Scrambled customer card numbers
 
@@ -142,7 +101,7 @@ deterministic lock order keeps 010's deadlock analysis valid.
 **Decision**:
 
 - **Anonymise** (Admin, or the sweep): in one transaction under the customer lock — set `FirstName`, `LastName`, `Street`, `HouseNumber`,
-  `Plz`, `Place`, `Email`, `Phone` and `CardEan` to `NULL`, `Status = Anonymised`, `DiscountLevelId = NULL`; detach the card number in
+  `Plz`, `Place`, `Email`, `Phone`, `CardEan`, `NameKey` and `AddressKey` to `NULL`, `Status = Anonymised`, `DiscountLevelId = NULL`; detach the card number in
   `CustomerCardNumbers` (`CustomerId = NULL`, row kept, so it stays blocked); rewrite every `HistoryEntries` row of the customer: keep
   event, time and actor, but drop every change whose field is personal (`firstName`, `lastName`, `street`, `houseNumber`, `plz`, `place`,
   `email`, `phone`, `cardNumber`); add one entry `Anonymised` without changes. Shown as "Anonymisierter Kunde Nr. {Number}" where
@@ -188,9 +147,30 @@ client (006 renders on the server).
 ## R10 Duplicate warning
 
 **Decision**: `POST /api/customers/duplicates` `{ id?, firstName, lastName, plz, place, street, houseNumber }` returns up to 5 matches of
-each kind (name+place, address), compared case-insensitively with spaces removed (persisted computed columns `NameKey`, `AddressKey`,
-indexed). The form calls it on "Speichern"; with matches it shows a dialog "Möglicher Doppeleintrag" listing them with links and the
-actions "Trotzdem speichern" / "Abbrechen". The server never refuses a duplicate (FR-008).
+each kind (name+place, address). Both sides are compared through two **keys computed in C#** by one shared function
+`DuplicateKeys` (`Kilian.Api/Customers/DuplicateKeys.cs`), stored on save in the indexed columns `Customers.NameKey` / `AddressKey`
+(data-model). SQL computed columns cannot express the folding cleanly (ß→ss, "str."/"strasse"→"straße", regex-like rules), so they
+are plain columns written by the server on every create and edit; the endpoint computes the keys of the form values with the same function
+and seeks them. The frontend does not need the function: the server does the check.
+
+Normalisation (FR-008), applied per field before joining with `|`:
+
+1. Trim, lower-case (invariant culture), remove all spaces.
+2. **Names and streets**: `ß` → `ss`. (Order matters: after lower-casing, so `ẞ` and `SS` also fold.)
+3. **Streets only**: a trailing or inner `str.` / `str` as street suffix and `strasse` / `straße` all become one form. Implementation: after
+   step 2 (`straße` is now `strasse`), replace `strasse` and `str.` at the end of a word group with `str`; `str` without dot at the end
+   is kept as is. So `Hauptstraße`, `Hauptstrasse`, `Hauptstr.` and `HAUPTSTR.` yield `hauptstr`.
+4. **House number, PLZ, Ort**: as typed, only case and spaces ignored (no folding of ß for Ort: keys use step 1 only).
+
+`NameKey = first|last|plz|ort`, `AddressKey = street|houseNumber|plz|ort`; `AddressKey` is `NULL` when street or PLZ is missing.
+
+Unit-test vectors (written first): `Hauptstraße 5` = `Hauptstrasse 5` = `Hauptstr. 5` = `HAUPTSTR.5` (same `AddressKey` for PLZ/Ort
+equal); `Groß` = `GROSS` = `gross` (name); `Maria-Theresien-Str. 3` = `Maria-Theresien-Straße 3`; `Hauptstraße 5a` = `Hauptstraße 5 A`;
+`Hauptstraße 5` ≠ `Hauptstraße 50`; `Hauptstraße 5` ≠ `Hauptgasse 5`; `Anna Muster` in 6020 Innsbruck = `ANNA  MUSTER` in 6020 `innsbruck`.
+
+The form calls the endpoint on "Speichern"; with matches it shows a dialog "Möglicher Doppeleintrag" listing them with links and the
+actions "Trotzdem speichern" / "Abbrechen". The server never refuses a duplicate (FR-008). Rewriting keys of existing rows is needed
+only if the function changes (a migration step then recomputes them).
 
 ## R11 Category exclusion ("kein Kundenrabatt")
 
@@ -206,14 +186,6 @@ on `IsDefault = 1`; "set default" clears the previous default in the same transa
 vendor page pattern (list + dialog + details with history). Delete refused with `discountLevelInUse` + `customerCount`. Read for every
 signed-in user (`discountLevels.view`).
 
-## R13 Address input UI
-
-**Decision**: the PLZ, Ort and street fields use `SearchableSelect` with a new **async options** mode (`loadOptions(term)`, debounced
-200 ms, "Keine Treffer." / "Wird geladen…" states) — a sanctioned addition to guideline section 3i, written into
-`design-guidelines.md` in the implementing PR. The street field allows keeping free text ("„{text}“ übernehmen") with the inline note
-"Straße nicht im Adressregister". Without a directory the three are plain text fields with the note "Adressregister nicht verfügbar".
-The attribution line sits under the address group.
-
 ## R14 Checkout UI additions
 
 **Decision**: a **customer bar** above the basket (name, level "Stammkunde · 10 %", actions "Kunde wechseln", "Entfernen"), the button
@@ -223,8 +195,8 @@ shows "kein Kundenrabatt" in muted text while a customer is linked. New guidelin
 
 ## R15 Constitution and cost notes
 
-- The Container Apps Job is the one new Azure resource (Complexity Tracking). Estimated cost €0/month: ~31 runs × ~3 min × 0.5 vCPU ≈
-  2 800 vCPU-s and ≈ 5 600 GiB-s per month against the free grant of 180 000 vCPU-s and 360 000 GiB-s per subscription; the twice-yearly
-  import adds ~10–20 min. Download is ingress (free). Database grows by ~30–80 MB (directory) plus a few MB for customers, inside 2 GB.
+- The Container Apps Job is the one new Azure resource (Complexity Tracking). Estimated cost €0/month: ~31 runs × ~1 min × 0.5 vCPU ≈
+  950 vCPU-s and ≈ 1 900 GiB-s per month against the free grant of 180 000 vCPU-s and 360 000 GiB-s per subscription. Database grows by a few
+  MB for customers, inside 2 GB.
 - One alert (`alerts.bicep`): a failed `kilian-maintenance` execution (log query on the job's `Failed` status, or no successful
   execution in 36 h).

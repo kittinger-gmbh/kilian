@@ -24,7 +24,7 @@ info:
     - 003 `HistoryEntityType` + `customer`, `discountLevel`; `HistoryEvent` + `anonymised`, `cardReplaced`.
 
     Permissions (research R8, plan): `customers.view` / `customers.edit` for User and Admin; `customers.manage` (anonymise, replace card,
-    retention list, address directory status) and `discountLevels.manage` Admin only; `discountLevels.view` for both. Linking a customer
+    retention list) and `discountLevels.manage` Admin only; `discountLevels.view` for both. Linking a customer
     at the till additionally needs `pos.sell`. No token → 401, missing permission → 403.
 
     Personal data never travels in a URL: filters, search terms and card numbers are sent in JSON bodies (`POST …/query`, `…/search`,
@@ -113,7 +113,7 @@ paths:
   /api/customers/duplicates:
     post:
       operationId: findCustomerDuplicates
-      summary: Possible duplicates by name and place, and by address (FR-008); never blocks
+      summary: Possible duplicates by name and place, and by address (FR-008; normalised keys, research R10); never blocks
       description: Permission `customers.edit`.
       requestBody:
         required: true
@@ -515,54 +515,6 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
 
-  # ------------------------------------------------------------------ address directory
-  /api/address-directory/places:
-    get:
-      operationId: listAddressPlaces
-      summary: PLZ and places whose PLZ starts with `plz` or whose place contains `q`, at most 30 (FR-040)
-      description: Permission `customers.edit`. Empty list when no directory is loaded (`status.available` false).
-      parameters:
-        - { name: plz, in: query, schema: { type: string, pattern: "^[0-9]{1,4}$" } }
-        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
-      responses:
-        "200":
-          description: Matches
-          content:
-            application/json:
-              schema: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/AddressPlace" } }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-  /api/address-directory/streets:
-    get:
-      operationId: listAddressStreets
-      summary: Streets of a PLZ and place containing `q`, at most 30 (FR-040)
-      description: Permission `customers.edit`.
-      parameters:
-        - { name: plz, in: query, required: true, schema: { type: string, pattern: "^[0-9]{4}$" } }
-        - { name: place, in: query, required: true, schema: { type: string, maxLength: 100 } }
-        - { name: q, in: query, schema: { type: string, maxLength: 150 } }
-      responses:
-        "200":
-          description: Matches by name
-          content:
-            application/json:
-              schema: { type: array, maxItems: 30, items: { type: string } }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-  /api/address-directory/status:
-    get:
-      operationId: getAddressDirectoryStatus
-      summary: Reference date in use, attribution, last check, import and error (FR-038, FR-039)
-      description: Permission `customers.view` (attribution and availability); the operational fields only with `customers.manage`, else `null`.
-      responses:
-        "200":
-          description: The status
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AddressDirectoryStatus" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-
 components:
   responses:
     CustomerValidationProblem:
@@ -677,12 +629,11 @@ components:
       allOf:
         - { $ref: "#/components/schemas/CustomerSummary" }
         - type: object
-          required: [revenue, salesCount, hasSales, streetInDirectory, created, changed]
+          required: [revenue, salesCount, hasSales, created, changed]
           properties:
             revenue: { $ref: "#/components/schemas/Money", description: "Σ sale totals − Σ cancellation totals (FR-035)" }
             salesCount: { type: integer, description: "Sales minus cancelled ones" }
             hasSales: { type: boolean, description: "Any linked sale or cancellation (decides delete vs anonymise)" }
-            streetInDirectory: { type: [boolean, "null"], description: "null when no directory is loaded or no street is set" }
             lastSaleAt: { type: [string, "null"], format: date-time }
             retentionDueOn: { type: [string, "null"], format: date, description: "Only for customers.manage" }
             created: { $ref: "#/components/schemas/ChangeStamp" }
@@ -779,24 +730,6 @@ components:
         customerCount: { type: integer }
         created: { $ref: "#/components/schemas/ChangeStamp" }
         changed: { $ref: "#/components/schemas/ChangeStamp" }
-    AddressPlace:
-      type: object
-      required: [plz, place]
-      properties:
-        plz: { type: string }
-        place: { type: string }
-    AddressDirectoryStatus:
-      type: object
-      required: [available, referenceDate, attribution]
-      properties:
-        available: { type: boolean }
-        referenceDate: { type: [string, "null"], format: date }
-        attribution: { type: [string, "null"], description: '"© Österreichisches Adressregister, Stichtagsdaten vom TT.MM.JJJJ"' }
-        lastCheckAt: { type: [string, "null"], format: date-time }
-        lastImportAt: { type: [string, "null"], format: date-time }
-        lastSuccessAt: { type: [string, "null"], format: date-time }
-        lastError: { type: [string, "null"] }
-        lastRetentionRun: { type: [string, "null"], format: date-time }
     # --- shapes of the amendments listed in the description
     LineDiscountSource:
       type: string

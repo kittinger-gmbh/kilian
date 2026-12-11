@@ -32,5 +32,5 @@
 ## Notes
 
 - Clarifications were settled with the maintainer before writing (see "Decisions taken with the maintainer").
-- The BEV data source (dataset size, URL, file layout) could not be verified online from the authoring session; this is deferred to planning research.
+- Address lookup was dropped on 2026-12-11; addresses are plain text with format checks (FR-036).
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

@@ -25,14 +25,15 @@ case-insensitive collation, history in `HistoryEntries`.
 | `Phone` | `nvarchar(40)` NULL | Optional; digits, spaces, `+ / - ( )` |
 | `DiscountLevelId` | `uniqueidentifier` NULL FK → `DiscountLevels` (no cascade) | |
 | `CardEan` | `char(13)` NULL | Current card number; filtered unique index (`WHERE CardEan IS NOT NULL`); `NULL` once anonymised |
-| `NameKey` | computed persisted | `lower(replace(FirstName+'|'+LastName+'|'+Plz+'|'+Place,' ',''))`, indexed (duplicate check, R10) |
-| `AddressKey` | computed persisted | `lower(replace(Street+'|'+HouseNumber+'|'+Plz+'|'+Place,' ',''))`, indexed; `NULL` when street or PLZ is missing |
+| `NameKey` | `nvarchar(450)` NULL | Normalised `first\|last\|plz\|ort` computed in C# by `DuplicateKeys` on every save (R10); `NULL` once anonymised; indexed |
+| `AddressKey` | `nvarchar(450)` NULL | Normalised `street\|houseNumber\|plz\|ort` computed in C# on every save; `NULL` when street or PLZ is missing or once anonymised; indexed |
 | `CreatedAt` | `datetimeoffset` NOT NULL | |
 | `LastSaleAt` | `datetimeoffset` NULL | Set by `SaleRecorder` for sales (R6) |
 | `RowVersion` | `rowversion` | ETag |
 
 Indexes: `(Status, LastName, FirstName)`; `(Status, LastSaleAt)`; `(Status, CreatedAt)`; `NameKey`; `AddressKey`.
-Whether the street is in the address directory is not stored: the details read checks it against the active version (Story 5, scenario 7).
+`NameKey` and `AddressKey` are ordinary columns, not SQL computed columns: the folding (ß as ss, "str."/"strasse" as "straße", case and
+spaces ignored) cannot be expressed cleanly in SQL, so one shared C# function writes them and the duplicate check (R10).
 
 `CHECK`: `Status = 3` ⇔ (`FirstName`, `LastName`, `CardEan` are `NULL`); `Status <> 3` ⇒ `FirstName`, `LastName`, `CardEan` NOT NULL.
 
@@ -67,38 +68,9 @@ Inserted in the same transaction as the customer (or the card replacement). A du
 | `IsDefault` | `bit` NOT NULL | Filtered unique index `WHERE IsDefault = 1` |
 | `RowVersion` | `rowversion` | ETag |
 
-### Address directory (R2, R3)
-
-`AddressDirectoryVersions`
-
-| Column | Type | Rules |
-|---|---|---|
-| `Id` | `int` identity PK | |
-| `ReferenceDate` | `date` NOT NULL | Stichtag of the source |
-| `Status` | `tinyint` NOT NULL | `1 Importing`, `2 Active`, `3 Retired`, `4 Failed` |
-| `SourceEtag` | `nvarchar(200)` NULL | |
-| `SourceLastModified` | `datetimeoffset` NULL | |
-| `PlaceCount`, `StreetCount` | `int` NOT NULL | |
-| `StartedAt`, `FinishedAt` | `datetimeoffset` | |
-
-Filtered unique index: at most one row with `Status = 2`.
-
-`AddressPlaces` — PK `(VersionId, Plz, Place)`; `Plz char(4)`, `Place nvarchar(100)`.
-`AddressStreets` — PK `(VersionId, Plz, Place, Street)`; `Street nvarchar(150)`.
-
-`AddressDirectoryState` (single row, `Id = 1`)
-
-| Column | Type | Rules |
-|---|---|---|
-| `LastCheckAt` | `datetimeoffset` NULL | Every job run |
-| `LastSuccessAt` | `datetimeoffset` NULL | Last run that ended without error (imported or "unchanged") |
-| `LastImportAt` | `datetimeoffset` NULL | Last version that became active |
-| `LastError` | `nvarchar(1000)` NULL | Cleared on success; no personal data |
-| `LastSourceEtag`, `LastSourceModified` | | For the conditional `GET` |
-
 ### `MaintenanceRuns` (operational, 90 days)
 
-`Id`, `StartedAt`, `FinishedAt`, `Step` (`retention` | `addressDirectory`), `Outcome` (`ok` | `failed`), `Anonymised`, `Deleted`,
+`Id`, `StartedAt`, `FinishedAt`, `Step` (`retention`), `Outcome` (`ok` | `failed`), `Anonymised`, `Deleted`,
 `Message` (no personal data). Older rows are deleted by the job itself.
 
 ## Changed tables
@@ -149,8 +121,7 @@ removed on anonymisation) and `discountLevel` (`{id, name, percent}` snapshot), 
 |---|---|
 | `firstName`, `lastName` | `required`, `tooLong` |
 | `street`, `houseNumber`, `place` | `tooLong` |
-| `plz` | `invalidFormat` (not four digits), `notInDirectory` (directory loaded and PLZ unknown) |
-| `place` | `notInDirectory` (directory loaded and not a place of that PLZ) |
+| `plz` | `invalidFormat` (not four digits, `^[1-9][0-9]{3}$`) |
 | `email` | `invalidFormat`, `tooLong` |
 | `phone` | `invalidCharacters`, `tooLong` |
 | `cardNumber` | `invalidFormat`, `invalidCheckDigit`, `outsideCustomerRange`, `cardNumberTaken` |
