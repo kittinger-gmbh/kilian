@@ -29,6 +29,12 @@ const editor: CurrentUser = {
   ] as CurrentUser["permissions"],
 };
 
+/** A holder of customers.edit who may also print labels (labels.print). */
+const printer: CurrentUser = {
+  ...editor,
+  permissions: [...editor.permissions, "labels.print"] as CurrentUser["permissions"],
+};
+
 const stamp = { at: "2026-03-01T09:00:00Z", by: "Erika Muster" };
 
 const customer = {
@@ -161,5 +167,37 @@ describe("Customer details (US1, basic)", () => {
     await screen.findByRole("heading", { level: 1, name: "Muster Erika" });
 
     expect((await axe(document.body)).violations).toEqual([]);
+  });
+
+  it("offers Kundenkarte drucken in the header for labels.print on an active customer", async () => {
+    serve();
+    renderAt(ROUTE, printer);
+    await screen.findByRole("heading", { level: 1, name: "Muster Erika" });
+
+    expect(screen.getByRole("button", { name: "Kundenkarte drucken" })).toBeTruthy();
+  });
+
+  it("does not offer Kundenkarte drucken without labels.print", async () => {
+    serve();
+    renderAt(ROUTE, editor);
+    await screen.findByRole("heading", { level: 1, name: "Muster Erika" });
+
+    expect(screen.queryByRole("button", { name: "Kundenkarte drucken" })).toBeNull();
+  });
+
+  it("does not offer Kundenkarte drucken for a deactivated customer", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      const { pathname } = new URL(url, "http://localhost");
+      if (pathname === `/api/customers/${ID}`)
+        return Promise.resolve(json(200, { ...customer, status: "deactivated" }, { ETag: '"1"' }));
+      if (pathname === `/api/customers/${ID}/history`) return Promise.resolve(json(200, history));
+      if (pathname === `/api/customers/${ID}/sales`)
+        return Promise.resolve(json(200, { items: [], page: 1, pageSize: 50, total: 0 }));
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    renderAt(ROUTE, printer);
+    expect(await screen.findByText("Deaktiviert")).toBeTruthy();
+
+    expect(screen.queryByRole("button", { name: "Kundenkarte drucken" })).toBeNull();
   });
 });

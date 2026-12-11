@@ -20,6 +20,8 @@ interface CustomerTableProps {
   canEdit: boolean;
   /** Kundenkarte drucken (`labels.print`) on active customers. */
   canPrint: boolean;
+  /** Opens the card label dialog of the customer (feature 015, US6). */
+  onPrint: (customer: CustomerSummary) => void;
 }
 
 /** The status badge after the name: deactivated or anonymised; an active customer has none. */
@@ -50,6 +52,7 @@ export function CustomerTable({
   busy,
   canEdit,
   canPrint,
+  onPrint,
 }: CustomerTableProps) {
   const showActions = canEdit || canPrint;
   return (
@@ -132,18 +135,16 @@ export function CustomerTable({
                   </Link>
                 )}
                 {showActions && active && canPrint && (
-                  // Printing the card is wired with the card label dialog (US6); until then the action is unavailable.
                   <button
                     type="button"
                     tabIndex={0}
                     className={rowStyles.button}
                     data-tone="info"
-                    data-disabled="true"
-                    aria-disabled="true"
                     aria-label={t("customers.action.printCard.label", {
                       name: customer.displayName,
                     })}
                     title={t("customers.action.printCard")}
+                    onClick={() => onPrint(customer)}
                   >
                     <PrinterIcon />
                     <span className={tableStyles.visuallyHidden}>

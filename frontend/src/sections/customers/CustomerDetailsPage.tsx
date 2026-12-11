@@ -13,7 +13,9 @@ import { useSession } from "../../session/sessionContext";
 import { formatEuro } from "../articles/formatEuro";
 import { handedOver } from "../articles/handedOver";
 import articleStyles from "../articles/ArticleDetailsPage.module.css";
+import { labelSentToText } from "../labels/labelTexts";
 import { CardBarcode } from "./cardBarcode";
+import { CardLabelDialog } from "./CardLabelDialog";
 import { groupCardNumber } from "./cardNumber";
 import { CustomerSales } from "./CustomerSales";
 import { useCustomerApi } from "./useCustomers";
@@ -108,6 +110,7 @@ export function CustomerDetailsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
+  const [printing, setPrinting] = useState(false);
   const dismissMessage = () => setMessage(null);
 
   // A message handed over by the form is shown once: the address is replaced without it.
@@ -142,6 +145,7 @@ export function CustomerDetailsPage() {
 
   const active = customer.status === "active";
   const canEdit = hasPermission("customers.edit");
+  const canPrint = hasPermission("labels.print");
   // The retention date is for the holders of customers.manage only (the API sends null to the others).
   const canManage = hasPermission("customers.manage");
   const title = anonymised
@@ -173,6 +177,16 @@ export function CustomerDetailsPage() {
             >
               {t("customers.action.edit")}
             </Link>
+          )}
+          {active && canPrint && customer.cardNumber && (
+            <button
+              type="button"
+              tabIndex={0}
+              className={`${buttonStyles.button} ${buttonStyles.secondary}`}
+              onClick={() => setPrinting(true)}
+            >
+              {t("customers.action.printCard")}
+            </button>
           )}
         </div>
       </div>
@@ -250,6 +264,21 @@ export function CustomerDetailsPage() {
         refreshKey={`${id}:${version}`}
         {...HISTORY_FORMAT}
       />
+      {printing && customer.cardNumber && (
+        <CardLabelDialog
+          customerId={id}
+          customerName={customer.displayName}
+          cardNumber={customer.cardNumber}
+          onClose={() => setPrinting(false)}
+          onPrinted={(result) => {
+            setPrinting(false);
+            setMessage({
+              tone: "success",
+              text: labelSentToText(result.labelCount, result.customerName, result.printerName),
+            });
+          }}
+        />
+      )}
       <StatusBar message={message} onDismiss={dismissMessage} />
     </section>
   );

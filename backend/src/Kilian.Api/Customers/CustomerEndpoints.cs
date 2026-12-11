@@ -5,6 +5,7 @@ using Kilian.Api.Data;
 using Kilian.Api.DiscountLevels;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
+using Kilian.Api.Labels;
 using Kilian.Api.Pos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,8 @@ public static class CustomerEndpoints
     private const string LogCategory = "Kilian.Api.Customers";
     private const int MaxCardAttempts = 5;
     private const int CustomerSalesPageSize = 50;
+    private const int MinCardLabels = 1;
+    private const int MaxCardLabels = 50;
 
     public static IEndpointRouteBuilder MapCustomers(this IEndpointRouteBuilder endpoints)
     {
@@ -91,6 +94,22 @@ public static class CustomerEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(Permissions.CustomersView)
             .RequireAuthorization(Permissions.RegistersView);
+
+        // Feature 015, US6 (FR-047, FR-048): the card number as a price-free label, through the 006 job and printer rules.
+        group.MapPost("/{id:guid}/card-labels", PrintCardLabels)
+            .WithName("printCustomerCardLabels")
+            .WithSummary("Print the card number as a price-free label on a label printer (FR-047, FR-048)")
+            .Produces<LabelPrintResult>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(CustomerCardLabelRequest)))
+            .RequireAuthorization(Permissions.CustomersEdit)
+            .RequireAuthorization(Permissions.LabelsPrint);
 
         group.MapPost("/query", QueryCustomers)
             .WithName("queryCustomers")
@@ -700,6 +719,94 @@ public static class CustomerEndpoints
                 r.Cancelled))
             .ToList();
         return Results.Ok(new CustomerSalesPage(items, current, CustomerSalesPageSize, total));
+    }
+
+    /// <summary>The body of <c>POST /api/customers/{id}/card-labels</c>: the client's <c>jobId</c>, the printer and the count (1–50).</summary>
+    public sealed record CustomerCardLabelRequest(Guid JobId, Guid PrinterId, int Count);
+
+    /// <summary>
+    /// The card number of an active customer as a price-free label (feature 015, US6; FR-047, FR-048). Order: existence, the state of the
+    /// customer (409 <c>customerInactive</c> / <c>customerAnonymised</c>), the body, then the printer checks and the job of
+    /// <see cref="LabelPrintService"/>. The log holds the customer id only (FR-046).
+    /// </summary>
+    private static async Task<IResult> PrintCardLabels(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        LabelPrintService labels,
+        CancellationToken cancellationToken)
+    {
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (customer is null)
+        {
+            return Preconditions.NotFound();
+        }
+
+        if (StateRefusal(customer) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (!context.Request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(context.Request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        var (request, error) = ReadCardLabelRequest(root);
+        if (error is { } problem)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [problem.Field] = [problem.Code] });
+        }
+
+        var card = request!;
+        var actor = context.User.FindFirst("oid")?.Value ?? string.Empty;
+        return await labels.PrintCardLabelAsync(card.JobId, card.PrinterId, id, customer.CardEan!, card.Count, actor, cancellationToken);
+    }
+
+    /// <summary>The first validation error of a card label body (field and code, as the label print); the request when there is none.</summary>
+    private static (CustomerCardLabelRequest? Value, (string Field, string Code)? Error) ReadCardLabelRequest(JsonElement root)
+    {
+        if (!root.TryGetProperty("jobId", out var jobElement) || jobElement.ValueKind == JsonValueKind.Null)
+        {
+            return (null, ("jobId", "required"));
+        }
+
+        if (jobElement.ValueKind != JsonValueKind.String || !Guid.TryParse(jobElement.GetString(), out var jobId))
+        {
+            return (null, ("jobId", "invalidFormat"));
+        }
+
+        if (!root.TryGetProperty("printerId", out var printerElement) || printerElement.ValueKind == JsonValueKind.Null)
+        {
+            return (null, ("printerId", "required"));
+        }
+
+        if (printerElement.ValueKind != JsonValueKind.String || !Guid.TryParse(printerElement.GetString(), out var printerId))
+        {
+            return (null, ("printerId", "invalidFormat"));
+        }
+
+        if (!root.TryGetProperty("count", out var countElement) || countElement.ValueKind == JsonValueKind.Null)
+        {
+            return (null, ("count", "required"));
+        }
+
+        if (countElement.ValueKind != JsonValueKind.Number || !countElement.TryGetDecimal(out var count) || count != decimal.Truncate(count))
+        {
+            return (null, ("count", "notWholeNumber"));
+        }
+
+        if (count < MinCardLabels || count > MaxCardLabels)
+        {
+            return (null, ("count", "outOfRange"));
+        }
+
+        return (new CustomerCardLabelRequest(jobId, printerId, (int)count), null);
     }
 
     private static HistoryEntry NewEntry(TimeProvider time, Guid id, HistoryEvent historyEvent, CurrentUser actor, IReadOnlyList<HistoryChange> changes) =>
