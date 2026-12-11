@@ -278,15 +278,13 @@ jobs:
       - run: npm audit --audit-level=high
 
   frontend-unit:
-    name: frontend-unit (${{ matrix.shard }}/3)
+    # One job: Vitest takes about 2 minutes, well inside the E2E critical path, and every extra job takes one of the
+    # organisation's 20 concurrent runners that the E2E and integration shards need.
+    name: frontend-unit
     needs: changes
     if: needs.changes.outputs.run_frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: frontend
@@ -298,7 +296,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx vitest run --shard=${{ matrix.shard }}/3
+      - run: npx vitest run
 
   gitleaks:
     runs-on: ubuntu-latest
@@ -383,9 +381,11 @@ jobs:
 
   # The E2E suite is sharded per test (Playwright config: fullyParallel). Each shard runs its own image and SQL Server,
   # because each needs its own app instance. The printer-state projects need one app instance and one worker, so they run
-  # in a separate job per device (image-e2e-printer-state) and are excluded here.
+  # in a separate job per device (image-e2e-printer-state) and are excluded here. Five shards keep each shard's tests at
+  # about 2 minutes, below the printer-state desktop job; more shards only add image builds and wait for free runners
+  # (the organisation has 20 concurrent jobs, and a full CI run already needs more).
   image-e2e:
-    name: image-e2e (${{ matrix.shard }}/6)
+    name: image-e2e (${{ matrix.shard }}/5)
     needs: changes
     if: needs.changes.outputs.run_e2e == 'true'
     runs-on: ubuntu-latest
@@ -393,7 +393,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up the E2E stack
@@ -408,7 +408,7 @@ jobs:
           format: table
       - name: Playwright E2E
         working-directory: frontend
-        run: npm run e2e -- --project=phone --project=desktop --project=camera --shard=${{ matrix.shard }}/6
+        run: npm run e2e -- --project=phone --project=desktop --project=camera --shard=${{ matrix.shard }}/5
       - name: Container logs
         if: failure()
         run: |
