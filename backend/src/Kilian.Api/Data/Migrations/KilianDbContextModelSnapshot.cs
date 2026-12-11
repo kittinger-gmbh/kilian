@@ -1430,7 +1430,7 @@ namespace Kilian.Api.Data.Migrations
 
                             t.HasCheckConstraint("CK_RegisterTransactions_CustomerKind", "[CustomerId] IS NULL OR [Kind] IN (1, 2)");
 
-                            t.HasCheckConstraint("CK_RegisterTransactions_CustomerSnapshot", "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) OR ([CustomerId] IS NOT NULL AND [CustomerDiscountLevelName] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_RegisterTransactions_CustomerSnapshot", "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) OR ([CustomerId] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 4");
 

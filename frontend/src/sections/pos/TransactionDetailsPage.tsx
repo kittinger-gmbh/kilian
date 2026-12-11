@@ -10,6 +10,7 @@ import { formatEuro } from "../articles/formatEuro";
 import { formatQuantity } from "../stock/formatQuantity";
 import { formatRate, germanDate } from "./posFormat";
 import { newId } from "./newId";
+import { useSession } from "../../session/sessionContext";
 import { useCashApi } from "./useCashApi";
 import { usePosApi } from "./usePosApi";
 import type { RegisterTransactionDetails } from "./types";
@@ -23,6 +24,34 @@ type State =
   | { status: "gone" }
   | { status: "error"; network: boolean; traceId?: string }
   | { status: "ready"; transaction: RegisterTransactionDetails };
+
+/** The 015 fields of a recorded sale (contract `SaleCustomer`, `SaleLine`) until the generated schema carries them. */
+interface SaleCustomerDetails {
+  id: string;
+  displayName: string;
+  discountPercent: number | string;
+  discountLevelName: string | null;
+  customerDiscount: number | string;
+}
+
+interface LineCustomerFields {
+  lineDiscountSource?: "none" | "entered" | "customer";
+  lineDiscountPercent?: number | string | null;
+}
+
+/** The note under an article: "Kundenrabatt 10 %" or "Rabatt 15 %" (a percentage only; amounts show in the column). */
+function lineDiscountNote(line: LineCustomerFields): string | null {
+  if (line.lineDiscountPercent == null || Number(line.lineDiscountPercent) <= 0) {
+    return null;
+  }
+  const percent = formatRate(Number(line.lineDiscountPercent));
+  if (line.lineDiscountSource === "customer") {
+    return t("pos.details.lineCustomerDiscount", { percent });
+  }
+  return line.lineDiscountSource === "entered"
+    ? t("pos.details.lineEnteredDiscount", { percent })
+    : null;
+}
 
 /** A signed amount with a true minus (U+2212) for a deduction; zero has no sign. */
 function deduction(value: number): string {
@@ -81,6 +110,7 @@ function cancelRefusalText(error: ConflictError): string {
 export function TransactionDetailsPage() {
   const { id = "", transactionId = "" } = useParams();
   const api = usePosApi();
+  const { hasPermission } = useSession();
   const headingId = useId();
   const linesId = useId();
   const taxId = useId();
@@ -166,6 +196,7 @@ export function TransactionDetailsPage() {
   const { transaction } = state;
   const registerPath = `/kassa/${encodeURIComponent(id)}`;
   const { lines, taxTotals, discount } = transaction;
+  const customer = (transaction as { customer?: SaleCustomerDetails | null }).customer ?? null;
   // The Storno confirmation: the card part goes back to the card, a cash part is paid out in cash (feature 013 US6).
   const cardPart = transaction.cardAmount != null ? Number(transaction.cardAmount) : 0;
   const cashPart = Number(transaction.amount);
@@ -220,6 +251,28 @@ export function TransactionDetailsPage() {
           >
             {t("pos.details.cancelOfLink", { number: transaction.cancels.number })}
           </Link>
+        </p>
+      )}
+
+      {customer && (
+        <p className={styles.customer}>
+          {hasPermission("customers.view") ? (
+            <Link className={styles.link} to={`/kunden/${encodeURIComponent(customer.id)}`}>
+              {t("pos.details.customer", { name: customer.displayName })}
+            </Link>
+          ) : (
+            <span className={styles.customerName}>
+              {t("pos.details.customer", { name: customer.displayName })}
+            </span>
+          )}
+          <span className={styles.customerLevel}>
+            {customer.discountLevelName === null
+              ? formatRate(Number(customer.discountPercent))
+              : t("pos.customer.level", {
+                  name: customer.discountLevelName,
+                  percent: String(Number(customer.discountPercent)).replace(".", ","),
+                })}
+          </span>
         </p>
       )}
 
@@ -302,6 +355,11 @@ export function TransactionDetailsPage() {
                 <tr key={line.position}>
                   <td className={tableStyles.labelled} data-label={t("pos.line.col.article")}>
                     <span className={styles.wrap}>{line.articleName}</span>
+                    {lineDiscountNote(line as LineCustomerFields) && (
+                      <span className={styles.note}>
+                        {lineDiscountNote(line as LineCustomerFields)}
+                      </span>
+                    )}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.line.col.count")}>
                     {formatQuantity(Number(line.count))}
@@ -336,6 +394,12 @@ export function TransactionDetailsPage() {
           <div>
             <dt>{t("pos.totals.subtotal")}</dt>
             <dd>{formatEuro(transaction.subtotal)}</dd>
+          </div>
+        )}
+        {customer && Number(customer.customerDiscount) > 0 && (
+          <div>
+            <dt>{t("pos.totals.customerDiscount")}</dt>
+            <dd className={styles.discount}>{deduction(Number(customer.customerDiscount))}</dd>
           </div>
         )}
         {discount && (

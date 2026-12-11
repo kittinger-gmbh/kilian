@@ -294,6 +294,32 @@ public sealed class CustomerSchemaTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
+    public async Task Transaction_WithACustomerAndNoLevelName_IsAccepted()
+    {
+        var sale = await SeedSaleAsync("Kunde ohne Stufe");
+        var customer = await InsertCustomerAsync(card: "2147391000306");
+
+        await PosTestData.ExecuteAsync(
+            _factory,
+            "UPDATE RegisterTransactions SET CustomerId = @c, CustomerDiscountLevelName = NULL, CustomerDiscountPercent = 0, CustomerDiscountAmount = 0 WHERE Id = @t",
+            ("@c", customer), ("@t", sale.TransactionId));
+    }
+
+    [Fact]
+    public async Task Transaction_WithACustomerAndNoPercent_IsRefused()
+    {
+        var sale = await SeedSaleAsync("Kunde ohne Prozent");
+        var customer = await InsertCustomerAsync(card: "2147391000313");
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() => PosTestData.ExecuteAsync(
+            _factory,
+            "UPDATE RegisterTransactions SET CustomerId = @c, CustomerDiscountLevelName = 'S', CustomerDiscountPercent = NULL, CustomerDiscountAmount = 0 WHERE Id = @t",
+            ("@c", customer), ("@t", sale.TransactionId)));
+
+        Assert.Equal(CheckViolation, exception.Number);
+    }
+
+    [Fact]
     public async Task Transaction_WithACustomerButNoSnapshot_IsRefused()
     {
         var sale = await SeedSaleAsync("Kunde ohne Snapshot");

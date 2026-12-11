@@ -12,8 +12,8 @@ namespace Kilian.Api.Data;
 /// parent category, then subcategory.
 /// </para>
 /// <para>
-/// <b>Lock order of the point of sale</b> (feature 010, research R6): register, then register state, then articles (by id, see
-/// <see cref="LockIdsAsync{TEntity}"/>), then locations. Taxes and accounts are not locked by sales.
+/// <b>Lock order of the point of sale</b> (feature 010, research R6): register, then register state, then the customer of the sale
+/// (feature 015, R6), then articles (by id, see <see cref="LockIdsAsync{TEntity}"/>), then locations. Taxes and accounts are not locked by sales.
 /// </para>
 /// Because the context uses a retrying execution strategy, a user transaction must run inside
 /// <c>db.Database.CreateExecutionStrategy().ExecuteAsync(...)</c>.

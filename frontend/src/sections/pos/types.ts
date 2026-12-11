@@ -98,3 +98,45 @@ export interface CardPaymentAnswer {
   payment: CardPayment;
   etag: string | null;
 }
+
+// ---------------------------------------------------------------- customer at the till (feature 015)
+
+/** Where a line discount comes from (contract `LineDiscountSource`): the customer's level default or the cashier. */
+export type LineDiscountSource = "entered" | "customer";
+
+/** The snapshot the till takes when a customer is linked (contract `SaleCustomerInput`); the level can change meanwhile. */
+export interface CustomerSnapshot {
+  id: string;
+  displayName: string;
+  discountLevelName: string | null;
+  discountPercent: number;
+}
+
+/** The 015 additions of `SaleLineInput` (contract `SaleLineInputCustomerFields`), until the generated schema carries them. */
+export interface SaleLineCustomerInput {
+  lineDiscountPercent?: number | string | null;
+  lineDiscountSource?: LineDiscountSource;
+  customerDiscountEligible?: boolean;
+}
+
+/** `SaleInput` with the 015 customer snapshot: the generated schema carries `customer` (`SaleCustomerInput`). */
+export type SaleInputWithCustomer = SaleInput;
+
+/** The slim customer the till receives (contract `TillCustomer`): never email, phone or street. */
+export interface TillCustomer {
+  id: string;
+  displayName: string;
+  plz: string | null;
+  place: string | null;
+  cardNumber: string;
+  discountLevel: { id: string; name: string; percent: number } | null;
+}
+
+/**
+ * The answer of `POST /api/customers/card-lookup` as the till uses it: 200 is `customer`, 404 `unknownCard` is `unknown`,
+ * 409 `customerInactive` is `inactive` with the name from the refusal body.
+ */
+export type CardLookupResult =
+  | { kind: "customer"; customer: TillCustomer }
+  | { kind: "unknown" }
+  | { kind: "inactive"; displayName: string };

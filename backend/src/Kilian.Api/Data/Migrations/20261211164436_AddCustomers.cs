@@ -174,7 +174,7 @@ namespace Kilian.Api.Data.Migrations
             migrationBuilder.AddCheckConstraint(
                 name: "CK_RegisterTransactions_CustomerSnapshot",
                 table: "RegisterTransactions",
-                sql: "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) OR ([CustomerId] IS NOT NULL AND [CustomerDiscountLevelName] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
+                sql: "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) OR ([CustomerId] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_RegisterSaleLines_CustomerPercent",

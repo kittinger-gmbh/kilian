@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.Customers;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.MovementReasons;
@@ -66,7 +67,7 @@ internal static class SaleRecorder
             return errors;
         }
 
-        var subtotal = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+        var subtotal = lines.Sum(SaleDocument.LineTotalOf);
         if (input.Given is { } given)
         {
             var total = subtotal - DiscountAmount(discount, subtotal);
@@ -86,7 +87,7 @@ internal static class SaleRecorder
     /// <summary>The total of a valid basket after the transaction discount: what <see cref="RecordAsync"/> stores as <c>Total</c>.</summary>
     public static decimal TotalOf(SaleInput input)
     {
-        var subtotal = input.Lines!.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+        var subtotal = input.Lines!.Sum(SaleDocument.LineTotalOf);
         return subtotal - (input.Discount is { } discount ? DiscountAmount(discount, subtotal) : 0m);
     }
 
@@ -155,6 +156,21 @@ internal static class SaleRecorder
                     new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
                 0m,
                 null);
+        }
+
+        if (input.Customer is { } customer)
+        {
+            // Read only (feature 015, FR-028): the start of a card payment refuses a customer that cannot be linked; the settled sale is never refused.
+            var status = await db.Customers.AsNoTracking().Where(c => c.Id == customer.Id).Select(c => (CustomerStatus?)c.Status).FirstOrDefaultAsync(cancellationToken);
+            if (status is null)
+            {
+                return new SaleCheck(PosRefusal.Of(PosRefusal.CustomerNotFound), 0m, null);
+            }
+
+            if (status != CustomerStatus.Active)
+            {
+                return new SaleCheck(PosRefusal.Of(PosRefusal.CustomerInactive), 0m, null);
+            }
         }
 
         return new SaleCheck(null, TotalOf(input), decision.Action == DayAction.UseDay ? todayDay!.Id : null);
@@ -256,7 +272,29 @@ internal static class SaleRecorder
                 }
             }
 
-            // 3. Articles in id order (one statement), then the location: a deleted article is gone, a deactivated one is refused.
+            // 3. The customer (after the register state, before the articles; research R6): a deactivated or anonymised one cannot be linked.
+            // A card payment that SumUp settled records the sale anyway (FR-025): the money is taken.
+            Customer? customer = null;
+            if (input.Customer is { } customerInput)
+            {
+                customer = await db.LockAsync<Customer>(customerInput.Id, cancellationToken);
+                if (customer is null)
+                {
+                    return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerNotFound), null, false);
+                }
+
+                if (customer.Status != CustomerStatus.Active && mode == RecordMode.Normal)
+                {
+                    return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerInactive), null, false);
+                }
+
+                if (customer.Status != CustomerStatus.Active)
+                {
+                    PosLog.SettledDespite(logger, registerId, PosRefusal.CustomerInactive, customer.Id);
+                }
+            }
+
+            // 4. Articles in id order (one statement), then the location: a deleted article is gone, a deactivated one is refused.
             var lines = input.Lines!;
             var articleIds = lines.Select(l => l.ArticleId).Distinct().ToList();
             var lockedArticles = (await db.LockIdsAsync<Article>(articleIds, cancellationToken)).ToHashSet();
@@ -298,8 +336,8 @@ internal static class SaleRecorder
 
             await db.LockIdsAsync<StockLocation>([register.LocationId], cancellationToken);
 
-            // 4. Recompute everything (research R7): line totals, the discount and its distribution, the total, the tax per rate.
-            var lineTotals = lines.Select(l => PosMath.LineTotal(l.Count!.Value, l.UnitPrice!.Value, l.LineDiscount ?? 0m)).ToList();
+            // 5. Recompute everything (research R7): line totals, the discount and its distribution, the total, the tax per rate.
+            var lineTotals = lines.Select(SaleDocument.LineTotalOf).ToList();
             var subtotal = lineTotals.Sum();
             var discountAmount = input.Discount is { } discount ? DiscountAmount(discount, subtotal) : 0m;
             var shares = PosMath.Distribute(lineTotals, discountAmount);
@@ -315,7 +353,7 @@ internal static class SaleRecorder
                     false);
             }
 
-            // 5. The next number and the new balance; below 0,00 is refused.
+            // 6. The next number and the new balance; below 0,00 is refused.
             var booking = RegisterLedger.Book(state, cashEffect: cashPart, turnoverDelta: total);
             if (booking.Refusal is { } cashRefusal)
             {
@@ -337,9 +375,10 @@ internal static class SaleRecorder
                     Ean = line.Ean,
                     Count = count,
                     UnitPrice = line.UnitPrice!.Value,
-                    LineDiscount = line.LineDiscount ?? 0m,
-                    // Interim (feature 015): the database refuses a discount without a source; the full source logic follows in the sale tasks.
-                    LineDiscountSource = (line.LineDiscount ?? 0m) > 0m ? LineDiscountSource.Entered : LineDiscountSource.None,
+                    LineDiscount = SaleDocument.LineDiscountOf(line),
+                    LineDiscountPercent = line.LineDiscountPercent,
+                    LineDiscountSource = SourceOf(line, customer is not null),
+                    CustomerDiscountEligible = line.CustomerDiscountEligible,
                     DistributedDiscount = shares[index],
                     LineTotal = lineTotals[index] - Math.Sign(count) * shares[index],
                     TaxRate = article.TaxPercentage,
@@ -369,6 +408,11 @@ internal static class SaleRecorder
                 Amount = cashPart,
                 BalanceAfter = booking.BalanceAfter,
                 Subtotal = subtotal,
+                CustomerId = customer?.Id,
+                // The snapshot columns are all null without a customer, and with one the percent and amount are set (the level name may be null) (CK_RegisterTransactions_CustomerSnapshot); a customer without a level has no name (the level name stays NULL).
+                CustomerDiscountLevelName = customer is null ? null : input.Customer!.DiscountLevelName,
+                CustomerDiscountPercent = customer is null ? null : input.Customer!.DiscountPercent,
+                CustomerDiscountAmount = customer is null ? null : saleLines.Where(l => l.LineDiscountSource == LineDiscountSource.CustomerDefault).Sum(l => l.LineDiscount),
                 DiscountKind = input.Discount is null ? null : (input.Discount.Kind == "percent" ? DiscountKind.Percent : DiscountKind.Amount),
                 DiscountValue = input.Discount?.Value,
                 DiscountAmount = input.Discount is null ? null : discountAmount,
@@ -410,6 +454,13 @@ internal static class SaleRecorder
             db.RegisterSaleLines.AddRange(saleLines);
             db.RegisterSaleTaxTotals.AddRange(taxTotals);
             await db.SaveChangesAsync(cancellationToken);
+            if (customer is not null)
+            {
+                // Sales only (a cancellation does not move it). The customer row is locked; the later of two registers' times wins.
+                var lastSaleAt = customer.LastSaleAt is { } previous && previous > now ? previous : now;
+                await db.Customers.Where(c => c.Id == customer.Id).ExecuteUpdateAsync(set => set.SetProperty(c => c.LastSaleAt, lastSaleAt), cancellationToken);
+            }
+
             await transaction.CommitAsync(cancellationToken);
             return new SaleOutcome(null, transactionRow.Id, true, booking.Number, saleLines.Count);
         });
@@ -426,9 +477,28 @@ internal static class SaleRecorder
             // Logged after the commit, once: a deadlock retry above runs the transaction again but not this.
             PosLog.Transaction(logger, registerId, outcome.Number, TransactionKind.Sale);
             PosLog.LineCount(logger, outcome.TransactionId!.Value, outcome.LineCount);
+            if (input.Customer is not null)
+            {
+                // Only a customer sale: the 010 sale keeps its single log line.
+                PosLog.SaleRecorded(logger, registerId, outcome.Number, customerLinked: true);
+            }
         }
 
         return outcome;
+    }
+
+    /// <summary>
+    /// The stored source of a line discount (feature 015): the customer default only with a percent (the CHECK requires it) and a customer;
+    /// otherwise a discount, or an explicit 0 of a sale with a customer (the removal of the default, FR-027a), is entered; else none.
+    /// </summary>
+    private static LineDiscountSource SourceOf(SaleLineInput line, bool hasCustomer)
+    {
+        if (line.LineDiscountPercent is not null)
+        {
+            return line.LineDiscountSource == LineDiscountSource.CustomerDefault && hasCustomer ? LineDiscountSource.CustomerDefault : LineDiscountSource.Entered;
+        }
+
+        return line.LineDiscount is > 0m || (line.LineDiscount is not null && hasCustomer) ? LineDiscountSource.Entered : LineDiscountSource.None;
     }
 
     /// <summary>
@@ -702,6 +772,10 @@ internal static class SaleRecorder
                 Amount = amount,
                 BalanceAfter = booking.BalanceAfter,
                 Subtotal = -original.Subtotal,
+                CustomerId = original.CustomerId,
+                CustomerDiscountLevelName = original.CustomerDiscountLevelName,
+                CustomerDiscountPercent = original.CustomerDiscountPercent,
+                CustomerDiscountAmount = original.CustomerDiscountAmount,
                 DiscountKind = original.DiscountKind,
                 DiscountValue = original.DiscountValue,
                 DiscountAmount = original.DiscountAmount,

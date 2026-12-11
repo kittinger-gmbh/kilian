@@ -24,6 +24,13 @@ public static class PosMath
     public static decimal PercentDiscount(decimal subtotal, decimal percent) => Round(subtotal * percent / 100m);
 
     /// <summary>
+    /// Percent line discount (feature 015, FR-027, FR-027b): <c>|line amount| × percent / 100</c> rounded to cents, half away from zero, positive
+    /// also for a return line. The vectors of <c>pos-math.json</c> (percentLineDiscount) define it.
+    /// </summary>
+    public static decimal LinePercentDiscount(decimal count, decimal unitPrice, decimal percent) =>
+        Round(Math.Abs(LineAmount(count, unitPrice)) * percent / 100m);
+
+    /// <summary>
     /// Distributes a transaction discount over the line totals (largest remainder in whole cents, FR-021): each share is the floor of
     /// <c>discount × lineTotal / subtotal</c>, the missing cents go one each to the largest fractions, ties to the first line in basket
     /// order. Shares sum exactly to <paramref name="discount"/>, are never negative and never more than one cent off the exact share.

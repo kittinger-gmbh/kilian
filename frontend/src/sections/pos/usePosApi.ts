@@ -1,9 +1,10 @@
 import { useMemo } from "react";
-import { createApiClient } from "../../api/client";
+import { ConflictError, createApiClient, NotFoundError } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import type {
   CardPaymentAnswer,
   CardPayment,
+  CardLookupResult,
   CardPaymentStart,
   CardTerminalSummary,
   DayClosing,
@@ -13,6 +14,7 @@ import type {
   RegisterOverview,
   RegisterTransactionDetails,
   SaleInput,
+  TillCustomer,
 } from "./types";
 
 /** Typed calls of the point of sale; each returns the parsed body or throws the client's error classes. */
@@ -42,8 +44,14 @@ export interface PosApi {
   ): Promise<CardPaymentAnswer>;
   /** The name of an article, to show a basket restored from a stored sale. */
   getArticleName(articleId: string): Promise<string>;
+  /** The display name of a customer (`GET /api/customers/{id}`), for a restored card payment's basket. */
+  getCustomerName(customerId: string): Promise<string>;
   /** Closes the open day; refusals (`lastNumberChanged`, `noOpenDay`, `countMismatch`) are a `ConflictError`. */
   closeDay(registerId: string, input: DayClosingInput): Promise<DayClosing>;
+  /** The customer of a scanned card (`POST /api/customers/card-lookup`): 404 unknownCard and 409 customerInactive are answers, not errors. */
+  lookupCustomerCard(cardNumber: string): Promise<CardLookupResult>;
+  /** Till search over active customers (`POST /api/customers/search`, at most 20). */
+  searchCustomers(term: string): Promise<TillCustomer[]>;
 }
 
 /** The point-of-sale API client, built from the signed-in session like `useResourceApi`. */
@@ -118,6 +126,12 @@ export function usePosApi(): PosApi {
         );
         return { payment: data as CardPayment, etag: answerEtag };
       },
+      getCustomerName: async (customerId) =>
+        (
+          await api.getJson<{ displayName: string }>(
+            `/api/customers/${encodeURIComponent(customerId)}`,
+          )
+        ).displayName,
       getArticleName: async (articleId) =>
         (await api.getJson<{ name: string }>(`/api/articles/${encodeURIComponent(articleId)}`))
           .name,
@@ -128,6 +142,28 @@ export function usePosApi(): PosApi {
           { body: input },
         );
         return data as DayClosing;
+      },
+      lookupCustomerCard: async (cardNumber) => {
+        try {
+          const customer = await api.send<TillCustomer>("POST", "/api/customers/card-lookup", {
+            body: { cardNumber },
+          });
+          return { kind: "customer", customer: customer.data as TillCustomer };
+        } catch (error: unknown) {
+          if (error instanceof NotFoundError && error.code === "unknownCard") {
+            return { kind: "unknown" };
+          }
+          if (error instanceof ConflictError && error.code === "customerInactive") {
+            return { kind: "inactive", displayName: error.displayName ?? "" };
+          }
+          throw error;
+        }
+      },
+      searchCustomers: async (term) => {
+        const { data } = await api.send<TillCustomer[]>("POST", "/api/customers/search", {
+          body: { term },
+        });
+        return data as TillCustomer[];
       },
     }),
     [api],

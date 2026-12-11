@@ -1742,6 +1742,157 @@
         }
       }
     },
+    "/api/customers/card-lookup": {
+      "post": {
+        "tags": [
+          "CustomerEndpoints"
+        ],
+        "summary": "The customer of a scanned card number, for the till (FR-022, FR-023)",
+        "operationId": "lookupCustomerCard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardLookupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillCustomer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large"
+          }
+        }
+      }
+    },
+    "/api/customers/search": {
+      "post": {
+        "tags": [
+          "CustomerEndpoints"
+        ],
+        "summary": "Till search over all attributes of active customers, at most 20 (FR-024)",
+        "operationId": "searchCustomers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerSearchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TillCustomer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large"
+          }
+        }
+      }
+    },
     "/api/customers/duplicates": {
       "post": {
         "tags": [
@@ -12121,6 +12272,17 @@
           }
         }
       },
+      "CardLookupInput": {
+        "required": [
+          "cardNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "cardNumber": {
+            "type": "string"
+          }
+        }
+      },
       "CardPart": {
         "required": [
           "amount",
@@ -13330,6 +13492,26 @@
           }
         }
       },
+      "CustomerLinkResponse": {
+        "required": [
+          "id",
+          "displayName",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "CustomerPage": {
         "required": [
           "items",
@@ -13439,6 +13621,17 @@
             ],
             "format": "int32",
             "default": 1
+          }
+        }
+      },
+      "CustomerSearchInput": {
+        "required": [
+          "term"
+        ],
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
           }
         }
       },
@@ -16865,6 +17058,16 @@
               "string"
             ],
             "format": "double"
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerLinkResponse"
+              }
+            ]
           }
         }
       },
@@ -17075,6 +17278,16 @@
               "string"
             ],
             "format": "double"
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SaleCustomerResponse"
+              }
+            ]
           }
         }
       },
@@ -17191,6 +17404,51 @@
         "type": "number",
         "description": "Not 0; negative = return line. One decimal, −999.9 to 999.9."
       },
+      "SaleCustomerResponse": {
+        "required": [
+          "id",
+          "displayName",
+          "status",
+          "discountPercent",
+          "discountLevelName",
+          "customerDiscount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "discountPercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "discountLevelName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customerDiscount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "SaleInput": {
         "required": [
           "id",
@@ -17235,6 +17493,34 @@
               "string"
             ],
             "format": "double"
+          },
+          "customer": {
+            "required": [
+              "id",
+              "discountPercent",
+              "discountLevelName"
+            ],
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "discountPercent": {
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "format": "double"
+              },
+              "discountLevelName": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
           }
         }
       },
@@ -17304,6 +17590,21 @@
           },
           "account": {
             "$ref": "#/components/schemas/AccountRef"
+          },
+          "lineDiscountPercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "lineDiscountSource": {
+            "type": "string"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
           }
         }
       },
@@ -18090,6 +18391,51 @@
           },
           "tax": {
             "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "TillCustomer": {
+        "required": [
+          "id",
+          "displayName",
+          "plz",
+          "place",
+          "cardNumber",
+          "discountLevel"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "plz": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "place": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cardNumber": {
+            "type": "string"
+          },
+          "discountLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DiscountLevelRef"
+              }
+            ]
           }
         }
       },

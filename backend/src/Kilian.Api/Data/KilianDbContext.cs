@@ -644,7 +644,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
                 table.HasCheckConstraint(
                     "CK_RegisterTransactions_CustomerSnapshot",
                     "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) " +
-                    "OR ([CustomerId] IS NOT NULL AND [CustomerDiscountLevelName] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
+                    "OR ([CustomerId] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
                 table.HasCheckConstraint("CK_RegisterTransactions_CustomerKind", "[CustomerId] IS NULL OR [Kind] IN (1, 2)");
             });
             transaction.HasKey(t => t.Id);

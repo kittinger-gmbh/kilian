@@ -249,6 +249,8 @@ export class ConflictError extends ApiError {
   readonly printerStatus?: string;
   /** For `cardRefundFailed`: `detail.code` (`refundNotAllowed`, `notRefundable`, `serviceUnavailable`). */
   readonly detailCode?: string;
+  /** For `customerInactive` from the card lookup: the name of the deactivated customer (shown by the till). */
+  readonly displayName?: string;
 
   constructor(
     detail: {
@@ -279,6 +281,7 @@ export class ConflictError extends ApiError {
       names?: string[];
       printerStatus?: string;
       detailCode?: string;
+      displayName?: string;
     },
     traceId?: string,
   ) {
@@ -309,6 +312,7 @@ export class ConflictError extends ApiError {
     this.names = detail.names;
     this.printerStatus = detail.printerStatus;
     this.detailCode = detail.detailCode;
+    this.displayName = detail.displayName;
   }
 }
 
@@ -502,6 +506,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         names?: unknown;
         printerStatus?: unknown;
         detail?: unknown;
+        displayName?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -555,6 +560,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             names: toStringArray(problem.names),
             printerStatus:
               typeof problem.printerStatus === "string" ? problem.printerStatus : undefined,
+            displayName: typeof problem.displayName === "string" ? problem.displayName : undefined,
           },
           traceId,
         );

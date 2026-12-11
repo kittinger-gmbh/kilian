@@ -84,7 +84,7 @@ Inserted in the same transaction as the customer (or the card replacement). A du
 | `CustomerDiscountPercent` | **new** `decimal(5,2) NULL` – snapshot at link time |
 | `CustomerDiscountAmount` | **new** `decimal(9,2) NULL` – sum of the lines' customer-default discounts (sign as stored: positive amount; a cancellation stores the same positive value as its sale and is negated by `Kind` in the figures) |
 
-`CHECK`: the three snapshot columns are all `NULL` iff `CustomerId IS NULL` — except after anonymisation, which never touches sales
+`CHECK`: the three snapshot columns are all `NULL` without a `CustomerId`; with one, `CustomerDiscountPercent` and `CustomerDiscountAmount` are `NOT NULL` and `CustomerDiscountLevelName` may be `NULL` (a customer without a discount level) — except after anonymisation, which never touches sales
 (the `CustomerId` stays and points to the anonymised record).
 
 ### `RegisterSaleLines` (feature 010)

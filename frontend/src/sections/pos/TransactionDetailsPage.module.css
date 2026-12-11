@@ -139,3 +139,28 @@
 .cancelAction {
   composes: button danger from "../../components/Button.module.css";
 }
+
+/* The customer of the sale (design-guidelines 3s): name (link with customers.view) and level under the title. */
+.customer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0;
+}
+
+.customerName {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.customerLevel {
+  color: var(--color-text-muted);
+}
+
+/* "Kundenrabatt 10 %" under the article name. */
+.note {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

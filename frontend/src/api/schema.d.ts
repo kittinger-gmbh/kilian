@@ -281,6 +281,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/card-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The customer of a scanned card number, for the till (FR-022, FR-023) */
+        post: operations["lookupCustomerCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Till search over all attributes of active customers, at most 20 (FR-024) */
+        post: operations["searchCustomers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/duplicates": {
         parameters: {
             query?: never;
@@ -1832,6 +1866,9 @@ export interface components {
             article: components["schemas"]["BookingPreviewArticle"];
             lowestStock: components["schemas"]["Quantity"];
         };
+        CardLookupInput: {
+            cardNumber: string;
+        };
         CardPart: {
             amount: components["schemas"]["Money"];
             terminalName: string;
@@ -2109,6 +2146,12 @@ export interface components {
             /** Format: uuid */
             discountLevelGuid?: null | string;
         };
+        CustomerLinkResponse: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            status: string;
+        };
         CustomerPage: {
             items: components["schemas"]["CustomerSummary"][];
             /** Format: int32 */
@@ -2138,6 +2181,9 @@ export interface components {
              * @default 1
              */
             page: number | string;
+        };
+        CustomerSearchInput: {
+            term: string;
         };
         CustomerSummary: {
             /** Format: uuid */
@@ -2956,6 +3002,7 @@ export interface components {
             returnsTotal?: null | number | string;
             /** Format: double */
             discountsTotal?: null | number | string;
+            customer?: null | components["schemas"]["CustomerLinkResponse"];
         };
         RegisterTransactionDetails: {
             /** Format: uuid */
@@ -2999,6 +3046,7 @@ export interface components {
             returnsTotal?: null | number | string;
             /** Format: double */
             discountsTotal?: null | number | string;
+            customer?: null | components["schemas"]["SaleCustomerResponse"];
         };
         RegisterTransactionLink: {
             /** Format: uuid */
@@ -3031,6 +3079,17 @@ export interface components {
         Role: "Admin" | "User";
         /** @description Not 0; negative = return line. One decimal, −999.9 to 999.9. */
         SaleCount: number;
+        SaleCustomerResponse: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            status: string;
+            /** Format: double */
+            discountPercent: number | string;
+            discountLevelName: null | string;
+            /** Format: double */
+            customerDiscount: number | string;
+        };
         SaleInput: {
             /** Format: uuid */
             id: string;
@@ -3039,6 +3098,13 @@ export interface components {
             paymentMethod: null | string;
             /** Format: double */
             given?: null | number | string;
+            customer?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: double */
+                discountPercent: number | string;
+                discountLevelName: null | string;
+            };
         };
         SaleLine: {
             /** Format: int32 */
@@ -3056,6 +3122,10 @@ export interface components {
             /** Format: double */
             taxRate: number | string;
             account: components["schemas"]["AccountRef"];
+            /** Format: double */
+            lineDiscountPercent?: null | number | string;
+            lineDiscountSource?: string;
+            customerDiscountEligible?: boolean;
         };
         SaleLineInput: {
             /** Format: uuid */
@@ -3241,6 +3311,15 @@ export interface components {
             gross: components["schemas"]["Money"];
             net: components["schemas"]["Money"];
             tax: components["schemas"]["Money"];
+        };
+        TillCustomer: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            plz: null | string;
+            place: null | string;
+            cardNumber: string;
+            discountLevel: null | components["schemas"]["DiscountLevelRef"];
         };
         TransactionDiscountResponse: {
             kind: string;
@@ -4814,6 +4893,140 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lookupCustomerCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardLookupInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillCustomer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    searchCustomers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerSearchInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillCustomer"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

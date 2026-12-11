@@ -6,6 +6,7 @@ import { formatEuro } from "../articles/formatEuro";
 import { formatQuantity } from "../stock/formatQuantity";
 import { lineTotalOf, type BasketAction, type BasketLine } from "./basketReducer";
 import { lineAmountCents } from "./posMath";
+import { LineDiscountDialog } from "./LineDiscountDialog";
 import styles from "./BasketLines.module.css";
 
 export interface BasketLinesProps {
@@ -15,62 +16,42 @@ export interface BasketLinesProps {
   highlightId?: string | null;
   /** Called when a pad closes or a line was removed, so the page can return the focus to the scan field. */
   onDone?: () => void;
+  /** A customer is linked: lines show their customer default or "kein Kundenrabatt" (ui-routes.md "Kassa"). */
+  customerLinked?: boolean;
 }
 
-type Pad = { lineId: string; kind: "count" | "discount" } | null;
+type Pad = { lineId: string } | null;
 
 const euros = (cents: number) => formatEuro(cents / 100);
 
-/** Parses a typed euro amount ("2,5", "2.50") into cents; null when empty or invalid. */
-function parseCents(text: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(text.trim());
-  if (!match) {
-    return null;
-  }
-  return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-}
-
 /** The basket lines of the sales screen (ui-routes.md "Basket line"). */
-export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLinesProps) {
+export function BasketLines({
+  lines,
+  dispatch,
+  highlightId,
+  onDone,
+  customerLinked = false,
+}: BasketLinesProps) {
   const [pad, setPad] = useState<Pad>(null);
   const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [discountLineId, setDiscountLineId] = useState<string | null>(null);
+  const discountLine = lines.find((line) => line.id === discountLineId) ?? null;
 
-  const open = (lineId: string, kind: "count" | "discount") => {
+  const open = (lineId: string) => {
     setValue("");
-    setError(null);
-    setPad({ lineId, kind });
+    setPad({ lineId });
   };
 
   const close = () => {
-    // A second close (Escape) after the message dismisses the pad without applying the rejected value.
-    if (pad && value !== "" && error === null) {
-      if (pad.kind === "count") {
-        dispatch({ type: "setCount", lineId: pad.lineId, text: value });
-      } else {
-        const cents = parseCents(value);
-        const line = lines.find((item) => item.id === pad.lineId);
-        if (
-          cents !== null &&
-          line &&
-          cents > Math.abs(lineAmountCents(line.countTenths, line.unitPriceCents))
-        ) {
-          // exceedsLine: the message is shown and the pad stays open for a correction.
-          setError(t("pos.line.discountExceeds"));
-          return;
-        }
-        if (cents !== null) {
-          // 0 removes the discount.
-          dispatch({
-            type: "setLineDiscount",
-            lineId: pad.lineId,
-            cents: cents === 0 ? null : cents,
-          });
-        }
-      }
+    if (pad && value !== "") {
+      dispatch({ type: "setCount", lineId: pad.lineId, text: value });
     }
-    setError(null);
     setPad(null);
+    onDone?.();
+  };
+
+  const closeDiscount = () => {
+    setDiscountLineId(null);
     onDone?.();
   };
 
@@ -81,6 +62,10 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
           const amount = lineAmountCents(line.countTenths, line.unitPriceCents);
           const total = lineTotalOf(line);
           const isReturn = line.countTenths < 0;
+          const customerPercent =
+            line.discount?.kind === "percent" && line.discount.source === "customer"
+              ? line.discount.percent
+              : null;
           return (
             <li
               key={line.id}
@@ -97,6 +82,16 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                   })}
                 </span>
                 {isReturn && <span className={styles.tag}>{t("pos.line.returnTag")}</span>}
+                {customerLinked && customerPercent !== null && (
+                  <span className={styles.discount}>
+                    {t("pos.line.customerDiscount", {
+                      percent: String(customerPercent).replace(".", ","),
+                    })}
+                  </span>
+                )}
+                {customerLinked && line.customerDiscountEligible === false && (
+                  <span className={styles.unit}>{t("pos.line.noCustomerDiscount")}</span>
+                )}
               </div>
               <div className={styles.amounts}>
                 {line.lineDiscountCents > 0 && (
@@ -129,7 +124,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                     name: line.name,
                     count: formatQuantity(line.countTenths / 10),
                   })}
-                  onClick={() => open(line.id, "count")}
+                  onClick={() => open(line.id)}
                 >
                   {formatQuantity(line.countTenths / 10)}
                 </button>
@@ -149,7 +144,7 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
                   className={styles.discountButton}
                   data-touch="primary"
                   aria-label={t("pos.line.discountLabel", { name: line.name })}
-                  onClick={() => open(line.id, "discount")}
+                  onClick={() => setDiscountLineId(line.id)}
                 >
                   {t("pos.line.discount")}
                 </button>
@@ -173,16 +168,32 @@ export function BasketLines({ lines, dispatch, highlightId, onDone }: BasketLine
       </ul>
       <NumberPad
         open={pad !== null}
-        title={pad?.kind === "discount" ? t("pos.line.discountTitle") : t("pos.line.countTitle")}
+        title={t("pos.line.countTitle")}
         value={value}
-        onChange={(next) => {
-          setError(null);
-          setValue(next);
-        }}
+        onChange={setValue}
         onClose={close}
-        error={error}
-        allowNegative={pad?.kind === "count"}
-        maxDecimals={pad?.kind === "count" ? 1 : 2}
+        allowNegative
+        maxDecimals={1}
+      />
+      <LineDiscountDialog
+        open={discountLine !== null}
+        lineAmountCents={Math.abs(
+          discountLine ? lineAmountCents(discountLine.countTenths, discountLine.unitPriceCents) : 0,
+        )}
+        discount={discountLine?.discount ?? null}
+        onApply={(discount) => {
+          if (discountLine) {
+            dispatch({ type: "enterLineDiscount", lineId: discountLine.id, discount });
+          }
+          closeDiscount();
+        }}
+        onRemove={() => {
+          if (discountLine) {
+            dispatch({ type: "enterLineDiscount", lineId: discountLine.id, discount: null });
+          }
+          closeDiscount();
+        }}
+        onClose={closeDiscount}
       />
     </>
   );

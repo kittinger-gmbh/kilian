@@ -8,10 +8,30 @@ import {
   lineAmountCents,
   lineTotalCents,
   percentDiscountCents,
+  percentLineDiscountCents,
   quickSelectsCents,
   taxFromGrossCents,
   type DenominationKey,
 } from "../../../src/sections/pos/posMath";
+
+/**
+ * One basket of the customer vectors (feature 015, US2; spec scenarios 5–7 and 10), shape as in the fixture's
+ * `customerBasket_note`: a line takes the customer percent when eligible and no entered discount; `entered` is null, or
+ * an amount or percent (an amount of 0 is the explicit removal). `wholeSale` is null or a transaction discount.
+ */
+interface CustomerBasketVector {
+  description: string;
+  customerPercent: string;
+  lines: {
+    count: string;
+    unitPrice: string;
+    eligible: boolean;
+    entered: { kind: "amount" | "percent"; value: string } | null;
+  }[];
+  wholeSale: { kind: "amount" | "percent"; value: string } | null;
+  expectedLineTotals: string[];
+  expectedTotal: string;
+}
 
 /** The shared vectors (research R7); the backend reads the same file from backend/tests/Fixtures. */
 const fixture = JSON.parse(
@@ -27,6 +47,16 @@ const fixture = JSON.parse(
   taxFromGross: { gross: string; rate: string; tax: string; net: string }[];
   quickSelects: { total: string; expected: string[] }[];
   denominationsCents: Record<string, number>;
+  // Feature 015 groups (T055); optional until the fixture carries them.
+  percentLineDiscount?: {
+    count: string;
+    unitPrice: string;
+    percent: string;
+    expected: string;
+    note?: string;
+  }[];
+  customerBasket?: CustomerBasketVector[];
+  removedDiscount?: CustomerBasketVector[];
 };
 
 /** "9.90" → 990, "-1.5" → -150 (for money: two decimals; for counts pass the tenths parser). */
@@ -126,5 +156,89 @@ describe("denominations (closing screen)", () => {
 
   it("sums a count sheet to the counted total in cents", () => {
     expect(countedTotalCents({ n500: 2, c50: 1, c2: 3 })).toBe(100000 + 50 + 6);
+  });
+});
+
+/**
+ * Line totals and basket total of a customer basket in cents, composed from the posMath functions. Entered discounts
+ * replace the customer default; a line with no discount and no eligibility keeps the line amount.
+ */
+function basketTotalsCents(vector: CustomerBasketVector): { lines: number[]; total: number } {
+  const lines = vector.lines.map((line) => {
+    const count = tenths(line.count);
+    const unitPrice = cents(line.unitPrice);
+    let discount = 0;
+    if (line.entered?.kind === "amount") {
+      discount = cents(line.entered.value);
+    } else if (line.entered?.kind === "percent") {
+      discount = percentLineDiscountCents(count, unitPrice, Number(line.entered.value));
+    } else if (line.eligible && Number(vector.customerPercent) > 0) {
+      discount = percentLineDiscountCents(count, unitPrice, Number(vector.customerPercent));
+    }
+    return lineTotalCents(count, unitPrice, discount);
+  });
+  const subtotal = lines.reduce((sum, total) => sum + total, 0);
+  const wholeSale = vector.wholeSale;
+  const discount =
+    wholeSale === null
+      ? 0
+      : wholeSale.kind === "percent"
+        ? percentDiscountCents(subtotal, Number(wholeSale.value))
+        : cents(wholeSale.value);
+  return { lines, total: subtotal - discount };
+}
+
+describe("percent line discount (customer default, research R5)", () => {
+  it("has the group percentLineDiscount in the shared fixture", () => {
+    expect(fixture.percentLineDiscount).toBeDefined();
+  });
+
+  it.each(fixture.percentLineDiscount ?? [])(
+    "$percent % of $count × $unitPrice = $expected",
+    (v) => {
+      expect(
+        euros(percentLineDiscountCents(tenths(v.count), cents(v.unitPrice), Number(v.percent))),
+      ).toBe(v.expected);
+    },
+  );
+
+  it("never exceeds the line amount and is never negative", () => {
+    const lines = [
+      { count: 1, unitPrice: 990 },
+      { count: -10, unitPrice: 1090 },
+      { count: 15, unitPrice: 333 },
+      { count: 5, unitPrice: 1 },
+    ];
+    for (const { count, unitPrice } of lines) {
+      const amount = Math.abs(lineAmountCents(count, unitPrice));
+      for (let percent = 0; percent <= 100; percent += 0.5) {
+        const discount = percentLineDiscountCents(count, unitPrice, percent);
+        expect(discount).toBeGreaterThanOrEqual(0);
+        expect(discount).toBeLessThanOrEqual(amount);
+      }
+    }
+  });
+
+  it("keeps the percent discount of 1 % of € 0.10 at € 0.00 (the line still carries the percent)", () => {
+    expect(percentLineDiscountCents(10, 10, 1)).toBe(0);
+  });
+});
+
+describe("basket totals with the customer default (spec scenarios 5–7 and 10)", () => {
+  it("has the groups customerBasket and removedDiscount in the shared fixture", () => {
+    expect(fixture.customerBasket).toBeDefined();
+    expect(fixture.removedDiscount).toBeDefined();
+  });
+
+  it.each(fixture.customerBasket ?? [])("$description", (v) => {
+    const result = basketTotalsCents(v);
+    expect(result.lines.map(euros)).toEqual(v.expectedLineTotals);
+    expect(euros(result.total)).toBe(v.expectedTotal);
+  });
+
+  it.each(fixture.removedDiscount ?? [])("removed discount stays removed: $description", (v) => {
+    const result = basketTotalsCents(v);
+    expect(result.lines.map(euros)).toEqual(v.expectedLineTotals);
+    expect(euros(result.total)).toBe(v.expectedTotal);
   });
 });

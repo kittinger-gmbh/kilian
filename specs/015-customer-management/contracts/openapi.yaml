@@ -748,6 +748,11 @@ components:
                 - printerUnavailable
                 - jobIdReused
             customerCount: { type: integer }
+            displayName:
+              type: string
+              description: |
+                Only with `customerInactive` from `lookupCustomerCard` (409): the name of the deactivated customer, shown by the till
+                ("Kunde „{Name}“ ist deaktiviert."). Personal data in the JSON body only, never in a URL or a log line.
     DiscountLevelInput:
       type: object
       required: [name, percent]

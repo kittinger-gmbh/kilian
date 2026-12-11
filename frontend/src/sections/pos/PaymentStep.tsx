@@ -20,7 +20,13 @@ import {
 } from "./cardMessages";
 import { newId } from "./newId";
 import { quickSelectsCents } from "./posMath";
-import type { CardPayment, CardTerminalSummary, SaleInput } from "./types";
+import type {
+  CardPayment,
+  CardTerminalSummary,
+  SaleInputWithCustomer,
+  SaleLineCustomerInput,
+  SaleLineInput,
+} from "./types";
 import { useCardPayment } from "./useCardPayment";
 import { usePosApi } from "./usePosApi";
 import styles from "./PaymentStep.module.css";
@@ -61,8 +67,11 @@ function germanDate(iso: string): string {
 }
 
 /** The German text of a refusal (409) of the sale. */
-function refusalText(error: ConflictError): string {
+function refusalText(error: ConflictError, customerName: string): string {
   switch (error.code) {
+    case "customerInactive":
+    case "customerNotFound":
+      return t("pos.refusal.customerInactive", { name: error.displayName ?? customerName });
     case "insufficientCash":
       return t("pos.refusal.insufficientCash", {
         amount: formatEuro(error.available ?? 0),
@@ -92,22 +101,45 @@ function parseGivenCents(text: string): number | null {
   return match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : null;
 }
 
+/** The request line of a basket line: the amount or percent with its source, and the customer eligibility (contract). */
+function toSaleLine(
+  line: BasketState["lines"][number],
+  customerLinked: boolean,
+): SaleLineInput & SaleLineCustomerInput {
+  const discount = line.discount ?? null;
+  const percent = discount?.kind === "percent" ? discount : null;
+  const base = {
+    articleId: line.articleId,
+    count: line.countTenths / 10,
+    unitPrice: line.unitPriceCents / 100,
+    // A percent and an amount exclude each other: the server recomputes the amount from the percent.
+    ...(percent === null ? { lineDiscount: line.lineDiscountCents / 100 } : {}),
+    ean: line.ean,
+  } as SaleLineInput & SaleLineCustomerInput;
+  if (line.customerDiscountEligible === false) {
+    base.customerDiscountEligible = false;
+  }
+  if (percent !== null) {
+    base.lineDiscountPercent = percent.percent;
+    base.lineDiscountSource = percent.source;
+  } else if (discount === null && customerLinked && line.discountRemoved) {
+    // "entered" without an amount: the cashier removed the customer default (contract SaleLineInputCustomerFields).
+    base.lineDiscountSource = "entered";
+  }
+  return base;
+}
+
 /** The request body of the basket; the server recomputes everything from counts and prices. */
 function toSale(
   id: string,
   state: BasketState,
   givenCents: number | null,
   paymentMethod: "cash" | "card" = "cash",
-): SaleInput {
+): SaleInputWithCustomer {
+  const customer = state.customer ?? null;
   return {
     id,
-    lines: state.lines.map((line) => ({
-      articleId: line.articleId,
-      count: line.countTenths / 10,
-      unitPrice: line.unitPriceCents / 100,
-      lineDiscount: line.lineDiscountCents / 100,
-      ean: line.ean,
-    })),
+    lines: state.lines.map((line) => toSaleLine(line, customer !== null)),
     discount: state.discount
       ? state.discount.kind === "amount"
         ? { kind: "amount", value: state.discount.cents / 100 }
@@ -115,6 +147,15 @@ function toSale(
       : null,
     paymentMethod,
     given: givenCents === null ? null : givenCents / 100,
+    ...(customer
+      ? {
+          customer: {
+            id: customer.id,
+            discountPercent: customer.discountPercent,
+            discountLevelName: customer.discountLevelName,
+          },
+        }
+      : {}),
   };
 }
 
@@ -146,11 +187,16 @@ export function PaymentStep({
   const [padValue, setPadValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; customerInactive: boolean } | null>(null);
   // The abort is shown as requested from the tap until the answer; the payment's flag takes over then.
   const [abortPending, setAbortPending] = useState(false);
   const [resolveOpen, setResolveOpen] = useState(false);
   const { hasPermission } = useSession();
+
+  const refusalOf = (error: ConflictError) => ({
+    text: refusalText(error, state.customer?.displayName ?? ""),
+    customerInactive: error.code === "customerInactive" || error.code === "customerNotFound",
+  });
 
   const total = basketTotals(state).totalCents;
   const pays = total > 0;
@@ -232,7 +278,7 @@ export function PaymentStep({
         if (text !== null) {
           setOutcome({ tone: "error", text });
         } else {
-          setRefusal(refusalText(error));
+          setRefusal(refusalOf(error));
         }
         return;
       }
@@ -316,7 +362,7 @@ export function PaymentStep({
       }
     } catch (error) {
       if (error instanceof ConflictError) {
-        setRefusal(refusalText(error));
+        setRefusal(refusalOf(error));
       } else {
         setFailed(true);
       }
@@ -581,11 +627,21 @@ export function PaymentStep({
       <ConfirmDialog
         open={refusal !== null}
         title={t("pos.refusal.title")}
-        body={<p>{refusal}</p>}
-        confirmLabel={t("pos.refusal.close")}
-        tone="neutral"
+        body={<p>{refusal?.text}</p>}
+        confirmLabel={
+          refusal?.customerInactive ? t("pos.refusal.removeCustomer") : t("pos.refusal.close")
+        }
+        cancelLabel={refusal?.customerInactive ? t("pos.refusal.close") : undefined}
+        tone={refusal?.customerInactive ? "accent" : "neutral"}
         onCancel={() => setRefusal(null)}
         onConfirm={async () => {
+          if (refusal?.customerInactive) {
+            // The sale goes on without the customer: back to the basket, where the defaults are gone.
+            dispatch({ type: "removeCustomer" });
+            setRefusal(null);
+            onBack();
+            return false;
+          }
           setRefusal(null);
           return false;
         }}

@@ -12,6 +12,7 @@ import {
   EAN_KERZE,
   EAN_UNBEKANNT,
   REGISTER_ID,
+  eur,
   renderRoutes,
   servePos,
   setLayout,
@@ -226,7 +227,7 @@ describe("totals and actions", () => {
 });
 
 describe("line discount", () => {
-  it("shows the message for a discount above the line amount and keeps the pad open", async () => {
+  it("shows the message for a discount above the line amount and keeps the dialog open", async () => {
     const user = userEvent.setup();
     openSale();
     await ready();
@@ -234,17 +235,44 @@ describe("line discount", () => {
     await screen.findByText("Stumpenkerze rot");
 
     await user.click(screen.getByRole("button", { name: /^Rabatt Stumpenkerze rot/ }));
-    const pad = await screen.findByRole("dialog", { name: "Rabatt in Euro" });
+    const dialog = await screen.findByRole("dialog", { name: "Rabatt auf Position" });
+    await user.click(within(dialog).getByRole("button", { name: /^€ / }));
+    const pad = await screen.findByRole("dialog", { name: "Betrag" });
     for (const key of ["5", "0"]) {
       await user.click(within(pad).getByRole("button", { name: key }));
     }
     await user.click(within(pad).getByRole("button", { name: "OK" }));
 
-    expect(within(pad).getByRole("alert").textContent).toBe(
+    expect(within(dialog).getByRole("alert").textContent).toBe(
       "Der Rabatt darf den Betrag der Position nicht übersteigen.",
     );
-    expect(screen.getByRole("dialog", { name: "Rabatt in Euro" })).toBeTruthy();
+    expect(
+      (within(dialog).getByRole("button", { name: "Übernehmen" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getByRole("dialog", { name: "Rabatt auf Position" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("−50");
+  });
+
+  it("applies an amount discount to the line", async () => {
+    const user = userEvent.setup();
+    openSale();
+    await ready();
+    await scan(user, EAN_KERZE);
+    await screen.findByText("Stumpenkerze rot");
+
+    await user.click(screen.getByRole("button", { name: /^Rabatt Stumpenkerze rot/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Rabatt auf Position" });
+    await user.click(within(dialog).getByRole("button", { name: /^€ / }));
+    const pad = await screen.findByRole("dialog", { name: "Betrag" });
+    for (const key of ["2", ",", "5"]) {
+      await user.click(within(pad).getByRole("button", { name: key }));
+    }
+    await user.click(within(pad).getByRole("button", { name: "OK" }));
+    await user.click(within(dialog).getByRole("button", { name: "Übernehmen" }));
+
+    const line = (await screen.findAllByTestId("basket-line"))[0]!;
+    expect(line.textContent).toContain(eur(7.4));
+    expect(line.textContent).toContain("−2,50");
   });
 });
 

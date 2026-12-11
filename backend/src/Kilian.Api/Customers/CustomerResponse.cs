@@ -53,6 +53,28 @@ public sealed record CustomerSummary(
             : $"{customer.LastName} {customer.FirstName}";
 }
 
+/// <summary>
+/// The <c>TillCustomer</c> schema: what the till receives and shows of a customer (FR-022, FR-024). No email, phone or street; the card
+/// number is the one the customer holds now.
+/// </summary>
+public sealed record TillCustomer(
+    Guid Id,
+    string DisplayName,
+    string? Plz,
+    string? Place,
+    string CardNumber,
+    DiscountLevelRef? DiscountLevel)
+{
+    public static TillCustomer From(Customer customer, DiscountLevel? level) =>
+        new(
+            customer.Id,
+            CustomerSummary.DisplayNameOf(customer),
+            customer.Plz,
+            customer.Place,
+            customer.CardEan ?? string.Empty,
+            DiscountLevelRef.From(level));
+}
+
 /// <summary>The <c>CustomerDetails</c> schema: the summary plus revenue, sale counts and the created and last-changed stamps.</summary>
 public sealed record CustomerDetails(
     Guid Id,

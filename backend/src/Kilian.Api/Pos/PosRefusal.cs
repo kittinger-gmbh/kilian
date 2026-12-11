@@ -88,6 +88,12 @@ public static class PosRefusal
     /// <summary>The payment is not <c>unclear</c>, or not yet old enough to be resolved.</summary>
     public const string NotUnclear = "notUnclear";
 
+    /// <summary>The linked customer does not exist (feature 015, FR-028).</summary>
+    public const string CustomerNotFound = "customerNotFound";
+
+    /// <summary>The linked customer is deactivated or anonymised (feature 015, FR-028).</summary>
+    public const string CustomerInactive = "customerInactive";
+
     /// <summary>The card refund failed; <c>detail.code</c> is <c>refundNotAllowed</c>, <c>notRefundable</c> or <c>serviceUnavailable</c>.</summary>
     public const string CardRefundFailed = "cardRefundFailed";
 

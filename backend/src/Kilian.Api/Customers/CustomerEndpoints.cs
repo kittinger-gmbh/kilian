@@ -93,6 +93,32 @@ public static class CustomerEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(CustomerQuery)))
             .RequireAuthorization(Permissions.CustomersView);
 
+        group.MapPost("/card-lookup", LookupCard)
+            .WithName("lookupCustomerCard")
+            .WithSummary("The customer of a scanned card number, for the till (FR-022, FR-023)")
+            .Produces<TillCustomer>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(CardLookupInput)))
+            .RequireAuthorization(Permissions.CustomersView)
+            .RequireAuthorization(Permissions.PosSell);
+
+        group.MapPost("/search", SearchCustomers)
+            .WithName("searchCustomers")
+            .WithSummary("Till search over all attributes of active customers, at most 20 (FR-024)")
+            .Produces<TillCustomer[]>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(CustomerSearchInput)))
+            .RequireAuthorization(Permissions.CustomersView)
+            .RequireAuthorization(Permissions.PosSell);
+
         group.MapPost("/duplicates", FindDuplicates)
             .WithName("findCustomerDuplicates")
             .WithSummary("Possible duplicates by name and place, and by address (FR-008; research R10); never blocks")
@@ -105,6 +131,126 @@ public static class CustomerEndpoints
 
         return endpoints;
     }
+
+    /// <summary>The body of <c>lookupCustomerCard</c> (contract): the 13-digit card number, in the body and never in the URL.</summary>
+    private sealed record CardLookupInput(string CardNumber);
+
+    /// <summary>The body of <c>searchCustomers</c> (contract): the search term, in the body and never in the URL.</summary>
+    private sealed record CustomerSearchInput(string Term);
+
+    /// <summary>The most customers one till search returns (contract <c>maxItems</c> 20).</summary>
+    private const int MaxTillResults = 20;
+
+    /// <summary>The longest search term (contract <c>maxLength</c> 200).</summary>
+    private const int MaxTermLength = 200;
+
+    /// <summary>
+    /// The customer holding a scanned card (FR-022, FR-023). The card must be the customer's current one: a replaced, deleted or anonymised
+    /// card is <c>unknownCard</c> (404), a deactivated customer is <c>customerInactive</c> (409) with the display name for the till's message.
+    /// </summary>
+    private static async Task<IResult> LookupCard(HttpContext context, KilianDbContext db, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        var card = JsonBody.GetString(root, "cardNumber");
+        if (card is null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["cardNumber"] = ["required"] });
+        }
+
+        if (!IsCardNumber(card))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["cardNumber"] = ["invalid"] });
+        }
+
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.CardEan == card, cancellationToken);
+        if (customer is null || customer.Status == CustomerStatus.Anonymised)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status404NotFound, extensions: new Dictionary<string, object?> { ["code"] = "unknownCard" });
+        }
+
+        if (customer.Status == CustomerStatus.Deactivated)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "customerInactive", ["displayName"] = CustomerSummary.DisplayNameOf(customer) });
+        }
+
+        loggers.CreateLogger(LogCategory).LogInformation("Customer {Action} {CustomerId}", "CardLookup", customer.Id);
+        var level = await ReadLevel(db, customer.DiscountLevelId, cancellationToken);
+        return Results.Ok(TillCustomer.From(customer, level));
+    }
+
+    /// <summary>
+    /// The till search (FR-024): every word of the term must match one of the nine attributes (case-insensitive substring; the wildcard
+    /// characters are text, EF escapes them), over active customers, ordered by last name and first name, at most 20.
+    /// </summary>
+    private static async Task<IResult> SearchCustomers(HttpContext context, KilianDbContext db, ILoggerFactory loggers, CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        var term = JsonBody.GetString(root, "term");
+        if (term is null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["term"] = ["required"] });
+        }
+
+        if (term.Length > MaxTermLength)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["term"] = ["tooLong"] });
+        }
+
+        var words = term.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["term"] = ["required"] });
+        }
+
+        IQueryable<Customer> matches = db.Customers.AsNoTracking().Where(c => c.Status == CustomerStatus.Active);
+        foreach (var word in words)
+        {
+            matches = matches.Where(c =>
+                c.FirstName!.Contains(word) || c.LastName!.Contains(word) || c.Street!.Contains(word) || c.HouseNumber!.Contains(word)
+                || c.Plz!.Contains(word) || c.Place!.Contains(word) || c.Email!.Contains(word) || c.Phone!.Contains(word) || c.CardEan!.Contains(word));
+        }
+
+        var rows = await matches
+            .OrderBy(c => c.LastName).ThenBy(c => c.FirstName).ThenBy(c => c.Id)
+            .Take(MaxTillResults)
+            .ToListAsync(cancellationToken);
+        var levelIds = rows.Where(r => r.DiscountLevelId is not null).Select(r => r.DiscountLevelId!.Value).Distinct().ToList();
+        var levels = levelIds.Count == 0
+            ? new Dictionary<Guid, DiscountLevel>()
+            : await db.DiscountLevels.AsNoTracking().Where(l => levelIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, cancellationToken);
+        var items = rows
+            .Select(r => TillCustomer.From(r, r.DiscountLevelId is { } levelId && levels.TryGetValue(levelId, out var level) ? level : null))
+            .ToList();
+
+        // The term is not logged: it is personal data (FR-046).
+        loggers.CreateLogger(LogCategory).LogInformation("Customer {Action} {Count}", "Search", items.Count);
+        return Results.Ok(items);
+    }
+
+    /// <summary>A card number as printed: exactly 13 ASCII digits (contract <c>cardNumber</c>).</summary>
+    private static bool IsCardNumber(string card) => card.Length == 13 && card.All(c => c is >= '0' and <= '9');
 
     /// <summary>Matches per kind of the duplicate warning (R10).</summary>
     private const int MaxDuplicates = 5;

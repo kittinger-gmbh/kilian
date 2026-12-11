@@ -52,6 +52,20 @@ export function lineTotalCents(
   return lineAmountCents(countTenths, unitPriceCents) - Math.sign(countTenths) * lineDiscountCents;
 }
 
+/**
+ * Percent line discount in cents (feature 015, customer default or entered percent): the absolute line amount × percent,
+ * rounded half away from zero, never above the line amount. Positive also for a return line; `lineTotalCents` moves it
+ * towards zero. The line amount is rounded first (research R5).
+ */
+export function percentLineDiscountCents(
+  countTenths: number,
+  unitPriceCents: number,
+  percent: number,
+): number {
+  const amount = Math.abs(lineAmountCents(countTenths, unitPriceCents));
+  return Math.min(amount, divideRounded(amount * hundredths(percent), 10000));
+}
+
 /** Percentage discount of a subtotal in cents, rounded half away from zero. */
 export function percentDiscountCents(subtotalCents: number, percent: number): number {
   return divideRounded(subtotalCents * hundredths(percent), 10000);
