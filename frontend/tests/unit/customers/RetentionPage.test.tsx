@@ -77,11 +77,13 @@ const dueList = [
     customer: summary(SALES_ID, "Muster Erika", true),
     dueOn: "2029-03-04",
     action: "anonymise",
+    lastSaleAt: "2026-03-04T12:00:00Z",
   },
   {
     customer: summary(NOSALES_ID, "Beispiel Max", false),
     dueOn: "2029-03-20",
     action: "delete",
+    lastSaleAt: null,
   },
 ];
 

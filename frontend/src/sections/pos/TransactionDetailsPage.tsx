@@ -325,7 +325,7 @@ export function TransactionDetailsPage() {
       {lines !== undefined && (
         <section className={styles.block} aria-labelledby={linesId}>
           <h2 id={linesId}>{t("pos.sale.basket")}</h2>
-          <table className={tableStyles.table} aria-labelledby={linesId}>
+          <table className={`${tableStyles.table} ${styles.lines}`} aria-labelledby={linesId}>
             <thead>
               <tr>
                 <th scope="col">{t("pos.line.col.article")}</th>

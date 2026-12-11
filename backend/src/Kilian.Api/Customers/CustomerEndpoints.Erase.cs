@@ -268,7 +268,8 @@ public static partial class CustomerEndpoints
             .Select(r => new RetentionDueItem(
                 CustomerSummary.From(r.Customer, r.Customer.DiscountLevelId is { } levelId && levels.TryGetValue(levelId, out var level) ? level : null),
                 CustomerRetention.DueOn(r.Customer.LastSaleAt, r.Customer.CreatedAt),
-                r.HasSales ? "anonymise" : "delete"))
+                r.HasSales ? "anonymise" : "delete",
+                r.Customer.LastSaleAt))
             .Where(i => CustomerRetention.IsInWindow(i.DueOn, today))
             .OrderBy(i => i.DueOn)
             .ThenBy(i => i.Customer.Number)
@@ -278,5 +279,5 @@ public static partial class CustomerEndpoints
     }
 }
 
-/// <summary>One row of <c>GET /api/customers/retention-due</c>: the customer, the due date and what the sweep will do (<c>anonymise</c> or <c>delete</c>).</summary>
-public sealed record RetentionDueItem(CustomerSummary Customer, DateOnly DueOn, string Action);
+/// <summary>One row of <c>GET /api/customers/retention-due</c>: the customer, the due date, what the sweep will do (<c>anonymise</c> or <c>delete</c>) and the last sale (the "Letzter Verkauf" column).</summary>
+public sealed record RetentionDueItem(CustomerSummary Customer, DateOnly DueOn, string Action, DateTimeOffset? LastSaleAt);

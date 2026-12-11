@@ -29,13 +29,13 @@ function RetentionTable({ items }: { items: readonly RetentionDueItem[] }) {
         </tr>
       </thead>
       <tbody>
-        {items.map(({ customer, dueOn, action }) => (
+        {items.map(({ customer, dueOn, action, lastSaleAt }) => (
           <tr key={customer.id}>
             <td data-label={t("customers.retention.column.customer")}>
               <Link to={`/kunden/${encodeURIComponent(customer.id)}`}>{customer.displayName}</Link>
             </td>
             <td data-label={t("customers.retention.column.lastSale")}>
-              {customer.lastSaleAt ? formatDate(customer.lastSaleAt) : "—"}
+              {lastSaleAt ? formatDate(lastSaleAt) : "—"}
             </td>
             <td data-label={t("customers.retention.column.dueOn")}>{germanDate(dueOn)}</td>
             <td data-label={t("customers.retention.column.action")}>

@@ -11,6 +11,8 @@ import { useAuth } from "../../auth/authContext";
 import type { HistoryEntry } from "../../components/HistoryList";
 import type {
   CustomerDetails,
+  CustomerActiveInput,
+  CustomerCardInput,
   CustomerFilters,
   CustomerPage,
   CustomerSalesPage,
@@ -150,12 +152,12 @@ export function useCustomerApi() {
     [api],
   );
 
-  /** Deactivate (`isActive` false) or reactivate, with the ETag of the read (`If-Match`). */
+  /** Deactivate (`active` false) or reactivate, with the ETag of the read (`If-Match`). */
   const setActive = useCallback(
-    (id: string, isActive: boolean, etag: string) =>
+    (id: string, active: boolean, etag: string) =>
       act(() =>
         api.send<CustomerDetails>("PUT", `${customerPath(id)}/active`, {
-          body: { isActive },
+          body: { active } satisfies CustomerActiveInput,
           etag,
         }),
       ),
@@ -178,7 +180,7 @@ export function useCustomerApi() {
     (id: string, cardNumber: string | null, etag: string) =>
       act(() =>
         api.send<CustomerDetails>("PUT", `${customerPath(id)}/card`, {
-          body: { cardNumber },
+          body: { cardNumber } satisfies CustomerCardInput,
           etag,
         }),
       ),

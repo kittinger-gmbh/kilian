@@ -1,5 +1,11 @@
+/// <reference types="node" />
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { adminHeaders } from "../support/accounts";
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Set-up helpers of the customer E2E specs (feature 015, T008). Customers and discount levels are created through the API as
@@ -140,14 +146,14 @@ export async function fakeClock(page: Page, iso: string): Promise<void> {
   await page.clock.install({ time: new Date(iso) });
 }
 
-/** Environment variable that carries the fake instant into the job (the job reads it when set; contract with T102). */
-export const FAKE_NOW_VARIABLE = "KILIAN_TEST_NOW_UTC";
+/** Environment variable of the job that replaces its clock (`Maintenance:Now`, honoured outside Production, MaintenanceJob.cs). */
+export const FAKE_NOW_VARIABLE = "Maintenance__Now";
 
 /**
- * Arguments of `podman` for the retention job (`--job maintenance`, research R1) at the fake instant `iso`: a throw-away container on
- * `kilian-net`, the image defaults to `kilian:ci` (see CLAUDE.md). The connection string is passed by name only, so it is read from the
- * host environment (`KILIAN_TEST_SQL`) and never appears in the argument list. The runner executes the array; a spec expects exit code 0
- * and the job's log line `Retention`.
+ * Arguments of the container CLI for the retention job (`--job maintenance`, research R1) at the fake instant `iso`: a throw-away
+ * container on `kilian-net` from the E2E image (`kilian:ci`, see CLAUDE.md), with the E2E environment (the generic host reads DOTNET_ENVIRONMENT,
+ * not ASPNETCORE_ENVIRONMENT; the clock is only honoured outside Production) and the fake instant. The connection string is passed by name only: `runMaintenanceJob` sets it in the
+ * environment of the CLI, so it never appears in the argument list.
  */
 export function maintenanceJobArgs(iso: string, image = "kilian:ci"): string[] {
   return [
@@ -156,6 +162,8 @@ export function maintenanceJobArgs(iso: string, image = "kilian:ci"): string[] {
     "--network",
     "kilian-net",
     "-e",
+    "DOTNET_ENVIRONMENT=E2E",
+    "-e",
     `${FAKE_NOW_VARIABLE}=${iso}`,
     "-e",
     "ConnectionStrings__Kilian",
@@ -163,4 +171,23 @@ export function maintenanceJobArgs(iso: string, image = "kilian:ci"): string[] {
     "--job",
     "maintenance",
   ];
+}
+
+/**
+ * Runs the retention job once at the fake instant (T106, quickstart journey 7) and returns its output. The container CLI is
+ * `docker` on CI (the runner's) and `E2E_CONTAINER_CLI` where another one is needed (a local run uses podman-remote). The job
+ * exits 0 with `Maintenance job finished 0` when no customer failed.
+ */
+export async function runMaintenanceJob(iso: string): Promise<string> {
+  const connection = process.env.E2E_SQL_CONNECTION;
+  if (!connection)
+    throw new Error("E2E_SQL_CONNECTION is not set (the job needs the database of the E2E stack)");
+  const cli = process.env.E2E_CONTAINER_CLI ?? "docker";
+  const { stdout, stderr } = await execFileAsync(cli, maintenanceJobArgs(iso), {
+    env: { ...process.env, ConnectionStrings__Kilian: connection },
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const output = `${stdout}${stderr}`;
+  expect(output, "the job finished without failures").toContain("Maintenance job finished 0");
+  return output;
 }

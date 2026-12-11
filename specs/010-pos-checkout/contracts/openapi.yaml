@@ -563,7 +563,7 @@ components:
         total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: cash part plus card part (negative on a cancellation); null for cash movements" }
         returnsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: the line totals of the return lines (negative on a sale, positive on a cancellation); null for cash movements" }
         discountsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: transaction discount plus line discounts (positive on a sale, negative on a cancellation); null for cash movements" }
-        customer: { oneOf: [{ $ref: "#/components/schemas/CustomerLink" }, { type: "null" }], description: "Feature 015: the linked customer of a sale or cancellation; null otherwise" }
+        customer: { oneOf: [{ $ref: "#/components/schemas/CustomerLinkResponse" }, { type: "null" }], description: "Feature 015: the linked customer of a sale or cancellation; null otherwise" }
     TransactionRef:
       type: object
       required: [id, number]
@@ -624,7 +624,7 @@ components:
             change: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
             turnoverAfter: { type: [number, "null"] }
             stockMovementId: { type: [string, "null"], format: uuid }
-            customer: { oneOf: [{ $ref: "#/components/schemas/SaleCustomer" }, { type: "null" }], description: "Feature 015: the customer with the discount snapshot and its Kundenrabatt sum; null without a customer" }
+            customer: { oneOf: [{ $ref: "#/components/schemas/SaleCustomerResponse" }, { type: "null" }], description: "Feature 015: the customer with the discount snapshot and its Kundenrabatt sum; null without a customer" }
     DayFigures:
       type: object
       description: >-

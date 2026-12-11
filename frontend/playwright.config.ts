@@ -40,6 +40,11 @@ const ownViewportFiles = [
 ];
 const ownViewportSpecs = new RegExp(`(?:${ownViewportFiles.join("|")})\\.spec\\.ts$`);
 
+// The retention spec runs the job that sweeps every customer due on the day: it runs in its own project after all other projects,
+// so no other spec of the same app instance runs next to it.
+const retentionFiles = ["customers-us5-erase"];
+const retentionSpecs = new RegExp(`(?:${retentionFiles.join("|")})\\.spec\\.ts$`);
+
 const printerStateFiles = [
   "printers-us2-choose",
   "printers-us3-default",
@@ -89,13 +94,27 @@ export default defineConfig({
     {
       name: "phone",
       grepInvert: PRINTER_STATE,
-      testIgnore: [cameraSpecs, ownViewportSpecs],
+      testIgnore: [cameraSpecs, ownViewportSpecs, retentionSpecs],
       use: { viewport: viewports.phone },
     },
     {
       name: "desktop",
       grepInvert: PRINTER_STATE,
-      testIgnore: cameraSpecs,
+      testIgnore: [cameraSpecs, retentionSpecs],
+      use: { viewport: viewports.desktop },
+    },
+    {
+      name: "retention",
+      testMatch: retentionSpecs,
+      // One worker, after the other projects of the same run: the job's sweep must not catch another spec's customer.
+      fullyParallel: false,
+      // Every other project runs first: the sweep acts on every customer of the app instance that is due on the fake date.
+      dependencies: [
+        "phone",
+        "desktop",
+        "camera",
+        ...printerStateProjects.map((project) => project.name!),
+      ],
       use: { viewport: viewports.desktop },
     },
     ...printerStateProjects,

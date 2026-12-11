@@ -16,6 +16,10 @@ export type DuplicateMatch = components["schemas"]["DuplicateMatch"];
 export type DuplicateResult = components["schemas"]["DuplicateResult"];
 export type DuplicateQuery = components["schemas"]["DuplicateQuery"];
 export type HistoryEntry = components["schemas"]["HistoryEntry"];
+/** The body of `PUT /api/customers/{id}/active`. */
+export type CustomerActiveInput = components["schemas"]["CustomerActiveInput"];
+/** The body of `PUT /api/customers/{id}/card`; `null` generates the number. */
+export type CustomerCardInput = components["schemas"]["CustomerCardInput"];
 
 /**
  * The body of create and update. `discountLevelId` is read as given: absent on create means the default level,
@@ -47,13 +51,5 @@ export interface CustomerFilters {
   discountLevel: string;
 }
 
-/**
- * One customer due for automatic anonymisation or deletion (`listCustomersDueForRetention`). Local until the generated
- * schema has the endpoint (T104); the one-line swap is to the schema's `components["schemas"]` entry.
- */
-export interface RetentionDueItem {
-  customer: CustomerSummary & { lastSaleAt: string | null };
-  /** `YYYY-MM-DD` */
-  dueOn: string;
-  action: "anonymise" | "delete";
-}
+/** One customer due for automatic anonymisation or deletion (`listCustomersDueForRetention`). */
+export type RetentionDueItem = components["schemas"]["RetentionDueItem"];

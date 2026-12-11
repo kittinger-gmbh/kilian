@@ -18,7 +18,7 @@ import { json, renderAt, text } from "../detailsTestUtils";
 //                              (without number), Umsatz, Verkäufe, Verlauf; no actions.
 //   - Confirm "Kunde löschen?" (danger, "Löschen") and "Kunde anonymisieren?" (danger, "Anonymisieren"), both with
 //     "Abbrechen"; Escape and Abbrechen send nothing.
-//   - Deactivate / reactivate: PUT /api/customers/{id}/active `{ isActive }` with `If-Match`; delete: DELETE with
+//   - Deactivate / reactivate: PUT /api/customers/{id}/active `{ active }` with `If-Match`; delete: DELETE with
 //     `If-Match`; anonymise: POST …/anonymise with `If-Match`.
 //   - Replace card (Admin, `customers.manage`): dialog "Karte ersetzen" with the field "Kartennummer" (empty = the number
 //     is generated, typed = supplied); PUT …/card `{ cardNumber }` (null when generated) with `If-Match`. A 409
@@ -251,7 +251,7 @@ describe("Customer details actions (US5, by role and status)", () => {
     expect(page).not.toContain("2147391");
   });
 
-  it("deactivates after confirmation with If-Match and sends isActive false", async () => {
+  it("deactivates after confirmation with If-Match and sends active false", async () => {
     serve("active", true);
     await openPage(editor);
     mutationAnswer = () => json(200, customerFor("deactivated", true), { ETag: '"2"' });
@@ -263,7 +263,7 @@ describe("Customer details actions (US5, by role and status)", () => {
     await waitFor(() => expect(calls("PUT", /\/active$/)).toHaveLength(1));
     const [, init] = calls("PUT", /\/active$/)[0]!;
     expect(ifMatch(init as RequestInit)).toBe('"1"');
-    expect(bodyOf(init as RequestInit)).toEqual({ isActive: false });
+    expect(bodyOf(init as RequestInit)).toEqual({ active: false });
   });
 
   it("asks 'Kunde löschen?' with the danger button and deletes with If-Match only after confirmation", async () => {

@@ -103,9 +103,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expectNoAxeViolations(page);
     });
 
-    // needs US5: deactivation (PUT /api/customers/{id}/active) is not built yet; the refusal (409 customerInactive) and the hidden
-    // action are covered by CustomerCardLabelTests and CustomerDetailsPage.test.tsx until then.
-    test.fixme("a deactivated customer offers no card label", async ({ page, request }) => {
+    test("a deactivated customer offers no card label", async ({ page, request }) => {
       await ensureSharedDefaultPrinter(request);
       const tag = Math.random().toString(36).slice(2, 8);
       const customer = await seedCustomer(request, tag, {

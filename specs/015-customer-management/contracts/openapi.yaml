@@ -66,6 +66,8 @@ paths:
         "400": { $ref: "#/components/responses/CustomerValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/customers/search:
     post:
       operationId: searchCustomers
@@ -75,11 +77,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [term]
-              properties:
-                term: { type: string, minLength: 1, maxLength: 200 }
+            schema: { $ref: "#/components/schemas/CustomerSearchInput" }
       responses:
         "200":
           description: Matches by last name, first name
@@ -89,6 +87,7 @@ paths:
         "400": { $ref: "#/components/responses/CustomerValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: Body larger than 16 KB }
   /api/customers/card-lookup:
     post:
       operationId: lookupCustomerCard
@@ -100,11 +99,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [cardNumber]
-              properties:
-                cardNumber: { type: string, pattern: "^[0-9]{13}$" }
+            schema: { $ref: "#/components/schemas/CardLookupInput" }
       responses:
         "200":
           description: The customer with the discount snapshot the till keeps
@@ -116,6 +111,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CustomerRefused" }
         "409": { $ref: "#/components/responses/CustomerRefused" }
+        "413": { description: Body larger than 16 KB }
   /api/customers/duplicates:
     post:
       operationId: findCustomerDuplicates
@@ -141,6 +137,7 @@ paths:
                   byAddress: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/DuplicateMatch" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: Body larger than 16 KB }
   /api/customers:
     post:
       operationId: createCustomer
@@ -164,6 +161,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/CustomerRefused" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/customers/{id}:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -210,6 +209,8 @@ paths:
         "409": { $ref: "#/components/responses/CustomerRefused" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
     delete:
       operationId: deleteCustomer
       summary: Delete a customer without linked sales, with its history (FR-043); the card number stays blocked
@@ -237,7 +238,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ActiveInput" }
+            schema: { $ref: "#/components/schemas/CustomerActiveInput" }
       responses:
         "200":
           description: Changed
@@ -252,6 +253,9 @@ paths:
         "409": { $ref: "#/components/responses/CustomerRefused" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/customers/{id}/anonymise:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -290,10 +294,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                cardNumber: { type: [string, "null"], description: "Absent or null: generate" }
+            schema: { $ref: "#/components/schemas/CustomerCardInput" }
       responses:
         "200":
           description: Replaced
@@ -309,6 +310,8 @@ paths:
         "409": { $ref: "#/components/responses/CustomerRefused" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/customers/{id}/sales:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -351,13 +354,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [jobId, printerId, count]
-              properties:
-                jobId: { type: string, format: uuid }
-                printerId: { type: string, format: uuid }
-                count: { type: integer, minimum: 1, maximum: 50 }
+            schema: { $ref: "#/components/schemas/CustomerCardLabelRequest" }
       responses:
         "200":
           description: Outcome as 006
@@ -369,6 +366,8 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/CustomerRefused" }
         "409": { $ref: "#/components/responses/CustomerRefused" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/customers/retention-due:
     get:
       operationId: listCustomersDueForRetention
@@ -383,11 +382,12 @@ paths:
                 type: array
                 items:
                   type: object
-                  required: [customer, dueOn, action]
+                  required: [customer, dueOn, action, lastSaleAt]
                   properties:
                     customer: { $ref: "#/components/schemas/CustomerSummary" }
                     dueOn: { type: string, format: date }
                     action: { type: string, enum: [anonymise, delete] }
+                    lastSaleAt: { type: [string, "null"], format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -402,7 +402,7 @@ paths:
           description: The levels
           content:
             application/json:
-              schema: { type: array, items: { $ref: "#/components/schemas/DiscountLevel" } }
+              schema: { type: array, items: { $ref: "#/components/schemas/DiscountLevelResponse" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
@@ -422,10 +422,12 @@ paths:
             Location: { $ref: "#/components/headers/Location" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DiscountLevel" }
+              schema: { $ref: "#/components/schemas/DiscountLevelResponse" }
         "400": { $ref: "#/components/responses/CustomerValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/discount-levels/{id}:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -440,7 +442,7 @@ paths:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DiscountLevel" }
+              schema: { $ref: "#/components/schemas/DiscountLevelResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
@@ -462,13 +464,15 @@ paths:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DiscountLevel" }
+              schema: { $ref: "#/components/schemas/DiscountLevelResponse" }
         "400": { $ref: "#/components/responses/CustomerValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
     delete:
       operationId: deleteDiscountLevel
       summary: Delete a level no customer uses (FR-020)
@@ -496,11 +500,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [isDefault]
-              properties:
-                isDefault: { type: boolean }
+            schema: { $ref: "#/components/schemas/DefaultInput" }
       responses:
         "200":
           description: Changed
@@ -508,12 +508,15 @@ paths:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/DiscountLevel" }
+              schema: { $ref: "#/components/schemas/DiscountLevelResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
+        "400": { $ref: "#/components/responses/CustomerValidationProblem" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
   /api/discount-levels/{id}/history:
     parameters:
       - $ref: "#/components/parameters/ItemId"
@@ -585,21 +588,13 @@ components:
         - customers.manage
         - discountLevels.view
         - discountLevels.manage
-    Percent:
-      type: number
-      minimum: 0
-      maximum: 100
-      multipleOf: 0.01
-    CustomerStatus:
-      type: string
-      enum: [active, deactivated, anonymised]
     DiscountLevelRef:
       type: object
       required: [id, name, percent]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        percent: { $ref: "#/components/schemas/Percent" }
+        percent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
     CustomerInput:
       type: object
       required: [firstName, lastName]
@@ -613,11 +608,37 @@ components:
         email: { type: [string, "null"], maxLength: 254 }
         phone: { type: [string, "null"], maxLength: 40 }
         discountLevelId: { type: [string, "null"], format: uuid }
-    ActiveInput:
+    CustomerActiveInput:
       type: object
       required: [active]
       properties:
         active: { type: boolean, description: "true reactivates, false deactivates" }
+    CustomerSearchInput:
+      type: object
+      required: [term]
+      properties:
+        term: { type: string, minLength: 1, maxLength: 200 }
+    CardLookupInput:
+      type: object
+      required: [cardNumber]
+      properties:
+        cardNumber: { type: string, pattern: "^[0-9]{13}$" }
+    CustomerCardInput:
+      type: object
+      properties:
+        cardNumber: { type: [string, "null"], description: "Absent or null: generate" }
+    CustomerCardLabelRequest:
+      type: object
+      required: [jobId, printerId, count]
+      properties:
+        jobId: { type: string, format: uuid }
+        printerId: { type: string, format: uuid }
+        count: { type: integer, minimum: 1, maximum: 50 }
+    DefaultInput:
+      type: object
+      required: [isDefault]
+      properties:
+        isDefault: { type: boolean }
     CustomerCreateInput:
       allOf:
         - { $ref: "#/components/schemas/CustomerInput" }
@@ -626,11 +647,11 @@ components:
             cardNumber: { type: [string, "null"], description: "Pre-printed card; spaces and hyphens ignored; absent or null: generate" }
     CustomerSummary:
       type: object
-      required: [id, number, status, displayName, cardNumber, discountLevel]
+      required: [id, number, status, displayName, firstName, lastName, street, houseNumber, plz, place, email, phone, cardNumber, discountLevel]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer }
-        status: { $ref: "#/components/schemas/CustomerStatus" }
+        status: { type: string, enum: [active, deactivated, anonymised] }
         displayName: { type: string, description: '"{lastName} {firstName}", or "Anonymisierter Kunde Nr. {number}"' }
         firstName: { type: [string, "null"] }
         lastName: { type: [string, "null"] }
@@ -646,9 +667,9 @@ components:
       allOf:
         - { $ref: "#/components/schemas/CustomerSummary" }
         - type: object
-          required: [revenue, salesCount, hasSales, created, changed]
+          required: [revenue, salesCount, hasSales, lastSaleAt, retentionDueOn, created, changed]
           properties:
-            revenue: { $ref: "#/components/schemas/Money", description: "Σ sale totals − Σ cancellation totals (FR-035)" }
+            revenue: { type: [number, string], format: double, description: "Σ sale totals − Σ cancellation totals (FR-035)" }
             salesCount: { type: integer, description: "Number of sales that were not cancelled" }
             hasSales: { type: boolean, description: "Any linked sale or cancellation (decides delete vs anonymise)" }
             lastSaleAt: { type: [string, "null"], format: date-time }
@@ -680,7 +701,7 @@ components:
     TillCustomer:
       type: object
       description: What the till receives and shows of a customer (FR-022, FR-024); no email, phone or street
-      required: [id, displayName, cardNumber, discountLevel]
+      required: [id, displayName, plz, place, cardNumber, discountLevel]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
@@ -691,7 +712,7 @@ components:
     DuplicateMatch:
       type: object
       description: A possible duplicate; the address is needed to judge the address match; no email or phone
-      required: [id, displayName]
+      required: [id, displayName, plz, place, street, houseNumber]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
@@ -725,7 +746,7 @@ components:
               register: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
               number: { type: integer }
               total: { $ref: "#/components/schemas/Money" }
-              customerDiscount: { $ref: "#/components/schemas/Money" }
+              customerDiscount: { type: [number, string], format: double }
               cancelled: { type: boolean }
         page: { type: integer }
         pageSize: { type: integer, const: 50 }
@@ -763,14 +784,14 @@ components:
       required: [name, percent]
       properties:
         name: { type: string, maxLength: 100 }
-        percent: { $ref: "#/components/schemas/Percent" }
-    DiscountLevel:
+        percent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
+    DiscountLevelResponse:
       type: object
       required: [id, name, percent, isDefault, customerCount, created, changed]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        percent: { $ref: "#/components/schemas/Percent" }
+        percent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
         isDefault: { type: boolean }
         customerCount: { type: integer }
         created: { $ref: "#/components/schemas/ChangeStamp" }
@@ -826,21 +847,21 @@ components:
       description: The snapshot the till took when the customer was linked
       properties:
         id: { type: string, format: uuid }
-        discountPercent: { $ref: "#/components/schemas/Percent" }
+        discountPercent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
         discountLevelName: { type: [string, "null"] }
-    CustomerLink:
+    CustomerLinkResponse:
       type: object
       required: [id, displayName, status]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
-        status: { $ref: "#/components/schemas/CustomerStatus" }
-    SaleCustomer:
+        status: { type: string, enum: [active, deactivated, anonymised] }
+    SaleCustomerResponse:
       allOf:
-        - { $ref: "#/components/schemas/CustomerLink" }
+        - { $ref: "#/components/schemas/CustomerLinkResponse" }
         - type: object
           required: [discountPercent, discountLevelName, customerDiscount]
           properties:
-            discountPercent: { $ref: "#/components/schemas/Percent" }
+            discountPercent: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01 }
             discountLevelName: { type: [string, "null"] }
-            customerDiscount: { $ref: "#/components/schemas/Money" }
+            customerDiscount: { type: [number, string], format: double }

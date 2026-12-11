@@ -7,6 +7,7 @@ import {
   posViewports,
   seedCustomer,
   seedDiscountLevel,
+  setCustomerActive,
   type SeededCustomer,
 } from "./fixtures/customers";
 import {
@@ -449,7 +450,7 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expectNoAxeViolations(page);
     });
 
-    test("journey 2: Kunde suchen picks a customer; an unknown card is refused", async ({
+    test("journey 2: Kunde suchen picks a customer; an unknown card and a deactivated card are refused", async ({
       page,
       request,
     }) => {
@@ -467,6 +468,13 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       const unknown = unissuedCardNumber();
       await scan(page, unknown);
       await expect(page.getByText(t("pos.scan.unknownCard", { number: unknown }))).toBeVisible();
+
+      // Journey 5: a deactivated customer's card is refused with the customer's name (FR-042).
+      await setCustomerActive(request, anna.id, false);
+      await scan(page, anna.cardNumber!);
+      await expect(
+        page.getByText(t("pos.scan.customerInactive", { name: anna.displayName })),
+      ).toBeVisible();
 
       await expectNoHorizontalOverflow(page);
       await expectTouchTargets(page);
