@@ -23,7 +23,8 @@ Main navigation: **Kunden** after **Artikel** (`sections.customers.view`). Sideb
 Admin index tiles: **Rabattstufen** ("{n} Stufen"), **Aufbewahrungsfristen**
 ("{n} in 30 Tagen fällig").
 
-Error reporting: the query string of `/kunden` routes is removed before a route is reported to telemetry (filters can hold names).
+No personal data is in any route: the list filters and sort live in memory (a module-level store, restored when returning from a customer's
+details) and are never written to the address; only `page` is in the URL of `/kunden`.
 
 ## Customer list (`/kunden`)
 
@@ -32,7 +33,7 @@ Error reporting: the query string of `/kunden` routes is removed before a route 
 - Table columns and filter row (guidelines 3d, sort button 3o): **Name** (text, "Filter Name"; cell "{Nachname} {Vorname}" as link,
   badge "Deaktiviert" / "Anonymisiert"), **Adresse** (text; cell "{Straße} {Hausnummer}" and second line "{PLZ} {Ort}"), **E-Mail**
   (text), **Telefon** (text), **Rabattstufe** (searchable dropdown: "Alle Rabattstufen", "Ohne Rabattstufe", levels "{Name} ({p} %)"),
-  **Kartennummer** (text; cell in groups "2147391 12345 6"). Row actions: "Bearbeiten", "Kundenkarte drucken".
+  **Kartennummer** (text; cell in groups "2147391 12345 6"). Filters and sort are kept in memory only, never in the URL. Row actions: "Bearbeiten", "Kundenkarte drucken".
 - Phone: card layout, filters behind "Filter (n)" as the article list.
 - Empty states: "Noch keine Kunden." with "Neuer Kunde"; no match: "Keine Kunden gefunden." under the filter row.
 
@@ -45,11 +46,11 @@ Form page as the article form (guidelines 3e). Groups:
 - **Kontakt**: "E-Mail", "Telefon".
 - **Kundenkarte**: "Rabattstufe" (dropdown incl. "Keine Rabattstufe"; pre-set to the default level on create), "Kartennummer"
   (create only; camera button as EAN fields; hint "Leer lassen: Die Nummer wird beim Speichern vergeben.").
-- Errors (German): "Ungültige Prüfziffer.", "Die Nummer liegt nicht im Kundenkartenbereich (2147391…).", "Diese Kartennummer ist bereits
-  vergeben.", "Bitte eine gültige E-Mail-Adresse eingeben.", "Nur Ziffern, Leerzeichen und + / - ( ) erlaubt.", "Die PLZ besteht aus vier
-  Ziffern."
+- Errors (German): "Ungültige Prüfziffer.", "Die Nummer liegt nicht im Kundenkartenbereich (2147391…).", "Diese Kartennummer wurde bereits
+  vergeben." (one text for every already-issued case), "Bitte eine gültige E-Mail-Adresse eingeben.", "Nur Ziffern, Leerzeichen und + / - ( ) erlaubt.", "Die PLZ besteht aus vier
+  Ziffern und beginnt nicht mit 0."
 - Duplicate dialog "Möglicher Doppeleintrag" on save when `findCustomerDuplicates` returns matches: lists "Gleicher Name und Ort" and
-  "Gleiche Adresse" with links (new tab); actions "Trotzdem speichern" (primary) and "Abbrechen".
+  "Gleiche Adresse" (name, street and house number, PLZ and Ort of each match; no email or phone) with links (new tab); actions "Trotzdem speichern" (primary) and "Abbrechen".
 - Saved: toast "Kunde „{Name}“ gespeichert." and to the details. A generated number is named: "Kartennummer {Nummer} vergeben."
 
 ## Customer details (`/kunden/:id`)
@@ -58,7 +59,7 @@ Details page (3a). Header actions: "Bearbeiten", "Kundenkarte drucken" (opens th
 "Deaktivieren"/"Reaktivieren", "Löschen" (no sales) or, for Admins, "Anonymisieren" (with sales), and for Admins "Karte ersetzen".
 Groups: **Person**, **Adresse**, **Kontakt**,
 **Kundenkarte** (number in digits and as a barcode image, Rabattstufe), **Umsatz** ("Gesamtumsatz {€}" and "{n} Verkäufe"; Admins
-also "Löschfrist {TT.MM.JJJJ}"). Collapsible **Verkäufe** (count in heading; table Datum/Uhrzeit, Kassa, Nr., Art, Summe, Kundenrabatt;
+also "Aufbewahrungsfrist bis {TT.MM.JJJJ}"). Collapsible **Verkäufe** (count in heading; table Datum/Uhrzeit, Kassa, Nr., Art, Summe, Kundenrabatt;
 "Storniert" tag; 50 per page; rows open the receipt details) and **Verlauf**.
 
 - Anonymised: title "Anonymisierter Kunde Nr. {n}", badge "Anonymisiert", only the groups Kundenkarte (without number), Umsatz,
@@ -82,20 +83,24 @@ Checkbox "Kein Kundenrabatt" with hint "Gilt auch für alle Unterkategorien." (A
 ## Retention (`/admin/kunden-aufbewahrung`)
 
 Table: Kunde (link), Letzter Verkauf, Fällig am, Aktion ("wird anonymisiert" / "wird gelöscht"); empty: "In den nächsten 30 Tagen ist
-kein Kunde fällig." Intro text: "Kunden ohne Verkauf seit drei Jahren werden automatisch anonymisiert oder gelöscht."
+kein Kunde fällig." Intro text: "Kunden ohne Verkauf seit drei Jahren werden am Tag des Fristendes automatisch anonymisiert oder gelöscht." Column "Fällig am" shows the "Aufbewahrungsfrist bis" date.
 
 ## Kassa (amended 010 sale screen, new guideline section 3s)
 
 - Next to the scan field: button "Kunde suchen" (icon user-search, touch size). Opens dialog "Kunde suchen": field "Name, Adresse,
-  E-Mail, Telefon oder Kartennummer", results (name, "{PLZ} {Ort}", card number, level), Enter picks the first, Escape closes.
-- Scanning a number with prefix 2147391 never adds an article. Errors in the status bar: "Unbekannte Kundenkarte {Nummer}.",
+  E-Mail, Telefon oder Kartennummer", results from `searchCustomers` (`TillCustomer`: name, "{PLZ} {Ort}", card number, level; never email, phone or street), Enter picks the first, Escape closes.
+  A scan goes through `lookupCustomerCard` (same slim shape).
+- Scanning a valid number with prefix 2147391 never adds an article. A value with the prefix and a wrong check digit is an invalid EAN,
+  handled as in 010 (advanced search prefilled; nothing linked). Errors in the status bar: "Unbekannte Kundenkarte {Nummer}.",
   "Kunde „{Name}“ ist deaktiviert."
 - **Customer bar** above the basket while a customer is linked: "{Name}" · "{Rabattstufe} · {p} %" · actions "Kunde wechseln",
-  "Entfernen". Replacing asks "Kunde wechseln?" "„{alt}“ durch „{neu}“ ersetzen? Die Kundenrabatte werden neu berechnet."
+  "Entfernen". Replacing asks "Kunde wechseln?" "„{alt}“ durch „{neu}“ ersetzen? Die Kundenrabatte werden neu berechnet." Lines whose discount the cashier
+  removed stay without discount. Once a card payment has started, the bar is locked: "Kunde wechseln" and "Entfernen" are disabled until
+  the payment is finished or aborted.
 - Lines: with the customer default the line shows "{p} % Kundenrabatt" and the amount; an excluded line shows "kein Kundenrabatt"
   (muted) while a customer is linked.
 - Line discount dialog: `SegmentedControl` "€ | %" (as `DiscountDialog`), value field, "Übernehmen", "Rabatt entfernen". Entering a
-  value replaces the customer default.
+  value replaces the customer default; "Rabatt entfernen" (or 0) removes the discount and keeps the line without discount for the rest of the sale.
 - Totals block: "davon Kundenrabatt {€}" under the line discounts.
 - Finalize refusal: "Kunde „{Name}“ ist nicht mehr aktiv. Bitte den Kunden entfernen." with action "Kunde entfernen".
 - Receipt details (`TransactionDetailsPage`): "Kunde: {Name}" (link when `customers.view`), "{Rabattstufe} · {p} %", per line

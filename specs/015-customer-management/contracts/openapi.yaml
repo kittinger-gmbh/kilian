@@ -11,10 +11,11 @@ info:
 
     Amended in their own contract files in the implementing PR (added properties given here as separate shapes):
     - 010 `SaleInput` + `customer: SaleCustomerInput | null`.
-    - 010 `SaleLineInput` + `lineDiscountPercent: Percent | null`, `lineDiscountSource: LineDiscountSource` (default `entered`),
-      `customerDiscountEligible: boolean` (default `true`). `lineDiscount` and `lineDiscountPercent` are mutually exclusive.
-    - 010 `SaleLine` + `lineDiscountPercent: Percent | null`, `lineDiscountSource: LineDiscountSourceStored`,
-      `customerDiscountEligible: boolean`.
+    - 010 `SaleLineInput` + the fields of `SaleLineInputCustomerFields` (`lineDiscountPercent`, `lineDiscountSource`,
+      `customerDiscountEligible`). `lineDiscount` and `lineDiscountPercent` are mutually exclusive. 010's rule "a line discount is
+      greater than 0" is relaxed for one case: `lineDiscountSource = entered` with `lineDiscount = 0` (or no `lineDiscountPercent`
+      and no `lineDiscount`) means "the cashier removed the discount, explicitly none" and keeps the customer default off that line.
+    - 010 `SaleLine` + the fields of `SaleLineCustomerFields`.
     - 010 `RegisterTransaction` + `customer: CustomerLink | null`; `RegisterTransactionDetails` + `customer: SaleCustomer | null`.
     - 013 card payment `sale` (a `SaleInput`) carries the same additions; payments stored before the deploy read as "entered", eligible.
     - 003/004 `CategoryInput`, `CategoryUpdateInput`, `Category`, `CategoryDetails` + `noCustomerDiscount: boolean` (default `false`);
@@ -28,7 +29,12 @@ info:
     at the till additionally needs `pos.sell`. No token → 401, missing permission → 403.
 
     Personal data never travels in a URL: filters, search terms and card numbers are sent in JSON bodies (`POST …/query`, `…/search`,
-    `…/card-lookup`, `…/duplicates`). Path ids are opaque UUIDs.
+    `…/card-lookup`, `…/duplicates`). Path ids are opaque UUIDs. The till endpoints return the slim `TillCustomer`, never email, phone
+    or street; the duplicate check returns the slim `DuplicateMatch` (address, no email or phone).
+
+    Trust model (FR-028): the server recomputes euro amounts only. The sale's customer snapshot, each line's discount source and
+    eligibility are taken as sent. The server refuses a customer that does not exist (`customerNotFound`) or is not active
+    (`customerInactive`) at payment, and a line with source `customer` when no customer is linked (`lineDiscount.noCustomer`).
 
     Concurrency (constitution): customer and discount level reads return `ETag`; `PUT`, `DELETE`, `…/active`, `…/anonymise`,
     `…/card`, `…/default` require `If-Match` (428/412).
@@ -79,7 +85,7 @@ paths:
           description: Matches by last name, first name
           content:
             application/json:
-              schema: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/CustomerSummary" } }
+              schema: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TillCustomer" } }
         "400": { $ref: "#/components/responses/CustomerValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -104,7 +110,7 @@ paths:
           description: The customer with the discount snapshot the till keeps
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/CustomerSummary" }
+              schema: { $ref: "#/components/schemas/TillCustomer" }
         "400": { $ref: "#/components/responses/CustomerValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -113,8 +119,10 @@ paths:
   /api/customers/duplicates:
     post:
       operationId: findCustomerDuplicates
-      summary: Possible duplicates by name and place, and by address (FR-008; normalised keys, research R10); never blocks
-      description: Permission `customers.edit`.
+      summary: Possible duplicates by name and place, and by address (FR-008; research R10); never blocks
+      description: |
+        Permission `customers.edit`. Without a PLZ there is no duplicate check (both lists empty). The server loads the customers with
+        the same PLZ and compares them with `DuplicateKeys` in C#.
       requestBody:
         required: true
         content:
@@ -129,8 +137,8 @@ paths:
                 type: object
                 required: [byName, byAddress]
                 properties:
-                  byName: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/CustomerSummary" } }
-                  byAddress: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/CustomerSummary" } }
+                  byName: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/DuplicateMatch" } }
+                  byAddress: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/DuplicateMatch" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/customers:
@@ -632,7 +640,7 @@ components:
           required: [revenue, salesCount, hasSales, created, changed]
           properties:
             revenue: { $ref: "#/components/schemas/Money", description: "Σ sale totals − Σ cancellation totals (FR-035)" }
-            salesCount: { type: integer, description: "Sales minus cancelled ones" }
+            salesCount: { type: integer, description: "Number of sales that were not cancelled" }
             hasSales: { type: boolean, description: "Any linked sale or cancellation (decides delete vs anonymise)" }
             lastSaleAt: { type: [string, "null"], format: date-time }
             retentionDueOn: { type: [string, "null"], format: date, description: "Only for customers.manage" }
@@ -660,6 +668,28 @@ components:
         pageSize: { type: integer, const: 50 }
         total: { type: integer, description: "Matching the filters" }
         totalAll: { type: integer, description: "All customers in the shown status set" }
+    TillCustomer:
+      type: object
+      description: What the till receives and shows of a customer (FR-022, FR-024); no email, phone or street
+      required: [id, displayName, cardNumber, discountLevel]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        plz: { type: [string, "null"] }
+        place: { type: [string, "null"] }
+        cardNumber: { type: string }
+        discountLevel: { oneOf: [{ $ref: "#/components/schemas/DiscountLevelRef" }, { type: "null" }] }
+    DuplicateMatch:
+      type: object
+      description: A possible duplicate; the address is needed to judge the address match; no email or phone
+      required: [id, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        plz: { type: [string, "null"] }
+        place: { type: [string, "null"] }
+        street: { type: [string, "null"] }
+        houseNumber: { type: [string, "null"] }
     DuplicateQuery:
       type: object
       properties:
@@ -701,6 +731,7 @@ components:
               type: string
               enum:
                 - unknownCard
+                - customerNotFound
                 - customerInactive
                 - customerAnonymised
                 - customerHasSales
@@ -737,6 +768,44 @@ components:
     LineDiscountSourceStored:
       type: string
       enum: [none, entered, customer]
+    SaleLineInputCustomerFields:
+      type: object
+      description: Added to 010 `SaleLineInput`
+      properties:
+        lineDiscountPercent: { type: [number, "null"], exclusiveMinimum: 0, maximum: 100, multipleOf: 0.01 }
+        lineDiscountSource:
+          allOf: [{ $ref: "#/components/schemas/LineDiscountSource" }]
+          default: entered
+          description: |
+            `customer`: the line carries the customer default (needs a linked customer, `lineDiscountPercent` set).
+            `entered` with `lineDiscount = 0` (or neither amount nor percent) means the cashier removed the discount: explicitly none.
+        customerDiscountEligible: { type: boolean, default: true }
+    SaleLineCustomerFields:
+      type: object
+      description: Added to 010 `SaleLine`
+      required: [lineDiscountSource, customerDiscountEligible]
+      properties:
+        lineDiscountPercent: { type: [number, "null"], minimum: 0, maximum: 100, multipleOf: 0.01 }
+        lineDiscountSource: { $ref: "#/components/schemas/LineDiscountSourceStored" }
+        customerDiscountEligible: { type: boolean }
+    SaleValidationCode:
+      type: string
+      description: Field codes of a 400 on the sale input (key `lines[i].…` or `customer`)
+      enum:
+        - lineDiscount.ambiguous
+        - lineDiscountPercent.outOfRange
+        - lineDiscountPercent.tooManyDecimals
+        - lineDiscount.noCustomer
+    SaleCustomerRefusal:
+      allOf:
+        - { $ref: "#/components/schemas/ProblemDetails" }
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              description: customerNotFound or customerInactive (both 409, as 010 articleDeleted) when finalizing or starting a card payment
+              enum: [customerNotFound, customerInactive]
     SaleCustomerInput:
       type: object
       required: [id, discountPercent, discountLevelName]

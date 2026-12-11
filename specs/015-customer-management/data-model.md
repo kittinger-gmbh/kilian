@@ -25,15 +25,12 @@ case-insensitive collation, history in `HistoryEntries`.
 | `Phone` | `nvarchar(40)` NULL | Optional; digits, spaces, `+ / - ( )` |
 | `DiscountLevelId` | `uniqueidentifier` NULL FK → `DiscountLevels` (no cascade) | |
 | `CardEan` | `char(13)` NULL | Current card number; filtered unique index (`WHERE CardEan IS NOT NULL`); `NULL` once anonymised |
-| `NameKey` | `nvarchar(450)` NULL | Normalised `first\|last\|plz\|ort` computed in C# by `DuplicateKeys` on every save (R10); `NULL` once anonymised; indexed |
-| `AddressKey` | `nvarchar(450)` NULL | Normalised `street\|houseNumber\|plz\|ort` computed in C# on every save; `NULL` when street or PLZ is missing or once anonymised; indexed |
 | `CreatedAt` | `datetimeoffset` NOT NULL | |
 | `LastSaleAt` | `datetimeoffset` NULL | Set by `SaleRecorder` for sales (R6) |
 | `RowVersion` | `rowversion` | ETag |
 
-Indexes: `(Status, LastName, FirstName)`; `(Status, LastSaleAt)`; `(Status, CreatedAt)`; `NameKey`; `AddressKey`.
-`NameKey` and `AddressKey` are ordinary columns, not SQL computed columns: the folding (ß as ss, "str."/"strasse" as "straße", case and
-spaces ignored) cannot be expressed cleanly in SQL, so one shared C# function writes them and the duplicate check (R10).
+Indexes: `(Status, LastName, FirstName)`; `(Status, LastSaleAt)`; `(Status, CreatedAt)`; `Plz` (the duplicate check loads the customers
+with the same PLZ and compares them in C# with `DuplicateKeys`, R10; no key columns are stored).
 
 `CHECK`: `Status = 3` ⇔ (`FirstName`, `LastName`, `CardEan` are `NULL`); `Status <> 3` ⇒ `FirstName`, `LastName`, `CardEan` NOT NULL.
 
@@ -68,11 +65,6 @@ Inserted in the same transaction as the customer (or the card replacement). A du
 | `IsDefault` | `bit` NOT NULL | Filtered unique index `WHERE IsDefault = 1` |
 | `RowVersion` | `rowversion` | ETag |
 
-### `MaintenanceRuns` (operational, 90 days)
-
-`Id`, `StartedAt`, `FinishedAt`, `Step` (`retention`), `Outcome` (`ok` | `failed`), `Anonymised`, `Deleted`,
-`Message` (no personal data). Older rows are deleted by the job itself.
-
 ## Changed tables
 
 ### `Categories` (feature 003)
@@ -97,13 +89,15 @@ Inserted in the same transaction as the customer (or the card replacement). A du
 
 | Column | Change |
 |---|---|
-| `LineDiscount` | unchanged meaning: the line discount in euros, positive |
+| `LineDiscount` | the line discount in euros; positive, or `0` for a percentage that rounds to 0.00 or for an explicit removal (see `CHECK`) |
 | `LineDiscountPercent` | **new** `decimal(5,2) NULL` – set when the discount was entered or defaulted as a percentage |
-| `LineDiscountSource` | **new** `tinyint NOT NULL DEFAULT 0` – `0 None`, `1 Entered`, `2 CustomerDefault` |
+| `LineDiscountSource` | **new** `tinyint NOT NULL DEFAULT 0` – `0 None`, `1 Entered`, `2 CustomerDefault`. `1` with `LineDiscount = 0` and no percent is the explicit "cashier removed the discount" |
 | `CustomerDiscountEligible` | **new** `bit NOT NULL DEFAULT 1` – the eligibility recorded when the line was added |
 
 Migration of existing rows: `LineDiscountSource = 1` where `LineDiscount > 0`, else `0`; `LineDiscountPercent = NULL`.
-`CHECK`: `LineDiscountSource = 0` ⇔ `LineDiscount = 0`; `LineDiscountSource = 2` ⇒ `LineDiscountPercent IS NOT NULL`.
+`CHECK`: `LineDiscountSource = 0` ⇒ `LineDiscount = 0 AND LineDiscountPercent IS NULL`; `LineDiscountSource = 2` ⇒ `LineDiscountPercent IS NOT NULL`.
+There is deliberately no `Source = 0 ⇔ LineDiscount = 0`: a percentage line discount that rounds to € 0.00 (1 % of € 0.10) is stored with
+its percent, its source and `LineDiscount = 0` (FR-027b), and an explicit removal is `Source = 1` with `LineDiscount = 0`.
 
 ### `HistoryEntries`
 
@@ -121,7 +115,7 @@ removed on anonymisation) and `discountLevel` (`{id, name, percent}` snapshot), 
 |---|---|
 | `firstName`, `lastName` | `required`, `tooLong` |
 | `street`, `houseNumber`, `place` | `tooLong` |
-| `plz` | `invalidFormat` (not four digits, `^[1-9][0-9]{3}$`) |
+| `plz` | `invalidFormat` (not four digits, `^[1-9][0-9]{3}$`; German: "Die PLZ besteht aus vier Ziffern und beginnt nicht mit 0.") |
 | `email` | `invalidFormat`, `tooLong` |
 | `phone` | `invalidCharacters`, `tooLong` |
 | `cardNumber` | `invalidFormat`, `invalidCheckDigit`, `outsideCustomerRange`, `cardNumberTaken` |
@@ -130,17 +124,19 @@ removed on anonymisation) and `discountLevel` (`{id, name, percent}` snapshot), 
 | `name` (level) | `required`, `tooLong`, `duplicate` |
 | `percent` (level) | `outOfRange`, `tooManyDecimals` |
 | Article EANs | + `customerRange` (an article EAN with prefix `2147391`, FR-016) |
-| Sale `customer` | `customerNotFound` (404 body code), `customerInactive` (409) |
-| Sale lines | `lineDiscount.ambiguous`, `lineDiscountPercent.outOfRange`, `lineDiscountPercent.tooManyDecimals`, `lineDiscount.customerMismatch` |
+| Sale `customer` | `customerNotFound` (409, as 010 `articleDeleted`), `customerInactive` (409) – refusals, see below |
+| Sale lines | `lineDiscount.ambiguous`, `lineDiscountPercent.outOfRange`, `lineDiscountPercent.tooManyDecimals`, `lineDiscount.noCustomer` (source `customer` without a linked customer) |
 
 ## Refusal codes (409 unless noted)
 
-`customerHasSales` (delete), `customerAnonymised` (any change to an anonymised record), `discountLevelInUse` (+ `customerCount`),
-`customerInactive` (link/print/finalize), and the 006 print refusals unchanged. Stale `If-Match` → 412, missing → 428 (constitution).
+`unknownCard` (404, card lookup), `customerNotFound` (409 at sale finalize, as 010 `articleDeleted`), `customerInactive` (link/print/finalize),
+`customerHasSales` (delete), `customerHasNoSales` (anonymise), `customerAnonymised` (any change to an anonymised record),
+`customerRangeExhausted`, `cardNumberTaken`, `discountLevelInUse` (+ `customerCount`), and the 006 print refusals unchanged. Stale `If-Match` → 412, missing → 428 (constitution).
 
 ## Retention sweep (FR-046a/b)
 
-Due date = `coalesce(LastSaleAt, CreatedAt) + 3 years` (calendar years in Vienna time). Each run: for every customer not anonymised with
+Due date (Aufbewahrungsfrist bis) = `coalesce(LastSaleAt, CreatedAt) + 3 years` (calendar years in Vienna time); the job acts on the due
+date itself (FR-046a), so nothing is kept longer than 3 years and one day (SC-008). Each run: for every customer not anonymised with
 due date ≤ today → under the customer lock, delete (no linked transactions) or anonymise (otherwise), actor `system` / name
 "automatisch". The Admin list "fällig in 30 Tagen" reads the same expression with `≤ today + 30`. A sale linking the customer moves
 `LastSaleAt` and so the due date (FR-046b).
