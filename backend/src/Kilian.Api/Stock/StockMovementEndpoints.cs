@@ -8,6 +8,7 @@ using Kilian.Api.MovementReasons;
 using Kilian.Api.StockLocations;
 using Kilian.Api.Vendors;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -94,7 +95,8 @@ public static class StockMovementEndpoints
             .WithMetadata(new IfMatchDocumentation())
             .RequireAuthorization(Permissions.StockMovementsEdit);
 
-        group.MapPost("/{id:guid}/finalize", MovementFinalizer.Finalize)
+        group.MapPost("/{id:guid}/finalize", FinalizeMovement)
+            .WithTags("MovementFinalizer")
             .WithName("finalizeStockMovement")
             .WithSummary("Book the draft into stock")
             .Produces<MovementResponse>()
@@ -167,6 +169,47 @@ public static class StockMovementEndpoints
 
         context.Response.Headers.ETag = current.Etag;
         return Results.Json(current, statusCode: StatusCodes.Status412PreconditionFailed);
+    }
+
+    /// <summary><c>POST /api/stock-movements/{id}/finalize</c>: the HTTP side of <see cref="MovementFinalizer.FinalizeAsync"/>.</summary>
+    private static async Task<IResult> FinalizeMovement(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        if (await CheckPreconditions(context, db, id, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var logger = loggers.CreateLogger("Kilian.Api.Stock");
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var now = time.GetUtcNow();
+
+        var outcome = await MovementFinalizer.FinalizeAsync(id, rowVersion => Preconditions.Check(context.Request, rowVersion) is null, actor, now, db, cancellationToken);
+        if (outcome.Refusal is { } refused)
+        {
+            StockLog.Refused(logger, id, HistoryEvent.Finalized, refused);
+            var result = refused.ToResult();
+            return await WithCurrentMovement(context, db, id, result, cancellationToken) ?? result;
+        }
+
+        StockLog.Action(logger, id, outcome.Type, outcome.LineCount, HistoryEvent.Finalized);
+        return await Ok(context, db, id, cancellationToken);
+    }
+
+    /// <summary>A 409 refusal of the movement: logged with its code; other results (404, 412) are not refusals of the document.</summary>
+    private static void LogRefusal(ILogger logger, Guid id, HistoryEvent historyEvent, IResult refusal)
+    {
+        if (refusal is ProblemHttpResult { ProblemDetails.Extensions: var extensions }
+            && extensions.TryGetValue("code", out var code)
+            && code is not null)
+        {
+            StockLog.Refused(logger, id, historyEvent, code.ToString()!);
+        }
     }
 
     /// <summary>The 200 answer: the movement as stored now, with its ETag header.</summary>
@@ -426,7 +469,7 @@ public static class StockMovementEndpoints
 
         if (outcome.Refusal is not null)
         {
-            StockLog.Refused(logger, id, HistoryEvent.Changed, outcome.Refusal);
+            LogRefusal(logger, id, HistoryEvent.Changed, outcome.Refusal);
             return await WithCurrentMovement(context, db, id, outcome.Refusal, cancellationToken) ?? outcome.Refusal;
         }
 
@@ -535,7 +578,7 @@ public static class StockMovementEndpoints
 
         if (result is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status204NoContent })
         {
-            StockLog.Refused(logger, id, HistoryEvent.Deleted, result);
+            LogRefusal(logger, id, HistoryEvent.Deleted, result);
             return await WithCurrentMovement(context, db, id, result, cancellationToken) ?? result;
         }
 
@@ -687,7 +730,7 @@ public static class StockMovementEndpoints
 
         if (outcome.Refusal is not null)
         {
-            StockLog.Refused(logger, id, HistoryEvent.Created, outcome.Refusal);
+            LogRefusal(logger, id, HistoryEvent.Created, outcome.Refusal);
             return outcome.Refusal;
         }
 

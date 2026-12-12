@@ -1,6 +1,5 @@
 using Kilian.Api.History;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
+using Kilian.Api.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Kilian.Api.Stock;
@@ -29,13 +28,11 @@ internal static class StockLog
     }
 
     /// <summary>A 409 refusal of the movement: logged with its code; other results (404, 412) are not refusals of the document.</summary>
-    public static void Refused(ILogger logger, Guid id, HistoryEvent historyEvent, IResult refusal)
+    public static void Refused(ILogger logger, Guid id, HistoryEvent historyEvent, DomainRefusal refusal)
     {
-        if (refusal is ProblemHttpResult { ProblemDetails.Extensions: var extensions }
-            && extensions.TryGetValue("code", out var code)
-            && code is not null)
+        if (refusal is { Kind: RefusalKind.Conflict, Code: { } code })
         {
-            Refused(logger, id, historyEvent, code.ToString()!);
+            Refused(logger, id, historyEvent, code);
         }
     }
 }
