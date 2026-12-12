@@ -7,7 +7,7 @@ import tableStyles from "../../components/ListTable.module.css";
 import rowStyles from "../../components/RowActionButton.module.css";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
-import { formatSignedQuantity } from "../stock/formatQuantity";
+import { formatSignedQuantity } from "../../lib/formatQuantity";
 import { movementRefName } from "../stock/movementName";
 import styles from "./ArticleMovements.module.css";
 import { ViewState } from "../../components/ViewState";

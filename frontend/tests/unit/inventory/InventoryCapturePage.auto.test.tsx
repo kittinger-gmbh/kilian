@@ -25,7 +25,7 @@ import { AuthContext } from "../../../src/auth/authContext";
 import type { AuthClient } from "../../../src/auth/authClient";
 import { InventoryCapturePage } from "../../../src/sections/inventory/InventoryCapturePage";
 import { playError, playSuccess } from "../../../src/components/camera/feedbackTones";
-import { formatEuro } from "../../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../../src/lib/formatEuro";
 import { SessionContext, type CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 

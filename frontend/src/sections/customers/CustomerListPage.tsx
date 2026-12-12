@@ -10,7 +10,7 @@ import type { SortState } from "../../components/sortState";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { useIsPhone } from "../../shell/useIsPhone";
-import { Pagination } from "../articles/Pagination";
+import { Pagination } from "../../components/Pagination";
 import { CustomerFilterRow, CustomerFilters } from "./CustomerFilters";
 import { CustomerTable } from "./CustomerTable";
 import tableStyles from "../../components/ListTable.module.css";

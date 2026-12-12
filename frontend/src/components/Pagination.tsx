@@ -1,4 +1,4 @@
-import { t } from "../../i18n/de";
+import { t } from "../i18n/de";
 import styles from "./Pagination.module.css";
 
 interface PaginationProps {

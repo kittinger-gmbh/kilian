@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatForDisplay,
-  isCustom,
-  normalise,
-  validate,
-} from "../../../src/sections/articles/ean";
+import { formatForDisplay, isCustom, normalise, validate } from "../../../src/lib/ean";
 
 // Shared vectors (the same as in backend/tests/Kilian.Api.UnitTests/Articles/EanTests.cs):
 // - spaces and hyphens removed: "4006-3813 33931" → "4006381333931"

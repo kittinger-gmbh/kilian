@@ -1,4 +1,4 @@
-import { validate } from "../articles/ean";
+import { validate } from "../../lib/ean";
 
 /** The number range of customer cards (EAN-13, GS1 prefix 2147391). */
 export const CARD_PREFIX = "2147391";

@@ -76,7 +76,7 @@ import type {
   VendorRef,
 } from "./types";
 import { useAutosave } from "./useAutosave";
-import { useDecimalConfirm } from "./useDecimalConfirm";
+import { useDecimalConfirm } from "../../components/useDecimalConfirm";
 import { labelBulkSentToText } from "../labels/labelTexts";
 import { useMovement } from "./useMovement";
 import styles from "./MovementEditorPage.module.css";

@@ -25,7 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import { CountDialog } from "../../../src/sections/inventory/CountDialog";
 import type { InventoryArticle } from "../../../src/sections/inventory/types";
 import { playError, playSuccess } from "../../../src/components/camera/feedbackTones";
-import { formatEuro } from "../../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../../src/lib/formatEuro";
 import { setViewport } from "../shellTestUtils";
 
 vi.mock("../../../src/components/camera/feedbackTones", () => ({

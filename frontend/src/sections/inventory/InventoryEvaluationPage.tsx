@@ -9,9 +9,9 @@ import listStyles from "../../components/ListPage.module.css";
 import tableStyles from "../../components/ListTable.module.css";
 import { t } from "../../i18n/de";
 import { useIsPhone } from "../../shell/useIsPhone";
-import { formatEuro } from "../articles/formatEuro";
-import { Pagination } from "../articles/Pagination";
-import { formatQuantity, formatSignedQuantity } from "../stock/formatQuantity";
+import { formatEuro } from "../../lib/formatEuro";
+import { Pagination } from "../../components/Pagination";
+import { formatQuantity, formatSignedQuantity } from "../../lib/formatQuantity";
 import {
   EvaluationFilterDisclosure,
   EvaluationFilterRow,

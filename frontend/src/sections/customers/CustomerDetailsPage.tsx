@@ -11,7 +11,7 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { useDetails } from "../../components/useDetails";
 import { de, t, type MessageKey } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { handedOver } from "../articles/handedOver";
 import articleStyles from "../articles/ArticleDetailsPage.module.css";
 import { labelSentToText } from "../labels/labelTexts";

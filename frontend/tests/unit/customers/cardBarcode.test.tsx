@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { validate } from "../../../src/sections/articles/ean";
+import { validate } from "../../../src/lib/ean";
 import { CardBarcode, ean13Modules } from "../../../src/sections/customers/cardBarcode";
 
 // The standard EAN-13 encoding (GS1 General Specifications), written out here independently of the module under test.

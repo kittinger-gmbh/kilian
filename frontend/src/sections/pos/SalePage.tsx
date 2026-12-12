@@ -14,7 +14,7 @@ import { SearchIcon, UserSearchIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import type { Article } from "../articles/types";
 import { BasketLines } from "./BasketLines";
 import { CashMovementDialog } from "./CashMovementDialog";

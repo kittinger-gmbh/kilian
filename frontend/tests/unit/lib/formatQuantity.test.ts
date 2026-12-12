@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseQuantity } from "../../../src/components/decimal";
-import { formatQuantity, formatSignedQuantity } from "../../../src/sections/stock/formatQuantity";
+import { formatQuantity, formatSignedQuantity } from "../../../src/lib/formatQuantity";
 
 describe("formatQuantity", () => {
   it("formats whole numbers without decimals", () => {

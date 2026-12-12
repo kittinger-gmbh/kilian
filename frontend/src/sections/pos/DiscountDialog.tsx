@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { NumberPad } from "../../components/NumberPad";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import type { TransactionDiscount } from "./basketReducer";
 import { percentDiscountCents } from "./posMath";
 import { SegmentedControl } from "../../components/SegmentedControl";

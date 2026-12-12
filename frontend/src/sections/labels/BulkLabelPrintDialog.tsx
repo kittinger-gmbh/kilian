@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { useLocation } from "react-router";
 import tableStyles from "../../components/ListTable.module.css";
 import { t } from "../../i18n/de";
-import { formatQuantity } from "../stock/formatQuantity";
+import { formatQuantity } from "../../lib/formatQuantity";
 import { labelFailureText, labelNetworkErrorText, labelPrinterOutcomeText } from "./labelTexts";
 import { PrinterField, PrinterStatusLink, usePrinterChoice } from "../printers/PrinterField";
 import { consumePrintDialog, readPrintDialog, rememberPrintDialog } from "./printDialogRestore";

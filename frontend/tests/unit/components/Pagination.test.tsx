@@ -4,7 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { describe, expect, it, vi } from "vitest";
-import { Pagination } from "../../../src/sections/articles/Pagination";
+import { Pagination } from "../../../src/components/Pagination";
 
 function renderPagination(page: number, pageCount: number) {
   const onPageChange = vi.fn();
@@ -89,7 +89,7 @@ describe("Pagination", () => {
   it("gives every target at least 44 x 44 px", () => {
     // jsdom has no layout: the minimum sizes are declared in the CSS module.
     const css = readFileSync(
-      resolve(import.meta.dirname, "../../../src/sections/articles/Pagination.module.css"),
+      resolve(import.meta.dirname, "../../../src/components/Pagination.module.css"),
       "utf8",
     );
     expect(css).toMatch(/min-width:\s*2\.75rem/);

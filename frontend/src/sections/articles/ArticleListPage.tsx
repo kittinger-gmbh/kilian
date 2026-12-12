@@ -15,7 +15,7 @@ import { useIsPhone } from "../../shell/useIsPhone";
 import { LabelPrintDialog } from "../labels/LabelPrintDialog";
 import { labelSentToText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
-import { formatQuantity } from "../stock/formatQuantity";
+import { formatQuantity } from "../../lib/formatQuantity";
 import { handedOver } from "./handedOver";
 import {
   ArticleFilterRow,
@@ -31,7 +31,7 @@ import {
   closedArticleTexts,
   type ArticleConfirmKind,
 } from "./articleConfirmTexts";
-import { Pagination } from "./Pagination";
+import { Pagination } from "../../components/Pagination";
 import { useArticleList } from "./useArticleList";
 import type { Article } from "./types";
 import styles from "./ArticleListPage.module.css";
