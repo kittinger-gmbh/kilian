@@ -1,10 +1,8 @@
 import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
 import { Badge } from "../../components/Badge";
-import { Collapsible } from "../../components/Collapsible";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import tableStyles from "../../components/ListTable.module.css";
 import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { formatTime } from "../../components/formatStamp";
@@ -13,32 +11,26 @@ import { formatEuro } from "../../lib/formatEuro";
 import { DayCalculation } from "./DayCalculation";
 import { DenominationDialog } from "./DenominationDialog";
 import { totalCents, type DenominationCounts } from "./denominations";
-import { Pagination } from "../../components/Pagination";
-import { formatRate, germanDate } from "./posFormat";
-import type { DayClosing, RegisterOverview, RegisterTransaction, TransactionKind } from "./types";
+import { germanDate } from "./posFormat";
+import type { DayClosing, RegisterOverview, RegisterTransaction } from "./types";
 import { useClosingsApi } from "./useClosingsApi";
 import { usePosApi } from "./usePosApi";
 import { RegisterBar } from "./RegisterBar";
 import styles from "./DayClosingPage.module.css";
 import { ViewState } from "../../components/ViewState";
+import { amountText, euros, parseAmountCents, refusalText } from "./dayClosingFormat";
+import { PAGE_SIZE, loadDayReview } from "./dayClosingData";
+import {
+  CardPaymentsCollapsible,
+  MovementCollapsible,
+  ReceiptsCollapsible,
+  TaxTotalsCollapsible,
+} from "./DayClosingTables";
 
 type Mode = "total" | "denominations";
 
 /** The two steps of the screen: the review of the day, then the count of the cash. */
 type Step = "review" | "count";
-
-/** Receipts per page (contract: paged 50, newest first). */
-const PAGE_SIZE = 50;
-
-const KIND_KEY: Record<
-  TransactionKind,
-  "pos.kind.sale" | "pos.kind.cancellation" | "pos.kind.deposit" | "pos.kind.withdrawal"
-> = {
-  sale: "pos.kind.sale",
-  cancellation: "pos.kind.cancellation",
-  deposit: "pos.kind.deposit",
-  withdrawal: "pos.kind.withdrawal",
-};
 
 type Answer =
   | {
@@ -65,33 +57,6 @@ function useCoarsePointer(): boolean {
     },
     () => window.matchMedia(COARSE_QUERY).matches,
   );
-}
-
-/** Reads a typed euro amount ("165,6", "165.60") into cents; null when it is no amount. */
-function parseAmountCents(text: string): number | null {
-  const match = /^(\d{1,7})(?:[.,](\d{0,2}))?$/.exec(text.trim());
-  return match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : null;
-}
-
-/** Cents as the text of the total field ("165,60"). */
-const amountText = (cents: number) => formatEuro(cents / 100).replace(/[^\d,]/g, "");
-
-const euros = (cents: number) => formatEuro(cents / 100);
-
-/** The German text of a refusal (409) of the closing. */
-function refusalText(error: ConflictError): string {
-  switch (error.code) {
-    case "lastNumberChanged":
-      return t("pos.refusal.lastNumberChanged");
-    case "noOpenDay":
-      return t("pos.refusal.noOpenDay");
-    case "countMismatch":
-      return t("pos.closing.hint");
-    case "cardPaymentRunning":
-      return t("pos.refusal.cardPaymentRunning");
-    default:
-      return t("pos.refusal.other");
-  }
 }
 
 /**
@@ -130,22 +95,6 @@ export function DayClosingPage() {
   );
 }
 
-/** Every deposit and withdrawal of the day: the pages of `group=cashMovements` until all are read. */
-async function loadMovements(
-  api: ReturnType<typeof usePosApi>,
-  registerId: string,
-  date: string | undefined,
-  first: RegisterOverview,
-): Promise<RegisterTransaction[]> {
-  const all = [...first.transactions];
-  for (let next = first.page + 1; all.length < first.totalCount && next < 1000; next += 1) {
-    const more = await api.getOverview(registerId, { date, page: next, group: "cashMovements" });
-    if (more.transactions.length === 0) break;
-    all.push(...more.transactions);
-  }
-  return all;
-}
-
 function DayScreen({
   registerId,
   date,
@@ -182,21 +131,7 @@ function DayScreen({
   useEffect(() => {
     let current = true;
     const key = `${page}|${attempt}`;
-    (async () => {
-      const overview = await api.getOverview(id, { date, page, group: "receipts" });
-      const movementsFirst = await api.getOverview(id, { date, page: 1, group: "cashMovements" });
-      const movements = await loadMovements(api, id, date, movementsFirst);
-      let closing: DayClosing | null = null;
-      const closingId = overview.day?.status === "closed" ? overview.day.closingId : null;
-      if (closingId) {
-        for (let next = 1; closing === null && next < 100; next += 1) {
-          const list = await closingsApi.listClosings(id, next);
-          closing = list.items.find((item) => item.id === closingId) ?? null;
-          if (list.items.length === 0 || next * PAGE_SIZE >= list.totalCount) break;
-        }
-      }
-      return { overview, movements, closing };
-    })().then(
+    loadDayReview(api, closingsApi, id, date, page).then(
       ({ overview, movements, closing }) => {
         if (current) setAnswer({ key, status: "ready", overview, movements, closing });
       },
@@ -348,8 +283,6 @@ function DayScreen({
 
   const deposits = movements.filter((movement) => movement.kind === "deposit");
   const withdrawals = movements.filter((movement) => movement.kind === "withdrawal");
-  const sum = (items: RegisterTransaction[]) =>
-    items.reduce((total, item) => total + item.amount, 0);
   const pageCount = Math.max(1, Math.ceil(overview.totalCount / PAGE_SIZE));
 
   const refusalDialog = (
@@ -503,59 +436,6 @@ function DayScreen({
   }
 
   // ------------------------------------------------------------------ the review step
-  const detailsLink = (transaction: RegisterTransaction) => (
-    <Link
-      className={styles.numberLink}
-      to={`/kassa/${encodeURIComponent(id)}/buchungen/${encodeURIComponent(transaction.id)}`}
-    >
-      {transaction.number}
-    </Link>
-  );
-
-  const movementSection = (title: string, items: RegisterTransaction[]) => (
-    <Collapsible title={`${title} (${items.length}) · ${euros(Math.round(sum(items) * 100))}`}>
-      {items.length === 0 ? (
-        <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
-      ) : (
-        <table className={tableStyles.table} aria-label={title}>
-          <thead>
-            <tr>
-              <th scope="col">{t("pos.tx.number")}</th>
-              <th scope="col">{t("pos.tx.time")}</th>
-              <th scope="col" className={tableStyles.numeric}>
-                {t("pos.tx.amount")}
-              </th>
-              <th scope="col">{t("pos.tx.reason")}</th>
-              <th scope="col">{t("pos.tx.person")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((transaction) => (
-              <tr key={transaction.id}>
-                <td data-label={t("pos.tx.number")}>{detailsLink(transaction)}</td>
-                <td className={tableStyles.labelled} data-label={t("pos.tx.time")}>
-                  {formatTime(transaction.recordedAt)}
-                </td>
-                <td
-                  className={`${tableStyles.labelled} ${tableStyles.numeric}`}
-                  data-label={t("pos.tx.amount")}
-                >
-                  {formatEuro(transaction.amount)}
-                </td>
-                <td className={tableStyles.labelled} data-label={t("pos.tx.reason")}>
-                  {transaction.reason ?? "–"}
-                </td>
-                <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
-                  {transaction.recordedBy}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </Collapsible>
-  );
-
   return (
     <section
       className={styles.page}
@@ -619,232 +499,28 @@ function DayScreen({
         </p>
       )}
 
-      {figures !== null && (
-        <>
-          <Collapsible title={t("pos.overview.taxTable")}>
-            <table className={tableStyles.table} aria-label={t("pos.overview.taxTable")}>
-              <thead>
-                <tr>
-                  <th scope="col">{t("pos.tax.rate")}</th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.tax.gross")}
-                  </th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.tax.net")}
-                  </th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.tax.tax")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {figures.taxTotals.map((total) => (
-                  <tr key={total.taxRate}>
-                    <td className={tableStyles.labelled} data-label={t("pos.tax.rate")}>
-                      {formatRate(Number(total.taxRate))}
-                    </td>
-                    <td className={tableStyles.numeric} data-label={t("pos.tax.gross")}>
-                      {formatEuro(total.gross)}
-                    </td>
-                    <td className={tableStyles.numeric} data-label={t("pos.tax.net")}>
-                      {formatEuro(total.net)}
-                    </td>
-                    <td className={tableStyles.numeric} data-label={t("pos.tax.tax")}>
-                      {formatEuro(total.tax)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Collapsible>
-        </>
-      )}
+      {figures !== null && <TaxTotalsCollapsible figures={figures} />}
 
-      <Collapsible title={`${t("pos.closing.receipts")} (${overview.totalCount})`}>
-        {overview.transactions.length === 0 ? (
-          <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
-        ) : (
-          <>
-            <table className={tableStyles.table} aria-label={t("pos.closing.receipts")}>
-              <colgroup>
-                <col className={styles.colNumber} />
-                <col className={styles.colTime} />
-                <col />
-                <col className={styles.colAmount} />
-                <col className={styles.colAmount} />
-                <col className={styles.colAmount} />
-                <col />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th scope="col">{t("pos.tx.number")}</th>
-                  <th scope="col">{t("pos.tx.time")}</th>
-                  <th scope="col">{t("pos.tx.kind")}</th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.tx.amount")}
-                  </th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.overview.returns")}
-                  </th>
-                  <th scope="col" className={tableStyles.numeric}>
-                    {t("pos.overview.discounts")}
-                  </th>
-                  <th scope="col">{t("pos.tx.person")}</th>
-                  <th scope="col">{t("pos.tx.paymentMethod")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.transactions.map((transaction) => (
-                  <tr key={transaction.id}>
-                    <td data-label={t("pos.tx.number")}>{detailsLink(transaction)}</td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.time")}>
-                      {formatTime(transaction.recordedAt)}
-                    </td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.kind")}>
-                      <span>{t(KIND_KEY[transaction.kind])}</span>
-                      {transaction.cancelledBy !== null && (
-                        <>
-                          {" "}
-                          <Badge tone="danger">{t("pos.tx.cancelled")}</Badge>
-                        </>
-                      )}
-                    </td>
-                    <td
-                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
-                      data-label={t("pos.tx.amount")}
-                    >
-                      {optionalEuro(transaction.total ?? transaction.amount)}
-                    </td>
-                    <td
-                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
-                      data-label={t("pos.overview.returns")}
-                    >
-                      {optionalEuro(transaction.returnsTotal)}
-                    </td>
-                    <td
-                      className={`${tableStyles.labelled} ${tableStyles.numeric}`}
-                      data-label={t("pos.overview.discounts")}
-                    >
-                      {optionalEuro(transaction.discountsTotal)}
-                    </td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
-                      {transaction.recordedBy}
-                    </td>
-                    <td className={tableStyles.labelled} data-label={t("pos.tx.paymentMethod")}>
-                      {paymentMethodText(transaction.paymentMethod)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              {figures !== null && (
-                // The sums of the whole day, not of this page (the list is paged).
-                <tfoot>
-                  <tr>
-                    <th scope="row" colSpan={3}>
-                      {t("pos.closing.receipts.total")}
-                    </th>
-                    <td className={tableStyles.numeric} data-label={t("pos.tx.amount")}>
-                      {formatEuro(figures.grossTurnover)}
-                    </td>
-                    <td className={tableStyles.numeric} data-label={t("pos.overview.returns")}>
-                      {formatEuro(figures.returnsTotal)}
-                    </td>
-                    <td className={tableStyles.numeric} data-label={t("pos.overview.discounts")}>
-                      {formatEuro(figures.discountsTotal)}
-                    </td>
-                    <td colSpan={2} />
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-            <Pagination page={overview.page} pageCount={pageCount} onPageChange={onPageChange} />
-          </>
-        )}
-      </Collapsible>
+      <ReceiptsCollapsible
+        registerId={id}
+        overview={overview}
+        figures={figures}
+        pageCount={pageCount}
+        onPageChange={onPageChange}
+      />
       {figures !== null && (
         <>
-          <Collapsible
-            title={`${t("pos.closing.cards.title")} (${figures.cardPayments.length}) · ${formatEuro(figures.cardTurnover)}`}
-            className={styles.cards}
-          >
-            <p className={styles.hint}>{t("pos.closing.cards.hint")}</p>
-            {figures.cardPayments.length === 0 ? (
-              <p className={styles.cardsEmpty}>{t("pos.closing.cards.empty")}</p>
-            ) : (
-              <table className={tableStyles.table} aria-label={t("pos.closing.cards.title")}>
-                <colgroup>
-                  <col className={styles.colTime} />
-                  <col className={styles.colNumber} />
-                  <col />
-                  <col className={styles.colAmount} />
-                  <col />
-                  <col />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("pos.closing.cards.time")}</th>
-                    <th scope="col">{t("pos.closing.cards.number")}</th>
-                    <th scope="col">{t("pos.closing.cards.kind")}</th>
-                    <th scope="col" className={tableStyles.numeric}>
-                      {t("pos.closing.cards.amount")}
-                    </th>
-                    <th scope="col">{t("pos.closing.cards.terminal")}</th>
-                    <th scope="col">{t("pos.closing.cards.receipt")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {figures.cardPayments.map((payment) => (
-                    <tr key={`${payment.kind}-${payment.number}`}>
-                      <td className={tableStyles.labelled} data-label={t("pos.closing.cards.time")}>
-                        {formatTime(payment.recordedAt)}
-                      </td>
-                      <td
-                        className={tableStyles.labelled}
-                        data-label={t("pos.closing.cards.number")}
-                      >
-                        {payment.number}
-                      </td>
-                      <td className={tableStyles.labelled} data-label={t("pos.closing.cards.kind")}>
-                        {payment.kind === "cancellation"
-                          ? t("pos.kind.cancellation")
-                          : t("pos.kind.sale")}
-                      </td>
-                      <td
-                        className={`${tableStyles.labelled} ${tableStyles.numeric}`}
-                        data-label={t("pos.closing.cards.amount")}
-                      >
-                        {formatEuro(payment.amount)}
-                      </td>
-                      <td
-                        className={tableStyles.labelled}
-                        data-label={t("pos.closing.cards.terminal")}
-                      >
-                        {payment.terminalName}
-                      </td>
-                      <td
-                        className={tableStyles.labelled}
-                        data-label={t("pos.closing.cards.receipt")}
-                      >
-                        {payment.transactionCode ?? "–"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th scope="row" colSpan={3}>
-                      {t("pos.closing.cards.total")}
-                    </th>
-                    <td className={tableStyles.numeric}>{formatEuro(figures.cardTurnover)}</td>
-                    <td colSpan={2} />
-                  </tr>
-                </tfoot>
-              </table>
-            )}
-          </Collapsible>
-          {movementSection(t("pos.overview.deposits"), deposits)}
-          {movementSection(t("pos.overview.withdrawals"), withdrawals)}
+          <CardPaymentsCollapsible figures={figures} />
+          <MovementCollapsible
+            registerId={id}
+            title={t("pos.overview.deposits")}
+            items={deposits}
+          />
+          <MovementCollapsible
+            registerId={id}
+            title={t("pos.overview.withdrawals")}
+            items={withdrawals}
+          />
         </>
       )}
 
@@ -860,23 +536,4 @@ function DayScreen({
       {refusalDialog}
     </section>
   );
-}
-
-/** The payment method of a transaction ("Zahlart"); a transaction without one shows a dash. */
-function paymentMethodText(method: RegisterTransaction["paymentMethod"]): string {
-  switch (method) {
-    case "cash":
-      return t("pos.tx.paymentMethod.cash");
-    case "card":
-      return t("pos.tx.paymentMethod.card");
-    case "cashAndCard":
-      return t("pos.tx.paymentMethod.cashAndCard");
-    default:
-      return "–";
-  }
-}
-
-/** An optional amount of the receipt list (generated as `number | string | null`); a dash without one. */
-function optionalEuro(value: number | string | null | undefined): string {
-  return value === null || value === undefined ? "–" : formatEuro(Number(value));
 }
