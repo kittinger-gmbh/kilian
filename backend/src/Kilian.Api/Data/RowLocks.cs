@@ -16,7 +16,7 @@ namespace Kilian.Api.Data;
 /// (feature 015, R6), then articles (by id, see <see cref="LockIdsAsync{TEntity}"/>), then locations. Taxes and accounts are not locked by sales.
 /// </para>
 /// Because the context uses a retrying execution strategy, a user transaction must run inside
-/// <c>db.Database.CreateExecutionStrategy().ExecuteAsync(...)</c>.
+/// <see cref="TransactionExtensions.InTransactionAsync{T}"/>.
 /// </summary>
 public static class RowLocks
 {
