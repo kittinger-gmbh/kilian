@@ -243,10 +243,8 @@ public static class StockMovementEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var movement = new StockMovement
             {
@@ -277,7 +275,7 @@ public static class StockMovementEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new CreateOutcome(movement.Id, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Conflicts is { } conflicts)
         {
@@ -359,10 +357,8 @@ public static class StockMovementEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var movement = await db.LockAsync<StockMovement>(id, cancellationToken);
             if (movement is null)
@@ -426,7 +422,7 @@ public static class StockMovementEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new SaveOutcome(null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -500,10 +496,8 @@ public static class StockMovementEndpoints
         // The deleted movement and its line count, for the log line after the transaction (set when the delete is written).
         StockMovement? deleted = null;
         var deletedLines = 0;
-        var result = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var result = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var movement = await db.LockAsync<StockMovement>(id, cancellationToken);
             if (movement is null)
@@ -537,7 +531,7 @@ public static class StockMovementEndpoints
             deleted = movement;
             deletedLines = movement.Lines.Count;
             return Results.NoContent();
-        });
+        }, cancellationToken);
 
         if (result is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status204NoContent })
         {
@@ -591,10 +585,8 @@ public static class StockMovementEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var original = await db.LockAsync<StockMovement>(id, cancellationToken);
             if (original is null)
@@ -676,12 +668,13 @@ public static class StockMovementEndpoints
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
                 // Another revert of this movement was committed first; the transaction is rolled back and answered below.
+                await transaction.RollbackAsync(cancellationToken);
                 return new RevertOutcome(Raced: true);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new RevertOutcome(Id: movement.Id, LineCount: lines.Count);
-        });
+        }, cancellationToken);
 
         if (outcome.Raced)
         {

@@ -153,23 +153,21 @@ internal sealed class CardPaymentService(
         IResult? refusal = null;
         try
         {
-            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            await db.InTransactionAsync(async transaction =>
             {
                 refusal = null;
-                db.ChangeTracker.Clear();
-                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
                 // Register, then its state (the closing, reopening and deactivation take the same locks), then the card payment.
                 if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
                 {
                     refusal = Preconditions.NotFound();
-                    return;
+                    return false;
                 }
 
                 if (!locked.Register.IsActive)
                 {
                     refusal = PosRefusal.Of(PosRefusal.RegisterInactive);
-                    return;
+                    return false;
                 }
 
                 // The day rules are applied, but no day is begun: a refused payment must leave nothing behind (the sale begins today's day when it settles).
@@ -177,26 +175,27 @@ internal sealed class CardPaymentService(
                 if (dayRefusal is not null)
                 {
                     refusal = dayRefusal;
-                    return;
+                    return false;
                 }
 
                 if (await db.CardPayments.AnyAsync(p => p.RegisterId == registerId && Active.Contains(p.Status), cancellationToken))
                 {
                     refusal = PosRefusal.Of(PosRefusal.CardPaymentRunning);
-                    return;
+                    return false;
                 }
 
                 if (await db.CardPayments.AnyAsync(p => p.TerminalId == terminal.Id && Active.Contains(p.Status), cancellationToken))
                 {
                     refusal = PosRefusal.Of(PosRefusal.TerminalBusy);
-                    return;
+                    return false;
                 }
 
                 payment.DayId = dayId;
                 db.CardPayments.Add(payment);
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-            });
+                return true;
+            }, cancellationToken);
         }
         catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
         {

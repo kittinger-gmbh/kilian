@@ -194,10 +194,8 @@ internal static class SaleRecorder
         RecordMode mode = RecordMode.Normal,
         CardSettlement? settlement = null)
     {
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // 1. Register, then its state: everything below is serialised per register (research R3).
             if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
@@ -235,6 +233,7 @@ internal static class SaleRecorder
                         cancellationToken);
                 if (settled == 0)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return new SaleOutcome(null, null, false);
                 }
 
@@ -254,6 +253,7 @@ internal static class SaleRecorder
 
                     if (day.Refusal is { } dayRefusal)
                     {
+                        await transaction.RollbackAsync(cancellationToken);
                         return new SaleOutcome(dayRefusal, null, false);
                     }
                 }
@@ -280,6 +280,7 @@ internal static class SaleRecorder
                 customer = await db.LockAsync<Customer>(customerInput.Id, cancellationToken);
                 if (customer is null)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerNotFound), null, false);
                 }
 
@@ -301,6 +302,7 @@ internal static class SaleRecorder
             var deleted = lines.FirstOrDefault(l => !lockedArticles.Contains(l.ArticleId));
             if (deleted is not null)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(
                     PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
                     null,
@@ -347,6 +349,7 @@ internal static class SaleRecorder
             if (input.Given is { } given && (cashPart <= 0m || given < cashPart))
             {
                 // Only reachable when the total differs from the one the request validation saw; the endpoint answers the same 400.
+                await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(
                     Results.ValidationProblem(new Dictionary<string, string[]> { ["given"] = [cashPart <= 0m ? "notAllowed" : "belowTotal"] }),
                     null,
@@ -357,6 +360,7 @@ internal static class SaleRecorder
             var booking = RegisterLedger.Book(state, cashEffect: cashPart, turnoverDelta: total);
             if (booking.Refusal is { } cashRefusal)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(cashRefusal, null, false);
             }
 
@@ -463,7 +467,7 @@ internal static class SaleRecorder
 
             await transaction.CommitAsync(cancellationToken);
             return new SaleOutcome(null, transactionRow.Id, true, booking.Number, saleLines.Count);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {
@@ -548,11 +552,9 @@ internal static class SaleRecorder
         CancellationToken cancellationToken)
     {
         PendingRefund? pendingFacts = null;
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
             pendingFacts = null;
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // 1. Register, then its state: everything below is serialised per register (research R3). Rows of the journal are immutable.
             if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
@@ -796,6 +798,7 @@ internal static class SaleRecorder
                     cancellationToken);
                 if (changed == 0)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
                 }
             }
@@ -808,7 +811,7 @@ internal static class SaleRecorder
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new SaleOutcome(null, cancellationId, true, booking.Number, lines.Count);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {

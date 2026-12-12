@@ -142,10 +142,8 @@ public static class InventoryEntryEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // The run row lock first: the status checked below holds until commit, against a concurrent close, reopen or booking.
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
@@ -219,6 +217,7 @@ public static class InventoryEntryEndpoints
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
                 // The id was stored by a parallel request in another run between the check and the insert: the same rules apply.
+                await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
                 var winner = await db.InventoryEntries.AsNoTracking()
                     .Where(e => e.Id == scan.EntryId)
@@ -231,7 +230,7 @@ public static class InventoryEntryEndpoints
 
             await transaction.CommitAsync(cancellationToken);
             return new ScanOutcome(null, "saved", Created: true);
-        });
+        }, cancellationToken);
 
         InventoryLog.Scanned(logger, id, outcome.Logged);
         if (outcome.Refusal is { } refusal)
@@ -349,10 +348,8 @@ public static class InventoryEntryEndpoints
         var logger = loggers.CreateLogger(LogCategory);
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // The run row lock first, as in the scan: the status checked below holds until commit.
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
@@ -427,7 +424,8 @@ public static class InventoryEntryEndpoints
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
                 // The id was stored by a parallel request between the check and the insert; the transaction (and with it any article
-                // change of this request) is rolled back when it is disposed.
+                // change of this request) is rolled back here.
+                await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
                 var winner = await db.InventoryEntries.AsNoTracking()
                     .Where(e => e.Id == input.Id)
@@ -440,7 +438,7 @@ public static class InventoryEntryEndpoints
 
             await transaction.CommitAsync(cancellationToken);
             return new EntryOutcome(null, "saved", Created: true, Revalued: revalued);
-        });
+        }, cancellationToken);
 
         InventoryLog.Entered(logger, id, outcome.Logged);
         db.ChangeTracker.Clear();
@@ -506,10 +504,8 @@ public static class InventoryEntryEndpoints
         var now = time.GetUtcNow();
         var articleId = Guid.Empty;
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // The run row lock first, as in the scan: the status checked below holds until commit. The entry row is locked next, so its
             // ETag is checked again under the lock.
@@ -574,12 +570,13 @@ public static class InventoryEntryEndpoints
             }
             catch (DbUpdateConcurrencyException)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new EntryOutcome(Preconditions.PreconditionFailed(), "entryChanged");
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new EntryOutcome(null, "saved", Revalued: revalued);
-        });
+        }, cancellationToken);
 
         InventoryLog.EntryChanged(logger, id, outcome.Logged);
         db.ChangeTracker.Clear();
@@ -613,10 +610,8 @@ public static class InventoryEntryEndpoints
 
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
@@ -647,12 +642,13 @@ public static class InventoryEntryEndpoints
             }
             catch (DbUpdateConcurrencyException)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new EntryOutcome(Preconditions.PreconditionFailed(), "entryChanged");
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new EntryOutcome(null, "deleted");
-        });
+        }, cancellationToken);
 
         InventoryLog.EntryDeleted(logger, id, outcome.Logged);
         if (outcome.Refusal is { } refusal)
