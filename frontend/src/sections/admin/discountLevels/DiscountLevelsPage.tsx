@@ -6,13 +6,15 @@ import toolbarStyles from "../../../components/ListToolbar.module.css";
 import { PercentIcon, PlusIcon } from "../../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { ViewState } from "../../../components/ViewState";
+import { useAdminResource } from "../useAdminResource";
 import { DiscountLevelFormDialog } from "./DiscountLevelFormDialog";
 import { DiscountLevelList } from "./DiscountLevelList";
-import { useDiscountLevels, type DiscountLevelInput, type SubmitResult } from "./useDiscountLevels";
+import { discountLevelResource } from "./discountLevelResource";
+import type { DiscountLevelInput, SubmitResult } from "./useDiscountLevels";
 
 /** `/admin/rabattstufen`: every discount level by name, with its percentage, the default mark and the customer count. */
 export default function DiscountLevelsPage() {
-  const { state, reload, create } = useDiscountLevels();
+  const { state, reload, create } = useAdminResource(discountLevelResource);
   const [dialogOpen, setDialogOpen] = useState(false);
   // A message handed over by the details page (after deleting there) is shown once.
   const location = useLocation();
@@ -65,10 +67,10 @@ export default function DiscountLevelsPage() {
         />
       )}
       {state.status === "ready" &&
-        (state.levels.length === 0 ? (
+        (state.items.length === 0 ? (
           <ViewState kind="empty" icon={PercentIcon} text={t("discountLevels.empty")} />
         ) : (
-          <DiscountLevelList levels={state.levels} />
+          <DiscountLevelList levels={state.items} />
         ))}
       <DiscountLevelFormDialog
         open={dialogOpen}

@@ -3,7 +3,7 @@ import { t } from "../../../i18n/de";
 import styles from "../../../components/ListTable.module.css";
 import { Badge } from "../../../components/Badge";
 import { formatPercent } from "./discountLevelFormat";
-import type { DiscountLevelItem } from "./useDiscountLevels";
+import type { DiscountLevelItem } from "./discountLevelResource";
 
 /**
  * Rows in the order given (the server sorts by name). The name links to `/admin/rabattstufen/{id}`;
