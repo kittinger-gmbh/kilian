@@ -5,34 +5,29 @@ import type { StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { LabelPrintDialog } from "../labels/LabelPrintDialog";
-import {
-  labelFailureText,
-  labelNetworkErrorText,
-  labelSentToText,
-  labelSuccessText,
-  labelUnknownText,
-} from "../labels/labelTexts";
-import { useLabelPrint } from "../labels/useLabelPrint";
-import { usePrintAvailability } from "../printers/usePrintAvailability";
+import { labelSentToText } from "../labels/labelTexts";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { formatQuantity } from "../../lib/formatQuantity";
 import {
   cellKey,
-  correctionChange,
-  correctionNewCount,
   grandTotal,
   lineTotal,
-  problemMessage,
-  problemText,
-  readCell,
   type EditorLine,
   type EditorState,
   type Problem,
 } from "./movementDocument";
-import type { MovementType } from "./types";
+import {
+  cardFields,
+  columnHeaders,
+  eanHintId,
+  fieldLabel,
+  firstColumn,
+  lineValue,
+} from "./movementLineColumns";
+import { isFieldInvalid, lineMessages, type LineCheck } from "./movementLineMessages";
+import { useLinePrint } from "./useLinePrint";
 import styles from "./MovementLines.module.css";
 import { Badge } from "../../components/Badge";
-import { readAnyPrintDialog } from "../labels/printDialogRestore";
 
 export interface MovementLinesProps {
   state: EditorState;
@@ -50,22 +45,6 @@ export interface MovementLinesProps {
   onPrintMessage?: (message: StatusMessage) => void;
 }
 
-/** The most labels one print request may carry. */
-const MAX_LABELS = 50;
-
-/** What the quantity dialog of a line starts with. */
-interface PrintDialog {
-  articleId: string;
-  prefill: number;
-  hint?: string;
-  limitMessage?: string;
-}
-
-interface Message {
-  tone: "hint" | "error";
-  text: string;
-}
-
 /**
  * The lines of a movement: a table with one row per line and on phones cards (ui-routes "Movement editor" item 4). Each type has
  * its columns: a delivery one count column per location, a transfer the stock at the source and the count, a correction the
@@ -78,18 +57,11 @@ export function MovementLines(props: MovementLinesProps) {
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const handled = useRef(0);
   const session = useSession();
-  const { print } = useLabelPrint();
-  const availability = usePrintAvailability();
-  // A line's quantity dialog left for the printer page is opened again on return (printDialogRestore.ts).
-  const [restoredLine] = useState(() => {
-    const entry = readAnyPrintDialog("article");
-    return entry && state.lines.some((line) => line.article?.id === entry.target) ? entry : null;
-  });
-  const [dialog, setDialog] = useState<PrintDialog | null>(() =>
-    restoredLine ? { articleId: restoredLine.target, prefill: 1 } : null,
-  );
-  const [printingLine, setPrintingLine] = useState<string | null>(null);
   const { onPrintMessage } = props;
+  const { availability, restoredLine, dialog, setDialog, printingLine, printTotal } = useLinePrint(
+    state.lines,
+    onPrintMessage,
+  );
   const canPrint =
     state.type === "delivery" &&
     onPrintMessage !== undefined &&
@@ -129,107 +101,11 @@ export function MovementLines(props: MovementLinesProps) {
   const touch = (key: string) =>
     setTouched((previous) => (previous.has(key) ? previous : new Set(previous).add(key)));
 
-  /** The typed text of a field. */
-  const valueOf = (line: EditorLine, column: string): string => {
-    if (state.type === "delivery") return line.counts[column] ?? "";
-    if (state.type === "correction" && column === "newCount") return line.newCount;
-    return line.quantity;
-  };
-
-  const messages = (line: EditorLine): Message[] => {
-    const result: Message[] = [];
-    const seen = new Set<string>();
-    const add = (text: string) => {
-      if (!seen.has(text)) {
-        seen.add(text);
-        result.push({ tone: "error", text });
-      }
-    };
-    if (line.article === null) add(t("stock.error.articleDeleted"));
-    if (line.article !== null && !line.article.isActive) add(t("stock.error.articleInactive"));
-
-    if (state.type === "delivery") {
-      for (const locationId of state.locationIds) {
-        const cell = readCell(line.counts[locationId] ?? "");
-        if (cell.kind === "invalid" && touched.has(cellKey(line.id, locationId))) {
-          add(
-            `${locationName(locationId)}: ${t(problemMessage({ ...cell, lineId: line.id, locationId }))}`,
-          );
-        }
-      }
-    }
-
-    if (state.type === "transfer") {
-      const cell = readCell(line.quantity);
-      if (cell.kind === "invalid" && touched.has(cellKey(line.id, "quantity"))) {
-        add(t(problemMessage({ ...cell, lineId: line.id, locationId: "quantity" })));
-      }
-      if (cell.kind === "value" && line.available !== null && cell.value > line.available) {
-        add(t("stock.lines.onlyAvailable", { n: formatQuantity(line.available) }));
-      }
-    }
-
-    if (state.type === "correction") {
-      for (const column of ["quantity", "newCount"] as const) {
-        const cell = readCell(valueOf(line, column), true);
-        if (cell.kind === "invalid" && touched.has(cellKey(line.id, column))) {
-          add(t(problemMessage({ ...cell, lineId: line.id, locationId: column })));
-        }
-      }
-      const change = correctionChange(line);
-      const newCount = correctionNewCount(line);
-      if (
-        change === 0 &&
-        (touched.has(cellKey(line.id, "quantity")) || touched.has(cellKey(line.id, "newCount")))
-      ) {
-        add(t("stock.lines.zeroChange"));
-      }
-      if (newCount !== null && newCount < 0 && line.available !== null) {
-        add(t("stock.lines.belowZero", { n: formatQuantity(line.available) }));
-      }
-    }
-
-    for (const problem of problems) {
-      if (!("lineId" in problem) || problem.lineId !== line.id || problem.code === "articleDeleted")
-        continue;
-      // A correction's zero change is said by its own message above.
-      if (state.type === "correction" && problem.code === "zeroQuantity") continue;
-      // The stock checks are said by the line's own messages above (`onlyAvailable`, `belowZero`).
-      if (problem.code === "exceedsStock" || problem.code === "belowZero") continue;
-      const where =
-        state.type === "delivery" && "locationId" in problem && problem.locationId
-          ? `${locationName(problem.locationId)}: `
-          : "";
-      add(`${where}${problemText(problem)}`);
-    }
-    return result;
-  };
-
-  /** True for a field that is wrong and should say so. */
-  const isInvalid = (line: EditorLine, column: string, first: boolean) => {
-    const cell = readCell(valueOf(line, column), state.type === "correction");
-    if (cell.kind === "invalid" && touched.has(cellKey(line.id, column))) return true;
-    if (
-      state.type === "transfer" &&
-      cell.kind === "value" &&
-      line.available !== null &&
-      cell.value > line.available
-    ) {
-      return true;
-    }
-    if (state.type === "correction" && touched.has(cellKey(line.id, column))) {
-      const change = correctionChange(line);
-      const newCount = correctionNewCount(line);
-      if (change === 0 || (newCount !== null && newCount < 0)) return true;
-    }
-    return problems.some(
-      (p) =>
-        "lineId" in p &&
-        p.lineId === line.id &&
-        (("locationId" in p && p.locationId === column) ||
-          ((p.code === "zeroQuantity" || p.code === "vendorMismatch") && first)),
-    );
-  };
+  const check: LineCheck = { state, locationName, problems, touched };
+  const valueOf = (line: EditorLine, column: string) => lineValue(state.type, line, column);
+  const messages = (line: EditorLine) => lineMessages(check, line);
+  const isInvalid = (line: EditorLine, column: string, first: boolean) =>
+    isFieldInvalid(check, line, column, first);
 
   const total = grandTotal(state);
   const footer = t("stock.lines.footer", {
@@ -281,57 +157,6 @@ export function MovementLines(props: MovementLinesProps) {
         {entered && <span className={styles.entered}>{t("stock.lines.entered")}</span>}
       </>
     );
-  };
-
-  /** Prints the whole line total at once (1-50, whole), or opens the dialog with the rounded-up total. */
-  const printTotal = async (line: EditorLine, total: number) => {
-    const article = line.article;
-    if (!article || !onPrintMessage) return;
-    const count = Math.ceil(total);
-    if (!Number.isInteger(total) || count > MAX_LABELS) {
-      setDialog({
-        articleId: article.id,
-        prefill: count,
-        ...(Number.isInteger(total)
-          ? { limitMessage: t("labels.dialog.error.limit") }
-          : { hint: t("labels.dialog.rounded", { total: formatQuantity(total), count }) }),
-      });
-      return;
-    }
-    // The quick print goes to the default printer of the last poll (ui-routes "Print actions (changed)").
-    const printer = availability.defaultPrinter;
-    if (!printer) return;
-    setPrintingLine(line.id);
-    const name = line.articleName;
-    const failed = (text: string): StatusMessage => ({
-      tone: "error",
-      text: t("labels.line.failed", { name, text }),
-    });
-    try {
-      const outcome = await print([{ articleId: article.id, count }], printer.id);
-      if (!outcome) return;
-      switch (outcome.status) {
-        case "sent":
-          onPrintMessage({ tone: "success", text: labelSuccessText(count, name) });
-          break;
-        case "failed":
-          onPrintMessage(failed(labelFailureText(outcome.reason)));
-          break;
-        case "unknown":
-          onPrintMessage(failed(labelUnknownText()));
-          break;
-        case "noEan":
-          onPrintMessage(failed(t("labels.line.noEan")));
-          break;
-        case "priceTooHigh":
-          onPrintMessage(failed(t("labels.priceTooHigh")));
-          break;
-        default:
-          onPrintMessage(failed(labelNetworkErrorText()));
-      }
-    } finally {
-      setPrintingLine(null);
-    }
   };
 
   /** The two print buttons of a delivery line. */
@@ -567,114 +392,4 @@ export function MovementLines(props: MovementLinesProps) {
       </table>
     </div>
   );
-}
-
-/** The id of the visible "no main EAN" hint of a line. */
-function eanHintId(line: EditorLine): string {
-  return `${line.id}-no-ean`;
-}
-
-/** The header cells between the article and the actions, per type. */
-function columnHeaders(
-  state: EditorState,
-  locationName: (id: string) => string,
-): { key: string; label: string; numeric: boolean }[] {
-  switch (state.type) {
-    case "delivery":
-      return [
-        ...state.locationIds.map((id) => ({ key: id, label: locationName(id), numeric: true })),
-        { key: "total", label: t("stock.lines.column.total"), numeric: true },
-      ];
-    case "transfer":
-      return [
-        {
-          key: "stock",
-          label: t("stock.lines.column.stockAt", {
-            location: locationName(state.sourceLocationId),
-          }),
-          numeric: true,
-        },
-        { key: "quantity", label: t("stock.lines.column.quantity"), numeric: true },
-      ];
-    case "correction":
-      return [
-        { key: "location", label: t("stock.lines.column.location"), numeric: false },
-        { key: "stock", label: t("stock.lines.column.stock"), numeric: true },
-        { key: "newCount", label: t("stock.lines.column.newCount"), numeric: true },
-        { key: "quantity", label: t("stock.lines.column.change"), numeric: true },
-      ];
-  }
-}
-
-/** The fields of a phone card, in order: inputs with their label, or read-only values. */
-function cardFields(
-  state: EditorState,
-  line: EditorLine,
-  locationName: (id: string) => string,
-  stockText: (value: number | null) => string,
-): { key: string; label: string; input: boolean; value?: string }[] {
-  switch (state.type) {
-    case "delivery":
-      return state.locationIds.map((id) => ({
-        key: id,
-        label: locationName(id),
-        input: true,
-      }));
-    case "transfer":
-      return [
-        {
-          key: "stock",
-          label: t("stock.lines.column.stockAt", {
-            location: locationName(state.sourceLocationId),
-          }),
-          input: false,
-          value: stockText(line.available),
-        },
-        { key: "quantity", label: t("stock.lines.column.quantity"), input: true },
-      ];
-    case "correction":
-      return [
-        {
-          key: "location",
-          label: t("stock.lines.column.location"),
-          input: false,
-          value: locationName(line.locationId),
-        },
-        {
-          key: "stock",
-          label: t("stock.lines.column.stock"),
-          input: false,
-          value: stockText(line.available),
-        },
-        { key: "newCount", label: t("stock.lines.column.newCount"), input: true },
-        { key: "quantity", label: t("stock.lines.column.change"), input: true },
-      ];
-  }
-}
-
-/** The accessible name of a field. */
-function fieldLabel(
-  type: MovementType,
-  column: string,
-  articleName: string,
-  locationName: (id: string) => string,
-): string {
-  if (type === "delivery") {
-    return t("stock.lines.count", { location: locationName(column), article: articleName });
-  }
-  if (column === "newCount") return t("stock.lines.newCount", { article: articleName });
-  if (type === "transfer") return t("stock.lines.quantity", { article: articleName });
-  return t("stock.lines.change", { article: articleName });
-}
-
-/** The first field of a line, which the focus goes to. */
-function firstColumn(type: MovementType, locationIds: readonly string[]): string | undefined {
-  switch (type) {
-    case "delivery":
-      return locationIds[0];
-    case "transfer":
-      return "quantity";
-    case "correction":
-      return "newCount";
-  }
 }
