@@ -31,6 +31,9 @@ import {
 import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
 import { Badge } from "../../../components/Badge";
 
+/** The 409 refusals this page shows a text for. */
+const REFUSALS = ["inUse", "hasArticles", "reactivationBlocked"];
+
 type Dto = components["schemas"]["CategoryDetails"];
 type AccountDto = components["schemas"]["AccountRef"];
 
@@ -79,7 +82,10 @@ function familyOf(dto: Dto): CategoryListItem[] {
 /** Read-only details of one category (`/admin/kategorien/:id`) with its family and history. */
 export default function CategoryDetailsPage() {
   const { id = "" } = useParams();
-  const { api, get, history, update, setActive, remove } = useResourceApi("/api/categories");
+  const { api, get, history, update, setActive, remove } = useResourceApi(
+    "/api/categories",
+    REFUSALS,
+  );
   const navigate = useNavigate();
   const load = useCallback((categoryId: string) => get<Dto>(categoryId), [get]);
   const { state, version, refresh, retry } = useDetails(load, id);
@@ -174,7 +180,11 @@ export default function CategoryDetailsPage() {
   const confirmDelete = async (): Promise<boolean> => {
     if (!category) return false;
     const result = await remove(id, category.etag);
-    if (result.kind === "failed" || result.kind === "invalid" || result.kind === "blocked") {
+    if (
+      result.kind === "failed" ||
+      result.kind === "invalid" ||
+      (result.kind === "refused" && result.code === "reactivationBlocked")
+    ) {
       return true;
     }
     setPendingDelete(false);
@@ -183,7 +193,7 @@ export default function CategoryDetailsPage() {
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("categories.conflict") });
       refresh();
-    } else if (result.kind === "inUse") {
+    } else if (result.kind === "refused" && result.code === "inUse") {
       setMessage({
         tone: "error",
         text:
@@ -191,7 +201,7 @@ export default function CategoryDetailsPage() {
             ? t("categories.inUse.one")
             : t("categories.inUse.other", { count: result.count }),
       });
-    } else if (result.kind === "hasArticles") {
+    } else if (result.kind === "refused" && result.code === "hasArticles") {
       setMessage({
         tone: "error",
         text: t("categories.hasArticles.delete", {
@@ -209,7 +219,12 @@ export default function CategoryDetailsPage() {
     if (!category || !pendingStatus) return false;
     const { kind } = pendingStatus;
     const result = await setActive(id, kind === "reactivate", category.etag);
-    if (result.kind === "failed" || result.kind === "invalid" || result.kind === "inUse") {
+    if (
+      result.kind === "failed" ||
+      result.kind === "invalid" ||
+      (result.kind === "refused" && result.code === "inUse") ||
+      (result.kind === "refused" && result.code === "reactivationBlocked" && !result.blockedBy)
+    ) {
       return true;
     }
     setPendingStatus(null);
@@ -217,7 +232,11 @@ export default function CategoryDetailsPage() {
       const data = result.data as { changed?: { displayName: string }[] } | undefined;
       setMessage({ tone: "success", text: successText(kind, data?.changed ?? [category]) });
       refresh();
-    } else if (result.kind === "blocked") {
+    } else if (
+      result.kind === "refused" &&
+      result.code === "reactivationBlocked" &&
+      result.blockedBy
+    ) {
       setMessage({
         tone: "error",
         text: (

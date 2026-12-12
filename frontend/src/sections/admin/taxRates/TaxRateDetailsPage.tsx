@@ -25,11 +25,13 @@ import { taxRateHistoryFormat } from "./taxRateHistory";
 type Dto = components["schemas"]["TaxRateDetails"];
 
 const LIST = "/admin/steuersaetze";
+/** The 409 refusals this page shows a text for. */
+const REFUSALS = ["inUse"];
 
 /** Read-only details of one tax rate (`/admin/steuersaetze/:id`) with its accounts and history. */
 export default function TaxRateDetailsPage() {
   const { id = "" } = useParams();
-  const { get, history, setActive, remove } = useResourceApi("/api/tax-rates");
+  const { get, history, setActive, remove } = useResourceApi("/api/tax-rates", REFUSALS);
   const navigate = useNavigate();
   const load = useCallback((rateId: string) => get<Dto>(rateId), [get]);
   const { state, version, refresh, retry } = useDetails(load, id);
@@ -55,7 +57,7 @@ export default function TaxRateDetailsPage() {
       kind === "delete"
         ? await remove(id, rate.etag)
         : await setActive(id, kind === "reactivate", rate.etag);
-    if (result.kind === "failed" || result.kind === "invalid" || result.kind === "blocked") {
+    if (result.kind === "failed" || result.kind === "invalid") {
       return true;
     }
     setPending(null);
@@ -64,7 +66,7 @@ export default function TaxRateDetailsPage() {
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("taxRates.conflict") });
       refresh();
-    } else if (result.kind === "inUse") {
+    } else if (result.kind === "refused") {
       setMessage({
         tone: "error",
         text:

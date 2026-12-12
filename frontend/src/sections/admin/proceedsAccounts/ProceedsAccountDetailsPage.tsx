@@ -32,12 +32,17 @@ import { Badge } from "../../../components/Badge";
 type Dto = AccountDetailsDto;
 
 const LIST = "/admin/konten";
+/** The 409 refusals this page shows a text for. */
+const REFUSALS = ["inUse", "reactivationBlocked"];
 const noRates = async () => [];
 
 /** Details of one account (`/admin/konten/:id`) with its categories and history. */
 export default function ProceedsAccountDetailsPage() {
   const { id = "" } = useParams();
-  const { get, history, update, setActive, remove } = useResourceApi("/api/proceeds-accounts");
+  const { get, history, update, setActive, remove } = useResourceApi(
+    "/api/proceeds-accounts",
+    REFUSALS,
+  );
   const navigate = useNavigate();
   const load = useCallback((accountId: string) => get<Dto>(accountId), [get]);
   const { state, version, refresh, retry } = useDetails(load, id);
@@ -102,13 +107,15 @@ export default function ProceedsAccountDetailsPage() {
         ? await remove(id, account.etag)
         : await setActive(id, kind === "reactivate", account.etag);
     if (result.kind === "failed" || result.kind === "invalid") return true;
+    if (result.kind === "refused" && result.code === "reactivationBlocked" && !result.blockedBy)
+      return true;
     setPending(null);
     if (result.kind === "gone") {
       gone();
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("proceedsAccounts.conflict") });
       refresh();
-    } else if (result.kind === "inUse") {
+    } else if (result.kind === "refused" && result.code === "inUse") {
       setMessage({
         tone: "error",
         text:
@@ -116,7 +123,11 @@ export default function ProceedsAccountDetailsPage() {
             ? t("proceedsAccounts.inUse.one")
             : t("proceedsAccounts.inUse.other", { count: result.count }),
       });
-    } else if (result.kind === "blocked") {
+    } else if (
+      result.kind === "refused" &&
+      result.code === "reactivationBlocked" &&
+      result.blockedBy
+    ) {
       setMessage({
         tone: "error",
         text: (

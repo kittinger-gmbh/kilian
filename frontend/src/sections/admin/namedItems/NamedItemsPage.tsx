@@ -112,16 +112,8 @@ export function NamedItemsPage({ config }: { config: NamedItemConfig }) {
       setMessage({ tone: "warning", text: text(config, "conflict") });
     } else if (result.kind === "gone") {
       failure(text(config, "gone"));
-    } else if (
-      result.kind === "inUse" ||
-      result.kind === "hasStock" ||
-      result.kind === "fixedReason" ||
-      result.kind === "hasInventoryRuns" ||
-      result.kind === "usedByRegisters"
-    ) {
-      const count = "count" in result ? result.count : undefined;
-      const names = "names" in result ? result.names : undefined;
-      failure(refusalText(config, result.kind, item.name, count, names) ?? t("common.saveFailed"));
+    } else if (result.kind === "refused") {
+      failure(refusalText(config, result, item.name) ?? t("common.saveFailed"));
     } else {
       failure(t("common.saveFailed"));
     }

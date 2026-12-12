@@ -15,7 +15,6 @@ import { useIsPhone } from "../../shell/useIsPhone";
 import { LabelPrintDialog } from "../labels/LabelPrintDialog";
 import { labelSentToText } from "../labels/labelTexts";
 import { ArticleActionButtons } from "./ArticleActionButtons";
-import { formatQuantity } from "../../lib/formatQuantity";
 import { handedOver } from "./handedOver";
 import {
   ArticleFilterRow,
@@ -27,6 +26,8 @@ import { ArticleTable } from "./ArticleTable";
 import type { ArticleSortKey } from "./articleQuery";
 import {
   articleConfirmTexts,
+  articleRefusals,
+  articleRefusalText,
   articleDoneText,
   closedArticleTexts,
   type ArticleConfirmKind,
@@ -60,7 +61,7 @@ export function ArticleListPage() {
   const countRef = useRef<HTMLParagraphElement>(null);
   // Set when the person changes the page; the count line takes focus once that page is shown.
   const focusCount = useRef(false);
-  const { setActive, remove } = useResourceApi("/api/articles");
+  const { setActive, remove } = useResourceApi("/api/articles", articleRefusals);
   const location = useLocation();
   const navigate = useNavigate();
   const [message, setMessage] = useState<StatusMessage | null>(() => handedOver(location.state));
@@ -106,39 +107,15 @@ export function ArticleListPage() {
       result.kind !== "saved" &&
       result.kind !== "conflict" &&
       result.kind !== "gone" &&
-      result.kind !== "hasStock" &&
-      result.kind !== "hasStockMovements" &&
-      result.kind !== "hasInventoryEntries"
+      result.kind !== "refused"
     ) {
       return true;
     }
     setPending(null);
     if (result.kind === "saved") {
       setMessage({ tone: "success", text: articleDoneText(kind, article.name) });
-    } else if (result.kind === "hasStock") {
-      setMessage({
-        tone: "error",
-        text: t("articles.hasStock", {
-          name: article.name,
-          count: formatQuantity(result.stockTotal ?? 0),
-        }),
-      });
-    } else if (result.kind === "hasStockMovements") {
-      setMessage({
-        tone: "error",
-        text: t(
-          result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
-          { name: article.name, count: result.count },
-        ),
-      });
-    } else if (result.kind === "hasInventoryEntries") {
-      setMessage({
-        tone: "error",
-        text: t(
-          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
-          { name: article.name, count: result.count },
-        ),
-      });
+    } else if (result.kind === "refused") {
+      setMessage({ tone: "error", text: articleRefusalText(result, article.name) });
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: t("articles.conflict") });
     } else {
