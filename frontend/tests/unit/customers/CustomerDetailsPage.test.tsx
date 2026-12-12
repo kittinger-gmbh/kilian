@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
-import { formatEuro } from "../../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../../src/lib/formatEuro";
 import type { CurrentUser } from "../../../src/session/sessionContext";
 import { setViewport } from "../shellTestUtils";
 import { json, renderAt, text } from "../detailsTestUtils";

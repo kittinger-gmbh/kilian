@@ -1,5 +1,6 @@
 import type { ConfirmTone } from "../../../components/ConfirmDialog";
 import type { HistoryFormat, HistoryValue } from "../../../components/HistoryList";
+import type { Refused } from "../../../api/useResourceApi";
 import { t, type MessageKey, type MessageParams } from "../../../i18n/de";
 
 /**
@@ -99,17 +100,21 @@ export function directionText(direction: string): string {
   );
 }
 
+/** The 409 refusals of deleting or deactivating a named item that the pages show a text for. */
+export const namedItemRefusals = [
+  "inUse",
+  "hasStock",
+  "fixedReason",
+  "hasInventoryRuns",
+  "usedByRegisters",
+];
+
 /** Text for a refused change: the refusal code of the config, or nothing when the config has no text for it. */
-export function refusalText(
-  config: NamedItemConfig,
-  code: "inUse" | "hasStock" | "fixedReason" | "hasInventoryRuns" | "usedByRegisters",
-  name: string,
-  count?: number,
-  names?: string[],
-): string | null {
+export function refusalText(config: NamedItemConfig, result: Refused, name: string): string | null {
+  const { code, count, names } = result;
   if (code === "usedByRegisters") {
     if (config.prefix !== "stockLocations") return null;
-    return text(config, "refusal.usedByRegisters", { names: (names ?? []).join(", ") });
+    return text(config, "refusal.usedByRegisters", { names: names.join(", ") });
   }
   if (code === "fixedReason" && config.prefix !== "movementReasons") return null;
   if (code === "hasStock" && config.prefix !== "stockLocations") return null;
@@ -117,7 +122,7 @@ export function refusalText(
     if (config.prefix !== "stockLocations") return null;
     // The German texts have a singular form for exactly one run ("Es gibt 1 Inventur").
     const key = count === 1 ? "refusal.hasInventoryRuns.one" : "refusal.hasInventoryRuns";
-    return text(config, key, { name, count: count ?? 0 });
+    return text(config, key, { name, count });
   }
-  return text(config, `refusal.${code}`, { name, count: count ?? 0 });
+  return text(config, `refusal.${code}`, { name, count });
 }

@@ -1,17 +1,10 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { NotFoundError } from "../../../api/client";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatCalculationFactor, parseCalculationFactor } from "./calculationFactor";
-import type { VendorDetails } from "./useVendors";
+import type { VendorDetails } from "./vendorResource";
 import styles from "../../../components/FormDialog.module.css";
+import { useDialogShell, useEditLoader } from "../../../components/useDialogShell";
+import { useFormState } from "../../../components/useFormState";
 import { ViewState } from "../../../components/ViewState";
 
 export interface VendorInput {
@@ -50,6 +43,10 @@ export interface VendorFormDialogProps {
 
 type FieldKey = "name" | "factor";
 type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
+interface FormValues {
+  name: string;
+  factorText: string;
+}
 
 const MAX_NAME_LENGTH = 100;
 const SERVER_FIELDS: Record<string, FieldKey> = { name: "name", calculationFactor: "factor" };
@@ -57,8 +54,6 @@ const FIELD_ERROR_KEYS: Record<FieldKey, readonly string[]> = {
   name: ["required", "tooLong", "invalidCharacters", "duplicate"],
   factor: ["required", "outOfRange", "tooManyDecimals"],
 };
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 function validate(name: string, factorText: string): { errors: FieldErrors; input?: VendorInput } {
   const errors: FieldErrors = {};
@@ -103,62 +98,10 @@ export function VendorFormDialog({
   loadVendor,
   onGone,
 }: VendorFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.hasAttribute("open")) {
-      openerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>("input")?.focus();
-    } else if (!open && dialog.hasAttribute("open")) {
-      dialog.close();
-      openerRef.current?.focus();
-      openerRef.current = null;
-    }
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") {
-      return;
-    }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  const { titleId, dialogProps } = useDialogShell(open, onClose);
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={styles.dialog}
-      aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (open) {
-          onClose();
-        }
-      }}
-    >
+    <dialog {...dialogProps} className={styles.dialog}>
       {open &&
         (mode === "edit" && vendorId !== undefined && loadVendor ? (
           <EditVendor
@@ -191,62 +134,14 @@ interface EditVendorProps {
   onGone?: () => void;
 }
 
-interface Loaded {
-  details: VendorDetails;
-  /** Bumped on every re-read after a 412; remounts the form. */
-  version: number;
-  conflict: boolean;
-}
-
 /** Edit mode: loads the vendor, then renders the form (with the status for inactive vendors); handles 412 by re-reading. */
 function EditVendor({ vendorId, titleId, onClose, onSubmit, loadVendor, onGone }: EditVendorProps) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const mounted = useRef(true);
-  const loadRef = useRef(loadVendor);
-  const goneRef = useRef(onGone);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    loadRef.current = loadVendor;
-    goneRef.current = onGone;
-    closeRef.current = onClose;
+  const { loaded, loadFailed, afterSubmit } = useEditLoader({
+    id: vendorId,
+    load: loadVendor,
+    onGone,
+    onClose,
   });
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const gone = () => {
-    goneRef.current?.();
-    closeRef.current();
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    loadRef.current(vendorId).then(
-      (details) => {
-        if (!cancelled) {
-          setLoaded({ details, version: 0, conflict: false });
-        }
-      },
-      (error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof NotFoundError) {
-          gone();
-        } else {
-          setLoadFailed(true);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [vendorId]);
 
   if (!loaded) {
     return (
@@ -268,30 +163,10 @@ function EditVendor({ vendorId, titleId, onClose, onSubmit, loadVendor, onGone }
     );
   }
 
-  const { details, version, conflict } = loaded;
+  const { data: details, version, conflict } = loaded;
 
-  const submit = async (input: VendorInput): Promise<SubmitResult> => {
-    const result = await onSubmit(input, details.etag);
-    if (result.kind === "gone") {
-      gone();
-    } else if (result.kind === "conflict") {
-      try {
-        const fresh = await loadVendor(vendorId);
-        if (mounted.current) {
-          setLoaded({ details: fresh, version: version + 1, conflict: true });
-        }
-        // The form is remounted with the current values; nothing left to report.
-        return result;
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          gone();
-          return { kind: "gone" };
-        }
-        return { kind: "failed" };
-      }
-    }
-    return result;
-  };
+  const submit = async (input: VendorInput): Promise<SubmitResult> =>
+    afterSubmit(await onSubmit(input, details.etag), loaded);
 
   return (
     <VendorForm
@@ -338,34 +213,27 @@ function VendorForm({
   initialConflict = false,
   extra,
 }: VendorFormProps) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [factorText, setFactorText] = useState(initial?.factorText ?? "");
-  const [conflict, setConflict] = useState(initialConflict);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [failed, setFailed] = useState(false);
-  const [seenVersion, setSeenVersion] = useState(version);
-  if (seenVersion !== version) {
-    setSeenVersion(version);
-    setName(initial?.name ?? "");
-    setFactorText(initial?.factorText ?? "");
-    setConflict(initialConflict);
-    setErrors({});
-    setFailed(false);
-  }
-  const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const factorRef = useRef<HTMLInputElement>(null);
-  const mounted = useRef(true);
   const nameErrorId = useId();
   const factorErrorId = useId();
   const factorHintId = useId();
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const { values, setValue, errors, failed, conflict, saving, handleSubmit } = useFormState<
+    FormValues,
+    VendorInput,
+    FieldKey,
+    MessageKey
+  >({
+    initial: { name: initial?.name ?? "", factorText: initial?.factorText ?? "" },
+    version,
+    initialConflict,
+    validate: (v) => validate(v.name, v.factorText),
+    mapServerErrors,
+    submit: onSubmit,
+    onSaved,
+    focusFirstInvalid: (found) => (found.name ? nameRef.current : factorRef.current)?.focus(),
+  });
+  const { name, factorText } = values;
 
   // Edit mode mounts after the dialog has opened (and remembered its opener); add mode is focused
   // by the dialog itself.
@@ -375,54 +243,8 @@ function VendorForm({
     }
   }, [mode, version]);
 
-  const focusFirstInvalid = (found: FieldErrors) => {
-    // Wait for aria-invalid to render before moving focus.
-    queueMicrotask(() => (found.name ? nameRef.current : factorRef.current)?.focus());
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) {
-      return;
-    }
-    setFailed(false);
-    setConflict(false);
-    const { errors: clientErrors, input } = validate(name, factorText);
-    setErrors(clientErrors);
-    if (!input) {
-      focusFirstInvalid(clientErrors);
-      return;
-    }
-    setSaving(true);
-    let result: SubmitResult;
-    try {
-      result = await onSubmit(input);
-    } catch {
-      result = { kind: "failed" };
-    }
-    if (!mounted.current) {
-      return;
-    }
-    setSaving(false);
-    if (result.kind === "saved") {
-      onSaved();
-      return;
-    }
-    if (result.kind === "conflict" || result.kind === "gone") {
-      // The edit wrapper re-reads and remounts this form, or closes the dialog.
-      return;
-    }
-    const serverErrors = result.kind === "invalid" ? mapServerErrors(result.errors) : null;
-    if (serverErrors) {
-      setErrors(serverErrors);
-      focusFirstInvalid(serverErrors);
-    } else {
-      setFailed(true);
-    }
-  };
-
   return (
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    <form noValidate onSubmit={(event) => void handleSubmit(event)}>
       <h2 id={titleId} className={styles.title}>
         {t(mode === "add" ? "vendors.form.addTitle" : "vendors.form.editTitle")}
       </h2>
@@ -441,7 +263,7 @@ function VendorForm({
           value={name}
           aria-invalid={errors.name ? true : undefined}
           aria-describedby={errors.name ? nameErrorId : undefined}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setValue("name", event.target.value)}
         />
         {errors.name && (
           <p id={nameErrorId} className={styles.error}>
@@ -460,7 +282,7 @@ function VendorForm({
           value={factorText}
           aria-invalid={errors.factor ? true : undefined}
           aria-describedby={errors.factor ? `${factorHintId} ${factorErrorId}` : factorHintId}
-          onChange={(event) => setFactorText(event.target.value)}
+          onChange={(event) => setValue("factorText", event.target.value)}
         />
         <p id={factorHintId} className={styles.hint}>
           {t("vendors.form.factorHint")}

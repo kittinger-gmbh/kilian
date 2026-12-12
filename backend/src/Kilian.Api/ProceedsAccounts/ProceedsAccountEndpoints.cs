@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
@@ -190,11 +189,8 @@ public static class ProceedsAccountEndpoints
         var taxRateId = input.TaxRateId;
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // The tax rate (proceeds accounts only) is read with an update lock, so it cannot be deleted or deactivated before this transaction ends.
             var rate = taxRateId is { } rateId ? await db.LockAsync<TaxRate>(rateId, cancellationToken) : null;
             var conflicts = new Dictionary<string, string[]>();
@@ -215,7 +211,8 @@ public static class ProceedsAccountEndpoints
 
             var account = new ProceedsAccount { AccountNumber = number, Name = name, TaxRateId = taxRateId, TaxRate = rate };
             db.ProceedsAccounts.Add(account);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, account.Id, HistoryEvent.Created, ProceedsAccountHistory.Created(account)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.ProceedsAccount, account.Id, HistoryEvent.Created, actor, time.GetUtcNow(), ProceedsAccountHistory.Created(account));
             try
             {
                 // The unique indexes are the backstop for a concurrent create with the same number or name.
@@ -224,11 +221,12 @@ public static class ProceedsAccountEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new CreateOutcome(null, null);
             }
 
             return new CreateOutcome(account, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Account is null)
         {
@@ -255,85 +253,31 @@ public static class ProceedsAccountEndpoints
         return Results.Created($"/api/proceeds-accounts/{account.Id}", body);
     }
 
-    private static async Task<IResult> UpdateAccount(
+    private static Task<IResult> UpdateAccount(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Order (research R4): existence, If-Match presence, If-Match value, then the body.
-        var account = await db.ProceedsAccounts.Include(a => a.TaxRate).FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
-        var request = context.Request;
-        if (account is null)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.UpdateAsync(context, db, time, loggers, id, Spec(db, id), new UpdateSteps<ProceedsAccount, ProceedsAccountUpdateInput>
         {
-            return Preconditions.NotFound();
-        }
-
-        if (Preconditions.Check(request, account.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
-        {
-            return JsonBody.InvalidBody();
-        }
-
-        var input = ProceedsAccountUpdateInput.From(root);
-        var errors = input.Validate();
-        if (errors.Count > 0)
-        {
-            return Results.ValidationProblem(errors);
-        }
-
-        var name = input.TrimmedName!;
-        var logger = loggers.CreateLogger(LogCategory);
-        var before = Copy(account);
-        account.Name = name;
-        var changes = ProceedsAccountHistory.Changed(before, account);
-        if (changes.Count == 0)
-        {
-            // Nothing happened: no write, no history entry, same ETag.
-            context.Response.Headers.ETag = ETags.Format(account.RowVersion);
-            return Results.Ok(ProceedsAccountResponse.From(account, await CountCategories(db, id, cancellationToken)));
-        }
-
-        var conflicts = new Dictionary<string, string[]>();
-        await AddDuplicateErrors(db, conflicts, id, null, name, cancellationToken);
-        if (conflicts.Count > 0)
-        {
-            return Refused(logger, HistoryEvent.Changed, conflicts);
-        }
-
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
-        try
-        {
-            // One SaveChanges is one transaction: the row and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await Gone(db, id, cancellationToken);
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-        {
-            return Refused(logger, HistoryEvent.Changed, new Dictionary<string, string[]> { ["name"] = ["duplicate"] });
-        }
-
-        logger.LogInformation("ProceedsAccount {Id} {Event}", id, HistoryEvent.Changed);
-
-        var body = ProceedsAccountResponse.From(account, await CountCategories(db, id, cancellationToken));
-        context.Response.Headers.ETag = body.Etag;
-        return Results.Ok(body);
-    }
+            Read = async (request, ct) => await JsonBody.ReadObjectAsync(request, ct) is { } root ? ProceedsAccountUpdateInput.From(root) : null,
+            Validate = input => input.Validate(),
+            Apply = (account, input) =>
+            {
+                var before = Copy(account);
+                account.Name = input.TrimmedName!;
+                return ProceedsAccountHistory.Changed(before, account);
+            },
+            Conflict = async (_, _, input, ct) =>
+            {
+                var conflicts = new Dictionary<string, string[]>();
+                await AddDuplicateErrors(db, conflicts, id, null, input.TrimmedName!, ct);
+                return conflicts.Count > 0 ? Refused(loggers.CreateLogger(LogCategory), HistoryEvent.Changed, conflicts) : null;
+            },
+            OnUniqueViolation = () => Refused(loggers.CreateLogger(LogCategory), HistoryEvent.Changed, new Dictionary<string, string[]> { ["name"] = ["duplicate"] }),
+        }, cancellationToken);
 
     private static async Task<IResult> SetAccountActive(
         Guid id,
@@ -378,11 +322,8 @@ public static class ProceedsAccountEndpoints
         // Asset accounts (2000 to 2999) have no tax rate: nothing to lock or check for them.
         var taxRateId = current.TaxRateId;
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: tax rate, then account. Reactivation needs the rate to stay active until this transaction ends.
             TaxRate? rate = null;
             if (taxRateId is { } rateId)
@@ -411,7 +352,8 @@ public static class ProceedsAccountEndpoints
             account.IsActive = isActive;
             var after = Copy(account, rate);
             var changes = isActive ? ProceedsAccountHistory.Reactivated(before, after) : ProceedsAccountHistory.Deactivated(before, after);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, accountEvent, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.ProceedsAccount, id, accountEvent, actor, time.GetUtcNow(), changes);
             try
             {
                 // The row and its history entry, guarded by the rowversion.
@@ -421,11 +363,13 @@ public static class ProceedsAccountEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new ActiveOutcome(null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new ActiveOutcome(null, gone);
             }
 
             return new ActiveOutcome(Copy(account, rate), null);
-        });
+        }, cancellationToken);
 
         if (outcome.Account is null)
         {
@@ -439,62 +383,39 @@ public static class ProceedsAccountEndpoints
         return Results.Ok(body);
     }
 
-    private static async Task<IResult> DeleteAccount(
+    private static Task<IResult> DeleteAccount(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Same order as the other writes (research R4): existence, If-Match presence, If-Match value.
-        var account = await db.ProceedsAccounts.Include(a => a.TaxRate).FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
-        if (account is null)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.DeleteAsync(context, db, time, loggers, id, Spec(db, id), new DeleteSteps<ProceedsAccount>
         {
-            return Preconditions.NotFound();
-        }
-
-        if (Preconditions.Check(context.Request, account.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        var logger = loggers.CreateLogger(LogCategory);
-        var uses = await CountUses(db, id, cancellationToken);
-        if (uses > 0)
-        {
-            return InUse(logger, id, uses);
-        }
-
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ProceedsAccountHistory.Deleted(account)));
-        db.ProceedsAccounts.Remove(account);
-        try
-        {
-            // One SaveChanges is one transaction: the delete and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await Gone(db, id, cancellationToken);
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
-        {
-            // A category or register was created between the count and the delete.
-            db.ChangeTracker.Clear();
-            var count = await CountUses(db, id, cancellationToken);
-            if (count == 0)
+            Refuse = async (_, logger, _, ct) =>
             {
-                throw;
-            }
+                var uses = await CountUses(db, id, ct);
+                return uses > 0 ? InUse(logger, id, uses) : null;
+            },
+            Deleted = ProceedsAccountHistory.Deleted,
+            // A category or register was created between the count and the delete.
+            OnForeignKey = async (_, logger, ct) =>
+            {
+                var count = await CountUses(db, id, ct);
+                return count > 0 ? InUse(logger, id, count) : null;
+            },
+        }, cancellationToken);
 
-            return InUse(logger, id, count);
-        }
-
-        logger.LogInformation("ProceedsAccount {Id} {Event}", id, HistoryEvent.Deleted);
-
-        return Results.NoContent();
-    }
+    private static ResourceSpec<ProceedsAccount> Spec(KilianDbContext db, Guid id) => new()
+    {
+        EntityType = HistoryEntityType.ProceedsAccount,
+        LogCategory = LogCategory,
+        Load = (_, _, ct) => db.ProceedsAccounts.Include(a => a.TaxRate).FirstOrDefaultAsync(a => a.Id == id, ct),
+        Exists = (_, _, ct) => db.ProceedsAccounts.AsNoTracking().AnyAsync(a => a.Id == id, ct),
+        RowVersion = account => account.RowVersion,
+        Respond = async (account, ct) => Results.Ok(ProceedsAccountResponse.From(account, await CountCategories(db, id, ct))),
+        Log = (logger, accountId, accountEvent) => logger.LogInformation("ProceedsAccount {Id} {Event}", accountId, accountEvent),
+    };
 
     private sealed record CreateOutcome(ProceedsAccount? Account, Dictionary<string, string[]>? Conflicts);
 
@@ -542,27 +463,6 @@ public static class ProceedsAccountEndpoints
         IsActive = account.IsActive,
         RowVersion = account.RowVersion,
     };
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.ProceedsAccount,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     private static IResult Refused(ILogger logger, HistoryEvent historyEvent, Dictionary<string, string[]> errors)
     {

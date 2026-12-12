@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -170,16 +169,7 @@ public static class MovementReasonEndpoints
         var reason = new MovementReason { Name = name, CorrectionDirection = input.Direction ?? CorrectionDirection.Both };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.MovementReasons.Add(reason);
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.MovementReason,
-            EntityId = reason.Id,
-            Event = HistoryEvent.Created,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(MovementReasonHistory.Created(reason), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, HistoryEvent.Created, actor, time.GetUtcNow(), MovementReasonHistory.Created(reason));
 
         try
         {
@@ -259,16 +249,7 @@ public static class MovementReasonEndpoints
         reason.Name = name;
         reason.CorrectionDirection = direction;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.MovementReason,
-            EntityId = reason.Id,
-            Event = HistoryEvent.Changed,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -334,16 +315,7 @@ public static class MovementReasonEndpoints
         var storedEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
         reason.IsActive = isActive;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.MovementReason,
-            EntityId = reason.Id,
-            Event = storedEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, storedEvent, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -367,10 +339,8 @@ public static class MovementReasonEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var reason = await db.MovementReasons.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
             var logger = loggers.CreateLogger(LoggerName);
             if (reason is null)
@@ -395,16 +365,7 @@ public static class MovementReasonEndpoints
             }
 
             var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            db.HistoryEntries.Add(new HistoryEntry
-            {
-                EntityType = HistoryEntityType.MovementReason,
-                EntityId = reason.Id,
-                Event = HistoryEvent.Deleted,
-                OccurredAt = time.GetUtcNow(),
-                ActorId = actor.Id,
-                ActorName = actor.DisplayName,
-                Changes = JsonSerializer.Serialize(MovementReasonHistory.Deleted(reason), HistoryEndpoints.Json),
-            });
+            HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, HistoryEvent.Deleted, actor, time.GetUtcNow(), MovementReasonHistory.Deleted(reason));
             db.MovementReasons.Remove(reason);
 
             try
@@ -414,7 +375,9 @@ public static class MovementReasonEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await db.MovementReasons.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                var failure = await db.MovementReasons.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                await transaction.RollbackAsync(cancellationToken);
+                return failure;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
@@ -426,13 +389,15 @@ public static class MovementReasonEndpoints
                     throw;
                 }
 
-                return InUse(logger, id, count);
+                var inUse = InUse(logger, id, count);
+                await transaction.RollbackAsync(cancellationToken);
+                return inUse;
             }
 
             await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("MovementReason {MovementReasonId} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken, clearChangeTracker: false);
     }
 
     /// <summary>A seeded reason is refused with <c>fixedReason</c>; <c>null</c> for reasons the Admin created.</summary>

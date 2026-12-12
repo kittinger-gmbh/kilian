@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 
 import { t } from "../../src/i18n/de";
 import { chooseSearchable } from "./searchableSelect";
-import { formatForDisplay } from "../../src/sections/articles/ean";
+import { formatForDisplay } from "../../src/lib/ean";
 import { seedTaxRate } from "./seedTaxRate";
 
 // US4 of feature 004: edit an article, deactivate and reactivate it, and delete it (Admin only). A User

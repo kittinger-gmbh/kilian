@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kilian.Api.Pos;
 
 /// <summary>The result of <see cref="SaleRecorder.RecordAsync"/>: a refusal, or the id of the stored sale and whether this call created it.</summary>
-internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null);
+internal sealed record SaleOutcome(DomainRefusal? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null);
 
 /// <summary>A card refund that SumUp still has to be asked for (feature 013 R7): the row, the SumUp transaction, and whether the row is a resume (ask for the transaction first).</summary>
 internal sealed record PendingRefund(Guid RefundId, string SumUpTransactionId, string? ClientTransactionId, bool Resume);
@@ -41,7 +41,7 @@ internal sealed record CardSettlement(Guid CardPaymentId, Guid? DayId, string? S
 /// The read-only result of <see cref="SaleRecorder.CheckAsync"/>: a refusal, or the total of the basket and the day the sale would be
 /// recorded on (<see cref="DayId"/> is <c>null</c> when that day does not exist yet).
 /// </summary>
-internal sealed record SaleCheck(IResult? Refusal, decimal Total, Guid? DayId);
+internal sealed record SaleCheck(DomainRefusal? Refusal, decimal Total, Guid? DayId);
 
 /// <summary>
 /// Finalizes a basket as a sale (research R6 to R8): one transaction inside the execution strategy (a deadlock runs it again), idempotent by
@@ -50,135 +50,9 @@ internal sealed record SaleCheck(IResult? Refusal, decimal Total, Guid? DayId);
 /// the tax totals, one finalized <see cref="MovementType.Sale"/> movement with its ledger rows, and moves balance, turnover and number.
 /// No call to another system happens inside the transaction (research R15, constraint 1).
 /// </summary>
-internal static class SaleRecorder
+internal static partial class SaleRecorder
 {
     private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, Guid AccountId, Guid TaxRateId, decimal TaxPercentage);
-
-    /// <summary>
-    /// The validation of <c>given</c> against the discounted total (data-model "Validation codes": <c>belowTotal</c>, <c>notAllowed</c>). The
-    /// discount itself is checked by <see cref="SaleDocument.Validate"/> (T119). Pure; call it with a request that passed that validation.
-    /// Empty when there is no discount or no given amount.
-    /// </summary>
-    public static IReadOnlyDictionary<string, string[]> ValidateDiscount(SaleInput input)
-    {
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (input.Discount is not { } discount || input.Lines is not { Count: > 0 } lines)
-        {
-            return errors;
-        }
-
-        var subtotal = lines.Sum(SaleDocument.LineTotalOf);
-        if (input.Given is { } given)
-        {
-            var total = subtotal - DiscountAmount(discount, subtotal);
-            if (total <= 0m)
-            {
-                errors["given"] = ["notAllowed"];
-            }
-            else if (given < total)
-            {
-                errors["given"] = ["belowTotal"];
-            }
-        }
-
-        return errors;
-    }
-
-    /// <summary>The total of a valid basket after the transaction discount: what <see cref="RecordAsync"/> stores as <c>Total</c>.</summary>
-    public static decimal TotalOf(SaleInput input)
-    {
-        var subtotal = input.Lines!.Sum(SaleDocument.LineTotalOf);
-        return subtotal - (input.Discount is { } discount ? DiscountAmount(discount, subtotal) : 0m);
-    }
-
-    /// <summary>
-    /// The read-only half of <see cref="RecordAsync"/> (feature 013 start): the register exists and is active, the day rules allow a sale now
-    /// (no day is created), every article exists and is active. Takes no lock and writes nothing; the answer can be outdated a moment later,
-    /// which is fine because the payment start repeats the register and day rules under the lock and the settled sale is never refused.
-    /// </summary>
-    public static async Task<SaleCheck> CheckAsync(
-        Guid registerId,
-        SaleInput input,
-        KilianDbContext db,
-        ShopClock clock,
-        TimeProvider time,
-        CancellationToken cancellationToken)
-    {
-        var register = await db.Registers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == registerId, cancellationToken);
-        var state = await db.RegisterStates.AsNoTracking().FirstOrDefaultAsync(r => r.RegisterId == registerId, cancellationToken);
-        if (register is null || state is null)
-        {
-            return new SaleCheck(Preconditions.NotFound(), 0m, null);
-        }
-
-        if (!register.IsActive)
-        {
-            return new SaleCheck(PosRefusal.Of(PosRefusal.RegisterInactive), 0m, null);
-        }
-
-        DateOnly? openDate = null;
-        if (state.OpenDayId is { } openId)
-        {
-            openDate = await db.RegisterDays.AsNoTracking().Where(d => d.Id == openId).Select(d => (DateOnly?)d.Date).FirstOrDefaultAsync(cancellationToken);
-        }
-
-        var today = clock.Today(time.GetUtcNow());
-        var todayDay = await db.RegisterDays.AsNoTracking().Where(d => d.RegisterId == registerId && d.Date == today).FirstOrDefaultAsync(cancellationToken);
-        var decision = DayRules.Decide(new DayState(openDate, todayDay?.Status), today);
-        if (decision.Action == DayAction.Refuse)
-        {
-            return new SaleCheck(
-                decision.Refusal == DayRefusal.DayNotClosed
-                    ? PosRefusal.Of(PosRefusal.DayNotClosed, new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })
-                    : PosRefusal.Of(PosRefusal.DayClosed),
-                0m,
-                null);
-        }
-
-        var lines = input.Lines!;
-        var articleIds = lines.Select(l => l.ArticleId).Distinct().ToList();
-        var articles = await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id)).Select(a => new { a.Id, a.Name, a.IsActive }).ToListAsync(cancellationToken);
-        var deleted = lines.FirstOrDefault(l => articles.All(a => a.Id != l.ArticleId));
-        if (deleted is not null)
-        {
-            return new SaleCheck(
-                PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
-                0m,
-                null);
-        }
-
-        var inactive = articles.FirstOrDefault(a => !a.IsActive);
-        if (inactive is not null)
-        {
-            return new SaleCheck(
-                PosRefusal.Of(
-                    PosRefusal.ArticleInactive,
-                    new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
-                0m,
-                null);
-        }
-
-        if (input.Customer is { } customer)
-        {
-            // Read only (feature 015, FR-028): the start of a card payment refuses a customer that cannot be linked; the settled sale is never refused.
-            var status = await db.Customers.AsNoTracking().Where(c => c.Id == customer.Id).Select(c => (CustomerStatus?)c.Status).FirstOrDefaultAsync(cancellationToken);
-            if (status is null)
-            {
-                return new SaleCheck(PosRefusal.Of(PosRefusal.CustomerNotFound), 0m, null);
-            }
-
-            if (status != CustomerStatus.Active)
-            {
-                return new SaleCheck(PosRefusal.Of(PosRefusal.CustomerInactive), 0m, null);
-            }
-        }
-
-        return new SaleCheck(null, TotalOf(input), decision.Action == DayAction.UseDay ? todayDay!.Id : null);
-    }
-
-    /// <summary>The discount in euros of a valid discount input for the subtotal.</summary>
-    private static decimal DiscountAmount(DiscountInput discount, decimal subtotal) =>
-        discount.Kind == "percent" ? PosMath.PercentDiscount(subtotal, discount.Value!.Value) : discount.Value!.Value;
 
     /// <summary>Records the sale; the request passed validation (<see cref="SaleDocument.Validate"/>, <see cref="ValidateDiscount"/>).</summary>
     public static async Task<SaleOutcome> RecordAsync(
@@ -194,15 +68,13 @@ internal static class SaleRecorder
         RecordMode mode = RecordMode.Normal,
         CardSettlement? settlement = null)
     {
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // 1. Register, then its state: everything below is serialised per register (research R3).
             if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
             {
-                return new SaleOutcome(Preconditions.NotFound(), null, false);
+                return new SaleOutcome(DomainRefusal.NotFound(), null, false);
             }
 
             var (register, state) = (locked.Register, locked.State);
@@ -214,7 +86,7 @@ internal static class SaleRecorder
             {
                 return existing.RegisterId == registerId && existing.Kind == TransactionKind.Sale
                     ? new SaleOutcome(null, input.Id, false)
-                    : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+                    : new SaleOutcome(PosRefusal.Refuse(PosRefusal.IdConflict), null, false);
             }
 
             var now = time.GetUtcNow();
@@ -235,6 +107,7 @@ internal static class SaleRecorder
                         cancellationToken);
                 if (settled == 0)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return new SaleOutcome(null, null, false);
                 }
 
@@ -254,6 +127,7 @@ internal static class SaleRecorder
 
                     if (day.Refusal is { } dayRefusal)
                     {
+                        await transaction.RollbackAsync(cancellationToken);
                         return new SaleOutcome(dayRefusal, null, false);
                     }
                 }
@@ -262,7 +136,7 @@ internal static class SaleRecorder
             {
                 if (!register.IsActive)
                 {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.RegisterInactive), null, false);
                 }
 
                 day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
@@ -280,12 +154,13 @@ internal static class SaleRecorder
                 customer = await db.LockAsync<Customer>(customerInput.Id, cancellationToken);
                 if (customer is null)
                 {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerNotFound), null, false);
+                    await transaction.RollbackAsync(cancellationToken);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.CustomerNotFound), null, false);
                 }
 
                 if (customer.Status != CustomerStatus.Active && mode == RecordMode.Normal)
                 {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerInactive), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.CustomerInactive), null, false);
                 }
 
                 if (customer.Status != CustomerStatus.Active)
@@ -301,8 +176,9 @@ internal static class SaleRecorder
             var deleted = lines.FirstOrDefault(l => !lockedArticles.Contains(l.ArticleId));
             if (deleted is not null)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(
-                    PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
+                    PosRefusal.Refuse(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
                     null,
                     false);
             }
@@ -321,7 +197,7 @@ internal static class SaleRecorder
             if (inactive is not null && mode == RecordMode.Normal)
             {
                 return new SaleOutcome(
-                    PosRefusal.Of(
+                    PosRefusal.Refuse(
                         PosRefusal.ArticleInactive,
                         new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
                     null,
@@ -347,8 +223,9 @@ internal static class SaleRecorder
             if (input.Given is { } given && (cashPart <= 0m || given < cashPart))
             {
                 // Only reachable when the total differs from the one the request validation saw; the endpoint answers the same 400.
+                await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(
-                    Results.ValidationProblem(new Dictionary<string, string[]> { ["given"] = [cashPart <= 0m ? "notAllowed" : "belowTotal"] }),
+                    DomainRefusal.Validation(new Dictionary<string, string[]> { ["given"] = [cashPart <= 0m ? "notAllowed" : "belowTotal"] }),
                     null,
                     false);
             }
@@ -357,6 +234,7 @@ internal static class SaleRecorder
             var booking = RegisterLedger.Book(state, cashEffect: cashPart, turnoverDelta: total);
             if (booking.Refusal is { } cashRefusal)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(cashRefusal, null, false);
             }
 
@@ -463,7 +341,7 @@ internal static class SaleRecorder
 
             await transaction.CommitAsync(cancellationToken);
             return new SaleOutcome(null, transactionRow.Id, true, booking.Number, saleLines.Count);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {
@@ -499,331 +377,6 @@ internal static class SaleRecorder
         }
 
         return line.LineDiscount is > 0m || (line.LineDiscount is not null && hasCustomer) ? LineDiscountSource.Entered : LineDiscountSource.None;
-    }
-
-    /// <summary>
-    /// Cancels a whole sale (Storno; research R4/R8, FR-030a to FR-030f): one transaction in the lock order register, state, articles, location.
-    /// A repeat of the cancellation id is answered with the stored cancellation. The cancellation is a new transaction on today's business day
-    /// with the next number and the link <see cref="RegisterTransaction.CancelsTransactionId"/>; count, distributed discount and line total of
-    /// every line and the tax totals are the original's negated (the line discount stays positive and applies with the sign of the count), and
-    /// a <see cref="MovementType.Sale"/> movement with the reason "Storno" brings the stock back at the original's location. Deactivated
-    /// articles do not block; an inactive location does. The unique filtered index on <c>CancelsTransactionId</c> is the last guard.
-    /// </summary>
-    public static async Task<SaleOutcome> CancelAsync(
-        Guid registerId,
-        Guid transactionId,
-        Guid cancellationId,
-        CurrentUser actor,
-        KilianDbContext db,
-        ShopClock clock,
-        TimeProvider time,
-        ILogger logger,
-        CancellationToken cancellationToken,
-        ISumUpClient? sumUp = null)
-    {
-        // A sale with a card part: the 010 checks and the refund row first (no SumUp call in a transaction), then SumUp, then the
-        // cancellation and the status-guarded `succeeded` in one transaction (research R7).
-        var outcome = await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, false, cancellationToken);
-        if (outcome.Refund is not { } refund)
-        {
-            return outcome;
-        }
-
-        var refunded = await CardRefundRunner.ExecuteAsync(refund, sumUp!, db, time, logger, cancellationToken);
-        return refunded is { } code
-            ? new SaleOutcome(PosRefusal.CardRefundFailedBecause(code), null, false)
-            : await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, true, cancellationToken);
-    }
-
-    private static async Task<SaleOutcome> CancelCoreAsync(
-        Guid registerId,
-        Guid transactionId,
-        Guid cancellationId,
-        CurrentUser actor,
-        KilianDbContext db,
-        ShopClock clock,
-        TimeProvider time,
-        ILogger logger,
-        bool refunded,
-        CancellationToken cancellationToken)
-    {
-        PendingRefund? pendingFacts = null;
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            db.ChangeTracker.Clear();
-            pendingFacts = null;
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-            // 1. Register, then its state: everything below is serialised per register (research R3). Rows of the journal are immutable.
-            if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
-            {
-                return new SaleOutcome(Preconditions.NotFound(), null, false);
-            }
-
-            var (register, state) = (locked.Register, locked.State);
-
-            // 2. A repeat (same id) is answered with the stored cancellation of this sale; any other use of the id is a conflict.
-            var existing = await db.RegisterTransactions.AsNoTracking()
-                .Where(t => t.Id == cancellationId).Select(t => new { t.RegisterId, t.Kind, t.CancelsTransactionId }).FirstOrDefaultAsync(cancellationToken);
-            if (existing is not null)
-            {
-                return existing.RegisterId == registerId && existing.Kind == TransactionKind.Cancellation && existing.CancelsTransactionId == transactionId
-                    ? new SaleOutcome(null, cancellationId, false)
-                    : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
-            }
-
-            // 3. The sale to cancel.
-            var original = await db.RegisterTransactions.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.Id == transactionId && t.RegisterId == registerId, cancellationToken);
-            if (original is null)
-            {
-                return new SaleOutcome(Preconditions.NotFound(), null, false);
-            }
-
-            if (original.Kind == TransactionKind.Cancellation)
-            {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.IsCancellation), null, false);
-            }
-
-            if (original.Kind != TransactionKind.Sale)
-            {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.NotASale), null, false);
-            }
-
-            var cancelledBy = await db.RegisterTransactions.AsNoTracking().Where(t => t.CancelsTransactionId == transactionId)
-                .Select(t => new { t.Id, t.Number }).FirstOrDefaultAsync(cancellationToken);
-            if (cancelledBy is not null)
-            {
-                return new SaleOutcome(
-                    PosRefusal.Of(
-                        PosRefusal.AlreadyCancelled,
-                        new Dictionary<string, object?> { ["cancellation"] = new Dictionary<string, object?> { ["id"] = cancelledBy.Id, ["number"] = cancelledBy.Number } }),
-                    null,
-                    false);
-            }
-
-            CardRefund? refund = null;
-            if (original.CardAmount is not null)
-            {
-                if (original.CardPaymentId is not { } cardPaymentId
-                    || await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId).Select(p => new { p.SumUpTransactionId, p.ClientTransactionId })
-                        .FirstOrDefaultAsync(cancellationToken) is not { SumUpTransactionId: { } sumUpTransactionId } cardPayment)
-                {
-                    return new SaleOutcome(PosRefusal.CardRefundFailedBecause("notRefundable"), null, false);
-                }
-
-                refund = await db.CardRefunds.AsNoTracking().FirstOrDefaultAsync(r => r.OriginalTransactionId == transactionId, cancellationToken);
-                if (refund is not null && (refund.CancellationId != cancellationId && refund.Status != CardRefundStatus.Failed))
-                {
-                    // Another cancellation of this sale is refunding or has refunded it.
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
-                }
-
-                pendingFacts = new PendingRefund(refund?.Id ?? Guid.Empty, sumUpTransactionId!, cardPayment.ClientTransactionId, Resume: false);
-            }
-
-            if (!register.IsActive)
-            {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
-            }
-
-            // 4. The cancellation is recorded on today's day, whatever day the sale was on.
-            var now = time.GetUtcNow();
-            var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
-            if (day.Refusal is { } dayRefusal)
-            {
-                return new SaleOutcome(dayRefusal, null, false);
-            }
-
-            // 5. Articles in id order (they are kept even when deactivated), then the location of the original sale's movement.
-            var originalLines = await db.RegisterSaleLines.AsNoTracking().Where(l => l.TransactionId == transactionId)
-                .OrderBy(l => l.Position).ToListAsync(cancellationToken);
-            await db.LockIdsAsync<Article>(originalLines.Select(l => l.ArticleId).Distinct().ToList(), cancellationToken);
-            var locationId = await db.StockMovements.AsNoTracking().Where(m => m.Id == original.StockMovementId)
-                .Select(m => m.SourceLocationId).FirstAsync(cancellationToken) ?? register.LocationId;
-            var location = await db.LockAsync<StockLocation>(locationId, cancellationToken);
-            if (location is null || !location.IsActive)
-            {
-                return new SaleOutcome(
-                    PosRefusal.Of(PosRefusal.LocationInactive, new Dictionary<string, object?> { ["location"] = location?.Name }),
-                    null,
-                    false);
-            }
-
-            // 6. The next number and the balance after paying the total back; below 0,00 is refused.
-            var amount = -original.Amount;
-            var cardAmount = -original.CardAmount;
-            var booking = RegisterLedger.Book(state, cashEffect: amount, turnoverDelta: amount + (cardAmount ?? 0m));
-            if (booking.Refusal is { } cashRefusal)
-            {
-                return new SaleOutcome(cashRefusal, null, false);
-            }
-
-            if (pendingFacts is not null && !refunded && refund is not { Status: CardRefundStatus.Succeeded })
-            {
-                // The checks passed; nothing of the cancellation is kept (no day, no number). Only the refund row, then SumUp is asked.
-                db.ChangeTracker.Clear();
-                var resume = refund is { Status: CardRefundStatus.Pending };
-                var refundId = refund?.Id ?? Guid.CreateVersion7();
-                if (refund is null)
-                {
-                    db.CardRefunds.Add(new CardRefund
-                    {
-                        Id = refundId,
-                        OriginalTransactionId = transactionId,
-                        CancellationId = cancellationId,
-                        CardPaymentId = original.CardPaymentId!.Value,
-                        Amount = original.CardAmount!.Value,
-                        Status = CardRefundStatus.Pending,
-                        RequestedAt = now,
-                        RequestedById = Guid.TryParse(actor.Id, out var requester) ? requester : Guid.Empty,
-                        RequestedByName = actor.DisplayName,
-                    });
-                    await db.SaveChangesAsync(cancellationToken);
-                }
-                else if (!resume)
-                {
-                    // A failed refund is retried with the new cancellation id.
-                    var requestedById = Guid.TryParse(actor.Id, out var retrier) ? retrier : Guid.Empty;
-                    await db.CardRefunds.Where(r => r.Id == refundId && r.Status == CardRefundStatus.Failed).ExecuteUpdateAsync(
-                        set => set
-                            .SetProperty(r => r.CancellationId, cancellationId)
-                            .SetProperty(r => r.Status, CardRefundStatus.Pending)
-                            .SetProperty(r => r.FailureCode, (string?)null)
-                            .SetProperty(r => r.EndedAt, (DateTimeOffset?)null)
-                            .SetProperty(r => r.RequestedAt, now)
-                            .SetProperty(r => r.RequestedById, requestedById)
-                            .SetProperty(r => r.RequestedByName, actor.DisplayName),
-                        cancellationToken);
-                }
-
-                await transaction.CommitAsync(cancellationToken);
-                return new SaleOutcome(null, null, false, Refund: pendingFacts with { RefundId = refundId, Resume = resume });
-            }
-
-            if (pendingFacts is not null)
-            {
-                if (refund is null || refund.CancellationId != cancellationId)
-                {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
-                }
-
-                if (refund.Status == CardRefundStatus.Failed)
-                {
-                    return new SaleOutcome(PosRefusal.CardRefundFailedBecause(refund.FailureCode ?? "serviceUnavailable"), null, false);
-                }
-            }
-
-            var movement = NewMovement(locationId, actor, now, MovementReason.ReversalId);
-            var lines = new List<RegisterSaleLine>();
-            foreach (var line in originalLines)
-            {
-                lines.Add(new RegisterSaleLine
-                {
-                    TransactionId = cancellationId,
-                    Position = line.Position,
-                    ArticleId = line.ArticleId,
-                    ArticleName = line.ArticleName,
-                    Ean = line.Ean,
-                    Count = -line.Count,
-                    UnitPrice = line.UnitPrice,
-                    LineDiscount = line.LineDiscount,
-                    LineDiscountPercent = line.LineDiscountPercent,
-                    LineDiscountSource = line.LineDiscountSource,
-                    CustomerDiscountEligible = line.CustomerDiscountEligible,
-                    DistributedDiscount = -line.DistributedDiscount,
-                    LineTotal = -line.LineTotal,
-                    TaxRate = line.TaxRate,
-                    TaxRateId = line.TaxRateId,
-                    AccountId = line.AccountId,
-                });
-                movement.Lines.Add(new StockMovementLine
-                {
-                    Id = Guid.CreateVersion7(),
-                    Position = line.Position,
-                    ArticleId = line.ArticleId,
-                    ArticleName = line.ArticleName,
-                    Quantity = -line.Count,
-                });
-            }
-
-            var taxTotals = (await db.RegisterSaleTaxTotals.AsNoTracking().Where(t => t.TransactionId == transactionId).ToListAsync(cancellationToken))
-                .Select(t => new RegisterSaleTaxTotal
-                {
-                    TransactionId = cancellationId,
-                    TaxRateId = t.TaxRateId,
-                    TaxRate = t.TaxRate,
-                    Gross = -t.Gross,
-                    Net = -t.Net,
-                    Tax = -t.Tax,
-                })
-                .ToList();
-
-            var cancellation = new RegisterTransaction
-            {
-                Id = cancellationId,
-                RegisterId = registerId,
-                Number = booking.Number,
-                Kind = TransactionKind.Cancellation,
-                DayId = day.Day!.Id,
-                RecordedAt = now,
-                RecordedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
-                RecordedByName = actor.DisplayName,
-                Amount = amount,
-                BalanceAfter = booking.BalanceAfter,
-                Subtotal = -original.Subtotal,
-                CustomerId = original.CustomerId,
-                CustomerDiscountLevelName = original.CustomerDiscountLevelName,
-                CustomerDiscountPercent = original.CustomerDiscountPercent,
-                CustomerDiscountAmount = original.CustomerDiscountAmount,
-                DiscountKind = original.DiscountKind,
-                DiscountValue = original.DiscountValue,
-                DiscountAmount = original.DiscountAmount,
-                Total = amount + (cardAmount ?? 0m),
-                CardAmount = cardAmount,
-                CardRefundId = refund?.Id,
-                TurnoverAfter = booking.TurnoverAfter,
-                CancelsTransactionId = transactionId,
-                StockMovementId = movement.Id,
-            };
-
-            if (refund is { Status: CardRefundStatus.Pending })
-            {
-                // The status-guarded `succeeded` and the cancellation belong together (research R7).
-                var succeededAt = now;
-                var changed = await db.CardRefunds.Where(r => r.Id == refund.Id && r.Status == CardRefundStatus.Pending).ExecuteUpdateAsync(
-                    set => set.SetProperty(r => r.Status, CardRefundStatus.Succeeded).SetProperty(r => r.EndedAt, succeededAt),
-                    cancellationToken);
-                if (changed == 0)
-                {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
-                }
-            }
-
-            db.StockMovements.Add(movement);
-            db.StockEntries.AddRange(MovementLedger.ForSale(movement));
-            db.RegisterTransactions.Add(cancellation);
-            db.RegisterSaleLines.AddRange(lines);
-            db.RegisterSaleTaxTotals.AddRange(taxTotals);
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new SaleOutcome(null, cancellationId, true, booking.Number, lines.Count);
-        });
-
-        if (outcome.Refusal is { } refusal)
-        {
-            if (PosRefusal.CodeOf(refusal) is { } code)
-            {
-                PosLog.Refused(logger, registerId, code);
-            }
-        }
-        else if (outcome.Created)
-        {
-            PosLog.Transaction(logger, registerId, outcome.Number, TransactionKind.Cancellation);
-            PosLog.LineCount(logger, outcome.TransactionId!.Value, outcome.LineCount);
-        }
-
-        return outcome;
     }
 
     /// <summary>The finalized sale movement of the register's location (data-model "Changed: StockMovements"); stamps are the person who finalized.</summary>

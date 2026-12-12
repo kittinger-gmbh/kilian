@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
-import { formatEuro } from "../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../src/lib/formatEuro";
 import { groupCardNumber } from "../../src/sections/customers/cardNumber";
 import { adminHeaders } from "./support/accounts";
 import {

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
-import { validate } from "../../src/sections/articles/ean";
+import { validate } from "../../src/lib/ean";
 import { chooseSearchable } from "./searchableSelect";
 import { ean13, expectNoAxeViolations, expectNoHorizontalOverflow } from "./posHelpers";
 import { posViewports } from "./fixtures/customers";

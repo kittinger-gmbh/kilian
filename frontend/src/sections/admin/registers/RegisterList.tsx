@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import styles from "../../../components/ListTable.module.css";
 import { t } from "../../../i18n/de";
-import { formatEuro } from "../../articles/formatEuro";
+import { formatEuro } from "../../../lib/formatEuro";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import type { RegisterDto } from "./types";
 import { Badge } from "../../../components/Badge";

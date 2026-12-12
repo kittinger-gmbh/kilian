@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -166,7 +165,8 @@ public static class TaxRateEndpoints
 
         var rate = new TaxRate { Percentage = percentage };
         db.TaxRates.Add(rate);
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, HistoryEvent.Created, TaxRateHistory.Created(rate)));
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        HistoryWriter.Add(db, HistoryEntityType.TaxRate, rate.Id, HistoryEvent.Created, actor, time.GetUtcNow(), TaxRateHistory.Created(rate));
 
         try
         {
@@ -186,127 +186,58 @@ public static class TaxRateEndpoints
         return Results.Created($"/api/tax-rates/{rate.Id}", body);
     }
 
-    private static async Task<IResult> SetTaxRateActive(
+    private static Task<IResult> SetTaxRateActive(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Order (research R4): existence, If-Match presence, If-Match value, then the body.
-        var rate = await db.TaxRates.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
-        var request = context.Request;
-        if (rate is null)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.SetActiveAsync(context, db, time, loggers, id, Spec(db, id), new ActiveSteps<TaxRate>
         {
-            return Preconditions.NotFound();
-        }
-
-        if (Preconditions.Check(request, rate.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root || JsonBody.GetBoolean(root, "isActive") is not { } isActive)
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["isActive"] = ["required"] });
-        }
-
-        if (rate.IsActive == isActive)
-        {
-            // Nothing happened: no write, no history entry, same ETag.
-            context.Response.Headers.ETag = ETags.Format(rate.RowVersion);
-            return Results.Ok(TaxRateResponse.From(rate, await CountAccounts(db, id, cancellationToken)));
-        }
-
-        var before = new TaxRate { Id = rate.Id, Percentage = rate.Percentage, IsActive = rate.IsActive };
-        rate.IsActive = isActive;
-        var taxRateEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
-        var changes = isActive ? TaxRateHistory.Reactivated(before, rate) : TaxRateHistory.Deactivated(before, rate);
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, taxRateEvent, changes));
-
-        try
-        {
-            // One SaveChanges is one transaction: the row and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.TaxRates.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-
-        loggers.CreateLogger(LogCategory).LogInformation("TaxRate {Id} {Event}", rate.Id, taxRateEvent);
-
-        var body = TaxRateResponse.From(rate, await CountAccounts(db, id, cancellationToken));
-        context.Response.Headers.ETag = body.Etag;
-        return Results.Ok(body);
-    }
-
-    private static async Task<IResult> DeleteTaxRate(
-        Guid id,
-        HttpContext context,
-        KilianDbContext db,
-        TimeProvider time,
-        ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Same order as the active endpoint (research R4): existence, If-Match presence, If-Match value.
-        var rate = await db.TaxRates.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
-        if (rate is null)
-        {
-            return Preconditions.NotFound();
-        }
-
-        if (Preconditions.Check(context.Request, rate.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        var logger = loggers.CreateLogger(LogCategory);
-
-        // Reference counts: accounts (003) and sale lines (010, FR-034); the foreign keys are the backstop.
-        var references = await CountDeleteReferences(db, id, cancellationToken);
-        if (references > 0)
-        {
-            return InUse(logger, id, references);
-        }
-
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, HistoryEvent.Deleted, TaxRateHistory.Deleted(rate)));
-        db.TaxRates.Remove(rate);
-
-        try
-        {
-            // One SaveChanges is one transaction: the delete and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.TaxRates.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
-        {
-            // A reference (an account or a sale line) was created between the count and the delete.
-            db.ChangeTracker.Clear();
-            var count = await CountDeleteReferences(db, id, cancellationToken);
-            if (count == 0)
+            IsActive = rate => rate.IsActive,
+            Apply = (rate, isActive) =>
             {
-                throw;
-            }
+                var before = new TaxRate { Id = rate.Id, Percentage = rate.Percentage, IsActive = rate.IsActive };
+                rate.IsActive = isActive;
+                return isActive ? TaxRateHistory.Reactivated(before, rate) : TaxRateHistory.Deactivated(before, rate);
+            },
+        }, cancellationToken);
 
-            return InUse(logger, id, count);
-        }
+    private static Task<IResult> DeleteTaxRate(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.DeleteAsync(context, db, time, loggers, id, Spec(db, id), new DeleteSteps<TaxRate>
+        {
+            // Reference counts: accounts (003) and sale lines (010, FR-034); the foreign keys are the backstop (OnForeignKey).
+            Refuse = async (_, logger, _, ct) =>
+            {
+                var references = await CountDeleteReferences(db, id, ct);
+                return references > 0 ? InUse(logger, id, references) : null;
+            },
+            Deleted = TaxRateHistory.Deleted,
+            // A reference (an account or a sale line) was created between the count and the delete.
+            OnForeignKey = async (_, logger, ct) =>
+            {
+                var count = await CountDeleteReferences(db, id, ct);
+                return count == 0 ? null : InUse(logger, id, count);
+            },
+        }, cancellationToken);
 
-        logger.LogInformation("TaxRate {Id} {Event}", id, HistoryEvent.Deleted);
-
-        return Results.NoContent();
-    }
+    private static ResourceSpec<TaxRate> Spec(KilianDbContext db, Guid id) => new()
+    {
+        EntityType = HistoryEntityType.TaxRate,
+        LogCategory = LogCategory,
+        Load = (_, _, ct) => db.TaxRates.FirstOrDefaultAsync(r => r.Id == id, ct),
+        Exists = (_, _, ct) => db.TaxRates.AsNoTracking().AnyAsync(r => r.Id == id, ct),
+        RowVersion = rate => rate.RowVersion,
+        Respond = async (rate, ct) => Results.Ok(TaxRateResponse.From(rate, await CountAccounts(db, rate.Id, ct))),
+        Log = (logger, rateId, rateEvent) => logger.LogInformation("TaxRate {Id} {Event}", rateId, rateEvent),
+    };
 
     private static Task<int> CountAccounts(KilianDbContext db, Guid taxRateId, CancellationToken cancellationToken) =>
         db.ProceedsAccounts.AsNoTracking().CountAsync(a => a.TaxRateId == taxRateId, cancellationToken);
@@ -315,27 +246,6 @@ public static class TaxRateEndpoints
     private static async Task<int> CountDeleteReferences(KilianDbContext db, Guid taxRateId, CancellationToken cancellationToken) =>
         await CountAccounts(db, taxRateId, cancellationToken)
         + await db.RegisterSaleLines.AsNoTracking().CountAsync(l => l.TaxRateId == taxRateId, cancellationToken);
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.TaxRate,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     private static IResult Duplicate(ILogger logger)
     {

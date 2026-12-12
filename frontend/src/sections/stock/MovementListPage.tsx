@@ -11,8 +11,8 @@ import { formatDate, formatTime } from "../../components/formatStamp";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useIsPhone } from "../../shell/useIsPhone";
-import { Pagination } from "../articles/Pagination";
-import { formatQuantity } from "./formatQuantity";
+import { Pagination } from "../../components/Pagination";
+import { formatQuantity } from "../../lib/formatQuantity";
 import { movementRefName } from "./movementName";
 import {
   filterCountOf,

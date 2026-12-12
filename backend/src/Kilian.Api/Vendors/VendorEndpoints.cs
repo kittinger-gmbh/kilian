@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -131,250 +130,98 @@ public static class VendorEndpoints
         return Results.Ok(body);
     }
 
-    private static async Task<IResult> UpdateVendor(
+    private static Task<IResult> UpdateVendor(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Order (research R4): existence, If-Match presence, If-Match value, then the body.
-        var vendor = await db.Vendors.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
-        var request = context.Request;
-        if (vendor is null)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.UpdateAsync(context, db, time, loggers, id, Spec(db, id), new UpdateSteps<Vendor, VendorInput>
         {
-            return Preconditions.NotFound();
-        }
+            Read = ReadInputAsync,
+            Validate = input => input.Validate(),
+            Apply = (vendor, input) =>
+            {
+                var before = Snapshot(vendor);
+                vendor.Name = input.TrimmedName!;
+                vendor.CalculationFactor = input.CalculationFactor!.Value;
+                return VendorHistory.Changed(before, vendor);
+            },
+            Conflict = async (_, vendor, input, ct) =>
+                await db.Vendors.AnyAsync(v => v.Id != id && v.Name == input.TrimmedName, ct) ? DuplicateName() : null,
+            OnUniqueViolation = DuplicateName,
+        }, cancellationToken);
 
-        if (Preconditions.Check(request, vendor.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        var input = await ReadInputAsync(request, cancellationToken);
-        if (input is null)
-        {
-            return JsonBody.InvalidBody();
-        }
-
-        var errors = input.Validate();
-        if (errors.Count > 0)
-        {
-            return Results.ValidationProblem(errors);
-        }
-
-        var name = input.TrimmedName!;
-        var before = new Vendor { Id = vendor.Id, Name = vendor.Name, CalculationFactor = vendor.CalculationFactor, IsActive = vendor.IsActive };
-        vendor.Name = name;
-        vendor.CalculationFactor = input.CalculationFactor!.Value;
-        var changes = VendorHistory.Changed(before, vendor);
-        if (changes.Count == 0)
-        {
-            // Nothing happened: no write, no history entry, same ETag.
-            context.Response.Headers.ETag = ETags.Format(vendor.RowVersion);
-            return Results.Ok(VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken)));
-        }
-
-        if (await db.Vendors.AnyAsync(v => v.Id != id && v.Name == name, cancellationToken))
-        {
-            return DuplicateName();
-        }
-
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = HistoryEvent.Changed,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
-
-        try
-        {
-            // One SaveChanges is one transaction: the vendor row and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.Vendors.AsNoTracking().AnyAsync(v => v.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-        {
-            return DuplicateName();
-        }
-
-        loggers.CreateLogger("Kilian.Api.Vendors").LogInformation("Vendor {VendorId} {Event}", vendor.Id, HistoryEvent.Changed);
-
-        var body = VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken));
-        context.Response.Headers.ETag = body.Etag;
-        return Results.Ok(body);
-    }
-
-    private static async Task<IResult> SetVendorActive(
+    private static Task<IResult> SetVendorActive(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Same order as UpdateVendor (research R4): existence, If-Match presence, If-Match value, then the body.
-        var vendor = await db.Vendors.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
-        var request = context.Request;
-        if (vendor is null)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.SetActiveAsync(context, db, time, loggers, id, Spec(db, id), new ActiveSteps<Vendor>
         {
-            return Preconditions.NotFound();
-        }
+            IsActive = vendor => vendor.IsActive,
+            Apply = (vendor, isActive) =>
+            {
+                var before = Snapshot(vendor);
+                vendor.IsActive = isActive;
+                return isActive ? VendorHistory.Reactivated(before, vendor) : VendorHistory.Deactivated(before, vendor);
+            },
+        }, cancellationToken);
 
-        if (Preconditions.Check(request, vendor.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        if (await ReadActiveInputAsync(request, cancellationToken) is not { } isActive)
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["isActive"] = ["required"] });
-        }
-
-        if (vendor.IsActive == isActive)
-        {
-            // Nothing happened: no write, no history entry, same ETag.
-            context.Response.Headers.ETag = ETags.Format(vendor.RowVersion);
-            return Results.Ok(VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken)));
-        }
-
-        var before = new Vendor { Id = vendor.Id, Name = vendor.Name, CalculationFactor = vendor.CalculationFactor, IsActive = vendor.IsActive };
-        vendor.IsActive = isActive;
-        var vendorEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
-        var changes = isActive ? VendorHistory.Reactivated(before, vendor) : VendorHistory.Deactivated(before, vendor);
-
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = vendorEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
-
-        try
-        {
-            // One SaveChanges is one transaction: the vendor row and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.Vendors.AsNoTracking().AnyAsync(v => v.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-
-        loggers.CreateLogger("Kilian.Api.Vendors").LogInformation("Vendor {VendorId} {Event}", vendor.Id, vendorEvent);
-
-        var body = VendorResponse.From(vendor, await CountActiveArticles(db, id, cancellationToken));
-        context.Response.Headers.ETag = body.Etag;
-        return Results.Ok(body);
-    }
-
-    private static async Task<IResult> DeleteVendor(
+    private static Task<IResult> DeleteVendor(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
-    {
-        // Same order as UpdateVendor (research R4): existence, If-Match presence, If-Match value.
-        var vendor = await db.Vendors.FirstOrDefaultAsync(v => v.Id == id, cancellationToken);
-        if (vendor is null)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.DeleteAsync(context, db, time, loggers, id, Spec(db, id), new DeleteSteps<Vendor>
         {
-            return Preconditions.NotFound();
-        }
+            // Research R8, R9: a vendor with articles of any status is refused before it is removed. The foreign key of the
+            // articles is the backstop (OnForeignKey). A vendor in any delivery (data-model.md) is refused the same way.
+            Refuse = async (_, logger, _, ct) =>
+            {
+                var articles = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, ct);
+                if (articles > 0)
+                {
+                    return HasArticles(logger, id, articles);
+                }
 
-        if (Preconditions.Check(context.Request, vendor.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        // Research R8, R9: a vendor with articles of any status is refused before it is removed. The foreign key of the
-        // articles is the backstop (see the catch below). A vendor in any delivery (data-model.md) is refused the same way.
-        var logger = loggers.CreateLogger("Kilian.Api.Vendors");
-        var articles = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, cancellationToken);
-        if (articles > 0)
-        {
-            return HasArticles(logger, id, articles);
-        }
-
-        var movements = await db.StockMovements.AsNoTracking().CountAsync(m => m.VendorId == id, cancellationToken);
-        if (movements > 0)
-        {
-            return HasStockMovements(logger, id, movements);
-        }
-
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = HistoryEvent.Deleted,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(VendorHistory.Deleted(vendor), HistoryEndpoints.Json),
-        });
-        db.Vendors.Remove(vendor);
-
-        try
-        {
-            // One SaveChanges is one transaction: the delete and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.Vendors.AsNoTracking().AnyAsync(v => v.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
-        {
+                var movements = await db.StockMovements.AsNoTracking().CountAsync(m => m.VendorId == id, ct);
+                return movements > 0 ? HasStockMovements(logger, id, movements) : null;
+            },
+            Deleted = VendorHistory.Deleted,
             // An article or a delivery was created between the count and the delete: the foreign key refuses the delete and
             // nothing is written.
-            db.ChangeTracker.Clear();
-            var count = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, cancellationToken);
-            if (count > 0)
+            OnForeignKey = async (_, logger, ct) =>
             {
-                return HasArticles(logger, id, count);
-            }
+                var count = await db.Articles.AsNoTracking().CountAsync(a => a.VendorId == id, ct);
+                if (count > 0)
+                {
+                    return HasArticles(logger, id, count);
+                }
 
-            var deliveries = await db.StockMovements.AsNoTracking().CountAsync(m => m.VendorId == id, cancellationToken);
-            if (deliveries == 0)
-            {
-                throw;
-            }
+                var deliveries = await db.StockMovements.AsNoTracking().CountAsync(m => m.VendorId == id, ct);
+                return deliveries == 0 ? null : HasStockMovements(logger, id, deliveries);
+            },
+        }, cancellationToken);
 
-            return HasStockMovements(logger, id, deliveries);
-        }
+    private static ResourceSpec<Vendor> Spec(KilianDbContext db, Guid id) => new()
+    {
+        EntityType = HistoryEntityType.Vendor,
+        LogCategory = "Kilian.Api.Vendors",
+        Load = (_, _, ct) => db.Vendors.FirstOrDefaultAsync(v => v.Id == id, ct),
+        Exists = (_, _, ct) => db.Vendors.AsNoTracking().AnyAsync(v => v.Id == id, ct),
+        RowVersion = vendor => vendor.RowVersion,
+        Respond = async (vendor, ct) => Results.Ok(VendorResponse.From(vendor, await CountActiveArticles(db, id, ct))),
+        Log = (logger, vendorId, vendorEvent) => logger.LogInformation("Vendor {VendorId} {Event}", vendorId, vendorEvent),
+    };
 
-        logger.LogInformation("Vendor {VendorId} {Event}", id, HistoryEvent.Deleted);
-
-        return Results.NoContent();
-    }
+    private static Vendor Snapshot(Vendor vendor) =>
+        new() { Id = vendor.Id, Name = vendor.Name, CalculationFactor = vendor.CalculationFactor, IsActive = vendor.IsActive };
 
     private static async Task<IResult> ListVendors(KilianDbContext db, CancellationToken cancellationToken)
     {
@@ -421,16 +268,7 @@ public static class VendorEndpoints
         var vendor = new Vendor { Name = name, CalculationFactor = input.CalculationFactor!.Value };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.Vendors.Add(vendor);
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = HistoryEvent.Created,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(VendorHistory.Created(vendor), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.Vendor, vendor.Id, HistoryEvent.Created, actor, time.GetUtcNow(), VendorHistory.Created(vendor));
 
         try
         {
@@ -480,8 +318,4 @@ public static class VendorEndpoints
         await JsonBody.ReadObjectAsync(request, cancellationToken) is { } root
             ? new VendorInput(JsonBody.GetString(root, "name"), JsonBody.GetDecimal(root, "calculationFactor"))
             : null;
-
-    /// <summary>Returns <c>isActive</c>, or <c>null</c> when the body is not a JSON object or the property is missing, null or not a boolean.</summary>
-    private static async Task<bool?> ReadActiveInputAsync(HttpRequest request, CancellationToken cancellationToken) =>
-        await JsonBody.ReadObjectAsync(request, cancellationToken) is { } root ? JsonBody.GetBoolean(root, "isActive") : null;
 }

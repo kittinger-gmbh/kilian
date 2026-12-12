@@ -1,6 +1,6 @@
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
-import { formatQuantity } from "../stock/formatQuantity";
+import { formatEuro } from "../../lib/formatEuro";
+import { formatQuantity } from "../../lib/formatQuantity";
 
 /** A signed amount of money with a true minus (U+2212): "+2,00 €", "−6,60 €", "0,00 €". */
 export function formatSignedEuro(value: number): string {

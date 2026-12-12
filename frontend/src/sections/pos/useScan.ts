@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { ApiError, NetworkError } from "../../api/client";
 import { t } from "../../i18n/de";
 import { CARD_PREFIX } from "../customers/cardNumber";
-import { normalise, validate } from "../articles/ean";
+import { normalise, validate } from "../../lib/ean";
 import type { CardLookupResult, LookupResult, PosArticle, TillCustomer } from "./types";
 
 // Scan rule (research R9, FR-014–FR-016): only a valid EAN (spaces and hyphens removed) is looked up; anything else

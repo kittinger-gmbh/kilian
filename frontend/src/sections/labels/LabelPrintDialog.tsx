@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useResourceApi } from "../../api/useResourceApi";
 import { t } from "../../i18n/de";
-import { formatForDisplay } from "../articles/ean";
+import { formatForDisplay } from "../../lib/ean";
 import { readArticle } from "../articles/readArticle";
 import type { ArticleDetails } from "../articles/types";
 import { formatLabelPrice } from "./formatLabelPrice";

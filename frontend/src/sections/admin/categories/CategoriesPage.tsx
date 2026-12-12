@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import {
+  AdminListBody,
+  useHandedOverMessage,
+  useRowConfirm,
+} from "../../../components/AdminListPage";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import {
   CollapseAllIcon,
@@ -8,58 +13,43 @@ import {
   PauseCircleIcon,
   PencilIcon,
   RotateCcwIcon,
-  SearchIcon,
   TagIcon,
   TrashIcon,
 } from "../../../components/Icons";
 import styles from "../../../components/ListPage.module.css";
 import { ListToolbar } from "../../../components/ListToolbar";
 import { RowActionButton } from "../../../components/RowActionButton";
-import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
+import { StatusBar } from "../../../components/StatusBar";
 import { t } from "../../../i18n/de";
+import { useAdminResource } from "../useAdminResource";
 import { buildTree, type CategoryListItem } from "./buildTree";
-import {
-  CategoryFormDialog,
-  type CategoryFormValues,
-  type CategorySubmitResult,
-} from "./CategoryFormDialog";
-import { successText } from "./cascade";
-import { CategoryStatusDialog, type PendingStatus } from "./CategoryStatusDialog";
+import { CategoryFormDialog, type CategoryFormValues } from "./CategoryFormDialog";
+import { categoryActionLabels, categoryOutcomeTexts } from "./confirmTexts";
 import { CategoryTree } from "./CategoryTree";
-import { useCategories } from "./useCategories";
-import { ViewState } from "../../../components/ViewState";
+import {
+  categoryResource,
+  createCategory,
+  forDelete,
+  forStatusChange,
+  toSubmitResult,
+  useCategoryFormLoaders,
+} from "./categoryResource";
 
 type DialogState = { open: false } | { open: true; edit: string } | { open: true; parent?: string };
 
 export default function CategoriesPage() {
-  const {
-    state,
-    reload,
-    create,
-    update,
-    setActive,
-    remove,
-    loadAccounts,
-    loadCategory,
-    hasActiveAccount,
-  } = useCategories();
-  const [dialog, setDialog] = useState<DialogState>({ open: false });
-  const [pending, setPending] = useState<CategoryListItem | null>(null);
-  const [pendingStatus, setPendingStatus] = useState<PendingStatus | null>(null);
-  // A message handed over by the details page (after deleting there) is shown once.
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [message, setMessage] = useState<StatusMessage | null>(
-    () => (location.state as { statusMessage?: StatusMessage } | null)?.statusMessage ?? null,
+  const { state, reload, refresh, get, update, setActive, remove, resource } =
+    useAdminResource(categoryResource);
+  const { loadAccounts, loadCategory, hasActiveAccount } = useCategoryFormLoaders(
+    resource.api,
+    get,
+    true,
   );
-  useEffect(() => {
-    if ((location.state as { statusMessage?: StatusMessage } | null)?.statusMessage) {
-      navigate(location.pathname, { replace: true, state: null });
-    }
-  }, [location, navigate]);
-  const dismissMessage = useCallback(() => setMessage(null), []);
-  const success = (text: string) => setMessage({ tone: "success", text });
-  const failure = (text: string) => setMessage({ tone: "error", text });
+  const [dialog, setDialog] = useState<DialogState>({ open: false });
+  // A message handed over by the details page (after deleting there) is shown once.
+  const { message, setMessage, dismissMessage } = useHandedOverMessage();
+  const success = (text: ReactNode) => setMessage({ tone: "success", text });
+  const failure = (text: ReactNode) => setMessage({ tone: "error", text });
   const headingId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   const [showInactive, setShowInactive] = useState(false);
@@ -81,7 +71,7 @@ export default function CategoriesPage() {
     (next ?? addButton.current)?.focus();
   });
 
-  const categories = useMemo(() => (state.status === "ready" ? state.categories : []), [state]);
+  const categories = useMemo(() => (state.status === "ready" ? state.items : []), [state]);
   const groups = useMemo(
     () => buildTree(categories, { showInactive, search, collapsed }),
     [categories, showInactive, search, collapsed],
@@ -106,86 +96,29 @@ export default function CategoriesPage() {
       (current) => new Set([...current].filter((id) => !parentsWithChildren.includes(id))),
     );
 
-  /** Runs after the user confirmed; resolves `true` when the dialog must stay open (network failure). */
-  const confirmDelete = async (): Promise<boolean> => {
-    if (!pending) {
-      return false;
-    }
-    const target = pending;
+  /** After the refresh focus moves to the row below the removed one (as shown), else the one above, else the add button. */
+  const focusNeighbourOf = (id: string) => {
     const flat = groups.flatMap((g) => [g.category, ...(g.expanded ? g.children : [])]);
-    const index = flat.findIndex((c) => c.id === target.id);
+    const index = flat.findIndex((c) => c.id === id);
     const neighbour = flat[index + 1] ?? flat[index - 1];
-    const result = await remove(target.id, target.etag);
-    if (result.kind === "failed") {
-      return true;
-    }
-    if (result.kind === "saved") {
-      success(t("categories.deleted", { name: target.displayName }));
-      focusTarget.current = { id: neighbour?.id ?? null };
-    } else if (result.kind === "inUse") {
-      failure(
-        result.count === 1
-          ? t("categories.inUse.one")
-          : t("categories.inUse.other", { count: result.count }),
-      );
-    } else if (result.kind === "hasArticles") {
-      failure(
-        t("categories.hasArticles.delete", { name: target.displayName, count: result.count }),
-      );
-    } else if (result.kind === "conflict") {
-      setMessage({ tone: "warning", text: t("categories.conflict") });
-    } else {
-      failure(t("categories.gone"));
-      focusTarget.current = { id: neighbour?.id ?? null };
-    }
-    setPending(null);
-    return false;
+    focusTarget.current = { id: neighbour?.id ?? null };
   };
 
-  /** Runs after the user confirmed a status change; resolves `true` when the dialog must stay open. */
-  const confirmStatus = async (): Promise<boolean> => {
-    if (!pendingStatus) {
-      return false;
-    }
-    const { kind, category: target } = pendingStatus;
-    const flat = groups.flatMap((g) => [g.category, ...(g.expanded ? g.children : [])]);
-    const index = flat.findIndex((c) => c.id === target.id);
-    const neighbour = flat[index + 1] ?? flat[index - 1];
-    const result = await setActive(target.id, kind === "reactivate", target.etag);
-    if (result.kind === "failed") {
-      return true;
-    }
-    if (result.kind === "saved") {
-      success(successText(kind, result.changed));
-      if (kind === "deactivate" && !showInactive) {
-        focusTarget.current = { id: neighbour?.id ?? null };
-      }
-    } else if (result.kind === "blocked") {
-      // Stays until closed; the link leads to the account that has to be reactivated first.
-      setMessage({
-        tone: "error",
-        text: (
-          <>
-            {t("categories.reactivationBlocked.before")}
-            <Link to={`/admin/konten/${result.blockedBy.id}`}>{result.blockedBy.label}</Link>
-            {t("categories.reactivationBlocked.after")}
-          </>
-        ),
-      });
-    } else if (result.kind === "conflict") {
-      setMessage({ tone: "warning", text: t("categories.conflict") });
-    } else {
-      failure(t("categories.gone"));
-      focusTarget.current = { id: neighbour?.id ?? null };
-    }
-    setPendingStatus(null);
-    return false;
-  };
+  const confirm = useRowConfirm(
+    { setMessage, success, failure, showInactive, focusNeighbourOf },
+    async (kind, category) =>
+      kind === "delete"
+        ? forDelete(await remove(category.id, category.etag))
+        : forStatusChange(await setActive(category.id, kind === "reactivate", category.etag)),
+    categoryOutcomeTexts<CategoryListItem>(
+      categories,
+      (category) => category,
+      () => [],
+    ),
+    "always",
+  );
 
-  const submit = async (
-    values: CategoryFormValues,
-    etag?: string,
-  ): Promise<CategorySubmitResult> => {
+  const submit = async (values: CategoryFormValues, etag?: string) => {
     if ("edit" in dialog && etag !== undefined) {
       const target = categories.find((c) => c.id === dialog.edit);
       const result = await update(
@@ -207,9 +140,9 @@ export default function CategoriesPage() {
           }),
         );
       }
-      return result;
+      return toSubmitResult(result);
     }
-    const result = await create(values);
+    const result = await createCategory(resource.api, refresh, values);
     if (result.kind === "saved") {
       const parentName = values.parentId
         ? categories.find((c) => c.id === values.parentId)?.name
@@ -268,112 +201,80 @@ export default function CategoriesPage() {
           {t("categories.needAccount")} <Link to="/admin/konten">{t("categories.toAccounts")}</Link>
         </p>
       )}
-      <div aria-live="polite" className={styles.visuallyHidden}>
-        {state.status === "ready" && term !== "" && rowCount > 0
-          ? rowCount === 1
-            ? t("categories.resultCount.one")
-            : t("categories.resultCount.other", { count: rowCount })
-          : ""}
-      </div>
-      {state.status === "loading" && <ViewState kind="loading" />}
-      {state.status === "error" && (
-        <ViewState
-          kind="error"
-          text={
-            state.network
-              ? t("error.network.body")
-              : t("error.unexpected.body", { traceId: state.traceId ?? "-" })
-          }
-          onRetry={() => void reload()}
+      <AdminListBody
+        state={state}
+        visibleCount={rowCount}
+        searching={term !== ""}
+        onRetry={() => void reload()}
+        emptyIcon={TagIcon}
+        texts={{
+          resultCountOne: t("categories.resultCount.one"),
+          resultCountOther: (count) => t("categories.resultCount.other", { count }),
+          empty: t("categories.empty"),
+          noResults: t("categories.noResults"),
+          onlyInactive: t("categories.onlyInactive"),
+        }}
+      >
+        <CategoryTree
+          groups={groups}
+          onToggle={toggle}
+          renderActions={(category, isTopLevel) => {
+            const register = (el: HTMLButtonElement | null) => {
+              if (el) {
+                firstActions.current.set(category.id, el);
+              } else {
+                firstActions.current.delete(category.id);
+              }
+            };
+            const labels = categoryActionLabels(category.displayName);
+            return (
+              <>
+                {isTopLevel && (
+                  <RowActionButton
+                    tone="success"
+                    icon={<FolderPlusIcon />}
+                    label={t("categories.action.addSub.label", { name: category.displayName })}
+                    disabled={!category.isActive}
+                    disabledReason={t("categories.action.addSub.disabled", {
+                      name: category.displayName,
+                    })}
+                    onClick={() => setDialog({ open: true, parent: category.id })}
+                  />
+                )}
+                <RowActionButton
+                  tone="info"
+                  icon={<PencilIcon />}
+                  label={labels.edit}
+                  buttonRef={register}
+                  onClick={() => setDialog({ open: true, edit: category.id })}
+                />
+                {category.isActive ? (
+                  <RowActionButton
+                    tone="accent"
+                    icon={<PauseCircleIcon />}
+                    label={labels.deactivate}
+                    onClick={() => confirm.ask("deactivate", category)}
+                  />
+                ) : (
+                  <RowActionButton
+                    tone="success"
+                    icon={<RotateCcwIcon />}
+                    label={labels.reactivate}
+                    onClick={() => confirm.ask("reactivate", category)}
+                  />
+                )}
+                <RowActionButton
+                  tone="danger"
+                  icon={<TrashIcon />}
+                  label={labels.delete}
+                  onClick={() => confirm.ask("delete", category)}
+                />
+              </>
+            );
+          }}
         />
-      )}
-      {state.status === "ready" &&
-        (categories.length === 0 ? (
-          <ViewState kind="empty" icon={TagIcon} text={t("categories.empty")} />
-        ) : groups.length === 0 ? (
-          <ViewState
-            kind="noMatch"
-            icon={SearchIcon}
-            text={term !== "" ? t("categories.noResults") : t("categories.onlyInactive")}
-          />
-        ) : (
-          <CategoryTree
-            groups={groups}
-            onToggle={toggle}
-            renderActions={(category, isTopLevel) => {
-              const register = (el: HTMLButtonElement | null) => {
-                if (el) {
-                  firstActions.current.set(category.id, el);
-                } else {
-                  firstActions.current.delete(category.id);
-                }
-              };
-              return (
-                <>
-                  {isTopLevel && (
-                    <RowActionButton
-                      tone="success"
-                      icon={<FolderPlusIcon />}
-                      label={t("categories.action.addSub.label", { name: category.displayName })}
-                      disabled={!category.isActive}
-                      disabledReason={t("categories.action.addSub.disabled", {
-                        name: category.displayName,
-                      })}
-                      onClick={() => setDialog({ open: true, parent: category.id })}
-                    />
-                  )}
-                  <RowActionButton
-                    tone="info"
-                    icon={<PencilIcon />}
-                    label={t("categories.action.edit.label", { name: category.displayName })}
-                    buttonRef={register}
-                    onClick={() => setDialog({ open: true, edit: category.id })}
-                  />
-                  {category.isActive ? (
-                    <RowActionButton
-                      tone="accent"
-                      icon={<PauseCircleIcon />}
-                      label={t("categories.action.deactivate.label", {
-                        name: category.displayName,
-                      })}
-                      onClick={() => setPendingStatus({ kind: "deactivate", category })}
-                    />
-                  ) : (
-                    <RowActionButton
-                      tone="success"
-                      icon={<RotateCcwIcon />}
-                      label={t("categories.action.reactivate.label", {
-                        name: category.displayName,
-                      })}
-                      onClick={() => setPendingStatus({ kind: "reactivate", category })}
-                    />
-                  )}
-                  <RowActionButton
-                    tone="danger"
-                    icon={<TrashIcon />}
-                    label={t("categories.action.delete.label", { name: category.displayName })}
-                    onClick={() => setPending(category)}
-                  />
-                </>
-              );
-            }}
-          />
-        ))}
-      <ConfirmDialog
-        open={pending !== null}
-        title={pending ? t("categories.delete.title") : ""}
-        body={pending ? t("categories.delete.body", { name: pending.displayName }) : ""}
-        confirmLabel={pending ? t("categories.delete.confirm") : ""}
-        tone="danger"
-        onCancel={() => setPending(null)}
-        onConfirm={confirmDelete}
-      />
-      <CategoryStatusDialog
-        pending={pendingStatus}
-        categories={categories}
-        onCancel={() => setPendingStatus(null)}
-        onConfirm={confirmStatus}
-      />
+      </AdminListBody>
+      <ConfirmDialog {...confirm.dialogProps} />
       <CategoryFormDialog
         open={dialog.open}
         mode={"edit" in dialog ? "edit" : "add"}

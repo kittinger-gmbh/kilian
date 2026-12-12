@@ -5,8 +5,8 @@ import type {
   HistoryValue,
 } from "../../components/HistoryList";
 import { t } from "../../i18n/de";
-import { formatEuro } from "./formatEuro";
-import { formatForDisplay } from "./ean";
+import { formatEuro } from "../../lib/formatEuro";
+import { formatForDisplay } from "../../lib/ean";
 
 /** The EAN snapshot in an `ean` change: `old` or `new` of a Created, Changed or Deleted entry. */
 interface EanSnapshot {

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -6,6 +5,7 @@ using Kilian.Api.Hosting;
 using Kilian.Api.Stock;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kilian.Api.StockLocations;
 
@@ -166,22 +166,13 @@ public static class StockLocationEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         if (await db.StockLocations.AnyAsync(l => l.Name == name, cancellationToken))
         {
-            return DuplicateName(logger, name);
+            return DuplicateName(logger);
         }
 
         var location = new StockLocation { Name = name };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.StockLocations.Add(location);
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.StockLocation,
-            EntityId = location.Id,
-            Event = HistoryEvent.Created,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(StockLocationHistory.Created(location), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, HistoryEvent.Created, actor, time.GetUtcNow(), StockLocationHistory.Created(location));
 
         try
         {
@@ -191,7 +182,7 @@ public static class StockLocationEndpoints
         catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
         {
             db.ChangeTracker.Clear();
-            return DuplicateName(logger, name);
+            return DuplicateName(logger);
         }
 
         logger.LogInformation("StockLocation {StockLocationId} {Event}", location.Id, HistoryEvent.Created);
@@ -201,92 +192,40 @@ public static class StockLocationEndpoints
         return Results.Created($"/api/stock-locations/{location.Id}", body);
     }
 
-    private static async Task<IResult> RenameStockLocation(
+    private static Task<IResult> RenameStockLocation(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.UpdateAsync(context, db, time, loggers, id, Spec(context, db, loggers, id), new UpdateSteps<StockLocation, NameInput>
+        {
+            Read = ReadNameAsync,
+            Validate = input => input.Validate(),
+            Apply = (location, input) =>
+            {
+                var changes = StockLocationHistory.Renamed(location.Name, input.TrimmedName!);
+                location.Name = input.TrimmedName!;
+                return changes;
+            },
+            Conflict = async (_, _, input, ct) =>
+                await db.StockLocations.AnyAsync(l => l.Id != id && l.Name == input.TrimmedName, ct)
+                    ? DuplicateName(loggers.CreateLogger(LoggerName))
+                    : null,
+            OnUniqueViolation = () => DuplicateName(loggers.CreateLogger(LoggerName)),
+        }, cancellationToken);
+
+    private static ResourceSpec<StockLocation> Spec(HttpContext context, KilianDbContext db, ILoggerFactory loggers, Guid id) => new()
     {
-        // Order (research R4): existence, If-Match presence, If-Match value, then the body.
-        var location = await db.StockLocations.FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
-        var request = context.Request;
-        if (location is null)
-        {
-            return Preconditions.NotFound();
-        }
-
-        if (Preconditions.Check(request, location.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        var input = await ReadNameAsync(request, cancellationToken);
-        if (input is null)
-        {
-            return JsonBody.InvalidBody();
-        }
-
-        var errors = input.Validate();
-        if (errors.Count > 0)
-        {
-            return Results.ValidationProblem(errors);
-        }
-
-        var name = input.TrimmedName!;
-        var logger = loggers.CreateLogger(LoggerName);
-        var changes = StockLocationHistory.Renamed(location.Name, name);
-        if (changes.Count == 0)
-        {
-            // Nothing happened: no write, no history entry, same ETag.
-            return await OkAsync(location, context, db, loggers, cancellationToken);
-        }
-
-        if (await db.StockLocations.AnyAsync(l => l.Id != id && l.Name == name, cancellationToken))
-        {
-            return DuplicateName(logger, name);
-        }
-
-        location.Name = name;
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.StockLocation,
-            EntityId = location.Id,
-            Event = HistoryEvent.Changed,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
-
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-        {
-            db.ChangeTracker.Clear();
-            return DuplicateName(logger, name);
-        }
-
-        logger.LogInformation("StockLocation {StockLocationId} {Event}", id, HistoryEvent.Changed);
-
-        var body = await DetailsAsync(location, context, db, loggers, cancellationToken);
-        context.Response.Headers.ETag = body.Etag;
-        return Results.Ok(body);
-    }
+        EntityType = HistoryEntityType.StockLocation,
+        LogCategory = LoggerName,
+        Load = (_, _, ct) => db.StockLocations.FirstOrDefaultAsync(l => l.Id == id, ct),
+        Exists = (_, _, ct) => db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, ct),
+        RowVersion = location => location.RowVersion,
+        Respond = async (location, ct) => Results.Ok(await DetailsAsync(location, context, db, loggers, ct)),
+        Log = (logger, locationId, locationEvent) => logger.LogInformation("StockLocation {StockLocationId} {Event}", locationId, locationEvent),
+    };
 
     private static async Task<IResult> SetStockLocationActive(
         Guid id,
@@ -296,15 +235,18 @@ public static class StockLocationEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(() => SetActiveInTransaction(id, context, db, time, loggers, cancellationToken));
+        return await db.InTransactionAsync(
+            transaction => SetActiveInTransaction(transaction, id, context, db, time, loggers, cancellationToken),
+            cancellationToken,
+            clearChangeTracker: false);
     }
 
     /// <summary>
     /// Locks the location row first, so a concurrent finalize that locks it (research R6) either finishes before this
-    /// check or waits for the deactivation. Refusals roll the transaction back; nothing is written.
+    /// check or waits for the deactivation. Refusals write nothing; a refusal after a failed save rolls back explicitly.
     /// </summary>
     private static async Task<IResult> SetActiveInTransaction(
+        IDbContextTransaction transaction,
         Guid id,
         HttpContext context,
         KilianDbContext db,
@@ -312,7 +254,6 @@ public static class StockLocationEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var location = await db.LockAsync<StockLocation>(id, cancellationToken);
         var request = context.Request;
         if (location is null)
@@ -372,16 +313,7 @@ public static class StockLocationEndpoints
         var storedEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
         location.IsActive = isActive;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.StockLocation,
-            EntityId = location.Id,
-            Event = storedEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, storedEvent, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -390,7 +322,9 @@ public static class StockLocationEndpoints
         catch (DbUpdateConcurrencyException)
         {
             db.ChangeTracker.Clear();
-            return await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+            var failure = await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+            await transaction.RollbackAsync(cancellationToken);
+            return failure;
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -409,10 +343,8 @@ public static class StockLocationEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var location = await db.LockAsync<StockLocation>(id, cancellationToken);
             if (location is null)
             {
@@ -431,16 +363,7 @@ public static class StockLocationEndpoints
             }
 
             var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            db.HistoryEntries.Add(new HistoryEntry
-            {
-                EntityType = HistoryEntityType.StockLocation,
-                EntityId = location.Id,
-                Event = HistoryEvent.Deleted,
-                OccurredAt = time.GetUtcNow(),
-                ActorId = actor.Id,
-                ActorName = actor.DisplayName,
-                Changes = JsonSerializer.Serialize(StockLocationHistory.Deleted(location), HistoryEndpoints.Json),
-            });
+            HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, HistoryEvent.Deleted, actor, time.GetUtcNow(), StockLocationHistory.Deleted(location));
             db.StockLocations.Remove(location);
 
             try
@@ -450,14 +373,18 @@ public static class StockLocationEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                var failure = await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                await transaction.RollbackAsync(cancellationToken);
+                return failure;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
                 // A movement or a run referred to the location between the count and the delete: the foreign key refuses and nothing is written.
                 db.ChangeTracker.Clear();
-                if (await ReferenceRefusal(db, logger, id, HistoryEvent.Deleted, cancellationToken) is { } raced)
+                var raced = await ReferenceRefusal(db, logger, id, HistoryEvent.Deleted, cancellationToken);
+                if (raced is not null)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return raced;
                 }
 
@@ -467,7 +394,7 @@ public static class StockLocationEndpoints
             await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("StockLocation {StockLocationId} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken, clearChangeTracker: false);
     }
 
     /// <summary>Articles whose stock at the location is not zero (the ledger sum per article, from the indexed view).</summary>
@@ -534,7 +461,7 @@ public static class StockLocationEndpoints
             extensions: new Dictionary<string, object?> { ["code"] = "hasInventoryRuns", ["count"] = count });
     }
 
-    private static IResult DuplicateName(ILogger logger, string name)
+    private static IResult DuplicateName(ILogger logger)
     {
         logger.LogInformation("StockLocation refused, {Code}", "duplicate");
         return Results.ValidationProblem(

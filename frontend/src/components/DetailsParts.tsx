@@ -88,6 +88,20 @@ export function Fields({ items }: { items: readonly (readonly [string, ReactNode
   );
 }
 
+/** The created / last changed stamps between two horizontal lines. */
+export function Stamps({ created, lastChanged }: { created: Stamp; lastChanged: Stamp }) {
+  return (
+    <div className={styles.stamps} role="group" aria-label={t("common.details.stamps")}>
+      <Fields
+        items={[
+          [t("common.details.created"), stampText(created)],
+          [t("common.details.lastChanged"), stampText(lastChanged)],
+        ]}
+      />
+    </div>
+  );
+}
+
 /** The status block and the created / last changed stamps. */
 export function StatusAndStamps({
   isActive,
@@ -108,14 +122,7 @@ export function StatusAndStamps({
           ...extra,
         ]}
       />
-      <div className={styles.stamps} role="group" aria-label={t("common.details.stamps")}>
-        <Fields
-          items={[
-            [t("common.details.created"), stampText(created)],
-            [t("common.details.lastChanged"), stampText(lastChanged)],
-          ]}
-        />
-      </div>
+      <Stamps created={created} lastChanged={lastChanged} />
     </>
   );
 }

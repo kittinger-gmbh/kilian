@@ -1,0 +1,338 @@
+import { Link } from "react-router";
+import { Badge } from "../../components/Badge";
+import { Collapsible } from "../../components/Collapsible";
+import tableStyles from "../../components/ListTable.module.css";
+import { Pagination } from "../../components/Pagination";
+import { formatTime } from "../../components/formatStamp";
+import { t } from "../../i18n/de";
+import { formatEuro } from "../../lib/formatEuro";
+import { formatRate } from "./posFormat";
+import { euros, optionalEuro, paymentMethodText } from "./dayClosingFormat";
+import styles from "./DayClosingPage.module.css";
+import type { DayFigures, RegisterOverview, RegisterTransaction, TransactionKind } from "./types";
+
+const KIND_KEY: Record<
+  TransactionKind,
+  "pos.kind.sale" | "pos.kind.cancellation" | "pos.kind.deposit" | "pos.kind.withdrawal"
+> = {
+  sale: "pos.kind.sale",
+  cancellation: "pos.kind.cancellation",
+  deposit: "pos.kind.deposit",
+  withdrawal: "pos.kind.withdrawal",
+};
+
+/** The link to the details of a transaction, labelled with its number. */
+function DetailsLink({
+  registerId,
+  transaction,
+}: {
+  registerId: string;
+  transaction: RegisterTransaction;
+}) {
+  return (
+    <Link
+      className={styles.numberLink}
+      to={`/kassa/${encodeURIComponent(registerId)}/buchungen/${encodeURIComponent(transaction.id)}`}
+    >
+      {transaction.number}
+    </Link>
+  );
+}
+
+/** The collapsed turnover per tax rate of the day. */
+export function TaxTotalsCollapsible({ figures }: { figures: DayFigures }) {
+  return (
+    <Collapsible title={t("pos.overview.taxTable")}>
+      <table className={tableStyles.table} aria-label={t("pos.overview.taxTable")}>
+        <thead>
+          <tr>
+            <th scope="col">{t("pos.tax.rate")}</th>
+            <th scope="col" className={tableStyles.numeric}>
+              {t("pos.tax.gross")}
+            </th>
+            <th scope="col" className={tableStyles.numeric}>
+              {t("pos.tax.net")}
+            </th>
+            <th scope="col" className={tableStyles.numeric}>
+              {t("pos.tax.tax")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {figures.taxTotals.map((total) => (
+            <tr key={total.taxRate}>
+              <td className={tableStyles.labelled} data-label={t("pos.tax.rate")}>
+                {formatRate(Number(total.taxRate))}
+              </td>
+              <td className={tableStyles.numeric} data-label={t("pos.tax.gross")}>
+                {formatEuro(total.gross)}
+              </td>
+              <td className={tableStyles.numeric} data-label={t("pos.tax.net")}>
+                {formatEuro(total.net)}
+              </td>
+              <td className={tableStyles.numeric} data-label={t("pos.tax.tax")}>
+                {formatEuro(total.tax)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Collapsible>
+  );
+}
+
+/** The receipts of the page (sales and cancellations) with the sums of the whole day and the page links. */
+export function ReceiptsCollapsible({
+  registerId,
+  overview,
+  figures,
+  pageCount,
+  onPageChange,
+}: {
+  registerId: string;
+  overview: RegisterOverview;
+  figures: DayFigures | null;
+  pageCount: number;
+  onPageChange: (page: number) => void;
+}) {
+  return (
+    <Collapsible title={`${t("pos.closing.receipts")} (${overview.totalCount})`}>
+      {overview.transactions.length === 0 ? (
+        <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
+      ) : (
+        <>
+          <table className={tableStyles.table} aria-label={t("pos.closing.receipts")}>
+            <colgroup>
+              <col className={styles.colNumber} />
+              <col className={styles.colTime} />
+              <col />
+              <col className={styles.colAmount} />
+              <col className={styles.colAmount} />
+              <col className={styles.colAmount} />
+              <col />
+              <col />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">{t("pos.tx.number")}</th>
+                <th scope="col">{t("pos.tx.time")}</th>
+                <th scope="col">{t("pos.tx.kind")}</th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.tx.amount")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.overview.returns")}
+                </th>
+                <th scope="col" className={tableStyles.numeric}>
+                  {t("pos.overview.discounts")}
+                </th>
+                <th scope="col">{t("pos.tx.person")}</th>
+                <th scope="col">{t("pos.tx.paymentMethod")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {overview.transactions.map((transaction) => (
+                <tr key={transaction.id}>
+                  <td data-label={t("pos.tx.number")}>
+                    <DetailsLink registerId={registerId} transaction={transaction} />
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.tx.time")}>
+                    {formatTime(transaction.recordedAt)}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.tx.kind")}>
+                    <span>{t(KIND_KEY[transaction.kind])}</span>
+                    {transaction.cancelledBy !== null && (
+                      <>
+                        {" "}
+                        <Badge tone="danger">{t("pos.tx.cancelled")}</Badge>
+                      </>
+                    )}
+                  </td>
+                  <td
+                    className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                    data-label={t("pos.tx.amount")}
+                  >
+                    {optionalEuro(transaction.total ?? transaction.amount)}
+                  </td>
+                  <td
+                    className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                    data-label={t("pos.overview.returns")}
+                  >
+                    {optionalEuro(transaction.returnsTotal)}
+                  </td>
+                  <td
+                    className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                    data-label={t("pos.overview.discounts")}
+                  >
+                    {optionalEuro(transaction.discountsTotal)}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
+                    {transaction.recordedBy}
+                  </td>
+                  <td className={tableStyles.labelled} data-label={t("pos.tx.paymentMethod")}>
+                    {paymentMethodText(transaction.paymentMethod)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {figures !== null && (
+              // The sums of the whole day, not of this page (the list is paged).
+              <tfoot>
+                <tr>
+                  <th scope="row" colSpan={3}>
+                    {t("pos.closing.receipts.total")}
+                  </th>
+                  <td className={tableStyles.numeric} data-label={t("pos.tx.amount")}>
+                    {formatEuro(figures.grossTurnover)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.overview.returns")}>
+                    {formatEuro(figures.returnsTotal)}
+                  </td>
+                  <td className={tableStyles.numeric} data-label={t("pos.overview.discounts")}>
+                    {formatEuro(figures.discountsTotal)}
+                  </td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
+            )}
+          </table>
+          <Pagination page={overview.page} pageCount={pageCount} onPageChange={onPageChange} />
+        </>
+      )}
+    </Collapsible>
+  );
+}
+
+/** The card payments of the day with their terminal and receipt numbers and the card total. */
+export function CardPaymentsCollapsible({ figures }: { figures: DayFigures }) {
+  return (
+    <Collapsible
+      title={`${t("pos.closing.cards.title")} (${figures.cardPayments.length}) · ${formatEuro(figures.cardTurnover)}`}
+      className={styles.cards}
+    >
+      <p className={styles.hint}>{t("pos.closing.cards.hint")}</p>
+      {figures.cardPayments.length === 0 ? (
+        <p className={styles.cardsEmpty}>{t("pos.closing.cards.empty")}</p>
+      ) : (
+        <table className={tableStyles.table} aria-label={t("pos.closing.cards.title")}>
+          <colgroup>
+            <col className={styles.colTime} />
+            <col className={styles.colNumber} />
+            <col />
+            <col className={styles.colAmount} />
+            <col />
+            <col />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{t("pos.closing.cards.time")}</th>
+              <th scope="col">{t("pos.closing.cards.number")}</th>
+              <th scope="col">{t("pos.closing.cards.kind")}</th>
+              <th scope="col" className={tableStyles.numeric}>
+                {t("pos.closing.cards.amount")}
+              </th>
+              <th scope="col">{t("pos.closing.cards.terminal")}</th>
+              <th scope="col">{t("pos.closing.cards.receipt")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {figures.cardPayments.map((payment) => (
+              <tr key={`${payment.kind}-${payment.number}`}>
+                <td className={tableStyles.labelled} data-label={t("pos.closing.cards.time")}>
+                  {formatTime(payment.recordedAt)}
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.closing.cards.number")}>
+                  {payment.number}
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.closing.cards.kind")}>
+                  {payment.kind === "cancellation"
+                    ? t("pos.kind.cancellation")
+                    : t("pos.kind.sale")}
+                </td>
+                <td
+                  className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                  data-label={t("pos.closing.cards.amount")}
+                >
+                  {formatEuro(payment.amount)}
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.closing.cards.terminal")}>
+                  {payment.terminalName}
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.closing.cards.receipt")}>
+                  {payment.transactionCode ?? "–"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={3}>
+                {t("pos.closing.cards.total")}
+              </th>
+              <td className={tableStyles.numeric}>{formatEuro(figures.cardTurnover)}</td>
+              <td colSpan={2} />
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </Collapsible>
+  );
+}
+
+/** A collapsed list of deposits or withdrawals of the day with their count and sum in the title. */
+export function MovementCollapsible({
+  registerId,
+  title,
+  items,
+}: {
+  registerId: string;
+  title: string;
+  items: RegisterTransaction[];
+}) {
+  const sum = items.reduce((total, item) => total + item.amount, 0);
+  return (
+    <Collapsible title={`${title} (${items.length}) · ${euros(Math.round(sum * 100))}`}>
+      {items.length === 0 ? (
+        <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
+      ) : (
+        <table className={tableStyles.table} aria-label={title}>
+          <thead>
+            <tr>
+              <th scope="col">{t("pos.tx.number")}</th>
+              <th scope="col">{t("pos.tx.time")}</th>
+              <th scope="col" className={tableStyles.numeric}>
+                {t("pos.tx.amount")}
+              </th>
+              <th scope="col">{t("pos.tx.reason")}</th>
+              <th scope="col">{t("pos.tx.person")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((transaction) => (
+              <tr key={transaction.id}>
+                <td data-label={t("pos.tx.number")}>
+                  <DetailsLink registerId={registerId} transaction={transaction} />
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.tx.time")}>
+                  {formatTime(transaction.recordedAt)}
+                </td>
+                <td
+                  className={`${tableStyles.labelled} ${tableStyles.numeric}`}
+                  data-label={t("pos.tx.amount")}
+                >
+                  {formatEuro(transaction.amount)}
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.tx.reason")}>
+                  {transaction.reason ?? "–"}
+                </td>
+                <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
+                  {transaction.recordedBy}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Collapsible>
+  );
+}

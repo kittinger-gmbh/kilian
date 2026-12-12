@@ -161,7 +161,7 @@ section until a second one needs it.
 | Selection (7.3)            | Switch in `ListToolbar`; `SegmentedControl`; native radios and checkboxes     |
 | Badge (7.4)                | `Badge` with `tone`                                                           |
 | Card and tile (7.5)        | `IndexTile`; register tiles                                                   |
-| Table (7.6)                | `ListTable.module.css`; `SortButton`; `FilterControls`; `RangeFilter`; `Pagination` (in `sections/articles/`, shared by the article list, the search and the inventory) |
+| Table (7.6)                | `ListTable.module.css`; `SortButton`; `FilterControls`; `RangeFilter`; `Pagination` (in `components/`, shared by the article list, the search and the inventory) |
 | View states (7.7)          | `ViewState` (loading, empty, no match, error)                                 |
 | Messages (7.8)             | `StatusBar`; inline alerts of dialogs and forms                               |
 | Dialog (7.9)               | `ConfirmDialog`; `FormDialog.module.css`; the camera layer                    |

@@ -8,7 +8,7 @@ import { t } from "../../i18n/de";
 import { useSession } from "../../session/useSession";
 import { handedOver } from "../articles/handedOver";
 import { cardTerminalStatusText } from "../admin/cardTerminals/cardTerminalStatus";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { wantsRegisterSelection } from "./chooseRegister";
 import { readLastRegister, writeLastRegister } from "./lastRegister";
 import { usePosApi } from "./usePosApi";

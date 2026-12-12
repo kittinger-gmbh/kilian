@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { AlertTriangleIcon } from "../../components/Icons";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { cardProgressText } from "./cardMessages";
 import type { CardPayment, CardPaymentStatus } from "./types";
 import styles from "./CardPaymentPanel.module.css";

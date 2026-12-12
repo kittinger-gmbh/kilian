@@ -25,15 +25,17 @@ import { ArticleActionButtons } from "./ArticleActionButtons";
 import { ArticleMovements } from "./ArticleMovements";
 import {
   articleConfirmTexts,
+  articleRefusals,
+  articleRefusalText,
   articleDoneText,
   closedArticleTexts,
   type ArticleConfirmKind,
 } from "./articleConfirmTexts";
 import { articleHistoryFormat } from "./articleHistory";
-import { formatForDisplay } from "./ean";
-import { formatQuantity } from "../stock/formatQuantity";
+import { formatForDisplay } from "../../lib/ean";
+import { formatQuantity } from "../../lib/formatQuantity";
 import type { ArticleDetails } from "./types";
-import { formatEuro } from "./formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
@@ -64,7 +66,7 @@ function reference(name: string, isActive: boolean, link: string | null): ReactN
 /** Read-only details of one article (`/artikel/:id`) with the full history below. */
 export function ArticleDetailsPage() {
   const { id = "" } = useParams();
-  const { api, history, setActive, remove } = useResourceApi("/api/articles");
+  const { api, history, setActive, remove } = useResourceApi("/api/articles", articleRefusals);
   const { hasPermission } = useSession();
   const load = useCallback((articleId: string) => readArticle(api, articleId), [api]);
   const { state, version, refresh, retry } = useDetails(load, id);
@@ -102,38 +104,10 @@ export function ArticleDetailsPage() {
     const kind = pending;
     const result =
       kind === "delete" ? await remove(id, etag) : await setActive(id, kind === "reactivate", etag);
-    if (result.kind === "hasStockMovements") {
+    if (result.kind === "refused") {
       setPending(null);
-      setMessage({
-        tone: "error",
-        text: t(
-          result.count === 1 ? "articles.hasStockMovements.one" : "articles.hasStockMovements",
-          { name: article.name, count: result.count },
-        ),
-      });
-      return false;
-    }
-    if (result.kind === "hasInventoryEntries") {
-      setPending(null);
-      setMessage({
-        tone: "error",
-        text: t(
-          result.count === 1 ? "articles.hasInventoryEntries.one" : "articles.hasInventoryEntries",
-          { name: article.name, count: result.count },
-        ),
-      });
-      return false;
-    }
-    if (result.kind === "hasStock") {
-      setPending(null);
-      setMessage({
-        tone: "error",
-        text: t("articles.hasStock", {
-          name: article.name,
-          count: formatQuantity(result.stockTotal ?? 0),
-        }),
-      });
-      refresh();
+      setMessage({ tone: "error", text: articleRefusalText(result, article.name) });
+      if (result.code === "hasStock") refresh();
       return false;
     }
     if (result.kind !== "saved" && result.kind !== "conflict" && result.kind !== "gone") {

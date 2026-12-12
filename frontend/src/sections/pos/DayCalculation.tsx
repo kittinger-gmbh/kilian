@@ -1,5 +1,5 @@
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import type { DayFigures } from "./types";
 import styles from "./DayCalculation.module.css";
 

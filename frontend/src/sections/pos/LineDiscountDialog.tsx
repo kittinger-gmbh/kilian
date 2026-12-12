@@ -3,7 +3,7 @@ import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import formStyles from "../../components/FormDialog.module.css";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import type { TransactionDiscount } from "./basketReducer";
 import { percentDiscountCents } from "./posMath";
 import styles from "./DiscountDialog.module.css";

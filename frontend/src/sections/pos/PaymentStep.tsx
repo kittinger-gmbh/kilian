@@ -6,7 +6,7 @@ import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { useSession } from "../../session/sessionContext";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { basketTotals, type BasketAction, type BasketState } from "./basketReducer";
 import { CardPaymentPanel } from "./CardPaymentPanel";
 import {
@@ -18,15 +18,11 @@ import {
   terminalReason,
   type CardOutcome,
 } from "./cardMessages";
+import { AmountButton, QuickAmounts } from "./PaymentAmountFields";
 import { newId } from "./newId";
 import { quickSelectsCents } from "./posMath";
-import type {
-  CardPayment,
-  CardTerminalSummary,
-  SaleInputWithCustomer,
-  SaleLineCustomerInput,
-  SaleLineInput,
-} from "./types";
+import { parseGivenCents, refusalText, toSale } from "./paymentRequest";
+import type { CardPayment, CardTerminalSummary } from "./types";
 import { useCardPayment } from "./useCardPayment";
 import { usePosApi } from "./usePosApi";
 import styles from "./PaymentStep.module.css";
@@ -59,105 +55,6 @@ const euros = (cents: number) => formatEuro(cents / 100);
 
 /** Which amount the number pad enters: the cash sale's "Gegeben", the split's "Bar-Anteil" or the split's "Gegeben". */
 type PadTarget = "given" | "cashPart" | "splitGiven";
-
-/** yyyy-MM-dd as dd.MM.yyyy. */
-function germanDate(iso: string): string {
-  const [year, month, day] = iso.split("-");
-  return year && month && day ? `${day}.${month}.${year}` : iso;
-}
-
-/** The German text of a refusal (409) of the sale. */
-function refusalText(error: ConflictError, customerName: string): string {
-  switch (error.code) {
-    case "customerInactive":
-    case "customerNotFound":
-      return t("pos.refusal.customerInactive", { name: error.displayName ?? customerName });
-    case "insufficientCash":
-      return t("pos.refusal.insufficientCash", {
-        amount: formatEuro(error.available ?? 0),
-      });
-    case "dayClosed":
-      return t("pos.refusal.dayClosed");
-    case "dayNotClosed":
-      return t("pos.refusal.dayNotClosed", { date: error.date ? germanDate(error.date) : "" });
-    case "registerInactive":
-      return t("pos.refusal.registerInactive");
-    case "articleInactive":
-      return t("pos.refusal.articleInactive", { name: error.article?.name ?? "" });
-    case "articleDeleted":
-      return t("pos.refusal.articleDeleted");
-    case "idConflict":
-      return t("pos.refusal.idConflict");
-    case "noOpenDay":
-      return t("pos.refusal.noOpenDay");
-    default:
-      return t("pos.refusal.other");
-  }
-}
-
-/** Parses typed euros ("10", "10,5") into cents; null when it is no amount. */
-function parseGivenCents(text: string): number | null {
-  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(text.trim());
-  return match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : null;
-}
-
-/** The request line of a basket line: the amount or percent with its source, and the customer eligibility (contract). */
-function toSaleLine(
-  line: BasketState["lines"][number],
-  customerLinked: boolean,
-): SaleLineInput & SaleLineCustomerInput {
-  const discount = line.discount ?? null;
-  const percent = discount?.kind === "percent" ? discount : null;
-  const base = {
-    articleId: line.articleId,
-    count: line.countTenths / 10,
-    unitPrice: line.unitPriceCents / 100,
-    // A percent and an amount exclude each other: the server recomputes the amount from the percent.
-    ...(percent === null ? { lineDiscount: line.lineDiscountCents / 100 } : {}),
-    ean: line.ean,
-  } as SaleLineInput & SaleLineCustomerInput;
-  if (line.customerDiscountEligible === false) {
-    base.customerDiscountEligible = false;
-  }
-  if (percent !== null) {
-    base.lineDiscountPercent = percent.percent;
-    base.lineDiscountSource = percent.source;
-  } else if (discount === null && customerLinked && line.discountRemoved) {
-    // "entered" without an amount: the cashier removed the customer default (contract SaleLineInputCustomerFields).
-    base.lineDiscountSource = "entered";
-  }
-  return base;
-}
-
-/** The request body of the basket; the server recomputes everything from counts and prices. */
-function toSale(
-  id: string,
-  state: BasketState,
-  givenCents: number | null,
-  paymentMethod: "cash" | "card" = "cash",
-): SaleInputWithCustomer {
-  const customer = state.customer ?? null;
-  return {
-    id,
-    lines: state.lines.map((line) => toSaleLine(line, customer !== null)),
-    discount: state.discount
-      ? state.discount.kind === "amount"
-        ? { kind: "amount", value: state.discount.cents / 100 }
-        : { kind: "percent", value: state.discount.percent }
-      : null,
-    paymentMethod,
-    given: givenCents === null ? null : givenCents / 100,
-    ...(customer
-      ? {
-          customer: {
-            id: customer.id,
-            discountPercent: customer.discountPercent,
-            discountLevelName: customer.discountLevelName,
-          },
-        }
-      : {}),
-  };
-}
 
 /** The payment step of the sales page (ui-routes.md "Payment step"): cash or card. */
 export function PaymentStep({
@@ -464,34 +361,16 @@ export function PaymentStep({
       )}
       {method === "cash" && pays && (
         <>
-          <div className={styles.given}>
-            <button
-              type="button"
-              tabIndex={0}
-              className={styles.givenButton}
-              onClick={() => openPad("given")}
-            >
-              <span>{t("pos.pay.given")}</span>
-              <span className={styles.givenValue}>
-                {givenCents === null ? "" : euros(givenCents)}
-              </span>
-            </button>
-          </div>
-          <div className={styles.quick}>
-            {quickSelectsCents(total).map((cents, index) => (
-              <button
-                key={cents}
-                type="button"
-                tabIndex={0}
-                className={styles.quickButton}
-                data-touch="primary"
-                aria-pressed={givenCents === cents}
-                onClick={() => setGivenCents(cents)}
-              >
-                {index === 0 ? t("pos.pay.exact") : t("pos.pay.quick", { amount: cents / 100 })}
-              </button>
-            ))}
-          </div>
+          <AmountButton
+            label={t("pos.pay.given")}
+            valueText={givenCents === null ? "" : euros(givenCents)}
+            onClick={() => openPad("given")}
+          />
+          <QuickAmounts
+            cents={quickSelectsCents(total)}
+            selectedCents={givenCents}
+            onSelect={setGivenCents}
+          />
           <p className={styles.change} aria-live="polite">
             {change !== null ? t("pos.pay.change", { amount: euros(change) }) : ""}
           </p>
@@ -504,49 +383,23 @@ export function PaymentStep({
       )}
       {method === "split" && pays && (
         <>
-          <div className={styles.given}>
-            <button
-              type="button"
-              tabIndex={0}
-              className={styles.givenButton}
-              onClick={() => openPad("cashPart")}
-            >
-              <span>{t("pos.pay.cashPart")}</span>
-              <span className={styles.givenValue}>
-                {cashPartCents === null ? "" : euros(cashPartCents)}
-              </span>
-            </button>
-          </div>
+          <AmountButton
+            label={t("pos.pay.cashPart")}
+            valueText={cashPartCents === null ? "" : euros(cashPartCents)}
+            onClick={() => openPad("cashPart")}
+          />
           {openCash !== null && (
             <>
-              <div className={styles.given}>
-                <button
-                  type="button"
-                  tabIndex={0}
-                  className={styles.givenButton}
-                  onClick={() => openPad("splitGiven")}
-                >
-                  <span>{t("pos.pay.given")}</span>
-                  <span className={styles.givenValue}>
-                    {splitGivenCents === null ? "" : euros(splitGivenCents)}
-                  </span>
-                </button>
-              </div>
-              <div className={styles.quick}>
-                {quickSelectsCents(openCash).map((cents, index) => (
-                  <button
-                    key={cents}
-                    type="button"
-                    tabIndex={0}
-                    className={styles.quickButton}
-                    data-touch="primary"
-                    aria-pressed={splitGivenCents === cents}
-                    onClick={() => setSplitGivenCents(cents)}
-                  >
-                    {index === 0 ? t("pos.pay.exact") : t("pos.pay.quick", { amount: cents / 100 })}
-                  </button>
-                ))}
-              </div>
+              <AmountButton
+                label={t("pos.pay.given")}
+                valueText={splitGivenCents === null ? "" : euros(splitGivenCents)}
+                onClick={() => openPad("splitGiven")}
+              />
+              <QuickAmounts
+                cents={quickSelectsCents(openCash)}
+                selectedCents={splitGivenCents}
+                onSelect={setSplitGivenCents}
+              />
               <p className={styles.change} aria-live="polite">
                 {splitChange !== null ? t("pos.pay.change", { amount: euros(splitChange) }) : ""}
               </p>

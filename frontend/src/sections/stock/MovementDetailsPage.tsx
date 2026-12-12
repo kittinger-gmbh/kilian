@@ -22,7 +22,7 @@ import { BulkLabelPrintDialog } from "../labels/BulkLabelPrintDialog";
 import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { useSession } from "../../session/sessionContext";
 import { runName } from "../inventory/inventoryTexts";
-import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
+import { formatQuantity, formatSignedQuantity } from "../../lib/formatQuantity";
 import { movementHistoryFormat } from "./movementHistory";
 import { movementRefName, type MovementNameSource } from "./movementName";
 import type { LocationRef, StockMovement, StockMovementLine } from "./types";

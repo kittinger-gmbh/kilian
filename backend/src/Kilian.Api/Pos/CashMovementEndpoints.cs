@@ -16,7 +16,7 @@ public static class CashMovementEndpoints
     private const string LoggerName = "Kilian.Api.Pos";
     private const int MaxBodyBytes = 16 * 1024;
 
-    private sealed record Outcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0);
+    private sealed record Outcome(DomainRefusal? Refusal, Guid? TransactionId, bool Created, int Number = 0);
 
     /// <summary>Maps <c>POST /{id}/cash-movements</c> on the register group of the point of sale.</summary>
     public static void Map(RouteGroupBuilder group) =>
@@ -67,14 +67,11 @@ public static class CashMovementEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var kind = input.Kind == "deposit" ? TransactionKind.Deposit : TransactionKind.Withdrawal;
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             if (await RegisterLedger.LockAsync(db, id, cancellationToken) is not { } locked)
             {
-                return new Outcome(Preconditions.NotFound(), null, false);
+                return new Outcome(DomainRefusal.NotFound(), null, false);
             }
 
             var (register, state) = (locked.Register, locked.State);
@@ -84,12 +81,12 @@ public static class CashMovementEndpoints
             {
                 return existing.RegisterId == id && existing.Kind == kind
                     ? new Outcome(null, input.Id, false)
-                    : new Outcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+                    : new Outcome(PosRefusal.Refuse(PosRefusal.IdConflict), null, false);
             }
 
             if (!register.IsActive)
             {
-                return new Outcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+                return new Outcome(PosRefusal.Refuse(PosRefusal.RegisterInactive), null, false);
             }
 
             var now = time.GetUtcNow();
@@ -123,7 +120,7 @@ public static class CashMovementEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, input.Id, true, booking.Number);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {
@@ -132,7 +129,7 @@ public static class CashMovementEndpoints
                 PosLog.Refused(logger, id, code);
             }
 
-            return refusal;
+            return refusal.ToResult();
         }
 
         if (outcome.Created)

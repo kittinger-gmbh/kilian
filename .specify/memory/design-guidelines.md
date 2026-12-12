@@ -141,13 +141,13 @@ The rules are in kittinger.md sections 3 and 4; this section names what the code
   `global.css` sets the base type and the heading scale: `h1` and `h2` in Fraunces, weight 600,
   `text-wrap: balance`; `h3` in Inter. Weights: 400 text, 500 labels of controls and badges, 600 titles,
   names and table headers. Numbers use `font-variant-numeric: tabular-nums`.
-- Euro amounts use `formatEuro` (`frontend/src/sections/articles/formatEuro.ts`):
+- Euro amounts use `formatEuro` (`frontend/src/lib/formatEuro.ts`):
   `Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" })`, so 9.9 is shown as "9,90 €" with
   a no-break space before the €. In tables the amount is right-aligned with `tabular-nums`; the same
   format is used in hints (the price suggestion), the history (section 5a) and the details page. Price
   inputs take a comma or a point as decimal separator, at most two decimals (`parseDecimal`,
   `components/decimal.ts`); no thousands separator is accepted in input.
-- Stock quantities use `formatQuantity` (`frontend/src/sections/stock/formatQuantity.ts`):
+- Stock quantities use `formatQuantity` (`frontend/src/lib/formatQuantity.ts`):
   `Intl.NumberFormat("de-DE", { maximumFractionDigits: 3 })`, so 2.5 is shown as "2,5" and 1234.125 as
   "1.234,125". A stock change carries its sign (`formatSignedQuantity`): "+3", and "−2" with a true minus
   (U+2212). Count inputs take a comma or a point with at most three decimals (`parseQuantity`); a count
@@ -398,7 +398,7 @@ row and no sort button (section 3o).
 Used when the data set is too large to load once. The article list (`/artikel`,
 feature 004) keeps the structure of section 3 (`h1`, toolbar, table, status bar, banding, fixed columns,
 cards below 768 px) and adds the following. Its code is `useArticleList.ts` (state, requests), `articleQuery.ts`
-(address and API parameters), `ArticleFilters.tsx`, `Pagination.tsx`, `ArticleTable.tsx` and `ArticleListPage.tsx`.
+(address and API parameters), `ArticleFilters.tsx`, `ArticleTable.tsx`, `ArticleListPage.tsx` and `Pagination` (`components/Pagination.tsx`).
 
 - **Address state.** The criteria and the page live in the query string: `q`, `name`, `vendorId`,
   `categoryId`, `sellingPriceFrom`, `sellingPriceTo`, `inactive=1` (switch on) and `page` (left out on page 1).
@@ -1347,7 +1347,7 @@ for "Deleted" and "Finalized" and the common names for the others.
 
 ## 7. German texts
 
-- All UI text lives in `frontend/src/i18n/de.ts`, read with `t(key, params)`; no literal UI strings
+- All UI text lives in `frontend/src/i18n/de/` (one file per area, merged by `frontend/src/i18n/de.ts`), read with `t(key, params)`; no literal UI strings
   in components; placeholders `{name}`. A missing placeholder value stays visible.
 - Keys: lowercase dotted `area.subject.part` (`vendors.action.edit.label`, `vendors.form.save`,
   `vendors.error.name.required`, `nav.admin.vendors`); shared keys without prefix (`loading`).
@@ -1358,7 +1358,7 @@ for "Deleted" and "Finalized" and the common names for the others.
   "Deaktivieren"); icon-only controls get a full-sentence accessible name with the object.
 - Numbers and dates use German formats (decimal comma, `Intl` with `de-DE`). Euro amounts go through
   `formatEuro` (section 2); the count and page texts ("38 von 120 Artikeln", "Seite 2 von 5") are in
-  `de.ts` under `articles.count.*`, the pagination labels under `pagination.*`.
+  `de/articles.ts` under `articles.count.*`, the pagination labels under `pagination.*` in `de/shared.ts`.
 - Keep the text of the spec's contract (`contracts/ui-routes.md`) and `de.ts` identical.
 
 ## 8. Accessibility checklist and test expectations
@@ -1404,7 +1404,7 @@ Reuse: the generic parts live in `frontend/src/components/` and are imported fro
 details page: `RowActionButton`, `StatusBar`, `Icons`, `ConfirmDialog` (title, body, confirm label and tone
 as props; the former `DeleteVendorDialog`), `HistoryList`, `BackLink`, `ListToolbar`, `RelatedLinks`,
 `Badge` (the status pill, tones neutral, info, success, warning, danger, accent), `ViewState` (loading, empty,
-no match and error), `formatStamp`, `decimal`, and the shared styles `Button.module.css` (the one definition of
+no match and error), `Pagination`, `formatStamp`, `decimal`, `useDecimalConfirm`, `useDialogShell` (with `useEditLoader`), and the admin shells `AdminListPage` / `AdminDetailsPage` (configured per resource by `useAdminResource` and the `*Resource.ts` files under `sections/admin/`); the helpers `formatEuro`, `formatQuantity` and `ean` live in `frontend/src/lib/`; and the shared styles `Button.module.css` (the one definition of
 the button looks; composed with `composes: button <variant> from ...`), `Field.module.css` (label, input, hint,
 error), `ListPage.module.css` (page, hint, error), `ListTable.module.css`, `ListToolbar.module.css` and `FormDialog.module.css` (dialog, fields, selects, read-only facts). The move happened with the second table page
 (feature 003, research R11). Vendor-specific pieces (`VendorList`, `VendorsPage`, `VendorFormDialog`, `VendorDetailsPage` and its CSS module) stay under `sections/admin/vendors/`. A new page reuses a component from `components/` before it
@@ -1419,9 +1419,10 @@ evaluation table serve the inventory pages only. The camera scanner is shared by
 lookup field of the movement editors (`sections/stock/ArticleLookupField.tsx`, section 3h).
 
 Feature 004 (1.5.0) adds article-specific parts under `frontend/src/sections/articles/`: `Pagination`,
-`ArticleFilters` (with `useReferenceLists`), `EanListField`, `formatEuro`, `ean.ts`. They stay in that folder
-because they serve the article list, the advanced search and the form of this section only; `Pagination` is
-shared by the list and the search. A part moves to `components/` when a page outside the section needs it.
+`ArticleFilters` (with `useReferenceLists`), `EanListField`. They stay in that folder because they serve the
+article list, the advanced search and the form of this section only. `Pagination`, `formatEuro` and `ean.ts` have
+since moved out (to `components/` and `frontend/src/lib/`) because other sections use them. A part moves to
+`components/` when a page outside the section needs it.
 `ListToolbar` is shared and gained the `filters` slot and `addHref` (section 3).
 
 ## Reference files
@@ -1432,24 +1433,25 @@ shared by the list and the search. A part moves to `components/` when a page out
 - Shared components (all under `frontend/src/components/`): `RowActionButton.tsx` / `.module.css`, `Button.module.css`, `Field.module.css`, `Badge.tsx` / `.module.css`,
   `ViewState.tsx` / `.module.css`, `Icons.tsx`,
   `StatusBar.tsx` / `.module.css`, `ConfirmDialog.tsx`, `HistoryList.tsx`, `BackLink.tsx`, `ListToolbar.tsx`,
-  `RelatedLinks.tsx`, `formatStamp.ts`, `decimal.ts`, tree list and table styles
+  `RelatedLinks.tsx`, `formatStamp.ts`, `decimal.ts`, `Pagination.tsx` / `.module.css`, `useDecimalConfirm.tsx`,
+  `AdminListPage.tsx`, `AdminDetailsPage.tsx`, helpers `frontend/src/lib/formatEuro.ts`, `formatQuantity.ts`, `ean.ts`, tree list and table styles
 - Vendor-specific: `VendorFormDialog.tsx` (under `frontend/src/sections/admin/vendors/`)
-- Texts: `frontend/src/i18n/de.ts`
+- Texts: `frontend/src/i18n/de/` (merged by `frontend/src/i18n/de.ts`)
 - Shell and navigation: `frontend/src/shell/` (`AppShell`, `Sidebar`, `SectionLinks`, `sections.ts`)
 - Admin index tiles: `frontend/src/sections/admin/AdminPage.tsx` / `.module.css`, `useActiveCount.ts`
 - Contract: `specs/002-vendor-management/contracts/ui-routes.md`
 - Server-paged list, form page and EAN field (feature 004): `frontend/src/sections/articles/ArticleListPage.tsx` /
   `.module.css`, `useArticleList.ts`, `articleQuery.ts`, `ArticleFilters.tsx` / `.module.css`, `ArticleTable.tsx` /
-  `.module.css`, `Pagination.tsx` / `.module.css`, `ArticleFormPage.tsx` / `.module.css`, `EanListField.tsx` /
-  `.module.css`, `ean.ts`, `formatEuro.ts`, `ArticleDetailsPage.tsx`, `ArticleSearchPage.tsx`,
+  `.module.css`, `ArticleFormPage.tsx` / `.module.css`, `EanListField.tsx` /
+  `.module.css`, `frontend/src/lib/ean.ts`, `frontend/src/lib/formatEuro.ts`, `ArticleDetailsPage.tsx`, `ArticleSearchPage.tsx`,
   `ArticleActionButtons.tsx`; collapsible section (3k): `components/Collapsible.tsx`; searchable dropdown and filter controls (3d, 3i): `SearchableSelect.tsx` /
   `.module.css`, `FilterControls.tsx` / `.module.css`; active count column: `sections/admin/vendors/VendorList.tsx`,
   `sections/admin/categories/CategoryTree.tsx`
 - Contract: `specs/004-article-management/contracts/ui-routes.md`
 - Stockkeeping (feature 005): `frontend/src/sections/stock/` (`MovementEditorPage.tsx` / `.module.css`, `MovementLines.tsx`,
   `ArticleLookupField.tsx`, `DeliveryHeader.tsx`, `TransferHeader.tsx`, `CorrectionHeader.tsx`, `LookupPreviewDialog.tsx`,
-  `FinalizeDialog.tsx`, `StockRefusalDialog.tsx`, `CreateArticlePrompt.tsx`, `useDecimalConfirm.tsx`, `useAutosave.ts`,
-  `MovementListPage.tsx`, `MovementDetailsPage.tsx`, `movementHistory.ts`, `formatQuantity.ts`), start tiles in
+  `FinalizeDialog.tsx`, `StockRefusalDialog.tsx`, `CreateArticlePrompt.tsx`, `useAutosave.ts`,
+  `MovementListPage.tsx`, `MovementDetailsPage.tsx`, `movementHistory.ts`), start tiles in
   `frontend/src/sections/start/StartPage.tsx` and `frontend/src/components/IndexTile.tsx`; contract
   `specs/005-stockkeeping/contracts/ui-routes.md`; tests `frontend/tests/unit/stock/` and `frontend/tests/e2e/stock-us*.spec.ts`
 - Inventory (feature 007): `frontend/src/sections/inventory/` (`InventoryCapturePage.tsx` / `.module.css`, `ScanField.tsx`,

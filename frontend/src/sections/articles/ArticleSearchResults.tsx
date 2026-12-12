@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { t } from "../../i18n/de";
 import { ArticleTable, type ArticleTablePick } from "./ArticleTable";
-import { Pagination } from "./Pagination";
+import { Pagination } from "../../components/Pagination";
 import type { LocationOption } from "./ArticleSearchForm";
 import type { ArticleSearch } from "./useArticleSearch";
 import styles from "./ArticleSearchPage.module.css";

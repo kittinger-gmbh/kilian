@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Kilian.Api.Articles;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
+using Kilian.Api.Hosting;
 using Kilian.Api.Vendors;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,9 +60,11 @@ public static class ArticleLookup
     private const string ModeAuto = "auto";
     private const string ModeText = "text";
 
-    public static async Task<IResult> Lookup(HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
+    /// <summary>The answer of <see cref="LookupAsync"/>: the result, or the validation refusal.</summary>
+    internal sealed record Outcome(ArticleLookupResult? Result, DomainRefusal? Refusal = null);
+
+    internal static async Task<Outcome> LookupAsync(IQueryCollection query, KilianDbContext db, CancellationToken cancellationToken)
     {
-        var query = context.Request.Query;
         var errors = new Dictionary<string, string[]>();
 
         var input = query["input"].ToString().Trim();
@@ -79,7 +82,7 @@ public static class ArticleLookup
         var locationId = ParseGuid(query["locationId"], "locationId", errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return new Outcome(null, DomainRefusal.Validation(errors.ToDictionary(e => e.Key, e => e.Value)));
         }
 
         // Text mode is never an EAN: a valid EAN or one with a wrong check digit is searched by name and manufacturer number.
@@ -87,7 +90,7 @@ public static class ArticleLookup
         var isText = normalised is null || (normalised.Ean is null && normalised.Error != "invalidCheckDigit");
         if (isText && input.Length < MinTextLength)
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["input"] = ["tooShort"] });
+            return new Outcome(null, DomainRefusal.Validation(new Dictionary<string, string[]> { ["input"] = ["tooShort"] }));
         }
 
         var result = normalised?.Ean is { } ean
@@ -96,7 +99,7 @@ public static class ArticleLookup
             : normalised?.Error == "invalidCheckDigit"
                 ? new ArticleLookupResult("invalidEan")
                 : await SearchText(db, input, vendorId, locationId, cancellationToken);
-        return Results.Ok(result);
+        return new Outcome(result);
     }
 
     /// <summary>The <c>mode</c> parameter: absent or empty is <c>auto</c>; any other value than <c>auto</c> or <c>text</c> is refused.</summary>

@@ -8,6 +8,8 @@ using Kilian.Api.SumUp;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using static Kilian.Api.CardTerminals.CardTerminalQueries;
+using static Kilian.Api.CardTerminals.CardTerminalService;
 
 namespace Kilian.Api.CardTerminals;
 
@@ -228,7 +230,7 @@ public static class CardTerminalEndpoints
             IsActive = true,
         };
         db.CardTerminals.Add(terminal);
-        db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.Created, CardTerminalHistory.Created(name!)));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, terminal.Id, HistoryEvent.Created, actor, time.GetUtcNow(), CardTerminalHistory.Created(name!));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -315,7 +317,7 @@ public static class CardTerminalEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var before = terminal.Name;
         terminal.Name = name!;
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.Changed, CardTerminalHistory.Renamed(before, name!)));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.Changed, actor, time.GetUtcNow(), CardTerminalHistory.Renamed(before, name!));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -378,7 +380,7 @@ public static class CardTerminalEndpoints
 
         await pins.DeleteAsync(id, cancellationToken);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.Deleted, CardTerminalHistory.Deleted(terminal.Name)));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), CardTerminalHistory.Deleted(terminal.Name));
         db.CardTerminals.Remove(terminal);
         try
         {
@@ -440,12 +442,14 @@ public static class CardTerminalEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var before = terminal.IsActive;
         terminal.IsActive = isActive;
-        db.HistoryEntries.Add(NewEntry(
-            actor,
-            time,
+        HistoryWriter.Add(
+            db,
+            HistoryEntityType.CardTerminal,
             id,
             isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated,
-            CardTerminalHistory.Activation(before, isActive)));
+            actor,
+            time.GetUtcNow(),
+            CardTerminalHistory.Activation(before, isActive));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -502,7 +506,7 @@ public static class CardTerminalEndpoints
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.PinViewed, CardTerminalHistory.None));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.PinViewed, actor, time.GetUtcNow(), CardTerminalHistory.None);
         await db.SaveChangesAsync(cancellationToken);
         loggers.CreateLogger(LoggerName).LogInformation("CardTerminalChanged {TerminalId} {Action} {UserOid}", id, "PinViewed", actor.Id);
 
@@ -550,7 +554,7 @@ public static class CardTerminalEndpoints
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         MenuLockService.Apply(terminal, attempt);
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.PinRenewed, CardTerminalHistory.None));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.PinRenewed, actor, time.GetUtcNow(), CardTerminalHistory.None);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -571,74 +575,6 @@ public static class CardTerminalEndpoints
     private static async Task<IResult> GetTerminalHistory(Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
         await HistoryEndpoints.GetHistory(HistoryEntityType.CardTerminal, id, db, cancellationToken);
 
-    /// <summary>
-    /// Runs one lock request with the PIN sequence (research R3) for <paramref name="terminal"/>, applies the table of research R17
-    /// (<see cref="MenuLockService.Apply"/>) and saves the terminal with its history entry: <c>menuLockActivated</c> on success,
-    /// <c>menuLockFailed</c> only when the answer proved nothing, none for "not supported". <paramref name="pin"/> is the PIN to set when
-    /// given, otherwise a new one is generated. Never a PIN in an entry or a log line.
-    /// </summary>
-    private static async Task RunLockAsync(
-        KilianDbContext db,
-        MenuLockService locks,
-        CardTerminalStatusService statuses,
-        TimeProvider time,
-        CurrentUser actor,
-        CardTerminal terminal,
-        ILogger logger,
-        CancellationToken cancellationToken,
-        string? pin = null)
-    {
-        var attempt = await locks.SetLockAsync(terminal, pin ?? MenuLockService.NewPin(null), cancellationToken);
-        var previousError = terminal.MenuLockError;
-        MenuLockService.Apply(terminal, attempt);
-        switch (attempt.Outcome)
-        {
-            case MenuLockOutcome.Supported:
-                db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockActivated, CardTerminalHistory.LockError(previousError, null)));
-                break;
-            case MenuLockOutcome.Unproven:
-                db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockFailed, CardTerminalHistory.LockError(previousError, attempt.Error)));
-                break;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        statuses.Forget(terminal.Id);
-        logger.LogInformation(
-            "CardTerminalLock {TerminalId} {Outcome} {Code}",
-            terminal.Id,
-            attempt.Outcome switch
-            {
-                MenuLockOutcome.Supported => "activated",
-                MenuLockOutcome.Unsupported => "unsupported",
-                _ => "failed",
-            },
-            attempt.Error ?? "none");
-    }
-
-    /// <summary>The names of the registers per terminal (for the <c>registers</c> of the terminal responses).</summary>
-    private static async Task<Dictionary<Guid, List<AssignedRegisterResponse>>> AssignedRegistersAsync(KilianDbContext db, CancellationToken cancellationToken)
-    {
-        var rows = await db.Registers.AsNoTracking().Where(r => r.CardTerminalId != null)
-            .OrderBy(r => r.Name).Select(r => new { TerminalId = r.CardTerminalId!.Value, r.Id, r.Name })
-            .ToListAsync(cancellationToken);
-        return rows.GroupBy(r => r.TerminalId).ToDictionary(g => g.Key, g => g.Select(r => new AssignedRegisterResponse(r.Id, r.Name)).ToList());
-    }
-
-    /// <summary>One terminal's details with its status, registers and stamps; null when the terminal does not exist.</summary>
-    private static async Task<CardTerminalDetailsResponse?> DetailsAsync(Guid id, KilianDbContext db, CardTerminalStatusService statuses, CancellationToken cancellationToken)
-    {
-        var terminal = await db.CardTerminals.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
-        if (terminal is null)
-        {
-            return null;
-        }
-
-        var status = await statuses.StatusAsync(terminal, cancellationToken);
-        var assigned = (await AssignedRegistersAsync(db, cancellationToken)).GetValueOrDefault(id) ?? [];
-        var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.CardTerminal, id, showActor: true, cancellationToken);
-        return CardTerminalResponses.Details(terminal, status, assigned, created, lastChanged);
-    }
-
     /// <summary>200 with the details and their ETag, or 404 when the terminal does not exist.</summary>
     private static async Task<IResult> OkDetailsAsync(HttpContext context, Guid id, KilianDbContext db, CardTerminalStatusService statuses, CancellationToken cancellationToken)
     {
@@ -652,30 +588,6 @@ public static class CardTerminalEndpoints
         return Results.Ok(body);
     }
 
-    /// <summary>Another terminal has this name, ignoring case and surrounding spaces (the name is trimmed and the column collation ignores case).</summary>
-    private static Task<bool> NameTakenAsync(KilianDbContext db, Guid? exceptId, string name, CancellationToken cancellationToken)
-    {
-        var query = db.CardTerminals.Where(t => t.Name == name);
-        if (exceptId is { } except)
-        {
-            query = query.Where(t => t.Id != except);
-        }
-
-        return query.AnyAsync(cancellationToken);
-    }
-
     private static async Task<IResult> GoneAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         await db.CardTerminals.AsNoTracking().AnyAsync(t => t.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-
-    private static HistoryEntry NewEntry(CurrentUser actor, TimeProvider time, Guid id, HistoryEvent historyEvent, IReadOnlyList<HistoryChange> changes) =>
-        new()
-        {
-            EntityType = HistoryEntityType.CardTerminal,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
 }

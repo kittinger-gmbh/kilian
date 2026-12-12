@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { t } from "../../../i18n/de";
 import styles from "../../../components/FormDialog.module.css";
+import { useDialogShell } from "../../../components/useDialogShell";
+import { useFormState, type FormResult } from "../../../components/useFormState";
 import {
   correctionDirections,
   directionText,
@@ -40,8 +42,6 @@ export interface NamedItemFormDialogProps {
 type NameError = "required" | "tooLong" | "invalidCharacters" | "duplicate";
 
 const MAX_NAME_LENGTH = 100;
-const FOCUSABLE =
-  'button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** The client-side rules of the server (data-model "Validation codes"); empty when the name is valid. */
 function validateName(name: string): NameError | null {
@@ -60,54 +60,10 @@ export function NamedItemFormDialog({
   onClose,
   onSubmit,
 }: NamedItemFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.hasAttribute("open")) {
-      openerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.showModal();
-    } else if (!open && dialog.hasAttribute("open")) {
-      dialog.close();
-      openerRef.current?.focus();
-      openerRef.current = null;
-    }
-  }, [open]);
-
-  /** Keeps Tab inside the dialog while it is open. */
-  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") return;
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) return;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  const { titleId, dialogProps } = useDialogShell(open, onClose);
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={styles.dialog}
-      aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (open) onClose();
-      }}
-    >
+    <dialog {...dialogProps} className={styles.dialog}>
       {open && (
         <NameForm
           config={config}
@@ -132,57 +88,45 @@ interface NameFormProps {
 }
 
 function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameFormProps) {
-  const [name, setName] = useState(item?.name ?? "");
   const [direction, setDirection] = useState<CorrectionDirection>(
     item?.correctionDirection ?? "both",
   );
   const directionName = useId();
-  const [error, setError] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const mounted = useRef(true);
   const errorId = useId();
+  const { values, setValue, errors, failed, saving, handleSubmit } = useFormState<
+    { name: string },
+    string,
+    "name",
+    string
+  >({
+    initial: { name: item?.name ?? "" },
+    validate: ({ name }) => {
+      const code = validateName(name);
+      return code
+        ? { errors: { name: text(config, `error.name.${code}`) } }
+        : { errors: {}, input: name };
+    },
+    // The duplicate text names the trimmed value that was submitted (this render's value).
+    mapServerErrors: (serverErrors): { name: string } | null =>
+      serverErrors.name
+        ? { name: text(config, "error.name.duplicate", { name: values.name.trim() }) }
+        : null,
+    submit: async (name) =>
+      toFormResult(await onSubmit(name, item, config.correctionDirection ? direction : undefined)),
+    // The page closes the dialog after a save.
+    onSaved: () => undefined,
+    focusFirstInvalid: () => inputRef.current?.focus(),
+  });
 
   useEffect(() => {
-    mounted.current = true;
     inputRef.current?.focus();
-    return () => {
-      mounted.current = false;
-    };
   }, []);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) return;
-    setFailed(false);
-    const code = validateName(name);
-    if (code) {
-      setError(text(config, `error.name.${code}`));
-      queueMicrotask(() => inputRef.current?.focus());
-      return;
-    }
-    setError(null);
-    setSaving(true);
-    let outcome: FormOutcome;
-    try {
-      outcome = await onSubmit(name, item, config.correctionDirection ? direction : undefined);
-    } catch {
-      outcome = { kind: "failed" };
-    }
-    if (!mounted.current) return;
-    setSaving(false);
-    if (outcome.kind === "duplicate") {
-      setError(text(config, "error.name.duplicate", { name: name.trim() }));
-      queueMicrotask(() => inputRef.current?.focus());
-    } else if (outcome.kind === "failed") {
-      setFailed(true);
-    }
-    // saved, conflict and gone are handled by the page (it closes the dialog or remounts this form).
-  };
+  const error = errors.name;
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    <form noValidate onSubmit={(event) => void handleSubmit(event)}>
       <h2 id={titleId} className={styles.title}>
         {text(config, item ? "form.editTitle" : "form.addTitle")}
       </h2>
@@ -198,10 +142,10 @@ function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameF
           id={`${titleId}-name`}
           type="text"
           autoComplete="off"
-          value={name}
+          value={values.name}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setValue("name", event.target.value)}
         />
         {error && (
           <p id={errorId} className={styles.error}>
@@ -241,4 +185,12 @@ function NameForm({ config, item, conflict, titleId, onCancel, onSubmit }: NameF
       </div>
     </form>
   );
+}
+
+/** Maps the page's outcome onto the shared form flow: a duplicate becomes a field error on `name`. */
+function toFormResult(outcome: FormOutcome): FormResult {
+  if (outcome.kind === "duplicate") {
+    return { kind: "invalid", errors: { name: ["duplicate"] } };
+  }
+  return outcome;
 }

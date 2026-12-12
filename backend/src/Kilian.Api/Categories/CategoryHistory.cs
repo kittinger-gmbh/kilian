@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Kilian.Api.Data;
 using Kilian.Api.History;
 
 namespace Kilian.Api.Categories;
@@ -33,20 +34,26 @@ public static class CategoryHistory
     /// </summary>
     public static HistoryEntry StatusEntry(Category before, Category after, Category target, DateTimeOffset at, string actorId, string actorName)
     {
+        var (historyEvent, changes, causedById, causedByName) = StatusParts(before, after, target);
+        return HistoryWriter.Create(HistoryEntityType.Category, after.Id, historyEvent, actorId, actorName, at, changes, causedById, causedByName);
+    }
+
+    /// <summary>The same entry as <see cref="StatusEntry"/>, added to <paramref name="db"/>.</summary>
+    public static HistoryEntry AddStatusEntry(KilianDbContext db, Category before, Category after, Category target, DateTimeOffset at, string actorId, string actorName)
+    {
+        var (historyEvent, changes, causedById, causedByName) = StatusParts(before, after, target);
+        return HistoryWriter.Add(db, HistoryEntityType.Category, after.Id, historyEvent, actorId, actorName, at, changes, causedById, causedByName);
+    }
+
+    private static (HistoryEvent Event, IReadOnlyList<HistoryChange> Changes, Guid? CausedById, string? CausedByName) StatusParts(Category before, Category after, Category target)
+    {
         var reactivated = after.IsActive;
         var cascaded = before.Id != target.Id;
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Category,
-            EntityId = after.Id,
-            Event = reactivated ? HistoryEvent.Reactivated : HistoryEvent.Deactivated,
-            OccurredAt = at,
-            ActorId = actorId,
-            ActorName = actorName,
-            CausedById = cascaded ? target.Id : null,
-            CausedByName = cascaded ? CategoryDisplayName.Of(target.Name, target.Parent?.Name) : null,
-            Changes = System.Text.Json.JsonSerializer.Serialize(reactivated ? Reactivated(before, after) : Deactivated(before, after), HistoryEndpoints.Json),
-        };
+        return (
+            reactivated ? HistoryEvent.Reactivated : HistoryEvent.Deactivated,
+            reactivated ? Reactivated(before, after) : Deactivated(before, after),
+            cascaded ? target.Id : null,
+            cascaded ? CategoryDisplayName.Of(target.Name, target.Parent?.Name) : null);
     }
 
     private static IReadOnlyList<HistoryChange> IsActiveChange(Category before, Category after) =>

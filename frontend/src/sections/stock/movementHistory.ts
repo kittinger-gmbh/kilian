@@ -5,7 +5,7 @@ import type {
   HistoryValue,
 } from "../../components/HistoryList";
 import { t } from "../../i18n/de";
-import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
+import { formatQuantity, formatSignedQuantity } from "../../lib/formatQuantity";
 import { movementName } from "./movementName";
 import type { MovementType } from "./types";
 

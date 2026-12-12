@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
-import { formatEuro } from "../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../src/lib/formatEuro";
 import { CARD_PREFIX } from "../../src/sections/customers/cardNumber";
 import {
   posViewports,

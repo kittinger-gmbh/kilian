@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo } from "react";
 import {
   ApiError,
   ConflictError,
-  NetworkError,
   NotFoundError,
   PreconditionFailedError,
-  SessionExpiredError,
   ValidationError,
   createApiClient,
 } from "../../../api/client";
 import type { components } from "../../../api/schema";
 import { useAuth } from "../../../auth/authContext";
 import type { HistoryEntry, Stamp } from "../../../components/HistoryList";
+import { type DiscountLevelItem } from "./discountLevelResource";
 
 type Dto = components["schemas"]["DiscountLevelResponse"];
 
@@ -21,15 +20,6 @@ export interface DiscountLevelInput {
   percent: number;
 }
 
-/** A discount level as the list and the details page show it. */
-export interface DiscountLevelItem {
-  id: string;
-  name: string;
-  percent: number;
-  isDefault: boolean;
-  customerCount: number;
-}
-
 export interface DiscountLevelDetails {
   level: DiscountLevelItem;
   /** The ETag header of the read (sent back as If-Match). */
@@ -37,11 +27,6 @@ export interface DiscountLevelDetails {
   created: Stamp;
   changed: Stamp;
 }
-
-export type DiscountLevelsState =
-  | { status: "loading" }
-  | { status: "ready"; levels: DiscountLevelItem[] }
-  | { status: "error"; network: boolean; traceId?: string };
 
 /**
  * Outcome of a save. `invalid` carries the server's field errors (field name to codes; a duplicate name is
@@ -60,8 +45,6 @@ export type DeleteResult =
 
 export type DefaultResult = { kind: "saved" | "conflict" | "gone" | "failed" };
 
-export type CreateResult = SubmitResult & { level?: DiscountLevelItem };
-
 function toItem(dto: Dto): DiscountLevelItem {
   return {
     id: dto.id,
@@ -76,7 +59,10 @@ type ApiClient = ReturnType<typeof createApiClient>;
 
 const pathOf = (id: string) => `/api/discount-levels/${encodeURIComponent(id)}`;
 
-/** Reads one level with its ETag header and change stamps. Rejects (NotFoundError on 404). */
+/**
+ * Reads one level with its ETag header and change stamps. Rejects (NotFoundError on 404). The ETag comes from the
+ * header, which the shared admin read does not give, so the details page keeps this read.
+ */
 async function readLevel(api: ApiClient, id: string): Promise<DiscountLevelDetails> {
   const { data, etag } = await api.send<Dto>("GET", pathOf(id));
   if (!data || etag === null) {
@@ -166,75 +152,4 @@ export function useDiscountLevelApi() {
     [api],
   );
   return { get, update, setDefault, remove, getHistory };
-}
-
-/** Loads the level list and creates levels; the list is refreshed after a create. */
-export function useDiscountLevels() {
-  const { client, account, scopes, onSessionExpired } = useAuth();
-  const api = useMemo(
-    () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
-    [client, account, scopes, onSessionExpired],
-  );
-  const [state, setState] = useState<DiscountLevelsState>({ status: "loading" });
-  const active = useRef(true);
-
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-    };
-  }, []);
-
-  /** Fetches the list. A failed refresh while a list is shown keeps that list. */
-  const fetchList = useCallback(
-    async (showLoading: boolean) => {
-      if (showLoading) {
-        setState({ status: "loading" });
-      }
-      try {
-        const levels = (await api.getJson<Dto[]>("/api/discount-levels")).map(toItem);
-        if (active.current) {
-          setState({ status: "ready", levels });
-        }
-      } catch (error) {
-        if (error instanceof SessionExpiredError || !active.current) {
-          return;
-        }
-        setState((current) =>
-          current.status === "ready" && !showLoading
-            ? current
-            : {
-                status: "error",
-                network: error instanceof NetworkError,
-                traceId: error instanceof ApiError ? error.traceId : undefined,
-              },
-        );
-      }
-    },
-    [api],
-  );
-
-  useEffect(() => {
-    void fetchList(false);
-  }, [fetchList]);
-
-  const reload = useCallback(() => fetchList(true), [fetchList]);
-
-  const create = useCallback(
-    async (input: DiscountLevelInput): Promise<CreateResult> => {
-      try {
-        const { data } = await api.send<Dto>("POST", "/api/discount-levels", { body: input });
-        await fetchList(false);
-        return { kind: "saved", level: data ? toItem(data) : undefined };
-      } catch (error) {
-        if (error instanceof ValidationError) {
-          return { kind: "invalid", errors: error.errors };
-        }
-        return { kind: "failed" };
-      }
-    },
-    [api, fetchList],
-  );
-
-  return { state, reload, create };
 }

@@ -3,7 +3,7 @@ import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { SearchIcon } from "../../components/Icons";
 import { t } from "../../i18n/de";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { normalise, validate } from "../articles/ean";
+import { normalise, validate } from "../../lib/ean";
 import { CreateArticlePrompt, type ArticlePrefill } from "./CreateArticlePrompt";
 import { LookupPreviewDialog } from "./LookupPreviewDialog";
 import type { ArticleLookupResult, LookupArticle } from "./types";
