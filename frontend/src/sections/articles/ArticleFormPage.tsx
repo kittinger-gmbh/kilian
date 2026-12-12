@@ -1,301 +1,48 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   ConflictError,
   NotFoundError,
   PreconditionFailedError,
   ValidationError,
   createApiClient,
-  type ApiClient,
 } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
 import { BackLink } from "../../components/BackLink";
 import { DetailsPlaceholder } from "../../components/DetailsParts";
-import { AlertTriangleIcon } from "../../components/Icons";
 import { SearchableSelect } from "../../components/SearchableSelect";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
-import { parseDecimal } from "../../components/decimal";
 import { useDetails } from "../../components/useDetails";
-import { t, type MessageKey } from "../../i18n/de";
-import { movementName } from "../stock/movementName";
-import type { MovementType } from "../stock/types";
+import { t } from "../../i18n/de";
+import { AssignedNumberText } from "./AssignedNumberText";
+import { SellingPriceField } from "./SellingPriceField";
 import { EanListField, type EanFieldError } from "./EanListField";
 import { normalise } from "../../lib/ean";
-import { formatEuro } from "../../lib/formatEuro";
 import { readArticle } from "./readArticle";
 import { suggest } from "./priceSuggestion";
 import type { ArticleDetails, ArticleInput } from "./types";
+import {
+  EMPTY,
+  FIELD_ORDER,
+  decimalText,
+  mapEanConflict,
+  mapEanErrors,
+  mapServerErrors,
+  parsePrice,
+  returnPathOf,
+  validateArticleForm,
+  valuesOf,
+  type CategoryOption,
+  type FieldErrors,
+  type FieldKey,
+  type FormValues,
+  type VendorOption,
+} from "./articleFormModel";
+import { useFormLists, useMovementTitle } from "./useArticleFormData";
 import styles from "./ArticleFormPage.module.css";
 import { ViewState } from "../../components/ViewState";
 
 const LIST = "/artikel";
-/** Where a delivery returns to after an article was created from it (research R10). */
-const RETURN_PREFIX = "/start/lagerbewegungen/";
-
-/** The delivery to return to, or null: only a path inside the movement pages, never another site or page. */
-function returnPathOf(value: string | null): string | null {
-  return value !== null &&
-    value.startsWith(RETURN_PREFIX) &&
-    !value.includes("..") &&
-    !value.includes("//")
-    ? value
-    : null;
-}
-
-/** The name of the movement a delivery returns to ("Lieferung vom …"), for the info line; null while unknown or when there is none. */
-function useMovementTitle(api: ApiClient, returnTo: string | null): string | null {
-  const [title, setTitle] = useState<string | null>(null);
-  useEffect(() => {
-    if (returnTo === null) return;
-    const id = returnTo.slice(RETURN_PREFIX.length).split(/[/?#]/)[0] ?? "";
-    let cancelled = false;
-    api
-      .getJson<{ type: MovementType; created: { at: string } }>(
-        `/api/stock-movements/${encodeURIComponent(id)}`,
-      )
-      .then(
-        (movement) => {
-          if (!cancelled) setTitle(movementName(movement.type, movement.created.at));
-        },
-        () => {
-          if (!cancelled) setTitle(null);
-        },
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [api, returnTo]);
-  return title;
-}
-
-interface VendorOption {
-  id: string;
-  name: string;
-  calculationFactor: number | string;
-  isActive: boolean;
-}
-
-interface CategoryOption {
-  id: string;
-  displayName: string;
-  isActive: boolean;
-  isLeaf: boolean;
-}
-
-type FieldKey =
-  | "vendor"
-  | "category"
-  | "name"
-  | "manufacturerNumber"
-  | "buyingPrice"
-  | "sellingPrice"
-  | "valuation";
-type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
-
-/** The values the User edits; prices stay text until they are validated. */
-interface FormValues {
-  vendorId: string;
-  categoryId: string;
-  name: string;
-  manufacturerNumber: string;
-  buyingText: string;
-  /** Only meaningful when `sellingTouched`; otherwise the field shows the suggestion. */
-  sellingText: string;
-  sellingTouched: boolean;
-  /** The optional valuation ("Bewertung", feature 007); empty when none is stored. */
-  valuationText: string;
-  eans: string[];
-  generateCustomEan: boolean;
-  /** The checked main EAN; null for an empty list (the field resolves it otherwise). */
-  mainEan: string | null;
-}
-
-const EMPTY: FormValues = {
-  vendorId: "",
-  categoryId: "",
-  name: "",
-  manufacturerNumber: "",
-  buyingText: "",
-  sellingText: "",
-  sellingTouched: false,
-  valuationText: "",
-  eans: [],
-  generateCustomEan: false,
-  mainEan: null,
-};
-
-const MAX_NAME_LENGTH = 200;
-const MAX_MANUFACTURER_NUMBER_LENGTH = 50;
-const FIELD_ORDER: FieldKey[] = [
-  "vendor",
-  "category",
-  "name",
-  "manufacturerNumber",
-  "buyingPrice",
-  "sellingPrice",
-  "valuation",
-];
-/** Server field name -> form field and the codes that have a German text. */
-const SERVER_FIELDS: Record<string, { field: FieldKey; key: string; codes: readonly string[] }> = {
-  name: { field: "name", key: "name", codes: ["required", "tooLong"] },
-  manufacturerNumber: {
-    field: "manufacturerNumber",
-    key: "manufacturerNumber",
-    codes: ["tooLong"],
-  },
-  vendorId: { field: "vendor", key: "vendor", codes: ["required", "inactive"] },
-  categoryId: { field: "category", key: "category", codes: ["required", "inactive", "notLeaf"] },
-  buyingPrice: {
-    field: "buyingPrice",
-    key: "price",
-    codes: ["required", "format", "outOfRange", "tooManyDecimals"],
-  },
-  sellingPrice: {
-    field: "sellingPrice",
-    key: "price",
-    codes: ["required", "format", "outOfRange", "tooManyDecimals"],
-  },
-  valuation: {
-    field: "valuation",
-    key: "valuation",
-    codes: ["format", "outOfRange", "tooManyDecimals"],
-  },
-};
-
-const decimalText = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
-
-/** The price in euros, or the message key for what is wrong with the text. */
-function parsePrice(text: string): { value: number } | { error: MessageKey } {
-  if (text.trim() === "") return { error: "articles.error.price.required" };
-  const parsed = parseDecimal(text);
-  if (!parsed) return { error: "articles.error.price.format" };
-  if (parsed.decimals > 2) return { error: "articles.error.price.tooManyDecimals" };
-  if (parsed.value < 0.01 || parsed.value > 99999.99) {
-    return { error: "articles.error.price.outOfRange" };
-  }
-  return { value: parsed.value };
-}
-
-/** The valuation in euros, `null` when none is typed, or the message key for what is wrong with the text (feature 007). */
-function parseValuation(text: string): { value: number | null } | { error: MessageKey } {
-  if (text.trim() === "") return { value: null };
-  const parsed = parseDecimal(text);
-  if (!parsed) return { error: "articles.error.valuation.format" };
-  if (parsed.decimals > 2) return { error: "articles.error.valuation.tooManyDecimals" };
-  if (parsed.value > 99999.99) return { error: "articles.error.valuation.outOfRange" };
-  return { value: parsed.value };
-}
-
-function mapServerErrors(serverErrors: Record<string, string[]>): FieldErrors | null {
-  const errors: FieldErrors = {};
-  for (const [name, codes] of Object.entries(serverErrors)) {
-    const mapping = SERVER_FIELDS[name];
-    const code = mapping && codes.find((c) => mapping.codes.includes(c));
-    if (mapping && code) {
-      errors[mapping.field] = `articles.error.${mapping.key}.${code}` as MessageKey;
-    }
-  }
-  return Object.keys(errors).length > 0 ? errors : null;
-}
-
-/** The server's EAN codes (`eans` and `eans[i]`) and the German texts they show at the field. */
-const EAN_CODES: Record<string, MessageKey> = {
-  invalidFormat: "articles.ean.error.format",
-  invalidLength: "articles.ean.error.length",
-  invalidCheckDigit: "articles.ean.error.checkDigit",
-  duplicateInList: "articles.ean.error.duplicate",
-  tooMany: "articles.ean.error.tooMany",
-  customLimit: "articles.ean.error.customLimit",
-};
-
-function mapEanErrors(serverErrors: Record<string, string[]>): EanFieldError | null {
-  for (const [name, codes] of Object.entries(serverErrors)) {
-    if (name === "mainEan" && codes.includes("notInList")) {
-      return { kind: "text", key: "articles.ean.main.notInList" };
-    }
-    if (name !== "eans" && !/^eans\[\d+\]$/.test(name)) continue;
-    const key = codes.map((code) => EAN_CODES[code]).find(Boolean);
-    if (key) return { kind: "text", key };
-  }
-  return null;
-}
-
-/** A 409 for an EAN: already carried by another article, or no custom EAN left. */
-function mapEanConflict(error: ConflictError): EanFieldError | null {
-  if (error.code === "eanAssigned" && error.ean && error.article) {
-    return { kind: "assigned", ean: error.ean, article: error.article };
-  }
-  if (error.code === "customRangeExhausted") {
-    return { kind: "text", key: "articles.ean.error.exhausted" };
-  }
-  return null;
-}
-
-/** The text of a refused manufacturer number with the article name as a link to its details. */
-function AssignedNumberText({ owner }: { owner: { id: string; name: string } }) {
-  // The name is cut out of the sentence so it can be rendered as a link.
-  const [before, after] = t("articles.error.manufacturerNumber.assigned", {
-    name: "\u0001",
-  }).split("\u0001");
-  return (
-    <>
-      {before}
-      <Link to={`${LIST}/${owner.id}`}>{owner.name}</Link>
-      {after}
-    </>
-  );
-}
-
-type Lists =
-  | { status: "loading" }
-  | { status: "ready"; vendors: VendorOption[]; categories: CategoryOption[] }
-  | { status: "error" };
-
-/** The vendors and categories the form offers; loaded once per mount. */
-function useFormLists(api: ApiClient): Lists {
-  const [lists, setLists] = useState<Lists>({ status: "loading" });
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      api.getJson<VendorOption[]>("/api/vendors"),
-      api.getJson<CategoryOption[]>("/api/categories"),
-    ]).then(
-      ([vendors, categories]) => {
-        if (!cancelled) setLists({ status: "ready", vendors, categories });
-      },
-      () => {
-        if (!cancelled) setLists({ status: "error" });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [api]);
-
-  return lists;
-}
-
-/** The form values of a stored article (the selling price is kept, never recalculated). */
-function valuesOf(article: ArticleDetails): FormValues {
-  const centsText = (price: number | string) => decimalText(Math.round(Number(price) * 100));
-  return {
-    vendorId: article.vendor.id,
-    categoryId: article.category.id,
-    name: article.name,
-    manufacturerNumber: article.manufacturerNumber ?? "",
-    buyingText: centsText(article.buyingPrice),
-    sellingText: centsText(article.sellingPrice),
-    sellingTouched: true,
-    valuationText:
-      article.valuation === null || article.valuation === undefined
-        ? ""
-        : centsText(article.valuation),
-    eans: article.eans.map((ean) => ean.ean),
-    generateCustomEan: false,
-    mainEan: (article.eans.find((ean) => ean.isMain) ?? article.eans[0])?.ean ?? null,
-  };
-}
 
 /** Create (`/neu`) and edit (`/:id/bearbeiten`) of an article. */
 export function ArticleFormPage() {
@@ -574,52 +321,7 @@ function ArticleForm({
     if (first) queueMicrotask(() => target[first]()?.focus());
   };
 
-  const validate = (): { errors: FieldErrors; input?: ArticleInput } => {
-    const found: FieldErrors = {};
-    const name = values.name.trim();
-    if (!values.vendorId) found.vendor = "articles.error.vendor.required";
-    if (!values.categoryId) found.category = "articles.error.category.required";
-    if (name === "") found.name = "articles.error.name.required";
-    else if (name.length > MAX_NAME_LENGTH) found.name = "articles.error.name.tooLong";
-    const manufacturerNumber = values.manufacturerNumber.trim();
-    if (manufacturerNumber.length > MAX_MANUFACTURER_NUMBER_LENGTH) {
-      found.manufacturerNumber = "articles.error.manufacturerNumber.tooLong";
-    }
-    if (hasVendor) {
-      if ("error" in buying) found.buyingPrice = buying.error;
-      if ("error" in selling) found.sellingPrice = selling.error;
-    }
-    const valuation = parseValuation(values.valuationText);
-    if ("error" in valuation) found.valuation = valuation.error;
-    if (
-      Object.keys(found).length > 0 ||
-      !("value" in buying) ||
-      !("value" in selling) ||
-      !("value" in valuation)
-    ) {
-      return { errors: found };
-    }
-    return {
-      errors: found,
-      input: {
-        name,
-        manufacturerNumber: manufacturerNumber === "" ? null : manufacturerNumber,
-        vendorId: values.vendorId,
-        categoryId: values.categoryId,
-        buyingPrice: buying.value,
-        sellingPrice: selling.value,
-        valuation: valuation.value,
-        eans: values.eans,
-        generateCustomEan: values.generateCustomEan,
-        mainEan:
-          values.eans.length === 0
-            ? null
-            : values.mainEan !== null && values.eans.includes(values.mainEan)
-              ? values.mainEan
-              : values.eans[0]!,
-      },
-    };
-  };
+  const validate = () => validateArticleForm(values, { hasVendor, buying, selling });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -818,63 +520,20 @@ function ArticleForm({
         )}
         {error("buyingPrice")}
       </div>
-      <div className={styles.field}>
-        <label htmlFor={idOf("sellingPrice")}>{t("articles.form.sellingPrice")}</label>
-        <input
-          ref={sellingRef}
-          id={idOf("sellingPrice")}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          disabled={!hasVendor}
-          value={sellingText}
-          aria-invalid={errors.sellingPrice ? true : undefined}
-          aria-describedby={describedBy(
-            "sellingPrice",
-            !hasVendor && idOf("sellingPrice-hint"),
-            hasVendor && !!suggestion && idOf("sellingPrice-suggestion"),
-            belowBuying && idOf("sellingPrice-below"),
-          )}
-          onChange={(event) => update({ sellingText: event.target.value, sellingTouched: true })}
-        />
-        {!hasVendor && (
-          <p id={idOf("sellingPrice-hint")} className={styles.hint}>
-            {t("articles.form.buyingPrice.needsVendor")}
-          </p>
-        )}
-        {typeof suggestion === "number" && (
-          <div id={idOf("sellingPrice-suggestion")} className={styles.suggestion}>
-            <p className={styles.hint}>
-              {t("articles.form.sellingPrice.suggestion", {
-                price: formatEuro(suggestion / 100),
-                factor: (factorHundredths / 100).toFixed(2).replace(".", ","),
-              })}
-            </p>
-            {sellingText !== suggestedText && (
-              <button
-                type="button"
-                tabIndex={0}
-                className={styles.textButton}
-                onClick={() => update({ sellingTouched: true, sellingText: suggestedText ?? "" })}
-              >
-                {t("articles.form.sellingPrice.useSuggestion")}
-              </button>
-            )}
-          </div>
-        )}
-        {typeof suggestion === "object" && suggestion !== null && (
-          <p id={idOf("sellingPrice-suggestion")} className={styles.hint}>
-            {t("articles.form.sellingPrice.exceedsMaximum")}
-          </p>
-        )}
-        {belowBuying && (
-          <p id={idOf("sellingPrice-below")} className={styles.warning}>
-            <AlertTriangleIcon size={16} />
-            {t("articles.form.sellingPrice.belowBuying")}
-          </p>
-        )}
-        {error("sellingPrice")}
-      </div>
+      <SellingPriceField
+        idOf={idOf}
+        inputRef={sellingRef}
+        hasVendor={hasVendor}
+        sellingText={sellingText}
+        suggestion={suggestion}
+        suggestedText={suggestedText}
+        factorHundredths={factorHundredths}
+        belowBuying={belowBuying}
+        invalid={!!errors.sellingPrice}
+        describedBy={describedBy}
+        errorText={error("sellingPrice")}
+        onChange={(text) => update({ sellingText: text, sellingTouched: true })}
+      />
       <div className={styles.field}>
         <label htmlFor={idOf("valuation")}>{t("articles.form.valuation")}</label>
         <input
