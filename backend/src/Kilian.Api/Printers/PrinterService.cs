@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -10,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Kilian.Api.Printers;
 
 /// <summary>
-/// The rules and transactions of printer master data (feature 011, US1; research R3, R5, R8). Every write runs in the execution
-/// strategy of <see cref="Microsoft.EntityFrameworkCore.DbContext.Database"/> with one transaction that first takes the <c>printers</c>
+/// The rules and transactions of printer master data (feature 011, US1; research R3, R5, R8). Every write runs in
+/// <see cref="TransactionExtensions.InTransactionAsync{T}"/> with one transaction that first takes the <c>printers</c>
 /// application lock (<see cref="RowLocks.LockPrintersAsync"/>). A status report never changes the printer row, so it never changes the ETag
 /// (<see cref="PrinterState"/>). Returns data and refusals; <see cref="PrinterEndpoints"/> builds the HTTP answers.
 /// </summary>
@@ -49,10 +48,8 @@ internal static partial class PrinterService
         var logger = loggers.CreateLogger(LoggerName);
         var labelModels = Enum.GetValues<PrinterModel>().Where(m => PrinterModels.TypeOf(m) == PrinterType.Label).ToArray();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             if (await db.Printers.AnyAsync(p => p.Name == name, cancellationToken))
@@ -71,7 +68,7 @@ internal static partial class PrinterService
             db.Printers.Add(printer);
             db.PrinterStates.Add(new PrinterState { PrinterId = printer.Id });
             var snapshot = new PrinterSnapshot(name, model.ToString(), printer.IsDefault);
-            db.HistoryEntries.Add(NewEntry(user, loggers, time, printer.Id, HistoryEvent.Created, PrinterHistory.Created(snapshot)));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, printer.Id, HistoryEvent.Created, CurrentUser.From(user, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), PrinterHistory.Created(snapshot));
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -79,11 +76,12 @@ internal static partial class PrinterService
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new PrinterOutcome(null, Duplicate(), null);
             }
 
             return new PrinterOutcome(printer.Id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Id is not { } id)
         {
@@ -105,10 +103,8 @@ internal static partial class PrinterService
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -158,7 +154,7 @@ internal static partial class PrinterService
             }
 
             printer.Name = name!;
-            db.HistoryEntries.Add(NewEntry(user, loggers, time, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(user, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -167,16 +163,19 @@ internal static partial class PrinterService
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new PrinterOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new PrinterOutcome(null, null, gone);
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new PrinterOutcome(null, Duplicate(), null);
             }
 
             logger.LogInformation("Printer {PrinterId} {Event}", id, HistoryEvent.Changed);
             return new PrinterOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is null && outcome.Errors is { } conflicts)
         {
@@ -199,10 +198,8 @@ internal static partial class PrinterService
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -255,7 +252,7 @@ internal static partial class PrinterService
             // The old installation's report no longer counts (data-model.md): reset the state with the certificate.
             await ResetStateAsync(db, id, cancellationToken);
 
-            db.HistoryEntries.Add(NewEntry(user, loggers, time, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(user, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -263,21 +260,25 @@ internal static partial class PrinterService
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new PrinterOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new PrinterOutcome(null, null, gone);
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new PrinterOutcome(null, CertificateError(PrinterCertificateErrors.InUse), null);
             }
 
             if (await SyncCredentialsAsync(db, credentials, logger, cancellationToken) is { } unavailable)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new PrinterOutcome(null, null, unavailable);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new PrinterOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -306,10 +307,8 @@ internal static partial class PrinterService
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -332,25 +331,27 @@ internal static partial class PrinterService
                     // Cleared first and saved on its own: the filtered unique index allows only one default row at any statement.
                     var before = new PrinterSnapshot(previous.Name, previous.Model.ToString(), true);
                     previous.IsDefault = false;
-                    db.HistoryEntries.Add(NewEntry(user, loggers, time, previous.Id, HistoryEvent.Changed, PrinterHistory.Changed(before, before with { IsDefault = false })));
+                    HistoryWriter.Add(db, HistoryEntityType.Printer, previous.Id, HistoryEvent.Changed, CurrentUser.From(user, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), PrinterHistory.Changed(before, before with { IsDefault = false }));
                     await db.SaveChangesAsync(cancellationToken);
                 }
 
                 var old = new PrinterSnapshot(printer.Name, printer.Model.ToString(), false);
                 printer.IsDefault = true;
-                db.HistoryEntries.Add(NewEntry(user, loggers, time, id, HistoryEvent.Changed, PrinterHistory.Changed(old, old with { IsDefault = true })));
+                HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(user, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), PrinterHistory.Changed(old, old with { IsDefault = true }));
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new PrinterOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new PrinterOutcome(null, null, gone);
             }
 
             logger.LogInformation("Printer {PrinterId} {Event} isDefault", id, HistoryEvent.Changed);
             return new PrinterOutcome(id, null, null);
-        });
+        }, cancellationToken);
     }
 
     public static async Task<PrinterOutcome> RemoveCertificateAsync(
@@ -366,10 +367,8 @@ internal static partial class PrinterService
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -392,7 +391,7 @@ internal static partial class PrinterService
 
             await ResetStateAsync(db, id, cancellationToken);
 
-            db.HistoryEntries.Add(NewEntry(user, loggers, time, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(user, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -400,17 +399,20 @@ internal static partial class PrinterService
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new PrinterOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new PrinterOutcome(null, null, gone);
             }
 
             if (await SyncCredentialsAsync(db, credentials, logger, cancellationToken) is { } unavailable)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new PrinterOutcome(null, null, unavailable);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new PrinterOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -434,10 +436,8 @@ internal static partial class PrinterService
     {
         var logger = loggers.CreateLogger(LoggerName);
         var labelModels = Enum.GetValues<PrinterModel>().Where(m => PrinterModels.TypeOf(m) == PrinterType.Label).ToArray();
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -466,17 +466,20 @@ internal static partial class PrinterService
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new PrinterOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new PrinterOutcome(null, null, gone);
             }
 
             if (hadCertificate && await SyncCredentialsAsync(db, credentials, logger, cancellationToken) is { } unavailable)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new PrinterOutcome(null, null, unavailable);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new PrinterOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } failure)
         {
@@ -501,25 +504,4 @@ internal static partial class PrinterService
 
     private static async Task<DomainRefusal> Gone(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         await db.Printers.AsNoTracking().AnyAsync(p => p.Id == id, cancellationToken) ? DomainRefusal.PreconditionFailed() : DomainRefusal.NotFound();
-
-    private static HistoryEntry NewEntry(
-        ClaimsPrincipal user,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(user, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Printer,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 }
