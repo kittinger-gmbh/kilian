@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kilian.Api.Pos;
 
 /// <summary>The result of <see cref="SaleRecorder.RecordAsync"/>: a refusal, or the id of the stored sale and whether this call created it.</summary>
-internal sealed record SaleOutcome(IResult? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null);
+internal sealed record SaleOutcome(DomainRefusal? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null);
 
 /// <summary>A card refund that SumUp still has to be asked for (feature 013 R7): the row, the SumUp transaction, and whether the row is a resume (ask for the transaction first).</summary>
 internal sealed record PendingRefund(Guid RefundId, string SumUpTransactionId, string? ClientTransactionId, bool Resume);
@@ -41,7 +41,7 @@ internal sealed record CardSettlement(Guid CardPaymentId, Guid? DayId, string? S
 /// The read-only result of <see cref="SaleRecorder.CheckAsync"/>: a refusal, or the total of the basket and the day the sale would be
 /// recorded on (<see cref="DayId"/> is <c>null</c> when that day does not exist yet).
 /// </summary>
-internal sealed record SaleCheck(IResult? Refusal, decimal Total, Guid? DayId);
+internal sealed record SaleCheck(DomainRefusal? Refusal, decimal Total, Guid? DayId);
 
 /// <summary>
 /// Finalizes a basket as a sale (research R6 to R8): one transaction inside the execution strategy (a deadlock runs it again), idempotent by
@@ -108,12 +108,12 @@ internal static class SaleRecorder
         var state = await db.RegisterStates.AsNoTracking().FirstOrDefaultAsync(r => r.RegisterId == registerId, cancellationToken);
         if (register is null || state is null)
         {
-            return new SaleCheck(Preconditions.NotFound(), 0m, null);
+            return new SaleCheck(DomainRefusal.NotFound(), 0m, null);
         }
 
         if (!register.IsActive)
         {
-            return new SaleCheck(PosRefusal.Of(PosRefusal.RegisterInactive), 0m, null);
+            return new SaleCheck(PosRefusal.Refuse(PosRefusal.RegisterInactive), 0m, null);
         }
 
         DateOnly? openDate = null;
@@ -129,8 +129,8 @@ internal static class SaleRecorder
         {
             return new SaleCheck(
                 decision.Refusal == DayRefusal.DayNotClosed
-                    ? PosRefusal.Of(PosRefusal.DayNotClosed, new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })
-                    : PosRefusal.Of(PosRefusal.DayClosed),
+                    ? PosRefusal.Refuse(PosRefusal.DayNotClosed, new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })
+                    : PosRefusal.Refuse(PosRefusal.DayClosed),
                 0m,
                 null);
         }
@@ -142,7 +142,7 @@ internal static class SaleRecorder
         if (deleted is not null)
         {
             return new SaleCheck(
-                PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
+                PosRefusal.Refuse(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
                 0m,
                 null);
         }
@@ -151,7 +151,7 @@ internal static class SaleRecorder
         if (inactive is not null)
         {
             return new SaleCheck(
-                PosRefusal.Of(
+                PosRefusal.Refuse(
                     PosRefusal.ArticleInactive,
                     new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
                 0m,
@@ -164,12 +164,12 @@ internal static class SaleRecorder
             var status = await db.Customers.AsNoTracking().Where(c => c.Id == customer.Id).Select(c => (CustomerStatus?)c.Status).FirstOrDefaultAsync(cancellationToken);
             if (status is null)
             {
-                return new SaleCheck(PosRefusal.Of(PosRefusal.CustomerNotFound), 0m, null);
+                return new SaleCheck(PosRefusal.Refuse(PosRefusal.CustomerNotFound), 0m, null);
             }
 
             if (status != CustomerStatus.Active)
             {
-                return new SaleCheck(PosRefusal.Of(PosRefusal.CustomerInactive), 0m, null);
+                return new SaleCheck(PosRefusal.Refuse(PosRefusal.CustomerInactive), 0m, null);
             }
         }
 
@@ -200,7 +200,7 @@ internal static class SaleRecorder
             // 1. Register, then its state: everything below is serialised per register (research R3).
             if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
             {
-                return new SaleOutcome(Preconditions.NotFound(), null, false);
+                return new SaleOutcome(DomainRefusal.NotFound(), null, false);
             }
 
             var (register, state) = (locked.Register, locked.State);
@@ -212,7 +212,7 @@ internal static class SaleRecorder
             {
                 return existing.RegisterId == registerId && existing.Kind == TransactionKind.Sale
                     ? new SaleOutcome(null, input.Id, false)
-                    : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+                    : new SaleOutcome(PosRefusal.Refuse(PosRefusal.IdConflict), null, false);
             }
 
             var now = time.GetUtcNow();
@@ -254,7 +254,7 @@ internal static class SaleRecorder
                     if (day.Refusal is { } dayRefusal)
                     {
                         await transaction.RollbackAsync(cancellationToken);
-                        return new SaleOutcome(dayRefusal, null, false);
+                        return new SaleOutcome(PosRefusal.Adopt(dayRefusal), null, false);
                     }
                 }
             }
@@ -262,13 +262,13 @@ internal static class SaleRecorder
             {
                 if (!register.IsActive)
                 {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.RegisterInactive), null, false);
                 }
 
                 day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
                 if (day.Refusal is { } dayRefusal)
                 {
-                    return new SaleOutcome(dayRefusal, null, false);
+                    return new SaleOutcome(PosRefusal.Adopt(dayRefusal), null, false);
                 }
             }
 
@@ -281,12 +281,12 @@ internal static class SaleRecorder
                 if (customer is null)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerNotFound), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.CustomerNotFound), null, false);
                 }
 
                 if (customer.Status != CustomerStatus.Active && mode == RecordMode.Normal)
                 {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.CustomerInactive), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.CustomerInactive), null, false);
                 }
 
                 if (customer.Status != CustomerStatus.Active)
@@ -304,7 +304,7 @@ internal static class SaleRecorder
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(
-                    PosRefusal.Of(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
+                    PosRefusal.Refuse(PosRefusal.ArticleDeleted, new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = deleted.ArticleId } }),
                     null,
                     false);
             }
@@ -323,7 +323,7 @@ internal static class SaleRecorder
             if (inactive is not null && mode == RecordMode.Normal)
             {
                 return new SaleOutcome(
-                    PosRefusal.Of(
+                    PosRefusal.Refuse(
                         PosRefusal.ArticleInactive,
                         new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
                     null,
@@ -351,7 +351,7 @@ internal static class SaleRecorder
                 // Only reachable when the total differs from the one the request validation saw; the endpoint answers the same 400.
                 await transaction.RollbackAsync(cancellationToken);
                 return new SaleOutcome(
-                    Results.ValidationProblem(new Dictionary<string, string[]> { ["given"] = [cashPart <= 0m ? "notAllowed" : "belowTotal"] }),
+                    DomainRefusal.Validation(new Dictionary<string, string[]> { ["given"] = [cashPart <= 0m ? "notAllowed" : "belowTotal"] }),
                     null,
                     false);
             }
@@ -361,7 +361,7 @@ internal static class SaleRecorder
             if (booking.Refusal is { } cashRefusal)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return new SaleOutcome(cashRefusal, null, false);
+                return new SaleOutcome(PosRefusal.Adopt(cashRefusal), null, false);
             }
 
             var movement = NewMovement(register.LocationId, actor, now);
@@ -535,7 +535,7 @@ internal static class SaleRecorder
 
         var refunded = await CardRefundRunner.ExecuteAsync(refund, sumUp!, db, time, logger, cancellationToken);
         return refunded is { } code
-            ? new SaleOutcome(PosRefusal.CardRefundFailedBecause(code), null, false)
+            ? new SaleOutcome(PosRefusal.CardRefundFailedRefusal(code), null, false)
             : await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, true, cancellationToken);
     }
 
@@ -559,7 +559,7 @@ internal static class SaleRecorder
             // 1. Register, then its state: everything below is serialised per register (research R3). Rows of the journal are immutable.
             if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
             {
-                return new SaleOutcome(Preconditions.NotFound(), null, false);
+                return new SaleOutcome(DomainRefusal.NotFound(), null, false);
             }
 
             var (register, state) = (locked.Register, locked.State);
@@ -571,7 +571,7 @@ internal static class SaleRecorder
             {
                 return existing.RegisterId == registerId && existing.Kind == TransactionKind.Cancellation && existing.CancelsTransactionId == transactionId
                     ? new SaleOutcome(null, cancellationId, false)
-                    : new SaleOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+                    : new SaleOutcome(PosRefusal.Refuse(PosRefusal.IdConflict), null, false);
             }
 
             // 3. The sale to cancel.
@@ -579,17 +579,17 @@ internal static class SaleRecorder
                 .FirstOrDefaultAsync(t => t.Id == transactionId && t.RegisterId == registerId, cancellationToken);
             if (original is null)
             {
-                return new SaleOutcome(Preconditions.NotFound(), null, false);
+                return new SaleOutcome(DomainRefusal.NotFound(), null, false);
             }
 
             if (original.Kind == TransactionKind.Cancellation)
             {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.IsCancellation), null, false);
+                return new SaleOutcome(PosRefusal.Refuse(PosRefusal.IsCancellation), null, false);
             }
 
             if (original.Kind != TransactionKind.Sale)
             {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.NotASale), null, false);
+                return new SaleOutcome(PosRefusal.Refuse(PosRefusal.NotASale), null, false);
             }
 
             var cancelledBy = await db.RegisterTransactions.AsNoTracking().Where(t => t.CancelsTransactionId == transactionId)
@@ -597,7 +597,7 @@ internal static class SaleRecorder
             if (cancelledBy is not null)
             {
                 return new SaleOutcome(
-                    PosRefusal.Of(
+                    PosRefusal.Refuse(
                         PosRefusal.AlreadyCancelled,
                         new Dictionary<string, object?> { ["cancellation"] = new Dictionary<string, object?> { ["id"] = cancelledBy.Id, ["number"] = cancelledBy.Number } }),
                     null,
@@ -611,14 +611,14 @@ internal static class SaleRecorder
                     || await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId).Select(p => new { p.SumUpTransactionId, p.ClientTransactionId })
                         .FirstOrDefaultAsync(cancellationToken) is not { SumUpTransactionId: { } sumUpTransactionId } cardPayment)
                 {
-                    return new SaleOutcome(PosRefusal.CardRefundFailedBecause("notRefundable"), null, false);
+                    return new SaleOutcome(PosRefusal.CardRefundFailedRefusal("notRefundable"), null, false);
                 }
 
                 refund = await db.CardRefunds.AsNoTracking().FirstOrDefaultAsync(r => r.OriginalTransactionId == transactionId, cancellationToken);
                 if (refund is not null && (refund.CancellationId != cancellationId && refund.Status != CardRefundStatus.Failed))
                 {
                     // Another cancellation of this sale is refunding or has refunded it.
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.AlreadyCancelled), null, false);
                 }
 
                 pendingFacts = new PendingRefund(refund?.Id ?? Guid.Empty, sumUpTransactionId!, cardPayment.ClientTransactionId, Resume: false);
@@ -626,7 +626,7 @@ internal static class SaleRecorder
 
             if (!register.IsActive)
             {
-                return new SaleOutcome(PosRefusal.Of(PosRefusal.RegisterInactive), null, false);
+                return new SaleOutcome(PosRefusal.Refuse(PosRefusal.RegisterInactive), null, false);
             }
 
             // 4. The cancellation is recorded on today's day, whatever day the sale was on.
@@ -634,7 +634,7 @@ internal static class SaleRecorder
             var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
             if (day.Refusal is { } dayRefusal)
             {
-                return new SaleOutcome(dayRefusal, null, false);
+                return new SaleOutcome(PosRefusal.Adopt(dayRefusal), null, false);
             }
 
             // 5. Articles in id order (they are kept even when deactivated), then the location of the original sale's movement.
@@ -647,7 +647,7 @@ internal static class SaleRecorder
             if (location is null || !location.IsActive)
             {
                 return new SaleOutcome(
-                    PosRefusal.Of(PosRefusal.LocationInactive, new Dictionary<string, object?> { ["location"] = location?.Name }),
+                    PosRefusal.Refuse(PosRefusal.LocationInactive, new Dictionary<string, object?> { ["location"] = location?.Name }),
                     null,
                     false);
             }
@@ -658,7 +658,7 @@ internal static class SaleRecorder
             var booking = RegisterLedger.Book(state, cashEffect: amount, turnoverDelta: amount + (cardAmount ?? 0m));
             if (booking.Refusal is { } cashRefusal)
             {
-                return new SaleOutcome(cashRefusal, null, false);
+                return new SaleOutcome(PosRefusal.Adopt(cashRefusal), null, false);
             }
 
             if (pendingFacts is not null && !refunded && refund is not { Status: CardRefundStatus.Succeeded })
@@ -707,12 +707,12 @@ internal static class SaleRecorder
             {
                 if (refund is null || refund.CancellationId != cancellationId)
                 {
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.AlreadyCancelled), null, false);
                 }
 
                 if (refund.Status == CardRefundStatus.Failed)
                 {
-                    return new SaleOutcome(PosRefusal.CardRefundFailedBecause(refund.FailureCode ?? "serviceUnavailable"), null, false);
+                    return new SaleOutcome(PosRefusal.CardRefundFailedRefusal(refund.FailureCode ?? "serviceUnavailable"), null, false);
                 }
             }
 
@@ -799,7 +799,7 @@ internal static class SaleRecorder
                 if (changed == 0)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-                    return new SaleOutcome(PosRefusal.Of(PosRefusal.AlreadyCancelled), null, false);
+                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.AlreadyCancelled), null, false);
                 }
             }
 
