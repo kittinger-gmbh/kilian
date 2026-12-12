@@ -188,82 +188,43 @@ public static class DiscountLevelEndpoints
         return Results.Created($"/api/discount-levels/{level.Id}", body);
     }
 
-    private static async Task<IResult> UpdateDiscountLevel(
+    private static Task<IResult> UpdateDiscountLevel(
         Guid id,
         HttpContext context,
         KilianDbContext db,
         TimeProvider time,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.UpdateAsync(context, db, time, loggers, id, Spec(db, id, context, loggers), new UpdateSteps<DiscountLevel, DiscountLevelInput>
+        {
+            Read = ReadInputAsync,
+            Validate = input => input.Validate(),
+            Apply = (level, input) =>
+            {
+                var before = new DiscountLevel { Id = level.Id, Name = level.Name, Percent = level.Percent, IsDefault = level.IsDefault };
+                level.Name = input.TrimmedName!;
+                level.Percent = input.Percent!.Value;
+                return DiscountLevelHistory.Changed(before, level);
+            },
+            Conflict = async (_, level, _, ct) =>
+                await db.DiscountLevels.AnyAsync(l => l.Id != id && l.Name == level.Name, ct) ? DuplicateName() : null,
+            OnUniqueViolation = DuplicateName,
+        }, cancellationToken);
+
+    private static ResourceSpec<DiscountLevel> Spec(KilianDbContext db, Guid id, HttpContext context, ILoggerFactory loggers) => new()
     {
-        // Order (research R4): existence, If-Match presence, If-Match value, then the body.
-        var level = await db.DiscountLevels.FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
-        var request = context.Request;
-        if (level is null)
-        {
-            return Preconditions.NotFound();
-        }
+        EntityType = HistoryEntityType.DiscountLevel,
+        LogCategory = LogCategory,
+        Load = (_, _, ct) => db.DiscountLevels.FirstOrDefaultAsync(l => l.Id == id, ct),
+        Exists = (_, _, ct) => db.DiscountLevels.AsNoTracking().AnyAsync(l => l.Id == id, ct),
+        RowVersion = level => level.RowVersion,
+        Respond = async (level, ct) => Results.Ok(await ViewOf(db, level, ShowActor(context, loggers), ct)),
+        Log = (logger, levelId, levelEvent) => logger.LogInformation("DiscountLevel {DiscountLevelId} {Event}", levelId, levelEvent),
+    };
 
-        if (Preconditions.Check(request, level.RowVersion) is { } refusal)
-        {
-            return refusal;
-        }
-
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
-        {
-            return JsonBody.InvalidBody();
-        }
-
-        var input = DiscountLevelInput.From(root);
-        var errors = input.Validate();
-        if (errors.Count > 0)
-        {
-            return Results.ValidationProblem(errors);
-        }
-
-        var before = new DiscountLevel { Id = level.Id, Name = level.Name, Percent = level.Percent, IsDefault = level.IsDefault };
-        level.Name = input.TrimmedName!;
-        level.Percent = input.Percent!.Value;
-        var changes = DiscountLevelHistory.Changed(before, level);
-        if (changes.Count == 0)
-        {
-            // Nothing happened: no write, no history entry, same ETag.
-            context.Response.Headers.ETag = ETags.Format(level.RowVersion);
-            return Results.Ok(await ViewOf(db, level, ShowActor(context, loggers), cancellationToken));
-        }
-
-        if (await db.DiscountLevels.AnyAsync(l => l.Id != id && l.Name == level.Name, cancellationToken))
-        {
-            return DuplicateName();
-        }
-
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        HistoryWriter.Add(db, HistoryEntityType.DiscountLevel, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
-        try
-        {
-            // One SaveChanges is one transaction: the level row and its history entry, guarded by the rowversion.
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return await db.DiscountLevels.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-        }
-        catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-        {
-            return DuplicateName();
-        }
-
-        loggers.CreateLogger(LogCategory).LogInformation("DiscountLevel {DiscountLevelId} {Event}", id, HistoryEvent.Changed);
-
-        context.Response.Headers.ETag = ETags.Format(level.RowVersion);
-        return Results.Ok(await ViewOf(db, level, ShowActor(context, loggers), cancellationToken));
-    }
+    /// <summary>Returns <c>null</c> when the body is not a JSON object.</summary>
+    private static async Task<DiscountLevelInput?> ReadInputAsync(HttpRequest request, CancellationToken cancellationToken) =>
+        await JsonBody.ReadObjectAsync(request, cancellationToken) is { } root ? DiscountLevelInput.From(root) : null;
 
     /// <summary>Request body of <c>PUT /{id}/default</c>, for the OpenAPI document only.</summary>
     private sealed record DefaultInput(bool IsDefault);
