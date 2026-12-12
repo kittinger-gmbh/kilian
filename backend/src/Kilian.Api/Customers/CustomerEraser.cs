@@ -97,7 +97,7 @@ public static class CustomerEraser
             customer.Phone = null;
             customer.CardEan = null;
             customer.DiscountLevelId = null;
-            db.HistoryEntries.Add(NewEntry(time, customerId, HistoryEvent.Anonymised, actor, []));
+            HistoryWriter.Add(db, HistoryEntityType.Customer, customerId, HistoryEvent.Anonymised, actor, time.GetUtcNow(), []);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new EraseResult(EraseStatus.Done, Customer: customer);
@@ -169,7 +169,7 @@ public static class CustomerEraser
             {
                 var changes = new[] { new HistoryChange("status", CustomerStatusJson(customer.Status), CustomerStatusJson(target)) };
                 customer.Status = target;
-                db.HistoryEntries.Add(NewEntry(time, customerId, active ? HistoryEvent.Reactivated : HistoryEvent.Deactivated, actor, changes));
+                HistoryWriter.Add(db, HistoryEntityType.Customer, customerId, active ? HistoryEvent.Reactivated : HistoryEvent.Deactivated, actor, time.GetUtcNow(), changes);
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
@@ -256,7 +256,7 @@ public static class CustomerEraser
         customer.CardEan = ean;
         db.CustomerCardNumbers.Add(new CustomerCardNumber { Ean = ean, CustomerId = customerId, Origin = origin, IssuedAt = time.GetUtcNow() });
         var changes = new[] { new HistoryChange("cardNumber", oldEan is null ? null : System.Text.Json.Nodes.JsonValue.Create(oldEan), System.Text.Json.Nodes.JsonValue.Create(ean)) };
-        db.HistoryEntries.Add(NewEntry(time, customerId, HistoryEvent.CardReplaced, actor, changes));
+        HistoryWriter.Add(db, HistoryEntityType.Customer, customerId, HistoryEvent.CardReplaced, actor, time.GetUtcNow(), changes);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -295,16 +295,4 @@ public static class CustomerEraser
 
     private static System.Text.Json.Nodes.JsonNode CustomerStatusJson(CustomerStatus status) =>
         System.Text.Json.Nodes.JsonValue.Create(CustomerHistory.StatusName(status))!;
-
-    private static HistoryEntry NewEntry(TimeProvider time, Guid id, HistoryEvent historyEvent, CurrentUser actor, IReadOnlyList<HistoryChange> changes) =>
-        new()
-        {
-            EntityType = HistoryEntityType.Customer,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
 }

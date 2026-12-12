@@ -594,7 +594,7 @@ public static partial class CustomerEndpoints
         };
         db.Customers.Add(customer);
         db.CustomerCardNumbers.Add(new CustomerCardNumber { Ean = ean, CustomerId = customer.Id, Origin = origin, IssuedAt = now });
-        db.HistoryEntries.Add(NewEntry(time, customer.Id, HistoryEvent.Created, actor, CustomerHistory.Created(customer, level)));
+        HistoryWriter.Add(db, HistoryEntityType.Customer, customer.Id, HistoryEvent.Created, actor, time.GetUtcNow(), CustomerHistory.Created(customer, level));
         try
         {
             // The customer, its card row and its history entry exist together or not at all.
@@ -733,7 +733,7 @@ public static partial class CustomerEndpoints
                 return new UpdateOutcome(null, customer, newLevel);
             }
 
-            db.HistoryEntries.Add(NewEntry(time, id, HistoryEvent.Changed, actor, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Customer, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             loggers.CreateLogger(LogCategory).LogInformation("Customer {CustomerId} {Event}", id, HistoryEvent.Changed);
@@ -956,16 +956,4 @@ public static partial class CustomerEndpoints
 
         return (new CustomerCardLabelRequest(jobId, printerId, (int)count), null);
     }
-
-    private static HistoryEntry NewEntry(TimeProvider time, Guid id, HistoryEvent historyEvent, CurrentUser actor, IReadOnlyList<HistoryChange> changes) =>
-        new()
-        {
-            EntityType = HistoryEntityType.Customer,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
 }

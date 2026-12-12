@@ -223,7 +223,7 @@ public static class PrinterEndpoints
             db.Printers.Add(printer);
             db.PrinterStates.Add(new PrinterState { PrinterId = printer.Id });
             var snapshot = new PrinterSnapshot(name, model.ToString(), printer.IsDefault);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, printer.Id, HistoryEvent.Created, PrinterHistory.Created(snapshot)));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, printer.Id, HistoryEvent.Created, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), PrinterHistory.Created(snapshot));
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -354,7 +354,7 @@ public static class PrinterEndpoints
             }
 
             printer.Name = name!;
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -476,7 +476,7 @@ public static class PrinterEndpoints
                 state.QueueMore = 0;
             }
 
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -595,13 +595,13 @@ public static class PrinterEndpoints
                     // Cleared first and saved on its own: the filtered unique index allows only one default row at any statement.
                     var before = new PrinterSnapshot(previous.Name, previous.Model.ToString(), true);
                     previous.IsDefault = false;
-                    db.HistoryEntries.Add(NewEntry(context, loggers, time, previous.Id, HistoryEvent.Changed, PrinterHistory.Changed(before, before with { IsDefault = false })));
+                    HistoryWriter.Add(db, HistoryEntityType.Printer, previous.Id, HistoryEvent.Changed, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), PrinterHistory.Changed(before, before with { IsDefault = false }));
                     await db.SaveChangesAsync(cancellationToken);
                 }
 
                 var old = new PrinterSnapshot(printer.Name, printer.Model.ToString(), false);
                 printer.IsDefault = true;
-                db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, PrinterHistory.Changed(old, old with { IsDefault = true })));
+                HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), PrinterHistory.Changed(old, old with { IsDefault = true }));
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
@@ -676,7 +676,7 @@ public static class PrinterEndpoints
                 state.QueueMore = 0;
             }
 
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Printer, id, HistoryEvent.Changed, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -891,27 +891,6 @@ public static class PrinterEndpoints
 
     private static async Task<IResult> Gone(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         await db.Printers.AsNoTracking().AnyAsync(p => p.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Printer,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     /// <summary>What the list and details show for a printer's status, computed on every read (data-model.md, effective status).</summary>
     private sealed record PrinterView(string Status, string? Message, DateTimeOffset? ReportedAt, bool Available)
