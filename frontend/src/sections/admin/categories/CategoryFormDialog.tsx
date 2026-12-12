@@ -1,20 +1,13 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { NotFoundError } from "../../../api/client";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import styles from "../../../components/FormDialog.module.css";
 import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import { ViewState } from "../../../components/ViewState";
+import { mapServerErrors, validate, type Draft, type FieldKey } from "./categoryFormValidation";
 import { useSession } from "../../../session/useSession";
+import { useDialogShell, useEditLoader } from "../../../components/useDialogShell";
+import { useFormState, type FormResult } from "../../../components/useFormState";
 
 /** What the form submits: the parent only when adding a subcategory. */
 export interface CategoryFormValues {
@@ -84,53 +77,6 @@ export interface CategoryFormDialogProps {
   onParentUnavailable?: () => void;
 }
 
-type FieldKey = "name" | "account";
-type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
-
-const MAX_NAME_LENGTH = 100;
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
-const NAME_CODES = ["required", "tooLong", "invalidCharacters", "duplicate"];
-
-function validate(name: string, accountId: string): { errors: FieldErrors; name?: string } {
-  const errors: FieldErrors = {};
-  const trimmed = name.trim();
-  if (trimmed === "") {
-    errors.name = "categories.error.name.required";
-  } else if (trimmed.length > MAX_NAME_LENGTH) {
-    errors.name = "categories.error.name.tooLong";
-  } else if (CONTROL_CHARACTERS.test(trimmed)) {
-    errors.name = "categories.error.name.invalidCharacters";
-  }
-  if (accountId === "") {
-    errors.account = "categories.error.account.required";
-  }
-  return errors.name || errors.account ? { errors } : { errors, name: trimmed };
-}
-
-/** Maps the server's `{field: [codes]}` to field messages. */
-function mapServerErrors(serverErrors: Record<string, string[]>) {
-  const errors: FieldErrors = {};
-  let accountRefused = false;
-  const parentRefused = (serverErrors.parentId?.length ?? 0) > 0;
-  const nameCode = serverErrors.name?.find((c) => NAME_CODES.includes(c));
-  if (nameCode) {
-    errors.name = `categories.error.name.${nameCode}` as MessageKey;
-  }
-  const account = serverErrors.proceedsAccountId;
-  if (account?.some((c) => c === "notFound" || c === "inactive")) {
-    errors.account = "categories.error.account.inactive";
-    accountRefused = true;
-  } else if (account?.includes("required")) {
-    errors.account = "categories.error.account.required";
-  }
-  return parentRefused || Object.keys(errors).length > 0
-    ? { errors, accountRefused, parentRefused }
-    : null;
-}
-
 /** Native `<dialog>` for adding a category or subcategory and for editing name and account. */
 export function CategoryFormDialog({
   open,
@@ -144,62 +90,10 @@ export function CategoryFormDialog({
   onGone,
   onParentUnavailable,
 }: CategoryFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.hasAttribute("open")) {
-      openerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>("input")?.focus();
-    } else if (!open && dialog.hasAttribute("open")) {
-      dialog.close();
-      openerRef.current?.focus();
-      openerRef.current = null;
-    }
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") {
-      return;
-    }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  const { titleId, dialogProps } = useDialogShell(open, onClose);
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={styles.dialog}
-      aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (open) {
-          onClose();
-        }
-      }}
-    >
+    <dialog {...dialogProps} className={styles.dialog}>
       {open &&
         (mode === "edit" && categoryId !== undefined && loadCategory ? (
           <EditCategory
@@ -237,13 +131,6 @@ interface EditCategoryProps {
   onGone?: () => void;
 }
 
-interface Loaded {
-  category: EditableCategory;
-  /** Bumped on every re-read after a 412; resets the form values. */
-  version: number;
-  conflict: boolean;
-}
-
 /** Edit mode: loads the category, then renders the form; handles 412 by re-reading. */
 function EditCategory({
   categoryId,
@@ -254,53 +141,12 @@ function EditCategory({
   loadCategory,
   onGone,
 }: EditCategoryProps) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const mounted = useRef(true);
-  const loadRef = useRef(loadCategory);
-  const goneRef = useRef(onGone);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    loadRef.current = loadCategory;
-    goneRef.current = onGone;
-    closeRef.current = onClose;
+  const { loaded, loadFailed, afterSubmit } = useEditLoader({
+    id: categoryId,
+    load: loadCategory,
+    onGone,
+    onClose,
   });
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const gone = () => {
-    goneRef.current?.();
-    closeRef.current();
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    loadRef.current(categoryId).then(
-      (category) => {
-        if (!cancelled) {
-          setLoaded({ category, version: 0, conflict: false });
-        }
-      },
-      (error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof NotFoundError) {
-          gone();
-        } else {
-          setLoadFailed(true);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [categoryId]);
 
   if (!loaded) {
     return (
@@ -322,29 +168,10 @@ function EditCategory({
     );
   }
 
-  const { category, version, conflict } = loaded;
+  const { data: category, version, conflict } = loaded;
 
-  const submit = async (values: CategoryFormValues): Promise<CategorySubmitResult> => {
-    const result = await onSubmit(values, category.etag);
-    if (result.kind === "gone") {
-      gone();
-    } else if (result.kind === "conflict") {
-      try {
-        const fresh = await loadCategory(categoryId);
-        if (mounted.current) {
-          setLoaded({ category: fresh, version: version + 1, conflict: true });
-        }
-        return result;
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          gone();
-          return { kind: "gone" };
-        }
-        return { kind: "failed" };
-      }
-    }
-    return result;
-  };
+  const submit = async (values: CategoryFormValues): Promise<CategorySubmitResult> =>
+    afterSubmit(await onSubmit(values, category.etag), loaded);
 
   return (
     <CategoryForm
@@ -408,25 +235,8 @@ function CategoryForm({
   const { hasPermission } = useSession();
   // "Kein Kundenrabatt" is an Admin setting (categories.manage); other holders see the stored value unchanged.
   const canSetDiscount = hasPermission("categories.manage");
-  const [name, setName] = useState(initialName);
-  const [accountId, setAccountId] = useState(initialAccount?.id ?? "");
-  const [noCustomerDiscount, setNoCustomerDiscount] = useState(initialNoCustomerDiscount);
   const [loadedOptions, setLoadedOptions] = useState<AccountOption[]>([]);
-  const [conflict, setConflict] = useState(initialConflict);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [failed, setFailed] = useState(false);
   const [parentGone, setParentGone] = useState(false);
-  const [seenVersion, setSeenVersion] = useState(version);
-  if (seenVersion !== version) {
-    setSeenVersion(version);
-    setName(initialName);
-    setAccountId(initialAccount?.id ?? "");
-    setNoCustomerDiscount(initialNoCustomerDiscount);
-    setConflict(initialConflict);
-    setErrors({});
-    setFailed(false);
-  }
-  const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   const loadRef = useRef(loadAccounts);
@@ -435,6 +245,60 @@ function CategoryForm({
   const accountErrorId = useId();
   const discountCheckId = useId();
   const discountHintId = useId();
+  const { values, setValue, errors, failed, conflict, saving, handleSubmit } = useFormState<
+    Draft,
+    CategoryFormValues,
+    FieldKey,
+    MessageKey
+  >({
+    initial: {
+      name: initialName,
+      accountId: initialAccount?.id ?? "",
+      noCustomerDiscount: initialNoCustomerDiscount,
+    },
+    version,
+    initialConflict,
+    validate: (v) => {
+      const { errors: found, name: trimmed } = validate(v.name, v.accountId);
+      return {
+        errors: found,
+        input:
+          trimmed === undefined
+            ? undefined
+            : {
+                name: trimmed,
+                proceedsAccountId: v.accountId,
+                noCustomerDiscount: v.noCustomerDiscount,
+                ...(mode === "add" && parent ? { parentId: parent.id } : {}),
+              },
+      };
+    },
+    mapServerErrors: (serverErrors) => {
+      const mapped = mapServerErrors(serverErrors);
+      if (!mapped) {
+        return null;
+      }
+      if (mapped.accountRefused) {
+        void reloadOptions(false);
+      }
+      if (mapped.parentRefused) {
+        setParentGone(true);
+        onParentUnavailable?.();
+      }
+      return mapped.errors;
+    },
+    submit: async (input): Promise<FormResult> => {
+      const result = await onSubmit(input);
+      // A refusal with articles closes too: the page shows its message in the status bar.
+      return result.kind === "hasArticles" ? { kind: "saved" } : result;
+    },
+    onSaved,
+    onSubmitStart: () => setParentGone(false),
+    focusFirstInvalid: (found) =>
+      // The searchable select has no ref: it is found by id.
+      (found.name ? nameRef.current : document.getElementById(`${titleId}-account`))?.focus(),
+  });
+  const { name, accountId, noCustomerDiscount } = values;
 
   useEffect(() => {
     loadRef.current = loadAccounts;
@@ -456,7 +320,7 @@ function CategoryForm({
         return;
       }
       setLoadedOptions(accounts);
-      setAccountId((current) => {
+      setValue("accountId", (current) => {
         if (initialAccount?.id === current || accounts.some((a) => a.id === current)) {
           return current;
         }
@@ -509,68 +373,6 @@ function CategoryForm({
     return list;
   }, [loadedOptions, initialAccount]);
 
-  const focusFirstInvalid = (found: FieldErrors) => {
-    // Wait for aria-invalid to render before moving focus. The searchable select has no ref: it is found by id.
-    queueMicrotask(() =>
-      (found.name ? nameRef.current : document.getElementById(`${titleId}-account`))?.focus(),
-    );
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) {
-      return;
-    }
-    setFailed(false);
-    setConflict(false);
-    setParentGone(false);
-    const { errors: clientErrors, name: trimmed } = validate(name, accountId);
-    setErrors(clientErrors);
-    if (trimmed === undefined) {
-      focusFirstInvalid(clientErrors);
-      return;
-    }
-    setSaving(true);
-    let result: CategorySubmitResult;
-    try {
-      result = await onSubmit({
-        name: trimmed,
-        proceedsAccountId: accountId,
-        noCustomerDiscount,
-        ...(mode === "add" && parent ? { parentId: parent.id } : {}),
-      });
-    } catch {
-      result = { kind: "failed" };
-    }
-    if (!mounted.current) {
-      return;
-    }
-    setSaving(false);
-    // A refusal with articles closes too: the page shows its message in the status bar.
-    if (result.kind === "saved" || result.kind === "hasArticles") {
-      onSaved();
-      return;
-    }
-    if (result.kind === "conflict" || result.kind === "gone") {
-      // The edit wrapper re-reads and resets the values, or closes the dialog.
-      return;
-    }
-    const mapped = result.kind === "invalid" ? mapServerErrors(result.errors) : null;
-    if (mapped) {
-      setErrors(mapped.errors);
-      focusFirstInvalid(mapped.errors);
-      if (mapped.accountRefused) {
-        void reloadOptions(false);
-      }
-      if (mapped.parentRefused) {
-        setParentGone(true);
-        onParentUnavailable?.();
-      }
-    } else {
-      setFailed(true);
-    }
-  };
-
   const title =
     mode === "edit"
       ? t("categories.form.editTitle")
@@ -588,7 +390,7 @@ function CategoryForm({
     ) : null;
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    <form noValidate onSubmit={(event) => void handleSubmit(event)}>
       <h2 id={titleId} className={styles.title}>
         {title}
       </h2>
@@ -613,7 +415,7 @@ function CategoryForm({
           value={name}
           aria-invalid={errors.name ? true : undefined}
           aria-describedby={errors.name ? nameErrorId : undefined}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setValue("name", event.target.value)}
         />
         {errors.name && (
           <p id={nameErrorId} className={styles.error}>
@@ -634,7 +436,7 @@ function CategoryForm({
           invalid={!!errors.account}
           describedBy={errors.account ? accountErrorId : undefined}
           options={options.map((option) => ({ value: option.id, label: option.label }))}
-          onChange={setAccountId}
+          onChange={(id) => setValue("accountId", id)}
         />
         {errors.account && (
           <p id={accountErrorId} className={styles.error}>
@@ -650,7 +452,7 @@ function CategoryForm({
               type="checkbox"
               checked={noCustomerDiscount}
               aria-describedby={discountHintId}
-              onChange={(event) => setNoCustomerDiscount(event.target.checked)}
+              onChange={(event) => setValue("noCustomerDiscount", event.target.checked)}
             />
             {t("categories.noCustomerDiscount")}
           </label>
