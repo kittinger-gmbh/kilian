@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.CardTerminals;
 using Kilian.Api.Data;
@@ -228,7 +227,8 @@ public static class RegisterEndpoints
             db.Registers.Add(register);
             db.RegisterStates.Add(new RegisterState { RegisterId = register.Id });
             var snapshot = new RegisterSnapshot(name, location.Name, AccountLabel(account), true, terminal?.Name);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, register.Id, HistoryEvent.Created, RegisterHistory.Created(snapshot)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Register, register.Id, HistoryEvent.Created, actor, time.GetUtcNow(), RegisterHistory.Created(snapshot));
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -362,7 +362,8 @@ public static class RegisterEndpoints
             register.LocationId = locationId;
             register.AccountId = accountId;
             register.CardTerminalId = newTerminalId;
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Register, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -459,7 +460,8 @@ public static class RegisterEndpoints
             var changes = isActive ? RegisterHistory.Reactivated(before, after) : RegisterHistory.Deactivated(before, after);
             var storedEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
             register.IsActive = isActive;
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, storedEvent, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Register, id, storedEvent, actor, time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -512,7 +514,8 @@ public static class RegisterEndpoints
             }
 
             var snapshot = await SnapshotAsync(db, register, cancellationToken);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, RegisterHistory.Deleted(snapshot)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Register, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), RegisterHistory.Deleted(snapshot));
             db.RegisterStates.Remove(state);
             db.Registers.Remove(register);
             try
@@ -659,27 +662,6 @@ public static class RegisterEndpoints
 
     private static async Task<IResult> Gone(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         await db.Registers.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Register,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     private static IResult Refused(ILogger logger, HistoryEvent historyEvent, Dictionary<string, string[]> errors)
     {
