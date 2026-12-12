@@ -93,14 +93,18 @@ runs:
           printf "Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-backports %s-security\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n" \
             "$codename" "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/ubuntu-archive.sources
         fi
-        # A mirror that is briefly out of sync fails the same way, so try up to three times.
+        # A mirror that is briefly out of sync fails the same way, so try up to three times. A mirror can also stall (once
+        # 9 minutes at 65 kB/s for 36 MB; normally about 12 s), so each attempt is cut off after 3 minutes and retried on a
+        # fresh connection.
         for attempt in 1 2 3; do
           if [ "${{ steps.browsers.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps chromium && break
+            timeout 180 npx playwright install-deps chromium && break
           else
-            npx playwright install --with-deps chromium && break
+            timeout 180 npx playwright install --with-deps chromium && break
           fi
           if [ "$attempt" = 3 ]; then exit 1; fi
-          echo "::warning::Installing the Playwright dependencies failed (attempt $attempt); retrying."
+          echo "::warning::Installing the Playwright dependencies failed or timed out (attempt $attempt); retrying."
+          # A timeout can cut dpkg off mid-install; finish any half-configured packages before the next attempt.
+          sudo dpkg --configure -a || true
           sleep 15
         done
