@@ -10,10 +10,10 @@ namespace Kilian.Api.Pos;
 internal sealed record LockedRegister(Register Register, RegisterState State);
 
 /// <summary>The business day a transaction is recorded on, or the refusal the day rules gave.</summary>
-internal sealed record DayOutcome(RegisterDay? Day, IResult? Refusal);
+internal sealed record DayOutcome(RegisterDay? Day, DomainRefusal? Refusal);
 
 /// <summary>The numbers one transaction takes from the register, or the refusal (<c>insufficientCash</c>).</summary>
-internal sealed record Booking(int Number, decimal BalanceAfter, decimal TurnoverAfter, IResult? Refusal);
+internal sealed record Booking(int Number, decimal BalanceAfter, decimal TurnoverAfter, DomainRefusal? Refusal);
 
 /// <summary>
 /// The cash ledger of one register (research R3, R5): locks the register and its state, applies the day rules, and hands out the next
@@ -71,7 +71,7 @@ internal static class RegisterLedger
     /// outcome carries the id of the day the transaction would use, or <c>null</c> when it would begin today's day (a card payment start,
     /// feature 013: it must not leave a day behind when SumUp refuses).
     /// </summary>
-    public static async Task<(Guid? DayId, IResult? Refusal)> PeekDayAsync(
+    public static async Task<(Guid? DayId, DomainRefusal? Refusal)> PeekDayAsync(
         KilianDbContext db,
         RegisterState state,
         DateTimeOffset now,
@@ -100,12 +100,12 @@ internal static class RegisterLedger
         return (DayRules.Decide(new DayState(openDate, todayDay?.Status), today), todayDay, today);
     }
 
-    private static IResult Refusal(DayDecision decision) =>
+    private static DomainRefusal Refusal(DayDecision decision) =>
         decision.Refusal == DayRefusal.DayNotClosed
-            ? PosRefusal.Of(
+            ? PosRefusal.Refuse(
                 PosRefusal.DayNotClosed,
                 new Dictionary<string, object?> { ["date"] = decision.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })
-            : PosRefusal.Of(PosRefusal.DayClosed);
+            : PosRefusal.Refuse(PosRefusal.DayClosed);
 
     /// <summary>
     /// Takes the next number: <c>LastNumber + 1</c>, balance plus <paramref name="cashEffect"/> (<c>insufficientCash</c> with the current balance
@@ -115,7 +115,7 @@ internal static class RegisterLedger
     {
         if (state.Balance + cashEffect < 0m)
         {
-            return new Booking(0, 0m, 0m, PosRefusal.Of(
+            return new Booking(0, 0m, 0m, PosRefusal.Refuse(
                 PosRefusal.InsufficientCash,
                 new Dictionary<string, object?> { ["available"] = state.Balance }));
         }

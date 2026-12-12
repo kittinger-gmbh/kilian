@@ -111,17 +111,6 @@ public static class PosRefusal
     /// <summary>A 409 refusal with <paramref name="code"/> and optional members.</summary>
     public static IResult Of(string code, IReadOnlyDictionary<string, object?>? members = null) => Refuse(code, members).ToResult();
 
-    /// <summary>
-    /// Transitional: the domain refusal of a 409 result that <see cref="RegisterLedger"/> still returns as <c>IResult</c> (feature 016 T020
-    /// removes this).
-    /// </summary>
-    public static DomainRefusal Adopt(IResult result)
-    {
-        var problem = (ProblemHttpResult)result;
-        var members = problem.ProblemDetails.Extensions.Where(e => e.Key != "code").ToDictionary(e => e.Key, e => e.Value);
-        return Refuse(CodeOf(result)!, members);
-    }
-
     /// <summary>The code of a domain refusal, or <c>null</c> when it is not a 409 refusal.</summary>
     public static string? CodeOf(DomainRefusal refusal) => refusal.Kind == RefusalKind.Conflict ? refusal.Code : null;
 
