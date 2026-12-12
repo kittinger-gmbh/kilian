@@ -53,7 +53,7 @@
 - [x] T025a [US3] Model: Sonnet. F3 follow-up found in the T025 pilot: extract the dialog shell repeated in every `*FormDialog.tsx` (open/close, focus trap, initial focus, Escape) into a shared hook or component in `frontend/src/components/` (reuse what ConfirmDialog/FormDialog styles already provide), plus the shared load/gone handling of the `Edit*` wrappers; pilot on `sections/admin/vendors/VendorFormDialog.tsx`. Depends on T025. Done: VendorFormDialog below 350 lines; vendor tests unchanged and green.
 - [x] T026 [P] [US3] Model: Haiku. F3 migration of simple dialogs: `sections/admin/discountLevels/DiscountLevelFormDialog.tsx`, `sections/admin/namedItems/NamedItemFormDialog.tsx`, and other `*FormDialog.tsx` under `sections/admin/` that match the vendor pattern (taxRates, cardTerminals, printers). Depends on T025, T023. Done: tests green.
 - [x] T027 [P] [US3] Model: Sonnet. F3 migration of the large dialogs: `sections/admin/registers/RegisterFormDialog.tsx` (691), `sections/admin/categories/CategoryFormDialog.tsx` (677), `sections/admin/proceedsAccounts/ProceedsAccountFormDialog.tsx` (662). Depends on T025, T024. Done: each below 500 lines; tests green.
-- [ ] T028 [US1] Model: Haiku. Wave 2 verification: V-FE, V-BE, V-API; `git diff --stat` shows no change to German text files other than moves. Checkpoint: commit "refactor: update pipeline, domain results, admin resource hook, form hook (wave 2)".
+- [x] T028 [US1] Model: Haiku. Wave 2 verification: V-FE, V-BE, V-API; `git diff --stat` shows no change to German text files other than moves. Checkpoint: commit "refactor: update pipeline, domain results, admin resource hook, form hook (wave 2)".
 
 ---
 
