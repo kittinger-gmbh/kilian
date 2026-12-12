@@ -16,9 +16,22 @@ export interface AdminResourceConfig<
   /** For example "/api/vendors". */
   base: string;
   refusals?: readonly string[];
+  /** Read the details with their `ETag` header (it wins over the `etag` of the body), as `If-Match` needs it. */
+  etagFromHeader?: boolean;
+  /** A 412 on an edit also refreshes the list (the item changed under the user). */
+  refreshOnUpdateConflict?: boolean;
   toItem?: (dto: TDto) => TItem;
   toDetails?: (dto: TDetailsDto) => TDetails;
 }
+
+/**
+ * A refused reactivation without the item that blocks it cannot be explained to the user: it counts as a failure
+ * (the confirmation stays open).
+ */
+export const requireBlocker = (result: ResourceResult): ResourceResult =>
+  result.kind === "refused" && result.code === "reactivationBlocked" && !result.blockedBy
+    ? { kind: "failed" }
+    : result;
 
 export type AdminListState<TItem> =
   | { status: "loading" }
@@ -39,13 +52,26 @@ export function useAdminResourceApi<TItem, TDetails, TDto, TDetailsDto>(
 ) {
   const resource = useResourceApi(config.base, config.refusals);
   const { get: read } = resource;
-  const { toDetails } = config;
+  const { api } = resource;
+  const { base, toDetails, etagFromHeader } = config;
   const get = useCallback(
     async (id: string): Promise<TDetails> => {
-      const dto = await read<TDetailsDto>(id);
+      let dto: TDetailsDto;
+      if (etagFromHeader) {
+        const { data, etag } = await api.send<TDetailsDto>(
+          "GET",
+          `${base}/${encodeURIComponent(id)}`,
+        );
+        if (data === undefined) {
+          throw new Error("empty response");
+        }
+        dto = { ...data, etag: etag ?? (data as { etag?: string }).etag } as TDetailsDto;
+      } else {
+        dto = await read<TDetailsDto>(id);
+      }
       return toDetails ? toDetails(dto) : (dto as unknown as TDetails);
     },
-    [read, toDetails],
+    [api, base, read, toDetails, etagFromHeader],
   );
   return { ...resource, get };
 }
@@ -66,7 +92,7 @@ export function useAdminResource<TItem, TDetails = unknown, TDto = TItem, TDetai
 ) {
   const resource = useAdminResourceApi(config);
   const { api, get, history } = resource;
-  const { base, toItem } = config;
+  const { base, toItem, refreshOnUpdateConflict } = config;
   const [state, setState] = useState<AdminListState<TItem>>({ status: "loading" });
   const active = useRef(true);
 
@@ -140,12 +166,16 @@ export function useAdminResource<TItem, TDetails = unknown, TDto = TItem, TDetai
   const update = useCallback(
     async (id: string, input: unknown, etag: string): Promise<ResourceResult> => {
       const result = await writeUpdate(id, input, etag);
-      if (result.kind === "saved" || result.kind === "gone") {
+      if (
+        result.kind === "saved" ||
+        result.kind === "gone" ||
+        (refreshOnUpdateConflict && result.kind === "conflict")
+      ) {
         await fetchList(false);
       }
       return result;
     },
-    [writeUpdate, fetchList],
+    [writeUpdate, fetchList, refreshOnUpdateConflict],
   );
 
   /** Sets the active flag with If-Match. Every outcome except a plain failure refreshes the list. */

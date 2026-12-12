@@ -4,7 +4,7 @@ import styles from "../../../components/FormDialog.module.css";
 import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatAccountLabel, type AccountKind } from "../proceedsAccounts/accountNumber";
-import type { RegisterWriteResult } from "./useRegisters";
+import type { RegisterWriteResult } from "./registerResource";
 import { ViewState } from "../../../components/ViewState";
 import {
   cardTerminalStatusText,

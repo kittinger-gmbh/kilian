@@ -1,3 +1,4 @@
+import type { ConfirmOutcomeTexts, ConfirmTexts } from "../../../components/AdminListPage";
 import type { ConfirmTone } from "../../../components/ConfirmDialog";
 import { t, type MessageKey } from "../../../i18n/de";
 
@@ -11,7 +12,7 @@ const tones: Record<RegisterConfirmKind, ConfirmTone> = {
 };
 
 /** Title, body, confirm label and tone of one register action. */
-export function registerConfirmTexts(kind: RegisterConfirmKind, name: string) {
+export function registerConfirmTexts(kind: RegisterConfirmKind, name: string): ConfirmTexts {
   return {
     title: t(`registers.${kind}.title`, { name }),
     body: t(`registers.${kind}.body`),
@@ -19,14 +20,6 @@ export function registerConfirmTexts(kind: RegisterConfirmKind, name: string) {
     tone: tones[kind],
   };
 }
-
-/** Placeholder props while the dialog is closed. */
-export const closedRegisterTexts = {
-  title: "",
-  body: "",
-  confirmLabel: "",
-  tone: "danger" as const,
-};
 
 /** The German text of a refusal code; anything unknown shows the generic save failure. */
 export function refusalText(code: string): MessageKey {
@@ -41,3 +34,26 @@ export function refusalText(code: string): MessageKey {
       return "common.saveFailed";
   }
 }
+
+const doneKeys = {
+  delete: "registers.deleted",
+  deactivate: "registers.deactivated",
+  reactivate: "registers.reactivated",
+} as const;
+
+/** The dialog and the messages after a confirmed register action (list and details page). */
+export const registerOutcomeTexts: ConfirmOutcomeTexts<{ name: string }> = {
+  confirm: registerConfirmTexts,
+  done: (kind, register) => t(doneKeys[kind], { name: register.name }),
+  conflict: t("registers.form.conflict"),
+  gone: t("registers.gone"),
+  refused: (result) => t(refusalText(result.code)),
+};
+
+/** The accessible names of the row actions of one register. */
+export const registerActionLabels = (name: string) => ({
+  edit: t("registers.action.edit.label", { name }),
+  deactivate: t("registers.action.deactivate.label", { name }),
+  reactivate: t("registers.action.reactivate.label", { name }),
+  delete: t("registers.action.delete.label", { name }),
+});

@@ -1,7 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { ResourceResult } from "../api/useResourceApi";
-import { closedConfirmTexts, type ConfirmKind, type ConfirmOutcomeTexts } from "./AdminListPage";
+import {
+  closedConfirmTexts,
+  type ConfirmKind,
+  type ConfirmOutcomeTexts,
+  type SavedResult,
+} from "./AdminListPage";
 import { BackLink } from "./BackLink";
 import { DetailsPlaceholder, detailsStyles } from "./DetailsParts";
 import type { StatusMessage } from "./StatusBar";
@@ -16,6 +21,8 @@ export function useAdminDetails<T extends { etag: string }>(
   id: string,
   listPath: string,
   nameOf: (details: T) => string,
+  /** Document title while the item is not loaded (without it the title stays as it is). */
+  fallbackTitle?: string,
 ) {
   const details = useDetails(load, id);
   const navigate = useNavigate();
@@ -25,9 +32,9 @@ export function useAdminDetails<T extends { etag: string }>(
 
   const name = details.state.status === "ready" ? nameOf(details.state.details) : null;
   useEffect(() => {
-    if (name === null) return;
-    document.title = `${name} – KILIAN`;
-  }, [name]);
+    if (name === null && fallbackTitle === undefined) return;
+    document.title = `${name ?? fallbackTitle} – KILIAN`;
+  }, [name, fallbackTitle]);
 
   /** Back to the list; the message is shown there once (see `useHandedOverMessage`). */
   const leave = (value: StatusMessage) => navigate(listPath, { state: { statusMessage: value } });
@@ -69,16 +76,16 @@ export function useDetailsConfirm<T extends { name: string }>(
       page.setMessage({ tone: "warning", text: texts.conflict });
       page.refresh();
     } else if (kind === "delete") {
-      page.leave({ tone: "success", text: texts.done(kind, item) });
+      page.leave({ tone: "success", text: texts.done(kind, item, result as SavedResult) });
     } else {
-      page.setMessage({ tone: "success", text: texts.done(kind, item) });
+      page.setMessage({ tone: "success", text: texts.done(kind, item, result as SavedResult) });
       page.refresh();
     }
     return false;
   };
   return {
     open: page.pending !== null,
-    ...(page.pending && item ? texts.confirm(page.pending, item.name) : closedConfirmTexts),
+    ...(page.pending && item ? texts.confirm(page.pending, item.name, item) : closedConfirmTexts),
     onCancel: () => page.setPending(null),
     onConfirm: confirm,
   };

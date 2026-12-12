@@ -37,13 +37,19 @@ export const closedConfirmTexts: ConfirmTexts = {
   tone: "danger",
 };
 
-/** The texts shown after a confirmed action; `refused` is the text of a 409 the resource lists as a refusal. */
+/** A write that went through (`data` is what the server answered, if anything). */
+export type SavedResult = Extract<ResourceResult, { kind: "saved" }>;
+
+/**
+ * The texts shown after a confirmed action; `refused` is the text of a 409 the resource lists as a refusal (text or
+ * text with a link). `confirm` also gets the item and `done` the saved result, for texts that depend on more than the name.
+ */
 export interface ConfirmOutcomeTexts<T> {
-  confirm: (kind: ConfirmKind, name: string) => ConfirmTexts;
-  done: (kind: ConfirmKind, item: T) => string;
+  confirm: (kind: ConfirmKind, name: string, item: T) => ConfirmTexts;
+  done: (kind: ConfirmKind, item: T, result: SavedResult) => string;
   conflict: string;
   gone: string;
-  refused: (result: Refused, item: T) => string;
+  refused: (result: Refused, item: T) => ReactNode;
 }
 
 /** The accessible names of the row actions (and the details page actions). */
@@ -178,8 +184,8 @@ export function useListPage<T extends { id: string; name?: string; isActive: boo
     message,
     setMessage,
     dismissMessage,
-    success: (text: string) => setMessage({ tone: "success", text }),
-    failure: (text: string) => setMessage({ tone: "error", text }),
+    success: (text: ReactNode) => setMessage({ tone: "success", text }),
+    failure: (text: ReactNode) => setMessage({ tone: "error", text }),
     search,
     setSearch,
     showInactive,
@@ -200,13 +206,15 @@ export function useListPage<T extends { id: string; name?: string; isActive: boo
 export function useRowConfirm<T extends { id: string; etag: string; name: string }>(
   page: {
     setMessage: (message: StatusMessage) => void;
-    success: (text: string) => void;
-    failure: (text: string) => void;
+    success: (text: ReactNode) => void;
+    failure: (text: ReactNode) => void;
     showInactive: boolean;
     focusNeighbourOf: (id: string) => void;
   },
   write: (kind: ConfirmKind, item: T) => Promise<ResourceResult>,
   texts: ConfirmOutcomeTexts<T>,
+  /** Whether focus moves on when the item is gone: after a delete only, after every action or never. */
+  goneFocus: "delete" | "always" | "never" = "delete",
 ) {
   const [pending, setPending] = useState<{ kind: ConfirmKind; item: T } | null>(null);
 
@@ -220,7 +228,7 @@ export function useRowConfirm<T extends { id: string; etag: string; name: string
       return true;
     }
     if (result.kind === "saved") {
-      page.success(texts.done(kind, item));
+      page.success(texts.done(kind, item, result));
       if (kind === "delete" || (kind === "deactivate" && !page.showInactive)) {
         page.focusNeighbourOf(item.id);
       }
@@ -230,7 +238,7 @@ export function useRowConfirm<T extends { id: string; etag: string; name: string
       page.failure(texts.refused(result, item));
     } else {
       page.failure(texts.gone);
-      if (kind === "delete") {
+      if (goneFocus === "always" || (goneFocus === "delete" && kind === "delete")) {
         page.focusNeighbourOf(item.id);
       }
     }
@@ -242,7 +250,9 @@ export function useRowConfirm<T extends { id: string; etag: string; name: string
     ask: (kind: ConfirmKind, item: T) => setPending({ kind, item }),
     dialogProps: {
       open: pending !== null,
-      ...(pending ? texts.confirm(pending.kind, pending.item.name) : closedConfirmTexts),
+      ...(pending
+        ? texts.confirm(pending.kind, pending.item.name, pending.item)
+        : closedConfirmTexts),
       onCancel: () => setPending(null),
       onConfirm: confirm,
     },
