@@ -1,17 +1,10 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NotFoundError } from "../../../api/client";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatCalculationFactor, parseCalculationFactor } from "./calculationFactor";
 import type { VendorDetails } from "./useVendors";
 import styles from "../../../components/FormDialog.module.css";
+import { useFormState } from "../../../components/useFormState";
 import { ViewState } from "../../../components/ViewState";
 
 export interface VendorInput {
@@ -50,6 +43,10 @@ export interface VendorFormDialogProps {
 
 type FieldKey = "name" | "factor";
 type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
+interface FormValues {
+  name: string;
+  factorText: string;
+}
 
 const MAX_NAME_LENGTH = 100;
 const SERVER_FIELDS: Record<string, FieldKey> = { name: "name", calculationFactor: "factor" };
@@ -338,34 +335,27 @@ function VendorForm({
   initialConflict = false,
   extra,
 }: VendorFormProps) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [factorText, setFactorText] = useState(initial?.factorText ?? "");
-  const [conflict, setConflict] = useState(initialConflict);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [failed, setFailed] = useState(false);
-  const [seenVersion, setSeenVersion] = useState(version);
-  if (seenVersion !== version) {
-    setSeenVersion(version);
-    setName(initial?.name ?? "");
-    setFactorText(initial?.factorText ?? "");
-    setConflict(initialConflict);
-    setErrors({});
-    setFailed(false);
-  }
-  const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const factorRef = useRef<HTMLInputElement>(null);
-  const mounted = useRef(true);
   const nameErrorId = useId();
   const factorErrorId = useId();
   const factorHintId = useId();
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const { values, setValue, errors, failed, conflict, saving, handleSubmit } = useFormState<
+    FormValues,
+    VendorInput,
+    FieldKey,
+    MessageKey
+  >({
+    initial: { name: initial?.name ?? "", factorText: initial?.factorText ?? "" },
+    version,
+    initialConflict,
+    validate: (v) => validate(v.name, v.factorText),
+    mapServerErrors,
+    submit: onSubmit,
+    onSaved,
+    focusFirstInvalid: (found) => (found.name ? nameRef.current : factorRef.current)?.focus(),
+  });
+  const { name, factorText } = values;
 
   // Edit mode mounts after the dialog has opened (and remembered its opener); add mode is focused
   // by the dialog itself.
@@ -375,54 +365,8 @@ function VendorForm({
     }
   }, [mode, version]);
 
-  const focusFirstInvalid = (found: FieldErrors) => {
-    // Wait for aria-invalid to render before moving focus.
-    queueMicrotask(() => (found.name ? nameRef.current : factorRef.current)?.focus());
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) {
-      return;
-    }
-    setFailed(false);
-    setConflict(false);
-    const { errors: clientErrors, input } = validate(name, factorText);
-    setErrors(clientErrors);
-    if (!input) {
-      focusFirstInvalid(clientErrors);
-      return;
-    }
-    setSaving(true);
-    let result: SubmitResult;
-    try {
-      result = await onSubmit(input);
-    } catch {
-      result = { kind: "failed" };
-    }
-    if (!mounted.current) {
-      return;
-    }
-    setSaving(false);
-    if (result.kind === "saved") {
-      onSaved();
-      return;
-    }
-    if (result.kind === "conflict" || result.kind === "gone") {
-      // The edit wrapper re-reads and remounts this form, or closes the dialog.
-      return;
-    }
-    const serverErrors = result.kind === "invalid" ? mapServerErrors(result.errors) : null;
-    if (serverErrors) {
-      setErrors(serverErrors);
-      focusFirstInvalid(serverErrors);
-    } else {
-      setFailed(true);
-    }
-  };
-
   return (
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    <form noValidate onSubmit={(event) => void handleSubmit(event)}>
       <h2 id={titleId} className={styles.title}>
         {t(mode === "add" ? "vendors.form.addTitle" : "vendors.form.editTitle")}
       </h2>
@@ -441,7 +385,7 @@ function VendorForm({
           value={name}
           aria-invalid={errors.name ? true : undefined}
           aria-describedby={errors.name ? nameErrorId : undefined}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setValue("name", event.target.value)}
         />
         {errors.name && (
           <p id={nameErrorId} className={styles.error}>
@@ -460,7 +404,7 @@ function VendorForm({
           value={factorText}
           aria-invalid={errors.factor ? true : undefined}
           aria-describedby={errors.factor ? `${factorHintId} ${factorErrorId}` : factorHintId}
-          onChange={(event) => setFactorText(event.target.value)}
+          onChange={(event) => setValue("factorText", event.target.value)}
         />
         <p id={factorHintId} className={styles.hint}>
           {t("vendors.form.factorHint")}
