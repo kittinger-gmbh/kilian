@@ -261,12 +261,12 @@ public static class InventoryRunEndpoints
 
         if (run.Status == InventoryStatus.Open)
         {
-            return Refusal("notClosed");
+            return DomainRefusal.Conflict("notClosed").ToResult();
         }
 
         if (run.Status == InventoryStatus.Booked)
         {
-            return Refusal("booked");
+            return DomainRefusal.Conflict("booked").ToResult();
         }
 
         return Results.Ok((await InventoryBooking.PreviewAsync(db, run, cancellationToken)).Preview);
@@ -299,65 +299,9 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.InTransactionAsync(async transaction =>
-        {
+        var outcome = await CreateAsync(db, requested, actor, now, shop, cancellationToken);
 
-            // The location row lock serialises creates and changes for one location, so the checks below hold until commit.
-            var location = await db.LockAsync<StockLocation>(requested.LocationId, cancellationToken);
-            if (location is null)
-            {
-                return new Outcome(LocationConflict("notFound"), "notFound");
-            }
-
-            if (!location.IsActive)
-            {
-                return new Outcome(LocationConflict("inactive"), "inactive");
-            }
-
-            if (await RunExistsRefusal(db, requested.LocationId, null, cancellationToken) is { } exists)
-            {
-                return new Outcome(exists, "runExists");
-            }
-
-            if (await DateNotAfterBookedRefusal(db, requested.LocationId, requested.InventoryDate, cancellationToken) is { } notAfter)
-            {
-                return new Outcome(notAfter, "dateNotAfterBooked");
-            }
-
-            var run = new InventoryRun
-            {
-                LocationId = requested.LocationId,
-                InventoryDate = requested.InventoryDate,
-                CutoffAt = shop.CutoffFor(requested.InventoryDate),
-                Status = InventoryStatus.Open,
-                CreatedAt = now,
-                CreatedById = actor.Id,
-                CreatedByName = actor.DisplayName,
-                LastChangedAt = now,
-                LastChangedById = actor.Id,
-                LastChangedByName = actor.DisplayName,
-            };
-            db.InventoryRuns.Add(run);
-            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, run.Id, HistoryEvent.Created, actor, now,
-                InventoryHistory.Created(new LocationRef(location.Id, location.Name, location.IsActive), requested.InventoryDate));
-
-            try
-            {
-                // One SaveChanges is one transaction: the run and its history entry exist together or not at all.
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return new Outcome(await RunExistsRefusal(db, requested.LocationId, null, cancellationToken) ?? Refusal("runExists"), "runExists");
-            }
-
-            await transaction.CommitAsync(cancellationToken);
-            return new Outcome(null, RunId: run.Id);
-        }, cancellationToken);
-
-        if (outcome.Refusal is { } refusal)
+        if (outcome.Answer is { } refusal)
         {
             InventoryLog.Refused(logger, null, HistoryEvent.Created, outcome.Code!);
             return refusal;
@@ -402,105 +346,7 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.InTransactionAsync(async transaction =>
-        {
-
-            var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
-            if (run is null)
-            {
-                return new Outcome(Preconditions.NotFound());
-            }
-
-            if (Preconditions.Check(request, run.RowVersion) is { } stale)
-            {
-                return new Outcome(stale);
-            }
-
-            if (run.Status == InventoryStatus.Booked)
-            {
-                return Refuse("booked");
-            }
-
-            var locationChanged = run.LocationId != requested.LocationId;
-            var dateChanged = run.InventoryDate != requested.InventoryDate;
-            if (!locationChanged && !dateChanged)
-            {
-                // Nothing changes: no write, no history entry, the same ETag.
-                return new Outcome(null, RunId: id, Changed: false);
-            }
-
-            // Location and date are fixed once a count exists (spec FR-004, data-model "locked").
-            if (await db.InventoryEntries.AnyAsync(e => e.RunId == id, cancellationToken))
-            {
-                var fields = new List<string>();
-                if (locationChanged)
-                {
-                    fields.Add("locationId");
-                }
-
-                if (dateChanged)
-                {
-                    fields.Add("inventoryDate");
-                }
-
-                return Refuse("locked", new Dictionary<string, object?> { ["fields"] = fields });
-            }
-
-            var location = await db.LockAsync<StockLocation>(requested.LocationId, cancellationToken);
-            if (location is null)
-            {
-                return new Outcome(LocationConflict("notFound"), "notFound");
-            }
-
-            if (!location.IsActive)
-            {
-                return new Outcome(LocationConflict("inactive"), "inactive");
-            }
-
-            if (locationChanged && await RunExistsRefusal(db, requested.LocationId, id, cancellationToken) is { } exists)
-            {
-                return new Outcome(exists, "runExists");
-            }
-
-            if (await DateNotAfterBookedRefusal(db, requested.LocationId, requested.InventoryDate, cancellationToken) is { } notAfter)
-            {
-                return new Outcome(notAfter, "dateNotAfterBooked");
-            }
-
-            var previous = await InventoryQuery.LocationAsync(db, run.LocationId, cancellationToken);
-            var changes = InventoryHistory.Changed(
-                previous,
-                run.InventoryDate,
-                new LocationRef(location.Id, location.Name, location.IsActive),
-                requested.InventoryDate);
-
-            run.LocationId = requested.LocationId;
-            run.InventoryDate = requested.InventoryDate;
-            run.CutoffAt = shop.CutoffFor(requested.InventoryDate);
-            run.LastChangedAt = now;
-            run.LastChangedById = actor.Id;
-            run.LastChangedByName = actor.DisplayName;
-            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, id, HistoryEvent.Changed, actor, now, changes);
-
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return new Outcome(Preconditions.PreconditionFailed());
-            }
-            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return new Outcome(await RunExistsRefusal(db, requested.LocationId, id, cancellationToken) ?? Refusal("runExists"), "runExists");
-            }
-
-            await transaction.CommitAsync(cancellationToken);
-            return new Outcome(null, RunId: id);
-        }, cancellationToken);
+        var outcome = await UpdateAsync(db, id, requested, rowVersion => Preconditions.Check(request, rowVersion) is null, actor, now, shop, cancellationToken);
 
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Changed, time, shop, cancellationToken);
     }
@@ -518,40 +364,9 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.InTransactionAsync(async transaction =>
-        {
+        var outcome = await DeleteAsync(db, id, rowVersion => Preconditions.Check(context.Request, rowVersion) is null, actor, now, cancellationToken);
 
-            var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
-            if (run is null)
-            {
-                return new Outcome(Preconditions.NotFound());
-            }
-
-            if (Preconditions.Check(context.Request, run.RowVersion) is { } stale)
-            {
-                return new Outcome(stale);
-            }
-
-            if (run.Status == InventoryStatus.Booked)
-            {
-                return Refuse("booked");
-            }
-
-            var count = await db.InventoryEntries.CountAsync(e => e.RunId == id, cancellationToken);
-            if (count > 0)
-            {
-                return Refuse("hasEntries", new Dictionary<string, object?> { ["count"] = count });
-            }
-
-            // The history entries have no foreign key, so they stay; the run goes with its (no) entries and booking lines.
-            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, id, HistoryEvent.Deleted, actor, now, []);
-            db.InventoryRuns.Remove(run);
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new Outcome(null, RunId: id);
-        }, cancellationToken);
-
-        if (outcome.Refusal is { } refused)
+        if (outcome.Answer is { } refused)
         {
             InventoryLog.Refused(logger, id, HistoryEvent.Deleted, outcome.Code!);
             return await WithCurrentRun(context, db, id, refused, time, shop, cancellationToken) ?? refused;
@@ -574,7 +389,7 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await CloseAsync(db, id, context.Request, actor, now, shop, cancellationToken);
+        var outcome = await CloseAsync(db, id, rowVersion => Preconditions.Check(context.Request, rowVersion) is null, actor, now, shop, cancellationToken);
 
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Closed, time, shop, cancellationToken);
     }
@@ -590,7 +405,7 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await ReopenAsync(db, id, context.Request, actor, now, cancellationToken);
+        var outcome = await ReopenAsync(db, id, rowVersion => Preconditions.Check(context.Request, rowVersion) is null, actor, now, cancellationToken);
 
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Reopened, time, shop, cancellationToken);
     }
@@ -634,7 +449,7 @@ public static class InventoryRunEndpoints
 
         var booked = await InventoryBooking.BookAsync(id, expected!, rowVersion => Preconditions.Check(request, rowVersion) is null, actor, now, shop, db, cancellationToken);
         var outcome = booked.Refusal is { } refused
-            ? new Outcome(refused.ToResult(), refused.Kind == RefusalKind.Conflict ? refused.Code : null)
+            ? new Outcome(refused, refused.Kind == RefusalKind.Conflict ? refused.Code : null)
             : new Outcome(null, RunId: id);
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Booked, time, shop, cancellationToken);
     }
@@ -642,4 +457,69 @@ public static class InventoryRunEndpoints
 
     private static bool CanManage(HttpContext context, ILoggerFactory loggers) =>
         CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()).Permissions.Contains(Permissions.InventoryManage);
+
+    /// <summary>
+    /// The 404, 428 and 412 refusals of a write from a fresh read (research R4); <c>null</c> when the request may go on. A 412 carries the
+    /// current run as body.
+    /// </summary>
+    internal static async Task<IResult?> CheckPreconditions(HttpContext context, KilianDbContext db, Guid id, TimeProvider time, ShopClock shop, CancellationToken cancellationToken)
+    {
+        var rowVersion = await db.InventoryRuns.AsNoTracking().Where(r => r.Id == id).Select(r => r.RowVersion).FirstOrDefaultAsync(cancellationToken);
+        return await WithCurrentRun(context, db, id, Preconditions.Check(context.Request, rowVersion), time, shop, cancellationToken);
+    }
+
+    /// <summary>Replaces a plain 412 by the 412 with the current run; every other refusal stays as it is.</summary>
+    internal static async Task<IResult?> WithCurrentRun(HttpContext context, KilianDbContext db, Guid id, IResult? refusal, TimeProvider time, ShopClock shop, CancellationToken cancellationToken)
+    {
+        if (refusal is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status412PreconditionFailed })
+        {
+            return refusal;
+        }
+
+        if (await ReadDetailsAsync(db, id, showActor: true, time, shop, cancellationToken) is not { } current)
+        {
+            return Preconditions.NotFound();
+        }
+
+        context.Response.Headers.ETag = current.Etag;
+        return Results.Json(current, statusCode: StatusCodes.Status412PreconditionFailed);
+    }
+
+    /// <summary>
+    /// The end of a write: a refusal is logged with its code and answered (412 with the current run); a success is logged and answered with
+    /// the run as stored now and its ETag. <paramref name="historyEvent"/> is <c>null</c> when nothing was written (no log line).
+    /// </summary>
+    internal static async Task<IResult> FinishWrite(
+        HttpContext context,
+        KilianDbContext db,
+        ILogger logger,
+        Guid id,
+        Outcome outcome,
+        HistoryEvent? historyEvent,
+        TimeProvider time,
+        ShopClock shop,
+        CancellationToken cancellationToken)
+    {
+        if (outcome.Answer is { } refusal)
+        {
+            if (outcome.Code is { } code && historyEvent is { } refusedEvent)
+            {
+                InventoryLog.Refused(logger, id, refusedEvent, code);
+            }
+
+            return await WithCurrentRun(context, db, id, refusal, time, shop, cancellationToken) ?? refusal;
+        }
+
+        var details = (await ReadDetailsAsync(db, id, showActor: true, time, shop, cancellationToken))!;
+        if (outcome.Changed && historyEvent is { } written)
+        {
+            InventoryLog.Action(logger, id, written, await CountEntriesAsync(db, id, cancellationToken), details.ArticleCount);
+        }
+
+        context.Response.Headers.ETag = details.Etag;
+        return Results.Ok(details);
+    }
+
+    internal static async Task<int> CountEntriesAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
+        await db.InventoryEntries.CountAsync(e => e.RunId == id, cancellationToken);
 }
