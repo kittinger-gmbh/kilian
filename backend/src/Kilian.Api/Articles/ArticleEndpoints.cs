@@ -50,7 +50,8 @@ public static class ArticleEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ArticleInput)))
             .RequireAuthorization(Permissions.ArticlesEdit);
 
-        group.MapGet("/lookup", ArticleLookup.Lookup)
+        group.MapGet("/lookup", LookupArticle)
+            .WithTags("ArticleLookup")
             .WithName("lookupArticle")
             .WithSummary("Scanner and search lookup for the movement editors: an EAN match or up to 50 text matches")
             .Produces<ArticleLookupResult>()
@@ -341,6 +342,12 @@ public static class ArticleEndpoints
             ArticleStatusFilter.Inactive => articles.Where(a => !a.IsActive),
             _ => articles,
         };
+    }
+
+    private static async Task<IResult> LookupArticle(HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
+    {
+        var outcome = await ArticleLookup.LookupAsync(context.Request.Query, db, cancellationToken);
+        return outcome.Refusal is { } refusal ? refusal.ToResult() : Results.Ok(outcome.Result);
     }
 
     private static async Task<IResult> GetArticle(Guid id, HttpContext context, KilianDbContext db, CancellationToken cancellationToken)

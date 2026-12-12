@@ -108,7 +108,8 @@ public static class InventoryRunEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(Permissions.InventoryManage);
 
-        group.MapPost("/{id:guid}/book", InventoryBooking.BookAsync)
+        group.MapPost("/{id:guid}/book", BookRun)
+            .WithTags("InventoryBooking")
             .WithName("bookInventoryRun")
             .WithSummary("Book the differences (\"Differenzen ausbuchen\")")
             .Produces<InventoryRunDetails>()
@@ -923,6 +924,48 @@ public static class InventoryRunEndpoints
     }
 
     // ------------------------------------------------------------------ shared pieces
+
+    /// <summary><c>POST /api/inventory-runs/{id}/book</c>: the HTTP side of <see cref="InventoryBooking.BookAsync"/>.</summary>
+    private static async Task<IResult> BookRun(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ShopClock shop,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        if (await CheckPreconditions(context, db, id, time, shop, cancellationToken) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var request = context.Request;
+        if (!request.HasJsonContentType())
+        {
+            return JsonBody.UnsupportedMediaType();
+        }
+
+        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
+        {
+            return JsonBody.InvalidBody();
+        }
+
+        if (!InventoryBooking.TryReadBody(root, out var expected, out var errors))
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var logger = loggers.CreateLogger("Kilian.Api.Inventory");
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var now = time.GetUtcNow();
+
+        var booked = await InventoryBooking.BookAsync(id, expected!, rowVersion => Preconditions.Check(request, rowVersion) is null, actor, now, shop, db, cancellationToken);
+        var outcome = booked.Refusal is { } refused
+            ? new Outcome(refused.ToResult(), refused.Kind == RefusalKind.Conflict ? refused.Code : null)
+            : new Outcome(null, RunId: id);
+        return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Booked, time, shop, cancellationToken);
+    }
 
     /// <summary>
     /// The 404, 428 and 412 refusals of a write from a fresh read (research R4); <c>null</c> when the request may go on. A 412 carries the

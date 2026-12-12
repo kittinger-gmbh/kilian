@@ -13,6 +13,9 @@ public enum RefusalKind
 
     /// <summary>400 validation problem with field errors.</summary>
     Validation,
+
+    /// <summary>412 problem without body members: the <c>If-Match</c> ETag is no longer the current version.</summary>
+    PreconditionFailed,
 }
 
 /// <summary>
@@ -34,6 +37,9 @@ public sealed record DomainRefusal(
     /// <summary>A 400 validation refusal with field errors.</summary>
     public static DomainRefusal Validation(IReadOnlyDictionary<string, string[]> errors) => new(RefusalKind.Validation, Errors: errors);
 
+    /// <summary>The 412 refusal.</summary>
+    public static DomainRefusal PreconditionFailed() => new(RefusalKind.PreconditionFailed);
+
     /// <summary>The problem answer of this refusal.</summary>
     public IResult ToResult()
     {
@@ -41,6 +47,8 @@ public sealed record DomainRefusal(
         {
             case RefusalKind.NotFound:
                 return Preconditions.NotFound();
+            case RefusalKind.PreconditionFailed:
+                return Preconditions.PreconditionFailed();
             case RefusalKind.Validation:
                 return Results.ValidationProblem(Errors!.ToDictionary(e => e.Key, e => e.Value));
             default:

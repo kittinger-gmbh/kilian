@@ -148,10 +148,13 @@ public static class InventoryBooking
         return (rows, preview);
     }
 
-    private sealed record BookingBody(int ExpectedArticleCount, decimal ExpectedValueChange);
+    /// <summary>The result of <see cref="BookAsync"/>: the refusal, or <c>null</c> when the run is booked.</summary>
+    internal sealed record BookOutcome(DomainRefusal? Refusal);
+
+    internal sealed record BookingBody(int ExpectedArticleCount, decimal ExpectedValueChange);
 
     /// <summary>Reads <c>expectedArticleCount</c> and <c>expectedValueChange</c>; a missing, wrongly typed or invalid value is a field error.</summary>
-    private static bool TryReadBody(JsonElement root, out BookingBody? body, out Dictionary<string, string[]> errors)
+    internal static bool TryReadBody(JsonElement root, out BookingBody? body, out Dictionary<string, string[]> errors)
     {
         errors = [];
         var count = JsonBody.GetDecimal(root, "expectedArticleCount");
@@ -179,68 +182,43 @@ public static class InventoryBooking
     /// first, then the evaluated articles in id order and the location (the order of the finalizer in <see cref="MovementFinalizer"/>, so the
     /// two cannot deadlock). When the numbers differ from the expectation, nothing is written (409 <c>bookingChanged</c> with the new preview).
     /// </summary>
-    internal static async Task<IResult> BookAsync(
+    internal static async Task<BookOutcome> BookAsync(
         Guid id,
-        HttpContext context,
-        KilianDbContext db,
-        TimeProvider time,
+        BookingBody expected,
+        Func<byte[], bool> rowVersionIsCurrent,
+        CurrentUser actor,
+        DateTimeOffset now,
         ShopClock shop,
-        ILoggerFactory loggers,
+        KilianDbContext db,
         CancellationToken cancellationToken)
     {
-        if (await InventoryRunEndpoints.CheckPreconditions(context, db, id, time, shop, cancellationToken) is { } refusal)
+        return await db.InTransactionAsync(async transaction =>
         {
-            return refusal;
-        }
-
-        var request = context.Request;
-        if (!request.HasJsonContentType())
-        {
-            return JsonBody.UnsupportedMediaType();
-        }
-
-        if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
-        {
-            return JsonBody.InvalidBody();
-        }
-
-        if (!TryReadBody(root, out var expected, out var errors))
-        {
-            return Results.ValidationProblem(errors);
-        }
-
-        var logger = loggers.CreateLogger("Kilian.Api.Inventory");
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var now = time.GetUtcNow();
-
-        var outcome = await db.InTransactionAsync(async transaction =>
-        {
-
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
             {
-                return new InventoryRunEndpoints.Outcome(Preconditions.NotFound());
+                return new BookOutcome(DomainRefusal.NotFound());
             }
 
-            if (Preconditions.Check(request, run.RowVersion) is { } stale)
+            if (!rowVersionIsCurrent(run.RowVersion))
             {
-                return new InventoryRunEndpoints.Outcome(stale);
+                return new BookOutcome(DomainRefusal.PreconditionFailed());
             }
 
             if (run.Status == InventoryStatus.Booked)
             {
-                return InventoryRunEndpoints.Refuse("booked");
+                return new BookOutcome(DomainRefusal.Conflict("booked"));
             }
 
             if (run.Status != InventoryStatus.Closed)
             {
-                return InventoryRunEndpoints.Refuse("notClosed");
+                return new BookOutcome(DomainRefusal.Conflict("notClosed"));
             }
 
             // Closing already requires it; checked again here against the clock of this request.
             if (now < run.CutoffAt)
             {
-                return InventoryRunEndpoints.Refuse("tooEarly", new Dictionary<string, object?> { ["closableFrom"] = shop.ClosableFrom(run.InventoryDate) });
+                return new BookOutcome(DomainRefusal.Conflict("tooEarly", new Dictionary<string, object?> { ["closableFrom"] = shop.ClosableFrom(run.InventoryDate) }));
             }
 
             // Lock order: run, articles (id order), location. The articles are found first, then locked, then evaluated again with their
@@ -255,10 +233,10 @@ public static class InventoryBooking
             await db.LockIdsAsync<StockLocation>([run.LocationId], cancellationToken);
 
             var (rows, preview) = await PreviewAsync(db, run, cancellationToken);
-            if (preview.ArticleCount != expected!.ExpectedArticleCount
+            if (preview.ArticleCount != expected.ExpectedArticleCount
                 || preview.ValueChange != decimal.Round(expected.ExpectedValueChange, 2, MidpointRounding.AwayFromZero))
             {
-                return InventoryRunEndpoints.Refuse("bookingChanged", new Dictionary<string, object?> { ["preview"] = preview });
+                return new BookOutcome(DomainRefusal.Conflict("bookingChanged", new Dictionary<string, object?> { ["preview"] = preview }));
             }
 
             var effectiveAt = run.CutoffAt - TimeSpan.FromTicks(1);
@@ -329,9 +307,7 @@ public static class InventoryBooking
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new InventoryRunEndpoints.Outcome(null, RunId: id);
+            return new BookOutcome(null);
         }, cancellationToken);
-
-        return await InventoryRunEndpoints.FinishWrite(context, db, logger, id, outcome, HistoryEvent.Booked, time, shop, cancellationToken);
     }
 }

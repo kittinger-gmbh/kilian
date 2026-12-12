@@ -26,44 +26,37 @@ namespace Kilian.Api.Stock;
 /// </summary>
 public static class MovementFinalizer
 {
-    private const string LogCategory = "Kilian.Api.Stock";
+    /// <summary>The result of <see cref="FinalizeAsync"/>: the refusal, or the type and line count of the booked movement.</summary>
+    internal sealed record Outcome(DomainRefusal? Refusal, MovementType Type = MovementType.Delivery, int LineCount = 0);
 
-    private sealed record Outcome(IResult? Refusal, MovementType Type = MovementType.Delivery, int LineCount = 0);
-
-    public static async Task<IResult> Finalize(
+    /// <summary>
+    /// Books the draft <paramref name="id"/>. <paramref name="rowVersionIsCurrent"/> says whether the request's <c>If-Match</c> matches the
+    /// locked movement's version (a mismatch is the 412 refusal).
+    /// </summary>
+    internal static async Task<Outcome> FinalizeAsync(
         Guid id,
-        HttpContext context,
+        Func<byte[], bool> rowVersionIsCurrent,
+        CurrentUser actor,
+        DateTimeOffset now,
         KilianDbContext db,
-        TimeProvider time,
-        ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        if (await StockMovementEndpoints.CheckPreconditions(context, db, id, cancellationToken) is { } refusal)
+        return await db.InTransactionAsync(async transaction =>
         {
-            return refusal;
-        }
-
-        var logger = loggers.CreateLogger(LogCategory);
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var now = time.GetUtcNow();
-
-        var outcome = await db.InTransactionAsync(async transaction =>
-        {
-
             var movement = await db.LockAsync<StockMovement>(id, cancellationToken);
             if (movement is null)
             {
-                return new Outcome(Preconditions.NotFound());
+                return new Outcome(DomainRefusal.NotFound());
             }
 
-            if (Preconditions.Check(context.Request, movement.RowVersion) is { } stale)
+            if (!rowVersionIsCurrent(movement.RowVersion))
             {
-                return new Outcome(stale);
+                return new Outcome(DomainRefusal.PreconditionFailed());
             }
 
             if (movement.Status != MovementStatus.Draft)
             {
-                return new Outcome(StockMovementEndpoints.NotDraft());
+                return new Outcome(DomainRefusal.Conflict("notDraft"));
             }
 
             await StockMovementEndpoints.LoadChildren(db, id, cancellationToken);
@@ -143,22 +136,13 @@ public static class MovementFinalizer
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, movement.Type, movement.Lines.Count);
         }, cancellationToken);
-
-        if (outcome.Refusal is { } refused)
-        {
-            StockLog.Refused(logger, id, HistoryEvent.Finalized, refused);
-            return await StockMovementEndpoints.WithCurrentMovement(context, db, id, refused, cancellationToken) ?? refused;
-        }
-
-        StockLog.Action(logger, id, outcome.Type, outcome.LineCount, HistoryEvent.Finalized);
-        return await StockMovementEndpoints.Ok(context, db, id, cancellationToken);
     }
 
     /// <summary>
     /// The first refusal of the movement as it is stored, in the order <c>incomplete</c>, <c>noLines</c>, <c>zeroQuantity</c>,
     /// <c>articleDeleted</c>; <c>null</c> when it can be booked. Needs lines, counts and locations loaded.
     /// </summary>
-    internal static IResult? Validate(StockMovement movement)
+    internal static DomainRefusal? Validate(StockMovement movement)
     {
         var missing = MissingHeaderFields(movement);
         if (missing.Count > 0)
@@ -168,7 +152,7 @@ public static class MovementFinalizer
 
         if (movement.Lines.Count == 0)
         {
-            return StockMovementEndpoints.Refusal("noLines");
+            return DomainRefusal.Conflict("noLines");
         }
 
         var lines = movement.Lines.OrderBy(l => l.Position).ToList();
@@ -189,7 +173,7 @@ public static class MovementFinalizer
     /// now (the setting may have changed since the draft was saved). Reverts (reason Storno) and other types are not checked.
     /// <c>directionNotAllowed</c> lists the line ids; <c>null</c> when fine.
     /// </summary>
-    private static async Task<IResult?> CheckDirectionAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
+    private static async Task<DomainRefusal?> CheckDirectionAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
     {
         if (movement.Type != MovementType.Correction || movement.RevertsMovementId is not null || movement.ReasonId is not { } reasonId)
         {
@@ -208,7 +192,7 @@ public static class MovementFinalizer
             .Select(l => l.Id).ToList();
         return lineIds.Count == 0
             ? null
-            : StockMovementEndpoints.Refusal("directionNotAllowed", new Dictionary<string, object?>
+            : DomainRefusal.Conflict("directionNotAllowed", new Dictionary<string, object?>
             {
                 ["lineIds"] = lineIds,
                 ["direction"] = CorrectionDirections.Name(reason.CorrectionDirection),
@@ -316,7 +300,7 @@ public static class MovementFinalizer
     /// query; <c>stockChanged</c> for correction lines entered as a new count whose base stock is no longer the stock (nothing is
     /// written, the client recalculates), then <c>insufficientStock</c> for every pair that would end below 0. <c>null</c> when fine.
     /// </summary>
-    private static async Task<IResult?> CheckStockAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
+    private static async Task<DomainRefusal?> CheckStockAsync(KilianDbContext db, StockMovement movement, CancellationToken cancellationToken)
     {
         if (movement.Type == MovementType.Delivery)
         {
@@ -366,6 +350,6 @@ public static class MovementFinalizer
         return tooLow.Count > 0 ? Refuse("insufficientStock", "lines", tooLow) : null;
     }
 
-    private static IResult Refuse<T>(string code, string member, IEnumerable<T> values) =>
-        StockMovementEndpoints.Refusal(code, new Dictionary<string, object?> { [member] = values.ToList() });
+    private static DomainRefusal Refuse<T>(string code, string member, IEnumerable<T> values) =>
+        DomainRefusal.Conflict(code, new Dictionary<string, object?> { [member] = values.ToList() });
 }
