@@ -205,11 +205,8 @@ public static class RegisterEndpoints
 
         var name = input.TrimmedName!;
         var logger = loggers.CreateLogger(LoggerName);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // The location is locked before it is checked, so a deactivation in parallel waits and then sees this register.
             var (location, account, conflicts) = await LockReferencesAsync(db, input.LocationId!.Value, input.AccountId!.Value, cancellationToken);
             var terminal = await LockTerminalAsync(db, input.CardTerminalId, conflicts, cancellationToken);
@@ -236,11 +233,12 @@ public static class RegisterEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, new Dictionary<string, string[]> { ["name"] = ["nameTaken"] });
             }
 
             return new WriteOutcome(register, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Register is not { } created)
         {
@@ -263,11 +261,8 @@ public static class RegisterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: register, state, then the new location and account.
             var register = await db.LockRegisterAsync(id, cancellationToken);
             var request = context.Request;
@@ -372,16 +367,19 @@ public static class RegisterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await Gone(db, id, cancellationToken);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return gone;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return Refused(logger, HistoryEvent.Changed, new Dictionary<string, string[]> { ["name"] = ["nameTaken"] });
             }
 
             logger.LogInformation("Register {RegisterId} {Event}", id, HistoryEvent.Changed);
             return await OkAsync(register, context, db, clock, time, loggers, cancellationToken);
-        });
+        }, cancellationToken);
     }
 
     private static async Task<IResult> SetRegisterActive(
@@ -394,11 +392,8 @@ public static class RegisterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: register, state, location (reactivation only).
             var register = await db.LockRegisterAsync(id, cancellationToken);
             var request = context.Request;
@@ -470,12 +465,14 @@ public static class RegisterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await Gone(db, id, cancellationToken);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return gone;
             }
 
             logger.LogInformation("Register {RegisterId} {Event}", id, storedEvent);
             return await OkAsync(register, context, db, clock, time, loggers, cancellationToken);
-        });
+        }, cancellationToken);
     }
 
     private static async Task<IResult> DeleteRegister(
@@ -487,11 +484,8 @@ public static class RegisterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             var register = await db.LockRegisterAsync(id, cancellationToken);
             if (register is null)
             {
@@ -526,12 +520,14 @@ public static class RegisterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await Gone(db, id, cancellationToken);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return gone;
             }
 
             logger.LogInformation("Register {RegisterId} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken);
     }
 
     /// <summary>Locks the location, then the account (both <c>UPDLOCK</c>) and reports what refuses them.</summary>

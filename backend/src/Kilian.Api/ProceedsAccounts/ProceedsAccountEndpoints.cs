@@ -189,11 +189,8 @@ public static class ProceedsAccountEndpoints
         var taxRateId = input.TaxRateId;
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // The tax rate (proceeds accounts only) is read with an update lock, so it cannot be deleted or deactivated before this transaction ends.
             var rate = taxRateId is { } rateId ? await db.LockAsync<TaxRate>(rateId, cancellationToken) : null;
             var conflicts = new Dictionary<string, string[]>();
@@ -224,11 +221,12 @@ public static class ProceedsAccountEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new CreateOutcome(null, null);
             }
 
             return new CreateOutcome(account, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Account is null)
         {
@@ -379,11 +377,8 @@ public static class ProceedsAccountEndpoints
         // Asset accounts (2000 to 2999) have no tax rate: nothing to lock or check for them.
         var taxRateId = current.TaxRateId;
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: tax rate, then account. Reactivation needs the rate to stay active until this transaction ends.
             TaxRate? rate = null;
             if (taxRateId is { } rateId)
@@ -423,11 +418,13 @@ public static class ProceedsAccountEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new ActiveOutcome(null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new ActiveOutcome(null, gone);
             }
 
             return new ActiveOutcome(Copy(account, rate), null);
-        });
+        }, cancellationToken);
 
         if (outcome.Account is null)
         {
