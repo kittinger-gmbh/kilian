@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -171,7 +170,7 @@ public static class DiscountLevelEndpoints
         var level = new DiscountLevel { Name = name, Percent = input.Percent!.Value };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.DiscountLevels.Add(level);
-        db.HistoryEntries.Add(NewEntry(time, level.Id, HistoryEvent.Created, actor, DiscountLevelHistory.Created(level)));
+        HistoryWriter.Add(db, HistoryEntityType.DiscountLevel, level.Id, HistoryEvent.Created, actor, time.GetUtcNow(), DiscountLevelHistory.Created(level));
         try
         {
             // One SaveChanges is one transaction: the level and its history entry exist together or not at all.
@@ -244,7 +243,7 @@ public static class DiscountLevelEndpoints
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(NewEntry(time, id, HistoryEvent.Changed, actor, changes));
+        HistoryWriter.Add(db, HistoryEntityType.DiscountLevel, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
         try
         {
             // One SaveChanges is one transaction: the level row and its history entry, guarded by the rowversion.
@@ -331,13 +330,13 @@ public static class DiscountLevelEndpoints
                 foreach (var previous in await db.DiscountLevels.Where(l => l.IsDefault && l.Id != id).ToListAsync(cancellationToken))
                 {
                     previous.IsDefault = false;
-                    db.HistoryEntries.Add(NewEntry(time, previous.Id, HistoryEvent.Changed, actor, DefaultChange(previous, wasDefault: true)));
+                    HistoryWriter.Add(db, HistoryEntityType.DiscountLevel, previous.Id, HistoryEvent.Changed, actor, time.GetUtcNow(), DefaultChange(previous, wasDefault: true));
                 }
 
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            db.HistoryEntries.Add(NewEntry(time, id, HistoryEvent.Changed, actor, DefaultChange(level, wasDefault: level.IsDefault)));
+            HistoryWriter.Add(db, HistoryEntityType.DiscountLevel, id, HistoryEvent.Changed, actor, time.GetUtcNow(), DefaultChange(level, wasDefault: level.IsDefault));
             level.IsDefault = wanted;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -410,7 +409,7 @@ public static class DiscountLevelEndpoints
                 return InUse(logger, id, customers);
             }
 
-            db.HistoryEntries.Add(NewEntry(time, id, HistoryEvent.Deleted, actor, DiscountLevelHistory.Deleted(level!)));
+            HistoryWriter.Add(db, HistoryEntityType.DiscountLevel, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), DiscountLevelHistory.Deleted(level!));
             db.DiscountLevels.Remove(level!);
             try
             {
@@ -479,18 +478,6 @@ public static class DiscountLevelEndpoints
     }
 
     private static ChangeStamp Stamp(DateTimeOffset at, string? by, bool showActor) => new(at, showActor ? by : null);
-
-    private static HistoryEntry NewEntry(TimeProvider time, Guid id, HistoryEvent historyEvent, CurrentUser actor, IReadOnlyList<HistoryChange> changes) =>
-        new()
-        {
-            EntityType = HistoryEntityType.DiscountLevel,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
 
     private static IResult DuplicateName() =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["duplicate"] });

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -170,16 +169,7 @@ public static class MovementReasonEndpoints
         var reason = new MovementReason { Name = name, CorrectionDirection = input.Direction ?? CorrectionDirection.Both };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.MovementReasons.Add(reason);
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.MovementReason,
-            EntityId = reason.Id,
-            Event = HistoryEvent.Created,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(MovementReasonHistory.Created(reason), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, HistoryEvent.Created, actor, time.GetUtcNow(), MovementReasonHistory.Created(reason));
 
         try
         {
@@ -259,16 +249,7 @@ public static class MovementReasonEndpoints
         reason.Name = name;
         reason.CorrectionDirection = direction;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.MovementReason,
-            EntityId = reason.Id,
-            Event = HistoryEvent.Changed,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -334,16 +315,7 @@ public static class MovementReasonEndpoints
         var storedEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
         reason.IsActive = isActive;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.MovementReason,
-            EntityId = reason.Id,
-            Event = storedEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, storedEvent, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -395,16 +367,7 @@ public static class MovementReasonEndpoints
             }
 
             var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            db.HistoryEntries.Add(new HistoryEntry
-            {
-                EntityType = HistoryEntityType.MovementReason,
-                EntityId = reason.Id,
-                Event = HistoryEvent.Deleted,
-                OccurredAt = time.GetUtcNow(),
-                ActorId = actor.Id,
-                ActorName = actor.DisplayName,
-                Changes = JsonSerializer.Serialize(MovementReasonHistory.Deleted(reason), HistoryEndpoints.Json),
-            });
+            HistoryWriter.Add(db, HistoryEntityType.MovementReason, reason.Id, HistoryEvent.Deleted, actor, time.GetUtcNow(), MovementReasonHistory.Deleted(reason));
             db.MovementReasons.Remove(reason);
 
             try

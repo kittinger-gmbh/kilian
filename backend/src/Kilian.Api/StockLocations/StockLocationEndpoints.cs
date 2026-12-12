@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -172,16 +171,7 @@ public static class StockLocationEndpoints
         var location = new StockLocation { Name = name };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.StockLocations.Add(location);
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.StockLocation,
-            EntityId = location.Id,
-            Event = HistoryEvent.Created,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(StockLocationHistory.Created(location), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, HistoryEvent.Created, actor, time.GetUtcNow(), StockLocationHistory.Created(location));
 
         try
         {
@@ -255,16 +245,7 @@ public static class StockLocationEndpoints
 
         location.Name = name;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.StockLocation,
-            EntityId = location.Id,
-            Event = HistoryEvent.Changed,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -372,16 +353,7 @@ public static class StockLocationEndpoints
         var storedEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
         location.IsActive = isActive;
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.StockLocation,
-            EntityId = location.Id,
-            Event = storedEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, storedEvent, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -431,16 +403,7 @@ public static class StockLocationEndpoints
             }
 
             var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            db.HistoryEntries.Add(new HistoryEntry
-            {
-                EntityType = HistoryEntityType.StockLocation,
-                EntityId = location.Id,
-                Event = HistoryEvent.Deleted,
-                OccurredAt = time.GetUtcNow(),
-                ActorId = actor.Id,
-                ActorName = actor.DisplayName,
-                Changes = JsonSerializer.Serialize(StockLocationHistory.Deleted(location), HistoryEndpoints.Json),
-            });
+            HistoryWriter.Add(db, HistoryEntityType.StockLocation, location.Id, HistoryEvent.Deleted, actor, time.GetUtcNow(), StockLocationHistory.Deleted(location));
             db.StockLocations.Remove(location);
 
             try
