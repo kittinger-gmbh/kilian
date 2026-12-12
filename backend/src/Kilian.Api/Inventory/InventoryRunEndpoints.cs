@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -601,8 +600,8 @@ public static class InventoryRunEndpoints
                 LastChangedByName = actor.DisplayName,
             };
             db.InventoryRuns.Add(run);
-            db.HistoryEntries.Add(NewEntry(actor, now, run.Id, HistoryEvent.Created,
-                InventoryHistory.Created(new LocationRef(location.Id, location.Name, location.IsActive), requested.InventoryDate)));
+            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, run.Id, HistoryEvent.Created, actor, now,
+                InventoryHistory.Created(new LocationRef(location.Id, location.Name, location.IsActive), requested.InventoryDate));
 
             try
             {
@@ -744,7 +743,7 @@ public static class InventoryRunEndpoints
             run.LastChangedAt = now;
             run.LastChangedById = actor.Id;
             run.LastChangedByName = actor.DisplayName;
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, id, HistoryEvent.Changed, actor, now, changes);
 
             try
             {
@@ -808,7 +807,7 @@ public static class InventoryRunEndpoints
             }
 
             // The history entries have no foreign key, so they stay; the run goes with its (no) entries and booking lines.
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Deleted, []));
+            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, id, HistoryEvent.Deleted, actor, now, []);
             db.InventoryRuns.Remove(run);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -869,7 +868,7 @@ public static class InventoryRunEndpoints
             run.LastChangedAt = now;
             run.LastChangedById = actor.Id;
             run.LastChangedByName = actor.DisplayName;
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Closed, []));
+            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, id, HistoryEvent.Closed, actor, now, []);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
@@ -921,7 +920,7 @@ public static class InventoryRunEndpoints
             run.LastChangedAt = now;
             run.LastChangedById = actor.Id;
             run.LastChangedByName = actor.DisplayName;
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Reopened, InventoryHistory.Reopened(revalued)));
+            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, id, HistoryEvent.Reopened, actor, now, InventoryHistory.Reopened(revalued));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
@@ -1049,15 +1048,4 @@ public static class InventoryRunEndpoints
 
     private static bool CanManage(HttpContext context, ILoggerFactory loggers) =>
         CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()).Permissions.Contains(Permissions.InventoryManage);
-
-    internal static HistoryEntry NewEntry(CurrentUser actor, DateTimeOffset now, Guid id, HistoryEvent historyEvent, IReadOnlyList<HistoryChange> changes) => new()
-    {
-        EntityType = HistoryEntityType.InventoryRun,
-        EntityId = id,
-        Event = historyEvent,
-        OccurredAt = now,
-        ActorId = actor.Id,
-        ActorName = actor.DisplayName,
-        Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-    };
 }
