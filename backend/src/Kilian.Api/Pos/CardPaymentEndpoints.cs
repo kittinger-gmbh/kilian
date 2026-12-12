@@ -146,7 +146,7 @@ public static class CardPaymentEndpoints
                 PosLog.Refused(loggers.CreateLogger(SaleLoggerName), id, code);
             }
 
-            return refusal;
+            return refusal.ToResult();
         }
 
         var body = await CardPaymentResponse.BuildAsync(db, outcome.Payment!, time.GetUtcNow(), cancellationToken);
@@ -207,7 +207,7 @@ public static class CardPaymentEndpoints
                 PosLog.Refused(loggers.CreateLogger(SaleLoggerName), id, code);
             }
 
-            return refusal;
+            return refusal.ToResult();
         }
 
         context.Response.Headers.ETag = CardPaymentEtag.Of(outcome.Payment!);
@@ -249,7 +249,7 @@ public static class CardPaymentEndpoints
                 PosLog.Refused(loggers.CreateLogger(SaleLoggerName), id, code);
             }
 
-            return refusal;
+            return refusal.ToResult();
         }
 
         context.Response.Headers.ETag = CardPaymentEtag.Of(outcome.Payment!);

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kilian.Api.Pos;
 
 /// <summary>The result of <see cref="CardPaymentService.StartAsync"/>: a refusal (409 or 400), or the payment and whether this call created it.</summary>
-internal sealed record CardStartOutcome(IResult? Refusal, CardPayment? Payment, bool Created);
+internal sealed record CardStartOutcome(DomainRefusal? Refusal, CardPayment? Payment, bool Created);
 
 /// <summary>
 /// The life of a card payment (feature 013, research R4, R5, R9): <see cref="StartAsync"/> checks the sale, writes the intent row, asks SumUp
@@ -104,13 +104,13 @@ internal sealed class CardPaymentService(
 
         if (await db.RegisterTransactions.AsNoTracking().AnyAsync(t => t.Id == input.Id, cancellationToken))
         {
-            return new CardStartOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+            return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.IdConflict), null, false);
         }
 
         var check = await SaleRecorder.CheckAsync(registerId, input, db, clock, time, cancellationToken);
         if (check.Refusal is { } checkRefusal)
         {
-            return new CardStartOutcome(checkRefusal.ToResult(), null, false);
+            return new CardStartOutcome(checkRefusal, null, false);
         }
 
         var register = await db.Registers.AsNoTracking().FirstAsync(r => r.Id == registerId, cancellationToken);
@@ -119,17 +119,17 @@ internal sealed class CardPaymentService(
             : null;
         if (terminal is null)
         {
-            return new CardStartOutcome(PosRefusal.Of(PosRefusal.NoCardTerminal), null, false);
+            return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.NoCardTerminal), null, false);
         }
 
         if (!terminal.IsActive)
         {
-            return new CardStartOutcome(PosRefusal.Of(PosRefusal.TerminalInactive), null, false);
+            return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.TerminalInactive), null, false);
         }
 
         if (CardTerminals.CardTerminalStatusService.BlocksPayments(terminal))
         {
-            return new CardStartOutcome(PosRefusal.Of(PosRefusal.MenuLockInactive), null, false);
+            return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.MenuLockInactive), null, false);
         }
 
         var now = time.GetUtcNow();
@@ -150,7 +150,7 @@ internal sealed class CardPaymentService(
             StartedByName = actor.DisplayName,
         };
 
-        IResult? refusal = null;
+        DomainRefusal? refusal = null;
         try
         {
             await db.InTransactionAsync(async transaction =>
@@ -160,13 +160,13 @@ internal sealed class CardPaymentService(
                 // Register, then its state (the closing, reopening and deactivation take the same locks), then the card payment.
                 if (await RegisterLedger.LockAsync(db, registerId, cancellationToken) is not { } locked)
                 {
-                    refusal = Preconditions.NotFound();
+                    refusal = DomainRefusal.NotFound();
                     return false;
                 }
 
                 if (!locked.Register.IsActive)
                 {
-                    refusal = PosRefusal.Of(PosRefusal.RegisterInactive);
+                    refusal = PosRefusal.Refuse(PosRefusal.RegisterInactive);
                     return false;
                 }
 
@@ -180,13 +180,13 @@ internal sealed class CardPaymentService(
 
                 if (await db.CardPayments.AnyAsync(p => p.RegisterId == registerId && Active.Contains(p.Status), cancellationToken))
                 {
-                    refusal = PosRefusal.Of(PosRefusal.CardPaymentRunning);
+                    refusal = PosRefusal.Refuse(PosRefusal.CardPaymentRunning);
                     return false;
                 }
 
                 if (await db.CardPayments.AnyAsync(p => p.TerminalId == terminal.Id && Active.Contains(p.Status), cancellationToken))
                 {
-                    refusal = PosRefusal.Of(PosRefusal.TerminalBusy);
+                    refusal = PosRefusal.Refuse(PosRefusal.TerminalBusy);
                     return false;
                 }
 
@@ -207,12 +207,12 @@ internal sealed class CardPaymentService(
 
             if (SqlErrors.IsUniqueViolation(exception, RegisterIndex))
             {
-                return new CardStartOutcome(PosRefusal.Of(PosRefusal.CardPaymentRunning), null, false);
+                return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.CardPaymentRunning), null, false);
             }
 
             if (SqlErrors.IsUniqueViolation(exception, TerminalIndex))
             {
-                return new CardStartOutcome(PosRefusal.Of(PosRefusal.TerminalBusy), null, false);
+                return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.TerminalBusy), null, false);
             }
 
             throw;
@@ -257,7 +257,7 @@ internal sealed class CardPaymentService(
                     .SetProperty(p => p.EndedAt, time.GetUtcNow()),
                 cancellationToken);
         CardPaymentLog.Started(logger, payment.Id, registerId, payment.TerminalId, payment.Amount, "failed:" + code, 0);
-        return new CardStartOutcome(PosRefusal.Of(code), null, false);
+        return new CardStartOutcome(PosRefusal.Refuse(code), null, false);
     }
 
     /// <summary>
@@ -396,7 +396,7 @@ internal sealed class CardPaymentService(
     /// </summary>
     public async Task<CardStartOutcome> AbortAsync(CardPayment payment, CancellationToken cancellationToken)
     {
-        var notPossible = new CardStartOutcome(PosRefusal.Of(PosRefusal.AbortNotPossible), null, false);
+        var notPossible = new CardStartOutcome(PosRefusal.Refuse(PosRefusal.AbortNotPossible), null, false);
         if (payment.Status is not (CardPaymentStatus.Running or CardPaymentStatus.TimingOut) || payment.CheckoutId is null || payment.TerminalId is null)
         {
             return notPossible;
@@ -428,7 +428,7 @@ internal sealed class CardPaymentService(
         var current = await ReloadAsync(payment.Id, cancellationToken);
         if (current is null || !CardPaymentStateMachine.IsActive(current.Status))
         {
-            return new CardStartOutcome(PosRefusal.Of(PosRefusal.NoCardPayment), null, false);
+            return new CardStartOutcome(PosRefusal.Refuse(PosRefusal.NoCardPayment), null, false);
         }
 
         if (requested > 0)
@@ -457,7 +457,7 @@ internal sealed class CardPaymentService(
     /// </summary>
     public async Task<CardStartOutcome> ResolveAsync(CardPayment payment, CurrentUser actor, CancellationToken cancellationToken)
     {
-        var unavailable = new CardStartOutcome(PosRefusal.Of(PosRefusal.ServiceUnavailable), null, false);
+        var unavailable = new CardStartOutcome(PosRefusal.Refuse(PosRefusal.ServiceUnavailable), null, false);
         var readerId = payment.TerminalId is null || payment.CheckoutId is null
             ? null
             : await db.CardTerminals.AsNoTracking().Where(t => t.Id == payment.TerminalId).Select(t => t.ReaderId).FirstOrDefaultAsync(cancellationToken);
@@ -515,7 +515,7 @@ internal sealed class CardPaymentService(
 
         return current?.Status == CardPaymentStatus.Succeeded
             ? new CardStartOutcome(null, current, false)
-            : new CardStartOutcome(PosRefusal.Of(PosRefusal.NotUnclear), null, false);
+            : new CardStartOutcome(PosRefusal.Refuse(PosRefusal.NotUnclear), null, false);
     }
 
     /// <summary>
@@ -549,7 +549,7 @@ internal sealed class CardPaymentService(
     private static CardStartOutcome ExistingOrConflict(Guid registerId, CardPayment existing) =>
         existing.RegisterId == registerId
             ? new CardStartOutcome(null, existing, false)
-            : new CardStartOutcome(PosRefusal.Of(PosRefusal.IdConflict), null, false);
+            : new CardStartOutcome(PosRefusal.Refuse(PosRefusal.IdConflict), null, false);
 
     private Task<CardPayment?> ReloadAsync(Guid id, CancellationToken cancellationToken) =>
         db.CardPayments.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);

@@ -254,7 +254,7 @@ internal static class SaleRecorder
                     if (day.Refusal is { } dayRefusal)
                     {
                         await transaction.RollbackAsync(cancellationToken);
-                        return new SaleOutcome(PosRefusal.Adopt(dayRefusal), null, false);
+                        return new SaleOutcome(dayRefusal, null, false);
                     }
                 }
             }
@@ -268,7 +268,7 @@ internal static class SaleRecorder
                 day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
                 if (day.Refusal is { } dayRefusal)
                 {
-                    return new SaleOutcome(PosRefusal.Adopt(dayRefusal), null, false);
+                    return new SaleOutcome(dayRefusal, null, false);
                 }
             }
 
@@ -361,7 +361,7 @@ internal static class SaleRecorder
             if (booking.Refusal is { } cashRefusal)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return new SaleOutcome(PosRefusal.Adopt(cashRefusal), null, false);
+                return new SaleOutcome(cashRefusal, null, false);
             }
 
             var movement = NewMovement(register.LocationId, actor, now);
@@ -634,7 +634,7 @@ internal static class SaleRecorder
             var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
             if (day.Refusal is { } dayRefusal)
             {
-                return new SaleOutcome(PosRefusal.Adopt(dayRefusal), null, false);
+                return new SaleOutcome(dayRefusal, null, false);
             }
 
             // 5. Articles in id order (they are kept even when deactivated), then the location of the original sale's movement.
@@ -658,7 +658,7 @@ internal static class SaleRecorder
             var booking = RegisterLedger.Book(state, cashEffect: amount, turnoverDelta: amount + (cardAmount ?? 0m));
             if (booking.Refusal is { } cashRefusal)
             {
-                return new SaleOutcome(PosRefusal.Adopt(cashRefusal), null, false);
+                return new SaleOutcome(cashRefusal, null, false);
             }
 
             if (pendingFacts is not null && !refunded && refund is not { Status: CardRefundStatus.Succeeded })
