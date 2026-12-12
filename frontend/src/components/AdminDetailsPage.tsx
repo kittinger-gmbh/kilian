@@ -21,6 +21,8 @@ export function useAdminDetails<T extends { etag: string }>(
   id: string,
   listPath: string,
   nameOf: (details: T) => string,
+  /** Document title while the item is not loaded (without it the title stays as it is). */
+  fallbackTitle?: string,
 ) {
   const details = useDetails(load, id);
   const navigate = useNavigate();
@@ -30,9 +32,9 @@ export function useAdminDetails<T extends { etag: string }>(
 
   const name = details.state.status === "ready" ? nameOf(details.state.details) : null;
   useEffect(() => {
-    if (name === null) return;
-    document.title = `${name} – KILIAN`;
-  }, [name]);
+    if (name === null && fallbackTitle === undefined) return;
+    document.title = `${name ?? fallbackTitle} – KILIAN`;
+  }, [name, fallbackTitle]);
 
   /** Back to the list; the message is shown there once (see `useHandedOverMessage`). */
   const leave = (value: StatusMessage) => navigate(listPath, { state: { statusMessage: value } });

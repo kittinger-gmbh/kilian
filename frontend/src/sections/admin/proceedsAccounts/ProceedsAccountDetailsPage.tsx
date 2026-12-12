@@ -41,7 +41,7 @@ export default function ProceedsAccountDetailsPage() {
   const { api, get, update, setActive, remove, history } =
     useAdminResourceApi(proceedsAccountResource);
   const { loadAccount } = useProceedsAccountFormLoaders(api, get);
-  const page = useAdminDetails(get, id, LIST_PATH, labelOf);
+  const page = useAdminDetails(get, id, LIST_PATH, labelOf, t("proceedsAccounts.details.title"));
   const [editing, setEditing] = useState(false);
   const account = page.state.status === "ready" ? page.state.details : null;
   const dialogProps = useDetailsConfirm(

@@ -115,6 +115,7 @@ export default function CategoriesPage() {
       (category) => category,
       () => [],
     ),
+    "always",
   );
 
   const submit = async (values: CategoryFormValues, etag?: string) => {

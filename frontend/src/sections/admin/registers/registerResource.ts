@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { ApiClient } from "../../../api/client";
+import { ANY_CODE } from "../../../api/useResourceApi";
 import type { components } from "../../../api/schema";
 import { useActiveCardTerminals } from "../cardTerminals/useCardTerminals";
 import type { AdminResourceConfig } from "../useAdminResource";
@@ -39,7 +40,8 @@ export const registerResource: AdminResourceConfig<
   RegisterDetailsDto
 > = {
   base: "/api/registers",
-  refusals: ["dayOpen", "hasRegisterTransactions", "accountLocked"],
+  // Any other 409 code is a refusal too (it shows the generic save failure).
+  refusals: [ANY_CODE],
   etagFromHeader: true,
   refreshOnUpdateConflict: true,
   toItem: (register) => ({ ...register, balance: Number(register.balance) }),

@@ -30,6 +30,9 @@ export type ResourceResult =
 /** A refused result narrowed from `ResourceResult`. */
 export type Refused = Extract<ResourceResult, { kind: "refused" }>;
 
+/** In `refusals`: every 409 with a code is a refusal. */
+export const ANY_CODE = "*";
+
 const NO_REFUSALS: readonly string[] = [];
 
 /**
@@ -60,7 +63,11 @@ export function useResourceApi(base: string, refusals: readonly string[] = NO_RE
         if (error instanceof ValidationError) return { kind: "invalid", errors: error.errors };
         if (error instanceof PreconditionFailedError) return { kind: "conflict" };
         if (error instanceof NotFoundError) return { kind: "gone" };
-        if (error instanceof ConflictError && error.code && refusals.includes(error.code)) {
+        if (
+          error instanceof ConflictError &&
+          error.code &&
+          (refusals.includes(error.code) || refusals.includes(ANY_CODE))
+        ) {
           return {
             kind: "refused",
             code: error.code,

@@ -213,6 +213,8 @@ export function useRowConfirm<T extends { id: string; etag: string; name: string
   },
   write: (kind: ConfirmKind, item: T) => Promise<ResourceResult>,
   texts: ConfirmOutcomeTexts<T>,
+  /** Whether focus moves on when the item is gone: after a delete only, after every action or never. */
+  goneFocus: "delete" | "always" | "never" = "delete",
 ) {
   const [pending, setPending] = useState<{ kind: ConfirmKind; item: T } | null>(null);
 
@@ -236,7 +238,7 @@ export function useRowConfirm<T extends { id: string; etag: string; name: string
       page.failure(texts.refused(result, item));
     } else {
       page.failure(texts.gone);
-      if (kind === "delete") {
+      if (goneFocus === "always" || (goneFocus === "delete" && kind === "delete")) {
         page.focusNeighbourOf(item.id);
       }
     }

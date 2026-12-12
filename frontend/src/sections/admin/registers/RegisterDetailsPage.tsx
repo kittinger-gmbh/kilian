@@ -35,7 +35,13 @@ export default function RegisterDetailsPage() {
     api,
     get,
   );
-  const page = useAdminDetails(get, id, LIST_PATH, (details) => details.name);
+  const page = useAdminDetails(
+    get,
+    id,
+    LIST_PATH,
+    (details) => details.name,
+    t("registers.details.title"),
+  );
   const [editing, setEditing] = useState(false);
   const register = page.state.status === "ready" ? page.state.details : null;
   const dialogProps = useDetailsConfirm(

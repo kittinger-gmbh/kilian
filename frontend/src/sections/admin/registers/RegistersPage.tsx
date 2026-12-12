@@ -41,6 +41,7 @@ export default function RegistersPage() {
         ? remove(register.id, register.etag)
         : setActive(register.id, kind === "reactivate", register.etag),
     registerOutcomeTexts,
+    "never",
   );
 
   const submit = async (

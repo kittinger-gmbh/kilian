@@ -60,7 +60,13 @@ export default function CategoryDetailsPage() {
   const { id = "" } = useParams();
   const { api, get, update, setActive, remove, history } = useAdminResourceApi(categoryResource);
   const { loadAccounts, loadCategory } = useCategoryFormLoaders(api, get, false);
-  const page = useAdminDetails(get, id, LIST_PATH, (details) => details.displayName);
+  const page = useAdminDetails(
+    get,
+    id,
+    LIST_PATH,
+    (details) => details.displayName,
+    t("categories.details.title"),
+  );
   const [editing, setEditing] = useState(false);
   const category = page.state.status === "ready" ? page.state.details : null;
   const family = useMemo(() => (category ? familyOf(category) : []), [category]);

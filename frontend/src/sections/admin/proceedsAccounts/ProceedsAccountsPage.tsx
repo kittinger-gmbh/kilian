@@ -55,6 +55,7 @@ export default function ProceedsAccountsPage() {
           : await setActive(account.id, kind === "reactivate", account.etag),
       ),
     proceedsAccountOutcomeTexts,
+    "always",
   );
 
   const submit = async (
