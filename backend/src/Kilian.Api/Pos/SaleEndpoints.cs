@@ -115,7 +115,7 @@ public static partial class SaleEndpoints
         var outcome = await SaleRecorder.RecordAsync(id, input, actor, db, clock, time, logger, cancellationToken);
         if (outcome.Refusal is { } refusal)
         {
-            return refusal;
+            return refusal.ToResult();
         }
 
         var details = await RegisterTransactionDetails.LoadAsync(db, id, outcome.TransactionId!.Value, cancellationToken);
@@ -156,7 +156,7 @@ public static partial class SaleEndpoints
         var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken, sumUp);
         if (outcome.Refusal is { } refusal)
         {
-            return refusal;
+            return refusal.ToResult();
         }
 
         var details = await RegisterTransactionDetails.LoadAsync(db, id, outcome.TransactionId!.Value, cancellationToken);

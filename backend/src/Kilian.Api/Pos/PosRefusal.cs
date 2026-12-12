@@ -1,3 +1,4 @@
+using Kilian.Api.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -98,20 +99,31 @@ public static class PosRefusal
     public const string CardRefundFailed = "cardRefundFailed";
 
     /// <summary>The refusal of a failed card refund, with the reason in <c>detail.code</c>.</summary>
-    public static IResult CardRefundFailedBecause(string reason) =>
-        Of(CardRefundFailed, new Dictionary<string, object?> { ["detail"] = new Dictionary<string, object?> { ["code"] = reason } });
+    public static DomainRefusal CardRefundFailedRefusal(string reason) =>
+        Refuse(CardRefundFailed, new Dictionary<string, object?> { ["detail"] = new Dictionary<string, object?> { ["code"] = reason } });
+
+    /// <summary>The refusal of a failed card refund, with the reason in <c>detail.code</c>.</summary>
+    public static IResult CardRefundFailedBecause(string reason) => CardRefundFailedRefusal(reason).ToResult();
+
+    /// <summary>A 409 refusal with <paramref name="code"/> and optional members, as domain data.</summary>
+    public static DomainRefusal Refuse(string code, IReadOnlyDictionary<string, object?>? members = null) => DomainRefusal.Conflict(code, members);
 
     /// <summary>A 409 refusal with <paramref name="code"/> and optional members.</summary>
-    public static IResult Of(string code, IReadOnlyDictionary<string, object?>? members = null)
-    {
-        var extensions = new Dictionary<string, object?> { ["code"] = code };
-        foreach (var (key, value) in members ?? new Dictionary<string, object?>())
-        {
-            extensions[key] = value;
-        }
+    public static IResult Of(string code, IReadOnlyDictionary<string, object?>? members = null) => Refuse(code, members).ToResult();
 
-        return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: extensions);
+    /// <summary>
+    /// Transitional: the domain refusal of a 409 result that <see cref="RegisterLedger"/> still returns as <c>IResult</c> (feature 016 T020
+    /// removes this).
+    /// </summary>
+    public static DomainRefusal Adopt(IResult result)
+    {
+        var problem = (ProblemHttpResult)result;
+        var members = problem.ProblemDetails.Extensions.Where(e => e.Key != "code").ToDictionary(e => e.Key, e => e.Value);
+        return Refuse(CodeOf(result)!, members);
     }
+
+    /// <summary>The code of a domain refusal, or <c>null</c> when it is not a 409 refusal.</summary>
+    public static string? CodeOf(DomainRefusal refusal) => refusal.Kind == RefusalKind.Conflict ? refusal.Code : null;
 
     /// <summary>The code of a refusal result, or <c>null</c> when the result is not a 409 refusal of this kind.</summary>
     public static string? CodeOf(IResult result) =>

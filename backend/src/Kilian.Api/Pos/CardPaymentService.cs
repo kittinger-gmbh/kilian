@@ -110,7 +110,7 @@ internal sealed class CardPaymentService(
         var check = await SaleRecorder.CheckAsync(registerId, input, db, clock, time, cancellationToken);
         if (check.Refusal is { } checkRefusal)
         {
-            return new CardStartOutcome(checkRefusal, null, false);
+            return new CardStartOutcome(checkRefusal.ToResult(), null, false);
         }
 
         var register = await db.Registers.AsNoTracking().FirstAsync(r => r.Id == registerId, cancellationToken);
