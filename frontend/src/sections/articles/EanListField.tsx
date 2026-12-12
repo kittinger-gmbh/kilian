@@ -4,7 +4,7 @@ import { RowActionButton } from "../../components/RowActionButton";
 import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { TrashIcon } from "../../components/Icons";
 import { t, type MessageKey } from "../../i18n/de";
-import { formatForDisplay, isCustom, normalise, validate, type EanValidation } from "./ean";
+import { formatForDisplay, isCustom, normalise, validate, type EanValidation } from "../../lib/ean";
 import styles from "./EanListField.module.css";
 import { Badge } from "../../components/Badge";
 

@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { t, type MessageKey } from "../../i18n/de";
 import { CorrectionHeader } from "./CorrectionHeader";
 import { DeliveryHeader } from "./DeliveryHeader";
-import { formatQuantity } from "./formatQuantity";
+import { formatQuantity } from "../../lib/formatQuantity";
 import {
   grandTotal,
   missingHeaderFields,

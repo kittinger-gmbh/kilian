@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { t } from "../../src/i18n/de";
 import { adminHeaders } from "./support/accounts";
-import { formatEuro } from "../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../src/lib/formatEuro";
 import {
   ean13,
   expectNoAxeViolations,

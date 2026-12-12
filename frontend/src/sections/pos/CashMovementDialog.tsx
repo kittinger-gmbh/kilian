@@ -3,7 +3,7 @@ import { ConflictError } from "../../api/client";
 import { NumberPad } from "../../components/NumberPad";
 import formStyles from "../../components/FormDialog.module.css";
 import { t, type MessageKey } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { germanDate } from "./posFormat";
 import { newId } from "./newId";
 import { useCashApi } from "./useCashApi";

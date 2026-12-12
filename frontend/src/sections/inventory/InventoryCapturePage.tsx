@@ -8,7 +8,7 @@ import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import listStyles from "../../components/ListPage.module.css";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
-import { Pagination } from "../articles/Pagination";
+import { Pagination } from "../../components/Pagination";
 import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
 import type { Article } from "../articles/types";
 import {
@@ -18,7 +18,7 @@ import {
   PreconditionFailedError,
   type ApiClient,
 } from "../../api/client";
-import { formatQuantity } from "../stock/formatQuantity";
+import { formatQuantity } from "../../lib/formatQuantity";
 import { CountDialog, type CountInput, type CountSaveResult } from "./CountDialog";
 import { EntryTable } from "./EntryTable";
 import { playError, playSuccess } from "../../components/camera/feedbackTones";

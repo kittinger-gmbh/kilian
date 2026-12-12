@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { parseDecimal, parseQuantity } from "../../components/decimal";
 import styles from "../../components/FormDialog.module.css";
 import { t, type MessageKey } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
-import { formatQuantity } from "../stock/formatQuantity";
-import { useDecimalConfirm } from "../stock/useDecimalConfirm";
+import { formatEuro } from "../../lib/formatEuro";
+import { formatQuantity } from "../../lib/formatQuantity";
+import { useDecimalConfirm } from "../../components/useDecimalConfirm";
 import { playError, playSuccess } from "../../components/camera/feedbackTones";
 import countStyles from "./CountDialog.module.css";
 import type { InventoryArticle } from "./types";

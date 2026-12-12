@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { t } from "../../i18n/de";
-import { formatQuantity, formatSignedQuantity } from "./formatQuantity";
+import { formatQuantity, formatSignedQuantity } from "../../lib/formatQuantity";
 import type { StockConflictLine } from "../../api/client";
 
 /** A refused finalize that the stock caused: `insufficientStock` (lines with what is there) or `stockChanged` (lines to recalculate). */

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../../i18n/de";
-import { formatForDisplay } from "../articles/ean";
-import { formatQuantity } from "./formatQuantity";
+import { formatForDisplay } from "../../lib/ean";
+import { formatQuantity } from "../../lib/formatQuantity";
 import { shortenForButton } from "./CreateArticlePrompt";
 import type { LookupArticle } from "./types";
 import styles from "./LookupPreviewDialog.module.css";

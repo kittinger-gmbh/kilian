@@ -17,7 +17,7 @@ import { RowActionButton } from "../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { InventoryRunDialog } from "./InventoryRunDialog";
 import { formatCalendarDate, runName, statusLabel } from "./inventoryTexts";
 import { isClosableToday, refusalText, type RunInput, type RunWriteResult } from "./runApi";

@@ -14,7 +14,7 @@ import { RowActionButton } from "../../../components/RowActionButton";
 import { StatusBar, type StatusMessage } from "../../../components/StatusBar";
 import { useDetails } from "../../../components/useDetails";
 import { t } from "../../../i18n/de";
-import { formatEuro } from "../../articles/formatEuro";
+import { formatEuro } from "../../../lib/formatEuro";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import { cardTerminalStatusText } from "../cardTerminals/cardTerminalStatus";
 import {

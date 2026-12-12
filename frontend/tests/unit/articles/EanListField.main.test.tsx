@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import { t } from "../../../src/i18n/de";
-import { formatForDisplay } from "../../../src/sections/articles/ean";
+import { formatForDisplay } from "../../../src/lib/ean";
 import { EanListField } from "../../../src/sections/articles/EanListField";
 
 // Contract (specs/006-label-printing/contracts/ui-routes.md, "EAN list field"; design guidelines 3f):

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { t } from "../../i18n/de";
-import { formatQuantity } from "./formatQuantity";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { t } from "../i18n/de";
+import { formatQuantity } from "../lib/formatQuantity";
 
 /** A count that was typed with decimals and waits for the user's confirmation (research R9). */
 export interface DecimalRequest {

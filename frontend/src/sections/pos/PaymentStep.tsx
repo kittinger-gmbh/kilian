@@ -6,7 +6,7 @@ import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { useSession } from "../../session/sessionContext";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { basketTotals, type BasketAction, type BasketState } from "./basketReducer";
 import { CardPaymentPanel } from "./CardPaymentPanel";
 import {

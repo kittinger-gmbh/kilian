@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { entryCountText } from "./formatSigned";
 import { runName } from "./inventoryTexts";
 import type { InventoryRun, RevaluationPreview } from "./types";

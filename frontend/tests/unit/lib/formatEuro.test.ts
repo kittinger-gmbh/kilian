@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatEuro } from "../../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../../src/lib/formatEuro";
 
 // Intl puts a no-break space between the amount and the euro sign.
 const NBSP = " ";

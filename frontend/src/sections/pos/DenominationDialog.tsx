@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { DenominationCount } from "./DenominationCount";
 import { totalCents, type DenominationCounts } from "./denominations";
 import styles from "./DenominationDialog.module.css";

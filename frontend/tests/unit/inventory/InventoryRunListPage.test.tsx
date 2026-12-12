@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../../../src/auth/authContext";
 import type { AuthClient } from "../../../src/auth/authClient";
 import { InventoryRunListPage } from "../../../src/sections/inventory/InventoryRunListPage";
-import { formatEuro } from "../../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../../src/lib/formatEuro";
 import { SessionContext, type CurrentUser } from "../../../src/session/sessionContext";
 import { chooseOption } from "../selectHelpers";
 import { setViewport } from "../shellTestUtils";

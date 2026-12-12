@@ -1,5 +1,5 @@
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import type { CardPayment, CardPaymentStatus, CardTerminalStatus } from "./types";
 
 // The German texts of the card payment step (specs/013-card-payments-sumup/contracts/ui-routes.md "Payment step").

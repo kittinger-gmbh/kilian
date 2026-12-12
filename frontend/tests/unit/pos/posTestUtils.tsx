@@ -13,7 +13,7 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from "react-rout
 import { vi } from "vitest";
 import { AuthContext } from "../../../src/auth/authContext";
 import type { AuthClient } from "../../../src/auth/authClient";
-import { formatEuro } from "../../../src/sections/articles/formatEuro";
+import { formatEuro } from "../../../src/lib/formatEuro";
 import type {
   LookupResult,
   PosArticle,

@@ -30,10 +30,10 @@ import {
   type ArticleConfirmKind,
 } from "./articleConfirmTexts";
 import { articleHistoryFormat } from "./articleHistory";
-import { formatForDisplay } from "./ean";
-import { formatQuantity } from "../stock/formatQuantity";
+import { formatForDisplay } from "../../lib/ean";
+import { formatQuantity } from "../../lib/formatQuantity";
 import type { ArticleDetails } from "./types";
-import { formatEuro } from "./formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";

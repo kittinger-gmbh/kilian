@@ -15,7 +15,7 @@ import {
 import { useLabelPrint } from "../labels/useLabelPrint";
 import { usePrintAvailability } from "../printers/usePrintAvailability";
 import { useIsPhone } from "../../shell/useIsPhone";
-import { formatQuantity } from "./formatQuantity";
+import { formatQuantity } from "../../lib/formatQuantity";
 import {
   cellKey,
   correctionChange,

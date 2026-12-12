@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { NumberPad } from "../../components/NumberPad";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../articles/formatEuro";
+import { formatEuro } from "../../lib/formatEuro";
 import { DENOMINATIONS, parseCount, subtotalCents, type DenominationCounts } from "./denominations";
 import type { DenominationKey } from "./posMath";
 import styles from "./DenominationCount.module.css";

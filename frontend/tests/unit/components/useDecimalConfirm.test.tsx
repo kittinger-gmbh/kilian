@@ -5,10 +5,7 @@ import { axe } from "vitest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseQuantity } from "../../../src/components/decimal";
 import { t } from "../../../src/i18n/de";
-import {
-  useDecimalConfirm,
-  type DecimalConfirm,
-} from "../../../src/sections/stock/useDecimalConfirm";
+import { useDecimalConfirm, type DecimalConfirm } from "../../../src/components/useDecimalConfirm";
 import { setViewport } from "../shellTestUtils";
 
 // Contract (research R9, ui-routes.md "Dialogs" → "Decimal confirmation"): a count with decimals asks on leaving the
