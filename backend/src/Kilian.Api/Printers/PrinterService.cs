@@ -29,12 +29,12 @@ internal static partial class PrinterService
     {
         if (!request.JsonContentType)
         {
-            return new PrinterOutcome(null, null, PrinterProblem.UnsupportedMediaType);
+            return new PrinterOutcome(null, null, DomainRefusal.UnsupportedMediaType());
         }
 
         if (await request.ReadObject(cancellationToken) is not { } root)
         {
-            return new PrinterOutcome(null, null, PrinterProblem.InvalidBody);
+            return new PrinterOutcome(null, null, DomainRefusal.InvalidBody());
         }
 
         var input = PrinterInput.From(root);
@@ -121,12 +121,12 @@ internal static partial class PrinterService
 
             if (!request.JsonContentType)
             {
-                return new PrinterOutcome(null, null, PrinterProblem.UnsupportedMediaType);
+                return new PrinterOutcome(null, null, DomainRefusal.UnsupportedMediaType());
             }
 
             if (await request.ReadObject(cancellationToken) is not { } root)
             {
-                return new PrinterOutcome(null, null, PrinterProblem.InvalidBody);
+                return new PrinterOutcome(null, null, DomainRefusal.InvalidBody());
             }
 
             var input = PrinterInput.From(root);
@@ -215,12 +215,12 @@ internal static partial class PrinterService
 
             if (!request.JsonContentType)
             {
-                return new PrinterOutcome(null, null, PrinterProblem.UnsupportedMediaType);
+                return new PrinterOutcome(null, null, DomainRefusal.UnsupportedMediaType());
             }
 
             if (await request.ReadObject(cancellationToken) is not { } root)
             {
-                return new PrinterOutcome(null, null, PrinterProblem.InvalidBody);
+                return new PrinterOutcome(null, null, DomainRefusal.InvalidBody());
             }
 
             if (JsonBody.GetString(root, "certificate") is not { Length: > 0 } encoded)
@@ -449,7 +449,7 @@ internal static partial class PrinterService
             // The default is deleted only when it is the last label printer (FR-014, data-model.md).
             if (printer!.IsDefault && await db.Printers.AnyAsync(p => p.Id != id && labelModels.Contains(p.Model), cancellationToken))
             {
-                return new PrinterOutcome(null, null, PrinterProblem.DefaultPrinter);
+                return new PrinterOutcome(null, null, DomainRefusal.Conflict("defaultPrinter", detail: "Der Standarddrucker kann nicht gelöscht werden, solange es andere Etikettendrucker gibt."));
             }
 
             var hadCertificate = printer.CertificateDer is not null;
@@ -480,7 +480,7 @@ internal static partial class PrinterService
 
         if (outcome.Refusal is { } failure)
         {
-            if (failure.Problem == PrinterProblem.DefaultPrinter)
+            if (failure.Kind == RefusalKind.Conflict)
             {
                 logger.LogInformation("Printer {PrinterId} deleted refused, {Code}", id, "defaultPrinter");
             }
@@ -499,7 +499,7 @@ internal static partial class PrinterService
     /// <summary>The 409 field error of a duplicate name (ignoring case, the collation of the column).</summary>
     private static Dictionary<string, string[]> Duplicate() => new() { ["name"] = ["duplicate"] };
 
-    private static async Task<PrinterRefusal> Gone(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
+    private static async Task<DomainRefusal> Gone(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         await db.Printers.AsNoTracking().AnyAsync(p => p.Id == id, cancellationToken) ? DomainRefusal.PreconditionFailed() : DomainRefusal.NotFound();
 
     private static HistoryEntry NewEntry(

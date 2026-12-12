@@ -167,7 +167,7 @@ public static class PrinterEndpoints
         var outcome = await PrinterService.CreateAsync(ToRequest(context.Request), context.User, db, time, loggers, cancellationToken);
         if (outcome.Refusal is { } refusal)
         {
-            return ToResult(refusal);
+            return refusal.ToResult();
         }
 
         if (outcome.Id is not { } id)
@@ -232,7 +232,7 @@ public static class PrinterEndpoints
         var outcome = await PrinterService.UpdateAsync(id, ToRequest(context.Request), context.User, db, time, loggers, cancellationToken);
         if (outcome.Refusal is { } refusal)
         {
-            return ToResult(refusal);
+            return refusal.ToResult();
         }
 
         if (outcome.Errors is { } conflicts)
@@ -259,7 +259,7 @@ public static class PrinterEndpoints
         var outcome = await PrinterService.UploadCertificateAsync(id, ToRequest(context.Request), context.User, db, presence, relay, credentials, time, loggers, cancellationToken);
         if (outcome.Refusal is { } failure)
         {
-            return ToResult(failure);
+            return failure.ToResult();
         }
 
         if (outcome.Errors is { } errors)
@@ -283,7 +283,7 @@ public static class PrinterEndpoints
         var outcome = await PrinterService.SetDefaultAsync(id, ToRequest(context.Request), context.User, db, time, loggers, cancellationToken);
         if (outcome.Refusal is { } failure)
         {
-            return ToResult(failure);
+            return failure.ToResult();
         }
 
         return await DetailsOkAsync(id, context, db, presence, loggers, cancellationToken);
@@ -304,7 +304,7 @@ public static class PrinterEndpoints
         var outcome = await PrinterService.RemoveCertificateAsync(id, ToRequest(context.Request), context.User, db, presence, relay, credentials, time, loggers, cancellationToken);
         if (outcome.Refusal is { } failure)
         {
-            return ToResult(failure);
+            return failure.ToResult();
         }
 
         return await DetailsOkAsync(id, context, db, presence, loggers, cancellationToken);
@@ -322,30 +322,12 @@ public static class PrinterEndpoints
     {
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var outcome = await PrinterService.DeleteAsync(id, ToRequest(context.Request), db, presence, relay, credentials, loggers, cancellationToken);
-        return outcome.Refusal is { } failure ? ToResult(failure) : Results.NoContent();
+        return outcome.Refusal is { } failure ? failure.ToResult() : Results.NoContent();
     }
 
     /// <summary>The <c>If-Match</c> header and the body of the request, handed to the service without the request itself.</summary>
     private static PrinterRequest ToRequest(HttpRequest request) =>
         new(request.Headers.IfMatch.ToString(), request.HasJsonContentType(), cancellationToken => JsonBody.ReadObjectAsync(request, cancellationToken));
-
-    private static IResult ToResult(PrinterRefusal refusal) =>
-        refusal.Domain is { } domain
-            ? domain.ToResult()
-            : refusal.Problem switch
-            {
-                PrinterProblem.PreconditionRequired => Results.Problem(statusCode: StatusCodes.Status428PreconditionRequired),
-                PrinterProblem.UnsupportedMediaType => JsonBody.UnsupportedMediaType(),
-                PrinterProblem.InvalidBody => JsonBody.InvalidBody(),
-                PrinterProblem.DefaultPrinter => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
-                    detail: "Der Standarddrucker kann nicht gelöscht werden, solange es andere Etikettendrucker gibt.",
-                    extensions: new Dictionary<string, object?> { ["code"] = "defaultPrinter" }),
-                _ => Results.Problem(
-                    statusCode: StatusCodes.Status503ServiceUnavailable,
-                    detail: "Microsoft Entra ist derzeit nicht erreichbar. Es wurde nichts geändert.",
-                    extensions: new Dictionary<string, object?> { ["code"] = "identityProviderUnavailable" }),
-            };
 
     private static bool IsDuplicate(Dictionary<string, string[]> errors) =>
         errors.Keys.SequenceEqual(["name"]) && errors["name"].SequenceEqual(["duplicate"]);

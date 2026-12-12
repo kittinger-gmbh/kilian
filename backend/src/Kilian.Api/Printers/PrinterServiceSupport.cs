@@ -12,7 +12,7 @@ internal static partial class PrinterService
     /// The checks of <see cref="Preconditions.Check"/> on the values of the request: the printer exists (404), <c>If-Match</c> is present
     /// and not <c>*</c> (428), it is one well-formed ETag that matches the current <c>rowversion</c> (412).
     /// </summary>
-    private static PrinterRefusal? CheckPreconditions(PrinterRequest request, byte[]? currentRowVersion)
+    private static DomainRefusal? CheckPreconditions(PrinterRequest request, byte[]? currentRowVersion)
     {
         if (currentRowVersion is null)
         {
@@ -22,7 +22,7 @@ internal static partial class PrinterService
         switch (ETags.ParseIfMatch(request.IfMatch, out var expected))
         {
             case IfMatchResult.Missing:
-                return PrinterProblem.PreconditionRequired;
+                return DomainRefusal.PreconditionRequired();
             case IfMatchResult.Malformed:
                 return DomainRefusal.PreconditionFailed();
         }
@@ -57,7 +57,7 @@ internal static partial class PrinterService
     /// Desired state (research R3): the complete <c>keyCredentials</c> list from ALL printers, written inside the transaction before the commit.
     /// Returns the 503 refusal when the identity provider refuses, so the caller rolls back.
     /// </summary>
-    private static async Task<PrinterRefusal?> SyncCredentialsAsync(KilianDbContext db, IPrinterCredentialStore credentials, ILogger logger, CancellationToken cancellationToken)
+    private static async Task<DomainRefusal?> SyncCredentialsAsync(KilianDbContext db, IPrinterCredentialStore credentials, ILogger logger, CancellationToken cancellationToken)
     {
         var desired = PrinterKeyCredentials.Build(
             (await db.Printers.AsNoTracking().Where(p => p.CertificateDer != null).ToListAsync(cancellationToken))
@@ -70,7 +70,7 @@ internal static partial class PrinterService
         catch (PrinterCredentialStoreException exception)
         {
             logger.LogWarning(exception, "PrinterCertificateSync {Count} {DurationMs} {Outcome}", desired.Count, stopwatch.ElapsedMilliseconds, "failed");
-            return PrinterProblem.IdentityProviderUnavailable;
+            return DomainRefusal.Problem(StatusCodes.Status503ServiceUnavailable, "Microsoft Entra ist derzeit nicht erreichbar. Es wurde nichts geändert.", "identityProviderUnavailable");
         }
 
         logger.LogInformation("PrinterCertificateSync {Count} {DurationMs} {Outcome}", desired.Count, stopwatch.ElapsedMilliseconds, "ok");
