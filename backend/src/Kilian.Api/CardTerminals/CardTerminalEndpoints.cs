@@ -8,6 +8,8 @@ using Kilian.Api.SumUp;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using static Kilian.Api.CardTerminals.CardTerminalQueries;
+using static Kilian.Api.CardTerminals.CardTerminalService;
 
 namespace Kilian.Api.CardTerminals;
 
@@ -573,74 +575,6 @@ public static class CardTerminalEndpoints
     private static async Task<IResult> GetTerminalHistory(Guid id, KilianDbContext db, CancellationToken cancellationToken) =>
         await HistoryEndpoints.GetHistory(HistoryEntityType.CardTerminal, id, db, cancellationToken);
 
-    /// <summary>
-    /// Runs one lock request with the PIN sequence (research R3) for <paramref name="terminal"/>, applies the table of research R17
-    /// (<see cref="MenuLockService.Apply"/>) and saves the terminal with its history entry: <c>menuLockActivated</c> on success,
-    /// <c>menuLockFailed</c> only when the answer proved nothing, none for "not supported". <paramref name="pin"/> is the PIN to set when
-    /// given, otherwise a new one is generated. Never a PIN in an entry or a log line.
-    /// </summary>
-    private static async Task RunLockAsync(
-        KilianDbContext db,
-        MenuLockService locks,
-        CardTerminalStatusService statuses,
-        TimeProvider time,
-        CurrentUser actor,
-        CardTerminal terminal,
-        ILogger logger,
-        CancellationToken cancellationToken,
-        string? pin = null)
-    {
-        var attempt = await locks.SetLockAsync(terminal, pin ?? MenuLockService.NewPin(null), cancellationToken);
-        var previousError = terminal.MenuLockError;
-        MenuLockService.Apply(terminal, attempt);
-        switch (attempt.Outcome)
-        {
-            case MenuLockOutcome.Supported:
-                HistoryWriter.Add(db, HistoryEntityType.CardTerminal, terminal.Id, HistoryEvent.MenuLockActivated, actor, time.GetUtcNow(), CardTerminalHistory.LockError(previousError, null));
-                break;
-            case MenuLockOutcome.Unproven:
-                HistoryWriter.Add(db, HistoryEntityType.CardTerminal, terminal.Id, HistoryEvent.MenuLockFailed, actor, time.GetUtcNow(), CardTerminalHistory.LockError(previousError, attempt.Error));
-                break;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        statuses.Forget(terminal.Id);
-        logger.LogInformation(
-            "CardTerminalLock {TerminalId} {Outcome} {Code}",
-            terminal.Id,
-            attempt.Outcome switch
-            {
-                MenuLockOutcome.Supported => "activated",
-                MenuLockOutcome.Unsupported => "unsupported",
-                _ => "failed",
-            },
-            attempt.Error ?? "none");
-    }
-
-    /// <summary>The names of the registers per terminal (for the <c>registers</c> of the terminal responses).</summary>
-    private static async Task<Dictionary<Guid, List<AssignedRegisterResponse>>> AssignedRegistersAsync(KilianDbContext db, CancellationToken cancellationToken)
-    {
-        var rows = await db.Registers.AsNoTracking().Where(r => r.CardTerminalId != null)
-            .OrderBy(r => r.Name).Select(r => new { TerminalId = r.CardTerminalId!.Value, r.Id, r.Name })
-            .ToListAsync(cancellationToken);
-        return rows.GroupBy(r => r.TerminalId).ToDictionary(g => g.Key, g => g.Select(r => new AssignedRegisterResponse(r.Id, r.Name)).ToList());
-    }
-
-    /// <summary>One terminal's details with its status, registers and stamps; null when the terminal does not exist.</summary>
-    private static async Task<CardTerminalDetailsResponse?> DetailsAsync(Guid id, KilianDbContext db, CardTerminalStatusService statuses, CancellationToken cancellationToken)
-    {
-        var terminal = await db.CardTerminals.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
-        if (terminal is null)
-        {
-            return null;
-        }
-
-        var status = await statuses.StatusAsync(terminal, cancellationToken);
-        var assigned = (await AssignedRegistersAsync(db, cancellationToken)).GetValueOrDefault(id) ?? [];
-        var (created, lastChanged) = await HistoryEndpoints.ReadStamps(db, HistoryEntityType.CardTerminal, id, showActor: true, cancellationToken);
-        return CardTerminalResponses.Details(terminal, status, assigned, created, lastChanged);
-    }
-
     /// <summary>200 with the details and their ETag, or 404 when the terminal does not exist.</summary>
     private static async Task<IResult> OkDetailsAsync(HttpContext context, Guid id, KilianDbContext db, CardTerminalStatusService statuses, CancellationToken cancellationToken)
     {
@@ -652,18 +586,6 @@ public static class CardTerminalEndpoints
 
         context.Response.Headers.ETag = body.Etag;
         return Results.Ok(body);
-    }
-
-    /// <summary>Another terminal has this name, ignoring case and surrounding spaces (the name is trimmed and the column collation ignores case).</summary>
-    private static Task<bool> NameTakenAsync(KilianDbContext db, Guid? exceptId, string name, CancellationToken cancellationToken)
-    {
-        var query = db.CardTerminals.Where(t => t.Name == name);
-        if (exceptId is { } except)
-        {
-            query = query.Where(t => t.Id != except);
-        }
-
-        return query.AnyAsync(cancellationToken);
     }
 
     private static async Task<IResult> GoneAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
