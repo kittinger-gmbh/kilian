@@ -47,10 +47,8 @@ public static class MovementFinalizer
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var movement = await db.LockAsync<StockMovement>(id, cancellationToken);
             if (movement is null)
@@ -144,7 +142,7 @@ public static class MovementFinalizer
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, movement.Type, movement.Lines.Count);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refused)
         {

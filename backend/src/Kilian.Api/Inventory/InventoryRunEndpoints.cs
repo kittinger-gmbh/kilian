@@ -559,10 +559,8 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // The location row lock serialises creates and changes for one location, so the checks below hold until commit.
             var location = await db.LockAsync<StockLocation>(requested.LocationId, cancellationToken);
@@ -610,13 +608,14 @@ public static class InventoryRunEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
                 return new Outcome(await RunExistsRefusal(db, requested.LocationId, null, cancellationToken) ?? Refusal("runExists"), "runExists");
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: run.Id);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {
@@ -663,10 +662,8 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
@@ -751,17 +748,19 @@ public static class InventoryRunEndpoints
             }
             catch (DbUpdateConcurrencyException)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new Outcome(Preconditions.PreconditionFailed());
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 db.ChangeTracker.Clear();
                 return new Outcome(await RunExistsRefusal(db, requested.LocationId, id, cancellationToken) ?? Refusal("runExists"), "runExists");
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
-        });
+        }, cancellationToken);
 
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Changed, time, shop, cancellationToken);
     }
@@ -779,10 +778,8 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
@@ -812,7 +809,7 @@ public static class InventoryRunEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refused)
         {
@@ -837,10 +834,8 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
@@ -872,7 +867,7 @@ public static class InventoryRunEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
-        });
+        }, cancellationToken);
 
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Closed, time, shop, cancellationToken);
     }
@@ -888,10 +883,8 @@ public static class InventoryRunEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
@@ -924,7 +917,7 @@ public static class InventoryRunEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, RunId: id);
-        });
+        }, cancellationToken);
 
         return await FinishWrite(context, db, logger, id, outcome, HistoryEvent.Reopened, time, shop, cancellationToken);
     }

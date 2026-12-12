@@ -213,10 +213,8 @@ public static class InventoryBooking
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var now = time.GetUtcNow();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var run = await db.LockAsync<InventoryRun>(id, cancellationToken);
             if (run is null)
@@ -332,7 +330,7 @@ public static class InventoryBooking
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new InventoryRunEndpoints.Outcome(null, RunId: id);
-        });
+        }, cancellationToken);
 
         return await InventoryRunEndpoints.FinishWrite(context, db, logger, id, outcome, HistoryEvent.Booked, time, shop, cancellationToken);
     }
