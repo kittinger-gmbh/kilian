@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { NotFoundError } from "../../../api/client";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatCalculationFactor, parseCalculationFactor } from "./calculationFactor";
 import type { VendorDetails } from "./useVendors";
 import styles from "../../../components/FormDialog.module.css";
+import { useDialogShell, useEditLoader } from "../../../components/useDialogShell";
 import { useFormState } from "../../../components/useFormState";
 import { ViewState } from "../../../components/ViewState";
 
@@ -54,8 +54,6 @@ const FIELD_ERROR_KEYS: Record<FieldKey, readonly string[]> = {
   name: ["required", "tooLong", "invalidCharacters", "duplicate"],
   factor: ["required", "outOfRange", "tooManyDecimals"],
 };
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 function validate(name: string, factorText: string): { errors: FieldErrors; input?: VendorInput } {
   const errors: FieldErrors = {};
@@ -100,62 +98,10 @@ export function VendorFormDialog({
   loadVendor,
   onGone,
 }: VendorFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.hasAttribute("open")) {
-      openerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>("input")?.focus();
-    } else if (!open && dialog.hasAttribute("open")) {
-      dialog.close();
-      openerRef.current?.focus();
-      openerRef.current = null;
-    }
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") {
-      return;
-    }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  const { titleId, dialogProps } = useDialogShell(open, onClose);
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={styles.dialog}
-      aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (open) {
-          onClose();
-        }
-      }}
-    >
+    <dialog {...dialogProps} className={styles.dialog}>
       {open &&
         (mode === "edit" && vendorId !== undefined && loadVendor ? (
           <EditVendor
@@ -188,62 +134,14 @@ interface EditVendorProps {
   onGone?: () => void;
 }
 
-interface Loaded {
-  details: VendorDetails;
-  /** Bumped on every re-read after a 412; remounts the form. */
-  version: number;
-  conflict: boolean;
-}
-
 /** Edit mode: loads the vendor, then renders the form (with the status for inactive vendors); handles 412 by re-reading. */
 function EditVendor({ vendorId, titleId, onClose, onSubmit, loadVendor, onGone }: EditVendorProps) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const mounted = useRef(true);
-  const loadRef = useRef(loadVendor);
-  const goneRef = useRef(onGone);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    loadRef.current = loadVendor;
-    goneRef.current = onGone;
-    closeRef.current = onClose;
+  const { loaded, loadFailed, afterSubmit } = useEditLoader({
+    id: vendorId,
+    load: loadVendor,
+    onGone,
+    onClose,
   });
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const gone = () => {
-    goneRef.current?.();
-    closeRef.current();
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    loadRef.current(vendorId).then(
-      (details) => {
-        if (!cancelled) {
-          setLoaded({ details, version: 0, conflict: false });
-        }
-      },
-      (error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof NotFoundError) {
-          gone();
-        } else {
-          setLoadFailed(true);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [vendorId]);
 
   if (!loaded) {
     return (
@@ -265,30 +163,10 @@ function EditVendor({ vendorId, titleId, onClose, onSubmit, loadVendor, onGone }
     );
   }
 
-  const { details, version, conflict } = loaded;
+  const { data: details, version, conflict } = loaded;
 
-  const submit = async (input: VendorInput): Promise<SubmitResult> => {
-    const result = await onSubmit(input, details.etag);
-    if (result.kind === "gone") {
-      gone();
-    } else if (result.kind === "conflict") {
-      try {
-        const fresh = await loadVendor(vendorId);
-        if (mounted.current) {
-          setLoaded({ details: fresh, version: version + 1, conflict: true });
-        }
-        // The form is remounted with the current values; nothing left to report.
-        return result;
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          gone();
-          return { kind: "gone" };
-        }
-        return { kind: "failed" };
-      }
-    }
-    return result;
-  };
+  const submit = async (input: VendorInput): Promise<SubmitResult> =>
+    afterSubmit(await onSubmit(input, details.etag), loaded);
 
   return (
     <VendorForm
