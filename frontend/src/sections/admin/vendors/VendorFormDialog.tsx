@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { t, type MessageKey } from "../../../i18n/de";
 import { formatCalculationFactor, parseCalculationFactor } from "./calculationFactor";
-import type { VendorDetails } from "./useVendors";
+import type { VendorDetails } from "./vendorResource";
 import styles from "../../../components/FormDialog.module.css";
 import { useDialogShell, useEditLoader } from "../../../components/useDialogShell";
 import { useFormState } from "../../../components/useFormState";
