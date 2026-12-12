@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -166,7 +165,8 @@ public static class TaxRateEndpoints
 
         var rate = new TaxRate { Percentage = percentage };
         db.TaxRates.Add(rate);
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, HistoryEvent.Created, TaxRateHistory.Created(rate)));
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        HistoryWriter.Add(db, HistoryEntityType.TaxRate, rate.Id, HistoryEvent.Created, actor, time.GetUtcNow(), TaxRateHistory.Created(rate));
 
         try
         {
@@ -228,7 +228,8 @@ public static class TaxRateEndpoints
         rate.IsActive = isActive;
         var taxRateEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
         var changes = isActive ? TaxRateHistory.Reactivated(before, rate) : TaxRateHistory.Deactivated(before, rate);
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, taxRateEvent, changes));
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        HistoryWriter.Add(db, HistoryEntityType.TaxRate, rate.Id, taxRateEvent, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -277,7 +278,8 @@ public static class TaxRateEndpoints
             return InUse(logger, id, references);
         }
 
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, rate.Id, HistoryEvent.Deleted, TaxRateHistory.Deleted(rate)));
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        HistoryWriter.Add(db, HistoryEntityType.TaxRate, rate.Id, HistoryEvent.Deleted, actor, time.GetUtcNow(), TaxRateHistory.Deleted(rate));
         db.TaxRates.Remove(rate);
 
         try
@@ -315,27 +317,6 @@ public static class TaxRateEndpoints
     private static async Task<int> CountDeleteReferences(KilianDbContext db, Guid taxRateId, CancellationToken cancellationToken) =>
         await CountAccounts(db, taxRateId, cancellationToken)
         + await db.RegisterSaleLines.AsNoTracking().CountAsync(l => l.TaxRateId == taxRateId, cancellationToken);
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.TaxRate,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     private static IResult Duplicate(ILogger logger)
     {
