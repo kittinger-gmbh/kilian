@@ -211,11 +211,8 @@ public static class DayClosingEndpoints
         var last = (int)expectedLastNumber!.Value;
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             if (await RegisterLedger.LockAsync(db, id, cancellationToken) is not { } locked)
             {
                 return new CloseOutcome(Preconditions.NotFound(), null, false, null);
@@ -273,7 +270,7 @@ public static class DayClosingEndpoints
             await transaction.CommitAsync(cancellationToken);
             // The new closing is the latest one (the state lock orders closings), the register has no open day now.
             return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date, day.Date == clock.Today(now)), false, day.Date);
-        });
+        }, cancellationToken);
 
         if (outcome.CurrentOverview)
         {
@@ -308,11 +305,8 @@ public static class DayClosingEndpoints
     {
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             if (await RegisterLedger.LockAsync(db, id, cancellationToken) is not { } locked)
             {
                 return new CloseOutcome(Preconditions.NotFound(), null, false, null);
@@ -351,7 +345,7 @@ public static class DayClosingEndpoints
             await transaction.CommitAsync(cancellationToken);
             // A reopened closing is never offered again.
             return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date, false), false, day.Date);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {

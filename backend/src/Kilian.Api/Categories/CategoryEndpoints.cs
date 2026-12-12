@@ -199,11 +199,8 @@ public static class CategoryEndpoints
         var parentId = input.ParentId;
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: account, then parent. Neither can be deleted or deactivated before this transaction ends.
             var account = await db.LockAsync<ProceedsAccount>(accountId, cancellationToken);
             var conflicts = new Dictionary<string, string[]>();
@@ -273,11 +270,12 @@ public static class CategoryEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new CreateOutcome(null, null, null, 0);
             }
 
             return new CreateOutcome(category, parent?.Name, null, 0);
-        });
+        }, cancellationToken);
 
         if (outcome.HasArticles > 0)
         {
@@ -353,11 +351,8 @@ public static class CategoryEndpoints
         var parentId = current.ParentId;
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: new account (only when it changes), then the parent, then the category itself.
             var newAccount = accountChanges ? await db.LockAsync<ProceedsAccount>(accountId, cancellationToken) : null;
             var parent = parentId is { } pid ? await db.LockAsync<Category>(pid, cancellationToken) : null;
@@ -426,16 +421,19 @@ public static class CategoryEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new UpdateOutcome(null, null, await Gone(db, id, cancellationToken), false);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new UpdateOutcome(null, null, gone, false);
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new UpdateOutcome(null, null, Refused(logger, HistoryEvent.Changed, new Dictionary<string, string[]> { ["name"] = ["duplicate"] }), false);
             }
 
             // SaveChanges refreshed the rowversion of the tracked entity; the family bump leaves this row alone.
             return new UpdateOutcome(Copy(category, parent, account), parent?.Name, null, true);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -489,11 +487,8 @@ public static class CategoryEndpoints
         var parentId = current.ParentId;
         var ownAccountId = current.ProceedsAccountId;
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: own account, parent's account (both only to reactivate, so they stay active until the end), parent, then
             // the category itself and its subcategories. Every writer of the family takes the parent first, so they queue up.
             if (isActive)
@@ -569,7 +564,7 @@ public static class CategoryEndpoints
             var at = time.GetUtcNow();
             foreach (var category in plan.Changed)
             {
-                db.HistoryEntries.Add(CategoryHistory.StatusEntry(category, View(family.Single(c => c.Id == category.Id), isActive), targetView, at, actor.Id, actor.DisplayName));
+                CategoryHistory.AddStatusEntry(db, category, View(family.Single(c => c.Id == category.Id), isActive), targetView, at, actor.Id, actor.DisplayName);
                 family.Single(c => c.Id == category.Id).IsActive = isActive;
             }
 
@@ -582,7 +577,9 @@ public static class CategoryEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new StatusOutcome(null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new StatusOutcome(null, gone);
             }
 
             // SaveChanges refreshed the rowversion of the tracked target; the family bump leaves that row alone.
@@ -590,7 +587,7 @@ public static class CategoryEndpoints
             var saved = View(tracked, tracked.IsActive);
             var changed = plan.Changed.Select(c => new CategoryRef(c.Id, CategoryDisplayName.Of(c.Name, c.Parent?.Name), isActive)).ToList();
             return new StatusOutcome(new StatusResult(saved, saved.Parent?.Name, changed, subcategoryCount), null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -632,11 +629,8 @@ public static class CategoryEndpoints
         var logger = loggers.CreateLogger(LogCategory);
         var parentId = current.ParentId;
 
-        var result = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var result = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             // Lock order: parent, then the category itself. A concurrent create of a subcategory holds the same locks.
             var parent = parentId is { } pid ? await db.LockAsync<Category>(pid, cancellationToken) : null;
             var category = await db.LockAsync<Category>(id, cancellationToken);
@@ -677,7 +671,9 @@ public static class CategoryEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await Gone(db, id, cancellationToken);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return gone;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
@@ -686,6 +682,7 @@ public static class CategoryEndpoints
                 var count = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, cancellationToken);
                 if (count > 0)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return InUse(logger, id, count);
                 }
 
@@ -695,12 +692,13 @@ public static class CategoryEndpoints
                     throw;
                 }
 
+                await transaction.RollbackAsync(cancellationToken);
                 return HasArticles(logger, HistoryEvent.Deleted, id, late);
             }
 
             logger.LogInformation("Category {Id} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken);
 
         return result;
     }

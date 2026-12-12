@@ -67,11 +67,8 @@ public static class CashMovementEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var kind = input.Kind == "deposit" ? TransactionKind.Deposit : TransactionKind.Withdrawal;
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
             if (await RegisterLedger.LockAsync(db, id, cancellationToken) is not { } locked)
             {
                 return new Outcome(Preconditions.NotFound(), null, false);
@@ -123,7 +120,7 @@ public static class CashMovementEndpoints
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, input.Id, true, booking.Number);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {
