@@ -5,6 +5,7 @@ using Kilian.Api.Hosting;
 using Kilian.Api.Stock;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kilian.Api.StockLocations;
 
@@ -277,15 +278,18 @@ public static class StockLocationEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(() => SetActiveInTransaction(id, context, db, time, loggers, cancellationToken));
+        return await db.InTransactionAsync(
+            transaction => SetActiveInTransaction(transaction, id, context, db, time, loggers, cancellationToken),
+            cancellationToken,
+            clearChangeTracker: false);
     }
 
     /// <summary>
     /// Locks the location row first, so a concurrent finalize that locks it (research R6) either finishes before this
-    /// check or waits for the deactivation. Refusals roll the transaction back; nothing is written.
+    /// check or waits for the deactivation. Refusals write nothing; a refusal after a failed save rolls back explicitly.
     /// </summary>
     private static async Task<IResult> SetActiveInTransaction(
+        IDbContextTransaction transaction,
         Guid id,
         HttpContext context,
         KilianDbContext db,
@@ -293,7 +297,6 @@ public static class StockLocationEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var location = await db.LockAsync<StockLocation>(id, cancellationToken);
         var request = context.Request;
         if (location is null)
@@ -362,7 +365,9 @@ public static class StockLocationEndpoints
         catch (DbUpdateConcurrencyException)
         {
             db.ChangeTracker.Clear();
-            return await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+            var failure = await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+            await transaction.RollbackAsync(cancellationToken);
+            return failure;
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -381,10 +386,8 @@ public static class StockLocationEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var location = await db.LockAsync<StockLocation>(id, cancellationToken);
             if (location is null)
             {
@@ -413,14 +416,18 @@ public static class StockLocationEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                var failure = await db.StockLocations.AsNoTracking().AnyAsync(l => l.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                await transaction.RollbackAsync(cancellationToken);
+                return failure;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
                 // A movement or a run referred to the location between the count and the delete: the foreign key refuses and nothing is written.
                 db.ChangeTracker.Clear();
-                if (await ReferenceRefusal(db, logger, id, HistoryEvent.Deleted, cancellationToken) is { } raced)
+                var raced = await ReferenceRefusal(db, logger, id, HistoryEvent.Deleted, cancellationToken);
+                if (raced is not null)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return raced;
                 }
 
@@ -430,7 +437,7 @@ public static class StockLocationEndpoints
             await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("StockLocation {StockLocationId} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken, clearChangeTracker: false);
     }
 
     /// <summary>Articles whose stock at the location is not zero (the ledger sum per article, from the indexed view).</summary>

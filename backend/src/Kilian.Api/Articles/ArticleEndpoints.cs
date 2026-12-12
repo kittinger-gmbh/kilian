@@ -394,10 +394,8 @@ public static class ArticleEndpoints
         var mainEan = input.NormalisedMainEan();
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync<CreateOutcome>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // Lock order: vendor, then category. Neither can be deleted, deactivated or given subcategories before this transaction ends.
             var vendor = await db.LockAsync<Vendor>(vendorId, cancellationToken);
@@ -450,7 +448,7 @@ public static class ArticleEndpoints
                 Valuation = input.Valuation,
             };
 
-            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
+            if (await ReplaceEansAsync(transaction, db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Created, cancellationToken) is { } eanRefusal)
             {
                 return new CreateOutcome(null, null, eanRefusal);
             }
@@ -482,7 +480,7 @@ public static class ArticleEndpoints
             }
 
             return new CreateOutcome(article, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -515,6 +513,7 @@ public static class ArticleEndpoints
     /// <c>null</c>. The EAN of another article is refused before anything is written; a concurrent write that wins the race is caught at the save.
     /// </summary>
     private static async Task<IResult?> ReplaceEansAsync(
+        IDbContextTransaction transaction,
         KilianDbContext db,
         Article article,
         IReadOnlyList<string> eans,
@@ -535,6 +534,7 @@ public static class ArticleEndpoints
             if (await CustomEans.NextAsync(db, cancellationToken) is not { } next)
             {
                 logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "customRangeExhausted");
+                await transaction.RollbackAsync(cancellationToken);
                 return Results.Problem(
                     statusCode: StatusCodes.Status409Conflict,
                     extensions: new Dictionary<string, object?> { ["code"] = "customRangeExhausted" });
@@ -557,6 +557,7 @@ public static class ArticleEndpoints
         if (main.Error is { } mainError)
         {
             logger.LogInformation("Article {Event} refused, {Code}", historyEvent, "mainEan:" + mainError);
+            await transaction.RollbackAsync(cancellationToken);
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["mainEan"] = [mainError] });
         }
 
@@ -812,10 +813,8 @@ public static class ArticleEndpoints
         var mainEan = input.NormalisedMainEan();
         var logger = loggers.CreateLogger(LogCategory);
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync<WriteOutcome>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // Only a vendor or category that changes is checked and locked (FR-006); lock order: vendor, category, then the article.
             var current = await db.Articles.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.VendorId, a.CategoryId }).FirstOrDefaultAsync(cancellationToken);
@@ -904,7 +903,7 @@ public static class ArticleEndpoints
             article.BuyingPrice = input.BuyingPrice!.Value;
             article.SellingPrice = input.SellingPrice!.Value;
             article.Valuation = input.Valuation;
-            if (await ReplaceEansAsync(db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
+            if (await ReplaceEansAsync(transaction, db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
             {
                 return new WriteOutcome(null, null, eanRefusal, false);
             }
@@ -935,7 +934,9 @@ public static class ArticleEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken), false);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone, false);
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
@@ -956,7 +957,7 @@ public static class ArticleEndpoints
             }
 
             return new WriteOutcome(article, null, null, true);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -1015,10 +1016,8 @@ public static class ArticleEndpoints
         }
 
         var logger = loggers.CreateLogger(LogCategory);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync<WriteOutcome>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var (article, stale) = await LockArticleAsync(db, request, id, loadVendor: true, loadCategory: true, cancellationToken);
             if (article is null)
@@ -1055,11 +1054,13 @@ public static class ArticleEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken), false);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone, false);
             }
 
             return new WriteOutcome(article, null, null, true);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is not null)
         {
@@ -1088,10 +1089,8 @@ public static class ArticleEndpoints
         }
 
         var logger = loggers.CreateLogger(LogCategory);
-        var result = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var result = await db.InTransactionAsync<IResult>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             var (article, stale) = await LockArticleAsync(db, context.Request, id, loadVendor: true, loadCategory: true, cancellationToken);
             if (article is null)
@@ -1118,7 +1117,9 @@ public static class ArticleEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await Gone(db, id, cancellationToken);
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return gone;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
@@ -1126,6 +1127,7 @@ public static class ArticleEndpoints
                 db.ChangeTracker.Clear();
                 if (await ReferenceRefusal(db, logger, id, cancellationToken) is { } raced)
                 {
+                    await transaction.RollbackAsync(cancellationToken);
                     return raced;
                 }
 
@@ -1134,17 +1136,8 @@ public static class ArticleEndpoints
 
             logger.LogInformation("Article {Id} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken);
 
         return result;
     }
-
-    internal static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-        => HistoryWriter.Create(HistoryEntityType.Article, id, historyEvent, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
 }

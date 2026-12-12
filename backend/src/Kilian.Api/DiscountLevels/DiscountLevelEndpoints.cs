@@ -306,10 +306,8 @@ public static class DiscountLevelEndpoints
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var logger = loggers.CreateLogger(LogCategory);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync<(IResult? Result, DiscountLevel? Level)>(async () =>
+        var outcome = await db.InTransactionAsync<(IResult? Result, DiscountLevel? Level)>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await LockDefaultMarkAsync(db, cancellationToken);
 
             var level = await db.LockAsync<DiscountLevel>(id, cancellationToken);
@@ -342,7 +340,7 @@ public static class DiscountLevelEndpoints
             await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("DiscountLevel {DiscountLevelId} {Event} isDefault={IsDefault}", id, HistoryEvent.Changed, wanted);
             return (null, level);
-        });
+        }, cancellationToken);
 
         if (outcome.Result is not null)
         {
@@ -391,10 +389,8 @@ public static class DiscountLevelEndpoints
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var logger = loggers.CreateLogger(LogCategory);
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await db.InTransactionAsync<IResult>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await LockDefaultMarkAsync(db, cancellationToken);
 
             var level = await db.LockAsync<DiscountLevel>(id, cancellationToken);
@@ -432,7 +428,7 @@ public static class DiscountLevelEndpoints
 
             logger.LogInformation("DiscountLevel {DiscountLevelId} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken);
     }
 
     private static IResult InUse(ILogger logger, Guid id, int customers)

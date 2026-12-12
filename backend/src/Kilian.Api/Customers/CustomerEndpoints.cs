@@ -9,6 +9,7 @@ using Kilian.Api.Labels;
 using Kilian.Api.Pos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kilian.Api.Customers;
 
@@ -504,8 +505,9 @@ public static partial class CustomerEndpoints
         // A generated number can (very rarely) collide with a pre-printed one entered at the same moment: take the next counter then.
         for (var attempt = 1; ; attempt++)
         {
-            var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(
-                () => TryCreateAsync(db, time, actor, normalised, supplied, cancellationToken));
+            var outcome = await db.InTransactionAsync(
+                transaction => TryCreateAsync(transaction, db, time, actor, normalised, supplied, cancellationToken),
+                cancellationToken);
             if (outcome.Retry && attempt < MaxCardAttempts)
             {
                 continue;
@@ -524,6 +526,7 @@ public static partial class CustomerEndpoints
     }
 
     private static async Task<CreateOutcome> TryCreateAsync(
+        IDbContextTransaction transaction,
         KilianDbContext db,
         TimeProvider time,
         CurrentUser actor,
@@ -531,9 +534,6 @@ public static partial class CustomerEndpoints
         string? supplied,
         CancellationToken cancellationToken)
     {
-        db.ChangeTracker.Clear();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
         // The level row is locked first (WITH UPDLOCK), so that DELETE /api/discount-levels/{id} cannot interleave.
         DiscountLevel? level = null;
         if (input.DiscountLevelGiven)
@@ -567,6 +567,7 @@ public static partial class CustomerEndpoints
         {
             if (await CustomerCards.NextAsync(db, cancellationToken) is not { } generated)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new CreateOutcome(Refused("customerRangeExhausted"), null, null);
             }
 
@@ -675,10 +676,8 @@ public static partial class CustomerEndpoints
 
         var normalised = input.Normalised();
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync<UpdateOutcome>(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
             // Level first, then the customer (see the lock order above).
             DiscountLevel? newLevel = null;
@@ -738,7 +737,7 @@ public static partial class CustomerEndpoints
             await transaction.CommitAsync(cancellationToken);
             loggers.CreateLogger(LogCategory).LogInformation("Customer {CustomerId} {Event}", id, HistoryEvent.Changed);
             return new UpdateOutcome(null, customer, newLevel);
-        });
+        }, cancellationToken);
 
         if (outcome.Result is not null)
         {

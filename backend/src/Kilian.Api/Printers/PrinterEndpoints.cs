@@ -201,10 +201,8 @@ public static class PrinterEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         var labelModels = Enum.GetValues<PrinterModel>().Where(m => PrinterModels.TypeOf(m) == PrinterType.Label).ToArray();
 
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             if (await db.Printers.AnyAsync(p => p.Name == name, cancellationToken))
@@ -231,11 +229,12 @@ public static class PrinterEndpoints
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, Duplicate(), null);
             }
 
             return new WriteOutcome(printer.Id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Id is not { } id)
         {
@@ -300,10 +299,8 @@ public static class PrinterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -363,16 +360,19 @@ public static class PrinterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone);
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, Duplicate(), null);
             }
 
             logger.LogInformation("Printer {PrinterId} {Event}", id, HistoryEvent.Changed);
             return new WriteOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
         {
@@ -407,10 +407,8 @@ public static class PrinterEndpoints
     {
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -484,21 +482,25 @@ public static class PrinterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone);
             }
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, CertificateError(PrinterCertificateErrors.InUse), null);
             }
 
             if (await SyncCredentialsAsync(db, credentials, logger, cancellationToken) is { } unavailable)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, null, unavailable);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new WriteOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } failure)
         {
@@ -569,10 +571,8 @@ public static class PrinterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -608,12 +608,14 @@ public static class PrinterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone);
             }
 
             logger.LogInformation("Printer {PrinterId} {Event} isDefault", id, HistoryEvent.Changed);
             return new WriteOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } failure)
         {
@@ -638,10 +640,8 @@ public static class PrinterEndpoints
     {
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -684,17 +684,20 @@ public static class PrinterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone);
             }
 
             if (await SyncCredentialsAsync(db, credentials, logger, cancellationToken) is { } unavailable)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, null, unavailable);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new WriteOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } failure)
         {
@@ -721,10 +724,8 @@ public static class PrinterEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var labelModels = Enum.GetValues<PrinterModel>().Where(m => PrinterModels.TypeOf(m) == PrinterType.Label).ToArray();
-        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        var outcome = await db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.LockPrintersAsync(cancellationToken);
 
             var printer = await db.Printers.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -753,17 +754,20 @@ public static class PrinterEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return new WriteOutcome(null, null, await Gone(db, id, cancellationToken));
+                var gone = await Gone(db, id, cancellationToken);
+                await transaction.RollbackAsync(cancellationToken);
+                return new WriteOutcome(null, null, gone);
             }
 
             if (hadCertificate && await SyncCredentialsAsync(db, credentials, logger, cancellationToken) is { } unavailable)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return new WriteOutcome(null, null, unavailable);
             }
 
             await transaction.CommitAsync(cancellationToken);
             return new WriteOutcome(id, null, null);
-        });
+        }, cancellationToken);
 
         if (outcome.Refusal is { } failure)
         {
