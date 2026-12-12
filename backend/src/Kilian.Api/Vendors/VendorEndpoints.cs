@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -187,16 +186,7 @@ public static class VendorEndpoints
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = HistoryEvent.Changed,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.Vendor, vendor.Id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -264,16 +254,7 @@ public static class VendorEndpoints
         var changes = isActive ? VendorHistory.Reactivated(before, vendor) : VendorHistory.Deactivated(before, vendor);
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = vendorEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.Vendor, vendor.Id, vendorEvent, actor, time.GetUtcNow(), changes);
 
         try
         {
@@ -329,16 +310,7 @@ public static class VendorEndpoints
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = HistoryEvent.Deleted,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(VendorHistory.Deleted(vendor), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.Vendor, vendor.Id, HistoryEvent.Deleted, actor, time.GetUtcNow(), VendorHistory.Deleted(vendor));
         db.Vendors.Remove(vendor);
 
         try
@@ -421,16 +393,7 @@ public static class VendorEndpoints
         var vendor = new Vendor { Name = name, CalculationFactor = input.CalculationFactor!.Value };
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         db.Vendors.Add(vendor);
-        db.HistoryEntries.Add(new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Vendor,
-            EntityId = vendor.Id,
-            Event = HistoryEvent.Created,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(VendorHistory.Created(vendor), HistoryEndpoints.Json),
-        });
+        HistoryWriter.Add(db, HistoryEntityType.Vendor, vendor.Id, HistoryEvent.Created, actor, time.GetUtcNow(), VendorHistory.Created(vendor));
 
         try
         {
