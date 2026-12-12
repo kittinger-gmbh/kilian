@@ -59,7 +59,7 @@ public static class MovementFinalizer
                 return new Outcome(DomainRefusal.Conflict("notDraft"));
             }
 
-            await StockMovementEndpoints.LoadChildren(db, id, cancellationToken);
+            await StockMovementQueries.LoadChildren(db, id, cancellationToken);
             if (Validate(movement) is { } invalid)
             {
                 return new Outcome(invalid);
