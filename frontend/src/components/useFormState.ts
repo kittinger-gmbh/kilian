@@ -29,6 +29,8 @@ export interface FormStateOptions<Values, Input, Key extends string, E> {
   onSaved: () => void;
   /** Moves focus to the first invalid field (called after the errors rendered). */
   focusFirstInvalid: (errors: FieldErrors<Key, E>) => void;
+  /** Called at the start of every accepted submit, before validation (resets dialog-specific notices). */
+  onSubmitStart?: () => void;
 }
 
 /**
@@ -61,8 +63,16 @@ export function useFormState<Values extends object, Input, Key extends string, E
     };
   }, []);
 
-  const setValue = <K extends keyof Values>(key: K, value: Values[K]) =>
-    setValues((current) => ({ ...current, [key]: value }));
+  /** Sets one value; a function is called with the current value (for async updates). */
+  const setValue = <K extends keyof Values>(
+    key: K,
+    value: Values[K] | ((current: Values[K]) => Values[K]),
+  ) =>
+    setValues((current) => ({
+      ...current,
+      [key]:
+        typeof value === "function" ? (value as (c: Values[K]) => Values[K])(current[key]) : value,
+    }));
 
   const focusFirstInvalid = (found: FieldErrors<Key, E>) => {
     // Wait for aria-invalid to render before moving focus.
@@ -76,6 +86,7 @@ export function useFormState<Values extends object, Input, Key extends string, E
     }
     setFailed(false);
     setConflict(false);
+    options.onSubmitStart?.();
     const { errors: clientErrors, input } = options.validate(values);
     setErrors(clientErrors);
     if (input === undefined) {

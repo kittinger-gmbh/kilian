@@ -1,15 +1,14 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { NotFoundError } from "../../../api/client";
+import { useId, useRef, useState } from "react";
 import styles from "../../../components/FormDialog.module.css";
 import { SearchableSelect } from "../../../components/SearchableSelect";
+import { useRegisterOptions } from "./useRegisterOptions";
 import { t, type MessageKey } from "../../../i18n/de";
-import { formatAccountLabel, type AccountKind } from "../proceedsAccounts/accountNumber";
+import type { AccountKind } from "../proceedsAccounts/accountNumber";
 import type { RegisterWriteResult } from "./registerResource";
 import { ViewState } from "../../../components/ViewState";
-import {
-  cardTerminalStatusText,
-  type CardTerminalStatus,
-} from "../cardTerminals/cardTerminalStatus";
+import { useDialogShell, useEditLoader } from "../../../components/useDialogShell";
+import { useFormState } from "../../../components/useFormState";
+import type { CardTerminalStatus } from "../cardTerminals/cardTerminalStatus";
 
 /** The values the form submits (names trimmed by the form). `cardTerminalId` is null for "Kein Kartenterminal". */
 export interface RegisterFormValues {
@@ -94,12 +93,10 @@ interface Draft {
 type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
 
 const MAX_NAME_LENGTH = 100;
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 function validate(values: Draft): {
   errors: FieldErrors;
-  values?: RegisterFormValues;
+  input?: RegisterFormValues;
 } {
   const errors: FieldErrors = {};
   const name = values.name.trim();
@@ -118,7 +115,7 @@ function validate(values: Draft): {
     ? { errors }
     : {
         errors,
-        values: {
+        input: {
           name,
           locationId: values.locationId,
           accountId: values.accountId,
@@ -166,62 +163,10 @@ export function RegisterFormDialog({
   loadRegister,
   onGone,
 }: RegisterFormDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.hasAttribute("open")) {
-      openerRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>("input")?.focus();
-    } else if (!open && dialog.hasAttribute("open")) {
-      dialog.close();
-      openerRef.current?.focus();
-      openerRef.current = null;
-    }
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== "Tab") {
-      return;
-    }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) {
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  const { titleId, dialogProps } = useDialogShell(open, onClose);
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={styles.dialog}
-      aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (open) {
-          onClose();
-        }
-      }}
-    >
+    <dialog {...dialogProps} className={styles.dialog}>
       {open &&
         (mode === "edit" && registerId !== undefined && loadRegister ? (
           <EditRegister
@@ -263,13 +208,6 @@ interface EditRegisterProps {
   onGone?: () => void;
 }
 
-interface Loaded {
-  register: EditableRegister;
-  /** Bumped on every re-read after a 412; remounts the form values. */
-  version: number;
-  conflict: boolean;
-}
-
 /** Edit mode: loads the register, then renders the form; a 412 re-reads it and shows the conflict. */
 function EditRegister({
   registerId,
@@ -282,54 +220,12 @@ function EditRegister({
   loadRegister,
   onGone,
 }: EditRegisterProps) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const mounted = useRef(true);
-  const loadRef = useRef(loadRegister);
-  const goneRef = useRef(onGone);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    loadRef.current = loadRegister;
-    goneRef.current = onGone;
-    closeRef.current = onClose;
+  const { loaded, loadFailed, afterSubmit } = useEditLoader({
+    id: registerId,
+    load: loadRegister,
+    onGone,
+    onClose,
   });
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const gone = () => {
-    goneRef.current?.();
-    closeRef.current();
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    loadRef.current(registerId).then(
-      (register) => {
-        if (!cancelled) {
-          setLoaded({ register, version: 0, conflict: false });
-        }
-      },
-      (error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        if (error instanceof NotFoundError) {
-          gone();
-        } else {
-          setLoadFailed(true);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-    // Only when the dialog opens for another register.
-  }, [registerId]);
 
   if (!loaded) {
     return (
@@ -351,28 +247,10 @@ function EditRegister({
     );
   }
 
-  const { register, version, conflict } = loaded;
+  const { data: register, version, conflict } = loaded;
 
-  const submit = async (values: RegisterFormValues): Promise<RegisterWriteResult> => {
-    const result = await onSubmit(values, registerId, register.etag);
-    if (result.kind === "gone") {
-      gone();
-    } else if (result.kind === "conflict") {
-      try {
-        const fresh = await loadRegister(registerId);
-        if (mounted.current) {
-          setLoaded({ register: fresh, version: version + 1, conflict: true });
-        }
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          gone();
-          return { kind: "gone" };
-        }
-        return { kind: "failed" };
-      }
-    }
-    return result;
-  };
+  const submit = async (values: RegisterFormValues): Promise<RegisterWriteResult> =>
+    afterSubmit(await onSubmit(values, registerId, register.etag), loaded);
 
   return (
     <RegisterForm
@@ -419,158 +297,55 @@ function RegisterForm({
   initial,
   initialConflict = false,
 }: RegisterFormProps) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [locationId, setLocationId] = useState(initial?.location.id ?? "");
-  const [accountId, setAccountId] = useState(initial?.account.id ?? "");
-  const [cardTerminalId, setCardTerminalId] = useState(initial?.cardTerminal?.id ?? "");
-  const [locations, setLocations] = useState<LocationOption[]>([]);
-  const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [terminals, setTerminals] = useState<CardTerminalOption[]>([]);
-  const [conflict, setConflict] = useState(initialConflict);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [failed, setFailed] = useState<MessageKey | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [accountLockedRefusal, setAccountLockedRefusal] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const mounted = useRef(true);
   const nameErrorId = useId();
   const locationErrorId = useId();
   const accountErrorId = useId();
   const accountHintId = useId();
   const cardTerminalErrorId = useId();
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const initialLocationId = initial?.location.id;
-  const initialAccountId = initial?.account.id;
-  const initialCardTerminal = initial?.cardTerminal ?? null;
-  // The card terminals load on their own: a failure leaves only "Kein Kartenterminal" and does not block the form.
-  useEffect(() => {
-    let cancelled = false;
-    loadCardTerminals().then(
-      (all) => {
-        if (!cancelled) setTerminals(all);
-      },
-      () => {
-        // Only "Kein Kartenterminal" is offered; saving keeps the register's terminal unchanged.
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [loadCardTerminals]);
-  // Only active locations and accounts are offered; the one the register has already stays selectable.
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([loadLocations(), loadAccounts()]).then(
-      ([all, assets]) => {
-        if (cancelled) return;
-        setLocations(all.filter((l) => l.isActive || l.id === initialLocationId));
-        setAccounts(assets.filter((a) => a.isActive || a.id === initialAccountId));
-      },
-      () => {
-        // The selects stay empty; saving then reports the failure.
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [loadLocations, loadAccounts, initialLocationId, initialAccountId]);
-
-  const inactive = (text: string) => `${text} (${t("common.status.inactive")})`;
-  const locationOptions = locations.map((l) => ({
-    value: l.id,
-    label: l.isActive ? l.name : inactive(l.name),
-  }));
-  const accountOptions = accounts.map((a) => {
-    const label = formatAccountLabel(a.accountNumber, a.name);
-    return { value: a.id, label: a.isActive ? label : inactive(label) };
-  });
-  const accountLocked = mode === "edit" && initial?.hasTransactions === true;
-  // The register's own terminal stays selectable even when it is no longer active.
-  const terminalChoices =
-    initialCardTerminal && !terminals.some((terminal) => terminal.id === initialCardTerminal.id)
-      ? [...terminals, initialCardTerminal]
-      : terminals;
-  const terminalOptions = [
-    { value: "", label: t("registers.form.noCardTerminal") },
-    ...terminalChoices.map((terminal) => ({
-      value: terminal.id,
-      label: t("cardTerminals.option", {
-        name: terminal.name,
-        status: cardTerminalStatusText(terminal.status),
-      }),
-    })),
-  ];
-
-  const focusFirstInvalid = (found: FieldErrors) => {
-    // Wait for aria-invalid to render before moving focus.
-    queueMicrotask(() => {
+  const { values, setValue, errors, failed, conflict, saving, handleSubmit } = useFormState<
+    Draft,
+    RegisterFormValues,
+    FieldKey,
+    MessageKey
+  >({
+    initial: {
+      name: initial?.name ?? "",
+      locationId: initial?.location.id ?? "",
+      accountId: initial?.account.id ?? "",
+      cardTerminalId: initial?.cardTerminal?.id ?? "",
+    },
+    initialConflict,
+    validate,
+    mapServerErrors,
+    submit: async (input) => {
+      const result = await onSubmit(input);
+      if (result.kind === "refused") {
+        // Only a locked account has its own text; every other refusal is a plain failure.
+        setAccountLockedRefusal(result.code === "accountLocked");
+        return { kind: "failed" };
+      }
+      return result;
+    },
+    onSaved,
+    onSubmitStart: () => setAccountLockedRefusal(false),
+    focusFirstInvalid: (found) => {
       const target = found.name
         ? nameRef.current
         : (document.getElementById(`${titleId}-location`) ??
           document.getElementById(`${titleId}-account`));
       target?.focus();
-    });
-  };
+    },
+  });
+  const { name, locationId, accountId, cardTerminalId } = values;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (saving) {
-      return;
-    }
-    setFailed(null);
-    setConflict(false);
-    const { errors: clientErrors, values } = validate({
-      name,
-      locationId,
-      accountId,
-      cardTerminalId,
-    });
-    setErrors(clientErrors);
-    if (!values) {
-      focusFirstInvalid(clientErrors);
-      return;
-    }
-    setSaving(true);
-    let result: RegisterWriteResult;
-    try {
-      result = await onSubmit(values);
-    } catch {
-      result = { kind: "failed" };
-    }
-    if (!mounted.current) {
-      return;
-    }
-    setSaving(false);
-    if (result.kind === "saved") {
-      onSaved();
-    } else if (result.kind === "conflict") {
-      // The edit wrapper re-reads and remounts the values; the conflict text shows meanwhile.
-      setConflict(true);
-    } else if (result.kind === "gone") {
-      // The edit wrapper closes the dialog.
-    } else if (result.kind === "invalid") {
-      const mapped = mapServerErrors(result.errors);
-      if (mapped) {
-        setErrors(mapped);
-        focusFirstInvalid(mapped);
-      } else {
-        setFailed("common.saveFailed");
-      }
-    } else if (result.kind === "refused" && result.code === "accountLocked") {
-      setFailed("registers.refusal.accountLocked");
-    } else {
-      setFailed("common.saveFailed");
-    }
-  };
+  const { locations, accounts, locationOptions, accountOptions, terminalOptions } =
+    useRegisterOptions({ initial, loadLocations, loadAccounts, loadCardTerminals });
+  const accountLocked = mode === "edit" && initial?.hasTransactions === true;
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    <form noValidate onSubmit={(event) => void handleSubmit(event)}>
       <h2 id={titleId} className={styles.title}>
         {t(mode === "add" ? "registers.form.addTitle" : "registers.form.editTitle")}
       </h2>
@@ -589,7 +364,7 @@ function RegisterForm({
           value={name}
           aria-invalid={errors.name ? true : undefined}
           aria-describedby={errors.name ? nameErrorId : undefined}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setValue("name", event.target.value)}
         />
         {errors.name && (
           <p id={nameErrorId} className={styles.error}>
@@ -610,7 +385,7 @@ function RegisterForm({
           invalid={!!errors.location}
           describedBy={errors.location ? locationErrorId : undefined}
           options={locationOptions}
-          onChange={setLocationId}
+          onChange={(id) => setValue("locationId", id)}
         />
         {locations.length === 0 && <p className={styles.hint}>{t("registers.form.noLocations")}</p>}
         {errors.location && (
@@ -637,7 +412,7 @@ function RegisterForm({
               .join(" ") || undefined
           }
           options={accountOptions}
-          onChange={setAccountId}
+          onChange={(id) => setValue("accountId", id)}
         />
         {accountLocked && (
           <p id={accountHintId} className={styles.hint}>
@@ -665,7 +440,7 @@ function RegisterForm({
           invalid={!!errors.cardTerminal}
           describedBy={errors.cardTerminal ? cardTerminalErrorId : undefined}
           options={terminalOptions}
-          onChange={setCardTerminalId}
+          onChange={(id) => setValue("cardTerminalId", id)}
         />
         {errors.cardTerminal && (
           <p id={cardTerminalErrorId} className={styles.error}>
@@ -675,7 +450,7 @@ function RegisterForm({
       </div>
       {failed && (
         <p role="alert" className={styles.error}>
-          {t(failed)}
+          {t(accountLockedRefusal ? "registers.refusal.accountLocked" : "common.saveFailed")}
         </p>
       )}
       <div className={styles.actions}>
