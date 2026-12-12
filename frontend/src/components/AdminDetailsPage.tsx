@@ -1,7 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { ResourceResult } from "../api/useResourceApi";
-import { closedConfirmTexts, type ConfirmKind, type ConfirmOutcomeTexts } from "./AdminListPage";
+import {
+  closedConfirmTexts,
+  type ConfirmKind,
+  type ConfirmOutcomeTexts,
+  type SavedResult,
+} from "./AdminListPage";
 import { BackLink } from "./BackLink";
 import { DetailsPlaceholder, detailsStyles } from "./DetailsParts";
 import type { StatusMessage } from "./StatusBar";
@@ -69,16 +74,16 @@ export function useDetailsConfirm<T extends { name: string }>(
       page.setMessage({ tone: "warning", text: texts.conflict });
       page.refresh();
     } else if (kind === "delete") {
-      page.leave({ tone: "success", text: texts.done(kind, item) });
+      page.leave({ tone: "success", text: texts.done(kind, item, result as SavedResult) });
     } else {
-      page.setMessage({ tone: "success", text: texts.done(kind, item) });
+      page.setMessage({ tone: "success", text: texts.done(kind, item, result as SavedResult) });
       page.refresh();
     }
     return false;
   };
   return {
     open: page.pending !== null,
-    ...(page.pending && item ? texts.confirm(page.pending, item.name) : closedConfirmTexts),
+    ...(page.pending && item ? texts.confirm(page.pending, item.name, item) : closedConfirmTexts),
     onCancel: () => page.setPending(null),
     onConfirm: confirm,
   };
