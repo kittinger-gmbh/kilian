@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
@@ -215,7 +214,8 @@ public static class ProceedsAccountEndpoints
 
             var account = new ProceedsAccount { AccountNumber = number, Name = name, TaxRateId = taxRateId, TaxRate = rate };
             db.ProceedsAccounts.Add(account);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, account.Id, HistoryEvent.Created, ProceedsAccountHistory.Created(account)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.ProceedsAccount, account.Id, HistoryEvent.Created, actor, time.GetUtcNow(), ProceedsAccountHistory.Created(account));
             try
             {
                 // The unique indexes are the backstop for a concurrent create with the same number or name.
@@ -312,7 +312,8 @@ public static class ProceedsAccountEndpoints
             return Refused(logger, HistoryEvent.Changed, conflicts);
         }
 
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        HistoryWriter.Add(db, HistoryEntityType.ProceedsAccount, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
         try
         {
             // One SaveChanges is one transaction: the row and its history entry, guarded by the rowversion.
@@ -411,7 +412,8 @@ public static class ProceedsAccountEndpoints
             account.IsActive = isActive;
             var after = Copy(account, rate);
             var changes = isActive ? ProceedsAccountHistory.Reactivated(before, after) : ProceedsAccountHistory.Deactivated(before, after);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, accountEvent, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.ProceedsAccount, id, accountEvent, actor, time.GetUtcNow(), changes);
             try
             {
                 // The row and its history entry, guarded by the rowversion.
@@ -466,7 +468,8 @@ public static class ProceedsAccountEndpoints
             return InUse(logger, id, uses);
         }
 
-        db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ProceedsAccountHistory.Deleted(account)));
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        HistoryWriter.Add(db, HistoryEntityType.ProceedsAccount, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), ProceedsAccountHistory.Deleted(account));
         db.ProceedsAccounts.Remove(account);
         try
         {
@@ -542,27 +545,6 @@ public static class ProceedsAccountEndpoints
         IsActive = account.IsActive,
         RowVersion = account.RowVersion,
     };
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.ProceedsAccount,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     private static IResult Refused(ILogger logger, HistoryEvent historyEvent, Dictionary<string, string[]> errors)
     {

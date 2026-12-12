@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Categories;
 using Kilian.Api.Data;
@@ -457,7 +456,8 @@ public static class ArticleEndpoints
             }
 
             db.Articles.Add(article);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, article.Id, HistoryEvent.Created, ArticleHistory.Created(article)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Article, article.Id, HistoryEvent.Created, actor, time.GetUtcNow(), ArticleHistory.Created(article));
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -918,7 +918,8 @@ public static class ArticleEndpoints
 
             // The entity is written even when only the EANs changed, so the rowversion (and with it the ETag) covers them.
             db.Entry(article).Property(a => a.Name).IsModified = true;
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Article, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -1044,7 +1045,8 @@ public static class ArticleEndpoints
             var before = Copy(article);
             article.IsActive = isActive;
             var changes = isActive ? ArticleHistory.Reactivated(before, article) : ArticleHistory.Deactivated(before, article);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Article, id, isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated, actor, time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -1105,7 +1107,8 @@ public static class ArticleEndpoints
                 return referenced;
             }
 
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, ArticleHistory.Deleted(article)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Article, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), ArticleHistory.Deleted(article));
             db.Articles.Remove(article);
             try
             {
@@ -1143,17 +1146,5 @@ public static class ArticleEndpoints
         Guid id,
         HistoryEvent historyEvent,
         IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Article,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
+        => HistoryWriter.Create(HistoryEntityType.Article, id, historyEvent, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
 }

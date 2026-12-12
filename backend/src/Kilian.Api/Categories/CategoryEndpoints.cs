@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.History;
@@ -263,7 +262,8 @@ public static class CategoryEndpoints
                 NoCustomerDiscount = input.NoCustomerDiscount,
             };
             db.Categories.Add(category);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, category.Id, HistoryEvent.Created, CategoryHistory.Created(category)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Category, category.Id, HistoryEvent.Created, actor, time.GetUtcNow(), CategoryHistory.Created(category));
             try
             {
                 // The unique index (ParentId, Name) is the backstop for a concurrent create of the same sibling name.
@@ -415,7 +415,8 @@ public static class CategoryEndpoints
                 return new UpdateOutcome(before, parent?.Name, null, false);
             }
 
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Changed, changes));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Category, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -664,7 +665,8 @@ public static class CategoryEndpoints
 
             category.Parent = parent;
             category.ProceedsAccount = await db.ProceedsAccounts.FirstAsync(a => a.Id == category.ProceedsAccountId, cancellationToken);
-            db.HistoryEntries.Add(NewEntry(context, loggers, time, id, HistoryEvent.Deleted, CategoryHistory.Deleted(category)));
+            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+            HistoryWriter.Add(db, HistoryEntityType.Category, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), CategoryHistory.Deleted(category));
             db.Categories.Remove(category);
             try
             {
@@ -742,27 +744,6 @@ public static class CategoryEndpoints
         NoCustomerDiscount = category.NoCustomerDiscount,
         RowVersion = category.RowVersion,
     };
-
-    private static HistoryEntry NewEntry(
-        HttpContext context,
-        ILoggerFactory loggers,
-        TimeProvider time,
-        Guid id,
-        HistoryEvent historyEvent,
-        IReadOnlyList<HistoryChange> changes)
-    {
-        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        return new HistoryEntry
-        {
-            EntityType = HistoryEntityType.Category,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
-    }
 
     private static IResult Refused(ILogger logger, HistoryEvent historyEvent, Dictionary<string, string[]> errors)
     {
