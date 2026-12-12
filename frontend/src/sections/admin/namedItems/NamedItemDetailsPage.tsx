@@ -21,6 +21,7 @@ import {
   directionText,
   fixedNote,
   historyFormat,
+  namedItemRefusals,
   refusalText,
   text,
   type CorrectionDirection,
@@ -41,7 +42,7 @@ export interface NamedItemDetails extends NamedItem {
 /** Details of one item (`/admin/lagerorte/:id`, `/admin/bewegungsgruende/:id`) with the full history below. */
 export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
   const { id = "" } = useParams();
-  const resource = useResourceApi(config.base);
+  const resource = useResourceApi(config.base, namedItemRefusals);
   const { get, history } = resource;
   const navigate = useNavigate();
   const load = useCallback((itemId: string) => get<NamedItemDetails>(itemId), [get]);
@@ -145,18 +146,10 @@ export function NamedItemDetailsPage({ config }: { config: NamedItemConfig }) {
     } else if (result.kind === "conflict") {
       setMessage({ tone: "warning", text: text(config, "conflict") });
       refresh();
-    } else if (
-      result.kind === "inUse" ||
-      result.kind === "hasStock" ||
-      result.kind === "fixedReason" ||
-      result.kind === "hasInventoryRuns" ||
-      result.kind === "usedByRegisters"
-    ) {
-      const count = "count" in result ? result.count : undefined;
-      const names = "names" in result ? result.names : undefined;
+    } else if (result.kind === "refused") {
       setMessage({
         tone: "error",
-        text: refusalText(config, result.kind, item.name, count, names) ?? t("common.saveFailed"),
+        text: refusalText(config, result, item.name) ?? t("common.saveFailed"),
       });
     } else {
       setMessage({ tone: "error", text: t("common.saveFailed") });

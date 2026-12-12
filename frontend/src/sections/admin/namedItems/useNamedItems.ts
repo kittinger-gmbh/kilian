@@ -8,7 +8,11 @@ import {
 } from "../../../api/client";
 import { useResourceApi } from "../../../api/useResourceApi";
 import { useAuth } from "../../../auth/authContext";
-import type { CorrectionDirection, NamedItemConfig } from "./namedItemConfig";
+import {
+  namedItemRefusals,
+  type CorrectionDirection,
+  type NamedItemConfig,
+} from "./namedItemConfig";
 
 /** One row of the list: `fixedKind` is only set on movement reasons. */
 export interface NamedItem {
@@ -38,7 +42,7 @@ export function useNamedItems(config: NamedItemConfig) {
     () => createApiClient({ auth: client, account, scopes, onSessionExpired }),
     [client, account, scopes, onSessionExpired],
   );
-  const resource = useResourceApi(config.base);
+  const resource = useResourceApi(config.base, namedItemRefusals);
   const [state, setState] = useState<ListState>({ status: "loading" });
   const active = useRef(true);
 
