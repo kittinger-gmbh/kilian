@@ -17,7 +17,9 @@ const SECTIONS = [
     label: t("nav.articles"),
     title: t("articles.list.title"),
   },
-  // The inventory section (feature 007) sits between Artikel and Admin.
+  // The customer section (feature 015) follows Artikel.
+  { path: "/kunden", label: t("nav.customers"), title: t("customers.list.title") },
+  // The inventory section (feature 007) sits between Kunden and Admin.
   { path: "/inventur", label: t("nav.inventory"), title: t("inventory.list.title") },
   { path: "/admin", label: t("nav.admin"), title: t("nav.admin") },
 ] as const;
@@ -140,7 +142,9 @@ async function expectOnlyGermanTexts(page: Page) {
       ([key]) =>
         key.startsWith("adminTiles.") ||
         key.startsWith("stock.tile.") ||
-        key.startsWith("printers.tile."),
+        key.startsWith("printers.tile.") ||
+        key === "discountLevels.tileCount" ||
+        key === "customers.retention.tileCount",
     )
     .map(([, text]) => text.replace("{count}", "\\d+"));
   // The article list counts its rows ("130 von 131 Artikeln · Seite 1 von 3"); its column filters are labelled
@@ -149,6 +153,10 @@ async function expectOnlyGermanTexts(page: Page) {
   const articleCount = `(?:${["articles.count.all", "articles.count.one", "articles.count.some"]
     .map((key) => number(de[key as keyof typeof de]))
     .join("|")})(?: · ${number(de["articles.count.page"])})?`;
+  // The customer list counts its rows the same way ("93 Kunden", "1 Kunde", "38 von 120 Kunden").
+  const customerCount = ["customers.count.all", "customers.count.one", "customers.list.count"]
+    .map((key) => number(de[key as keyof typeof de]))
+    .join("|");
   const filterLabel = t("filter.label", { name: ".+" });
   // The register tiles state the balance and the status of the day with an amount, a time or a date, and the card
   // terminals of the registers by name ("Karte: {name} – {status}"): parallel tests pair terminals with random names.
@@ -156,7 +164,7 @@ async function expectOnlyGermanTexts(page: Page) {
     ["pos.select.balance", "pos.status.open", "pos.status.closingMissing", "pos.card.tile"] as const
   ).map((key) => de[key].replace(/\{\w+\}/g, ".+"));
   const countLine = new RegExp(
-    `^(?:${[...countTexts, ...registerTexts, articleCount, filterLabel].join("|")})$`,
+    `^(?:${[...countTexts, ...registerTexts, articleCount, customerCount, filterLabel].join("|")})$`,
   );
   const unknown = lines.filter(
     (line) => !allowed.has(line) && !versionLine.test(line) && !countLine.test(line),

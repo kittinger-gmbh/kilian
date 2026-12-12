@@ -54,6 +54,7 @@ test.describe("US3 roles", () => {
       t("nav.start"),
       t("nav.pos"),
       t("nav.articles"),
+      t("nav.customers"),
       t("nav.inventory"),
       t("nav.admin"),
     ]);
@@ -68,14 +69,26 @@ test.describe("US3 roles", () => {
 
   test("user sees the Start and Artikel tabs and the greeting", async ({ page }) => {
     await signInAs(page, "user", "/start");
-    await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
+    await expectTabs(page, [
+      t("nav.start"),
+      t("nav.pos"),
+      t("nav.articles"),
+      t("nav.customers"),
+      t("nav.inventory"),
+    ]);
     await expect(page.getByText(t("start.welcome", { name: "Test User" }))).toBeVisible();
   });
 
   test('user gets "Kein Zugriff" on /admin inside the shell', async ({ page }) => {
     await signInAs(page, "user", "/admin");
     await expectForbidden(page);
-    await expectTabs(page, [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")]);
+    await expectTabs(page, [
+      t("nav.start"),
+      t("nav.pos"),
+      t("nav.articles"),
+      t("nav.customers"),
+      t("nav.inventory"),
+    ]);
   });
 
   test("user sees the article list on /artikel", async ({ page }) => {
@@ -94,9 +107,10 @@ test.describe("US3 roles", () => {
             t("nav.articles.list"),
             t("nav.articles.new"),
             t("nav.articles.search"),
+            t("nav.customers"),
             t("nav.inventory"),
           ]
-        : [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.inventory")],
+        : [t("nav.start"), t("nav.pos"), t("nav.articles"), t("nav.customers"), t("nav.inventory")],
     );
   });
 
@@ -178,6 +192,12 @@ test.describe("US3 roles", () => {
           "cardTerminals.view",
           "cardTerminals.manage",
           "cardTerminals.pin.view",
+          "sections.customers.view",
+          "customers.view",
+          "customers.edit",
+          "customers.manage",
+          "discountLevels.view",
+          "discountLevels.manage",
         ],
       },
       user: {
@@ -205,6 +225,10 @@ test.describe("US3 roles", () => {
           "printers.view",
           "printers.queue.clear",
           "cardTerminals.view",
+          "sections.customers.view",
+          "customers.view",
+          "customers.edit",
+          "discountLevels.view",
         ],
       },
       norole: { role: null, permissions: [] },

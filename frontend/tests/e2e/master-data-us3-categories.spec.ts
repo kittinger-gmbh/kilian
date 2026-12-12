@@ -193,6 +193,9 @@ test.describe("Categories US3: maintain categories in two levels", () => {
   test("builds the tree, renames, changes the account, collapses and refuses to delete a parent", async ({
     page,
   }) => {
+    // A long journey with axe scans: the account and category lists grow with every spec that leaves data behind, and an
+    // axe scan of a list with hundreds of rows takes seconds, so the 30 s default is too tight on a loaded app instance.
+    test.setTimeout(90_000);
     const [rate] = (await freeTaxRates(page, 1)) as [number];
     const [a, b] = (await uniqueAccounts(page)) as [
       { number: number; name: string },

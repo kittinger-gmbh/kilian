@@ -209,6 +209,9 @@ test.describe("Categories US4: deactivate and reactivate with cascades", () => {
   test("deactivating a parent takes its subcategories along, reactivating one brings the parent back", async ({
     page,
   }) => {
+    // A long journey with axe scans: the account and category lists grow with every spec that leaves data behind, and an
+    // axe scan of a list with hundreds of rows takes seconds, so the 30 s default is too tight on a loaded app instance.
+    test.setTimeout(90_000);
     const s = await setUp(page);
     const [kerzen, kugeln, sterne] = s.subs as [string, string, string];
 
@@ -281,6 +284,9 @@ test.describe("Categories US4: deactivate and reactivate with cascades", () => {
     page,
     browser,
   }) => {
+    // A long journey with axe scans: the account and category lists grow with every spec that leaves data behind, and an
+    // axe scan of a list with hundreds of rows takes seconds, so the 30 s default is too tight on a loaded app instance.
+    test.setTimeout(90_000);
     const s = await setUp(page);
     const extra = `Engel ${random()}`;
 

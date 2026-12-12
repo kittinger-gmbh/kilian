@@ -40,8 +40,9 @@ const ownViewportFiles = [
 ];
 const ownViewportSpecs = new RegExp(`(?:${ownViewportFiles.join("|")})\\.spec\\.ts$`);
 
-// The retention spec runs the job that sweeps every customer due on the day: it runs in its own project after all other projects,
-// so no other spec of the same app instance runs next to it.
+// The retention spec runs the job that sweeps every customer due on the day. It has no dependencies: CI runs it in its own job
+// (image-e2e-retention) with its own app instance and one worker, so no other spec of that database runs next to it. Listing
+// the project together with the others would make `--shard` put every test of the run into one shard.
 const retentionFiles = ["customers-us5-erase"];
 const retentionSpecs = new RegExp(`(?:${retentionFiles.join("|")})\\.spec\\.ts$`);
 
@@ -106,15 +107,8 @@ export default defineConfig({
     {
       name: "retention",
       testMatch: retentionSpecs,
-      // One worker, after the other projects of the same run: the job's sweep must not catch another spec's customer.
+      // One worker: the job's sweep acts on every customer of the app instance that is due on the fake date.
       fullyParallel: false,
-      // Every other project runs first: the sweep acts on every customer of the app instance that is due on the fake date.
-      dependencies: [
-        "phone",
-        "desktop",
-        "camera",
-        ...printerStateProjects.map((project) => project.name!),
-      ],
       use: { viewport: viewports.desktop },
     },
     ...printerStateProjects,
