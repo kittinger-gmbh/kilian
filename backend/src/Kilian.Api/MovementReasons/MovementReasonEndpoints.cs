@@ -339,10 +339,8 @@ public static class MovementReasonEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        return await db.InTransactionAsync(async transaction =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var reason = await db.MovementReasons.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
             var logger = loggers.CreateLogger(LoggerName);
             if (reason is null)
@@ -377,7 +375,9 @@ public static class MovementReasonEndpoints
             catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return await db.MovementReasons.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                var failure = await db.MovementReasons.AsNoTracking().AnyAsync(r => r.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
+                await transaction.RollbackAsync(cancellationToken);
+                return failure;
             }
             catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
             {
@@ -389,13 +389,15 @@ public static class MovementReasonEndpoints
                     throw;
                 }
 
-                return InUse(logger, id, count);
+                var inUse = InUse(logger, id, count);
+                await transaction.RollbackAsync(cancellationToken);
+                return inUse;
             }
 
             await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("MovementReason {MovementReasonId} {Event}", id, HistoryEvent.Deleted);
             return Results.NoContent();
-        });
+        }, cancellationToken, clearChangeTracker: false);
     }
 
     /// <summary>A seeded reason is refused with <c>fixedReason</c>; <c>null</c> for reasons the Admin created.</summary>

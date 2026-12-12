@@ -4,6 +4,7 @@ using Kilian.Api.Data;
 using Kilian.Api.DiscountLevels;
 using Kilian.Api.History;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kilian.Api.Customers;
 
@@ -53,10 +54,8 @@ public static class CustomerEraser
         CurrentUser actor,
         byte[]? expectedRowVersion = null,
         CancellationToken cancellationToken = default) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var customer = await db.LockAsync<Customer>(customerId, cancellationToken);
             if (Check(customer, expectedRowVersion) is { } early)
             {
@@ -101,7 +100,7 @@ public static class CustomerEraser
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new EraseResult(EraseStatus.Done, Customer: customer);
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// Deletes the customer and its history; the card row stays, detached and blocked. Refused with <c>customerHasSales</c> when any sale or
@@ -112,10 +111,8 @@ public static class CustomerEraser
         Guid customerId,
         byte[]? expectedRowVersion = null,
         CancellationToken cancellationToken = default) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var customer = await db.LockAsync<Customer>(customerId, cancellationToken);
             if (Check(customer, expectedRowVersion) is { } early)
             {
@@ -135,7 +132,7 @@ public static class CustomerEraser
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new EraseResult(EraseStatus.Done);
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// Deactivates or reactivates (FR-042). Refused with <c>customerAnonymised</c>. Setting the state a customer already has changes nothing.
@@ -148,10 +145,8 @@ public static class CustomerEraser
         CurrentUser actor,
         byte[]? expectedRowVersion,
         CancellationToken cancellationToken = default) =>
-        db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        db.InTransactionAsync(async transaction =>
         {
-            db.ChangeTracker.Clear();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var customer = await db.LockAsync<Customer>(customerId, cancellationToken);
             if (Check(customer, expectedRowVersion) is { } early)
             {
@@ -175,7 +170,7 @@ public static class CustomerEraser
             }
 
             return new EraseResult(EraseStatus.Done, Customer: customer, Level: level);
-        });
+        }, cancellationToken);
 
     /// <summary>
     /// Replaces the card (FR-015): a supplied number (already validated) or, when <paramref name="suppliedCard"/> is <c>null</c>, the next
@@ -194,8 +189,9 @@ public static class CustomerEraser
         const int maxAttempts = 5;
         for (var attempt = 1; ; attempt++)
         {
-            var result = await db.Database.CreateExecutionStrategy().ExecuteAsync(
-                () => TryReplaceCardAsync(db, time, customerId, suppliedCard, actor, expectedRowVersion, cancellationToken));
+            var result = await db.InTransactionAsync(
+                transaction => TryReplaceCardAsync(transaction, db, time, customerId, suppliedCard, actor, expectedRowVersion, cancellationToken),
+                cancellationToken);
             if (result.Status != EraseStatus.Retry || attempt >= maxAttempts)
             {
                 return result.Status == EraseStatus.Retry ? Refused("cardNumberTaken") : result;
@@ -204,6 +200,7 @@ public static class CustomerEraser
     }
 
     private static async Task<EraseResult> TryReplaceCardAsync(
+        IDbContextTransaction transaction,
         KilianDbContext db,
         TimeProvider time,
         Guid customerId,
@@ -212,8 +209,6 @@ public static class CustomerEraser
         byte[]? expectedRowVersion,
         CancellationToken cancellationToken)
     {
-        db.ChangeTracker.Clear();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var customer = await db.LockAsync<Customer>(customerId, cancellationToken);
         if (Check(customer, expectedRowVersion) is { } early)
         {
@@ -243,6 +238,7 @@ public static class CustomerEraser
         {
             if (await CustomerCards.NextAsync(db, cancellationToken) is not { } generated)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return Refused("customerRangeExhausted");
             }
 
