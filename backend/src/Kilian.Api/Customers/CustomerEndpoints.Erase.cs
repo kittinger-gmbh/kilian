@@ -134,7 +134,7 @@ public static partial class CustomerEndpoints
 
         loggers.CreateLogger(LogCategory).LogInformation("Customer {CustomerId} {Event}", id, historyEvent);
         context.Response.Headers.ETag = ETags.Format(result.Customer!.RowVersion);
-        return Results.Ok(await ViewOf(db, result.Customer, result.Level, showActor, cancellationToken));
+        return Results.Ok(await CustomerQueries.ViewOf(db, result.Customer, result.Level, showActor, cancellationToken));
     }
 
     private static async Task<IResult> SetCustomerActive(
