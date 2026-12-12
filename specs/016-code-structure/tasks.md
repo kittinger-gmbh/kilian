@@ -81,10 +81,10 @@
 ## Wave 4: docs, full suite, PR
 
 - [x] T043 [P] [US2] Model: Haiku. S2 docs: update `.specify/memory/design-guidelines.md` and `.specify/memory/design-system/kilian.md` where component names or paths changed (AdminListPage, useAdminResource, useFormState, moved utilities, route registry); update `README.md` and `CLAUDE.md` only where they mention moved paths. Do not change specs 001-015. Done: `grep -rn "sections/articles/formatEuro\|useVendors\|OpenApiExtensions.cs" .specify README.md CLAUDE.md` returns no stale reference.
-- [ ] T044 [P] [US1] Model: Haiku. Duplication and size audit: run the gates from [quickstart.md](quickstart.md) step 5, count remaining `IResult` in non-endpoint files, list files above 700 lines, list exceptions; write the results as a table into the PR description draft at `specs/016-code-structure/pr-notes.md` (delete before merge if the maintainer prefers). Done: SC-003 and SC-004 numbers recorded.
-- [ ] T045 [US1] Model: Haiku. Full suite: V-FE, V-BE, V-API on the final tree.
-- [ ] T046 [US1] Model: Haiku. Image e2e: `podman build -t kilian:ci .`, then the container setup of the CI `image-e2e` job (`.github/workflows/ci.yml`) and the Playwright suite in the `mcr.microsoft.com/playwright` image matching `frontend/package.json`. Done: e2e green; if it cannot run locally, state that in the PR description.
-- [ ] T047 [US1] Model: Haiku. Clean up (`podman rm -f kilian-sql`, network, volumes created for this work), `git status` shows no build output, prepare the PR title (`refactor: code-structure cleanup without behaviour change`) and description with test results, escalations and the exceptions list from T044; commit checkpoint. Do not push or merge without the maintainer's instruction.
+- [x] T044 [P] [US1] Model: Haiku. Duplication and size audit: run the gates from [quickstart.md](quickstart.md) step 5, count remaining `IResult` in non-endpoint files, list files above 700 lines, list exceptions; write the results as a table into the PR description draft at `specs/016-code-structure/pr-notes.md` (delete before merge if the maintainer prefers). Done: SC-003 and SC-004 numbers recorded.
+- [x] T045 [US1] Model: Haiku. Full suite: V-FE, V-BE, V-API on the final tree.
+- [x] T046 [US1] Model: Haiku. Image e2e: `podman build -t kilian:ci .`, then the container setup of the CI `image-e2e` job (`.github/workflows/ci.yml`) and the Playwright suite in the `mcr.microsoft.com/playwright` image matching `frontend/package.json`. Done: e2e green; if it cannot run locally, state that in the PR description.
+- [x] T047 [US1] Model: Haiku. Clean up (`podman rm -f kilian-sql`, network, volumes created for this work), `git status` shows no build output, prepare the PR title (`refactor: code-structure cleanup without behaviour change`) and description with test results, escalations and the exceptions list from T044; commit checkpoint. Do not push or merge without the maintainer's instruction.
 
 ---
 

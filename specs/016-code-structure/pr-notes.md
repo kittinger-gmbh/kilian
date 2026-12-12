@@ -1,86 +1,64 @@
-# Code-structure cleanup (016): audit notes (T044)
+# PR draft: refactor: code-structure cleanup without behaviour change
 
-Audit only, no source files changed. Branch base: `016-code-structure` (ed49010).
+## Summary
 
-## Gates
+Fixes the duplication and separation-of-concerns findings from the code review, without splitting Kilian into modules and without behaviour change. The API contract (`openapi.json`, `schema.d.ts`) is byte-identical to `main`, and there is no migration.
 
-Quickstart step 5 duplication gates. Both must return 0 outside the helper.
+- **Wave 1, shared helpers:** `HistoryWriter` for all history entries; `InTransactionAsync` for all transaction envelopes, with explicit rollbacks on refusal paths; OpenAPI setup split into `Hosting/OpenApi/*`; i18n split into `i18n/de/*`; shared formatters in `frontend/src/lib`; generic refusal result in `useResourceApi`.
+- **Wave 2, update and admin patterns:** `ResourceUpdatePipeline` for simple update, set-active and delete handlers; `DomainRefusal` instead of `IResult` in domain code; `useAdminResource`, `AdminListPage` and `AdminDetailsPage` for admin pages; `useFormState`, `useDialogShell` and `useEditLoader` for form dialogs.
+- **Wave 3, structure:** large endpoint files split into Endpoints (routing, HTTP mapping, OpenAPI metadata), Service (rules and transactions) and Queries (read models) for Printers, Stock movements, Inventory, Articles, Customers, Categories and Card terminals. `SaleRecorder` split into recording, validation and cancellation. EF mappings moved from `KilianDbContext` (795 → 114 lines) to one `IEntityTypeConfiguration` per entity in its feature folder. Nine large pages split into hooks and sub-components. One route registry (`app/appRoutes.tsx`) drives routes, navigation and admin tiles.
+- **Wave 4:** design docs updated for moved paths and new shared components.
 
-| Gate | Excluded helper | Hits | Result |
-|---|---|---|---|
-| `grep -rn "HistoryEntries.Add" backend/src/Kilian.Api --include=*.cs \| grep -v HistoryWriter` | `HistoryWriter` | 6 | FAIL |
-| `grep -rn "CreateExecutionStrategy" backend/src/Kilian.Api --include=*.cs \| grep -v TransactionExtensions` | `TransactionExtensions` | 6 | FAIL |
-
-All 12 hits are in `backend/src/Kilian.Api/Printers/PrinterService.cs`:
-- `HistoryEntries.Add` at lines 74, 161, 258, 335, 341, 395.
-- `CreateExecutionStrategy` at lines 52, 108, 202, 309, 369, 437.
-
-Not re-run in this audit (no test or build containers started): quickstart steps 1 to 4 and 6.
-
-## SC-003 and SC-004
+## Results
 
 | Criterion | Target | Measured | Status |
 |---|---|---|---|
-| SC-003: history-entry creation outside `HistoryWriter` | 0 | 6 | Not met (all in PrinterService.cs) |
-| SC-003: transaction envelopes outside `TransactionExtensions` | 0 | 6 | Not met (all in PrinterService.cs) |
-| SC-004: files above 700 lines (endpoint, mapping, text) | none except documented exceptions | 0 | Met |
+| SC-003: history entries created outside `HistoryWriter` | 0 | 0 (baseline about 58) | Met |
+| SC-003: transaction envelopes outside `TransactionExtensions` | 0 | 0 (baseline about 44) | Met |
+| SC-004: files above 700 lines | none except exceptions | 0 | Met |
 
-Spec baseline for SC-003 was about 58 history and 44 envelope occurrences. The remaining 6 and 6 are the Printer service's own writes, which the T029 split left in place.
+Largest remaining files: `Pos/CardPaymentService.cs` 671, `api/client.ts` 609, `stock/MovementEditor.tsx` 599, `Registers/RegisterEndpoints.cs` 596, `CardTerminals/CardTerminalEndpoints.cs` 593. `api/schema.d.ts` is generated and excluded.
 
-### Remaining `IResult` / `Results.` in non-endpoint files
+29 `IResult`/`Results.` usages remain outside endpoint files. They are HTTP-facing helpers (label printing, connector auth, card payment responses, auth setup), not domain code.
 
-Scope: `backend/src/Kilian.Api`, files not named `*Endpoints*.cs` and not under `Hosting/`. All 29 hits were checked and are real HTTP result usages.
+## Tests (all run locally in Podman)
 
-| File | Hits |
+| Suite | Result |
 |---|---|
-| `Labels/LabelPrintService.cs` | 7 |
-| `Articles/ArticleMovements.cs` | 4 |
-| `Pos/PosRefusal.cs` | 3 |
-| `Printers/PrinterCommandService.cs` | 3 |
-| `Auth/AuthExtensions.cs` | 2 |
-| `CardTerminals/CardTerminalRefusal.cs` | 2 |
-| `Categories/CategoryService.cs` | 2 |
-| `Inventory/InventoryRunService.cs` | 2 |
-| `Pos/CardPaymentResponse.cs` | 2 |
-| `Printers/PrinterConnectorAuth.cs` | 2 |
-| **Total** | **29** |
+| Frontend unit (vitest) | 214 files, 2495 passed |
+| Lint, prettier, typecheck, `api:check` | clean (one pre-existing eslint warning, see exceptions) |
+| Backend build `-warnaserror`, `dotnet format` | clean |
+| Backend unit | 1284 passed |
+| Backend integration | 2295 passed, 6 skipped (Key Vault PIN store), 0 failed |
+| Import / LabelConnector | 295 passed / 160 passed, 1 skipped |
+| EF `has-pending-model-changes` | no changes |
+| API contract | `openapi.json` and `schema.d.ts` identical to `main` |
+| Image e2e (Playwright on `kilian:ci`, phone, desktop, camera) | 352 passed, 4 skipped; 9 failures passed on re-run (loading/timing), 2 `us2-shell` failures came from a non-SHA build version and pass with a SHA |
 
-## Files above 700 lines
+Not run locally: the CI printer-state and retention jobs and the Trivy scan. The e2e run used the tree before the final Printers fix (7039b67), which is backend-only and covered by the backend suites above.
 
-Scope: `.cs`, `.ts`, `.tsx` under `backend/src` and `frontend/src`. Excludes `Migrations/` and `frontend/src/api/schema.d.ts`.
+## Model use and escalations
 
-| File | Lines |
-|---|---|
-| none above 700 | |
+Haiku and Sonnet only, as per CLAUDE.md. No task failed twice, so there were no escalations. Rework without escalation:
 
-Largest files, for reference:
-
-| File | Lines | Note |
-|---|---|---|
-| `backend/src/Kilian.Api/Pos/CardPaymentService.cs` | 671 | Exception (below) |
-| `frontend/src/api/client.ts` | 609 | Generated-style client, not split |
-| `frontend/src/sections/stock/MovementEditor.tsx` | 599 | Form not on `useFormState` (below) |
-| `backend/src/Kilian.Api/Registers/RegisterEndpoints.cs` | 596 | Exception (below) |
-| `backend/src/Kilian.Api/CardTerminals/CardTerminalEndpoints.cs` | 593 | Exception (below) |
+- T024 (admin list pages, Sonnet): sent back once for three behaviour differences (loading title, focus after "gone", unknown 409 on registers); fixed with tests.
+- T029 (Printers split, Sonnet): the first split was built from pre-Wave-1 code and lost the `HistoryWriter`/`InTransactionAsync` usage. Found by the T044 audit and restored by a second Sonnet agent (7039b67).
+- T031 (Inventory split, Sonnet) and T029: sent back once to move the remaining transactions into the services and use `DomainRefusal`.
 
 ## Exceptions
 
-Recorded on this branch. Items marked "from brief" come from the audit request and are not written in a spec file; they were not re-verified against the code in this audit.
-
-| Area | Exception | Source |
+| Area | Exception | Reason |
 |---|---|---|
-| Hand-written handlers, not `ResourceUpdatePipeline` | MovementReasons | from brief |
-| Hand-written handlers, not `ResourceUpdatePipeline` | StockLocation set-active and delete | from brief |
-| Hand-written handlers, not `ResourceUpdatePipeline` | ProceedsAccount set-active | from brief |
-| Hand-written handlers, not `ResourceUpdatePipeline` | Category update and status | from brief |
-| Hand-written handlers, not `ResourceUpdatePipeline` | CardTerminals | from brief; tasks.md T017 says erase and card handling stay as is |
-| Hand-written handlers, not `ResourceUpdatePipeline` | Printers | from brief |
-| Hand-written handlers, not `ResourceUpdatePipeline` | Customers | from brief; tasks.md T017 says erase and card handling stay as is |
-| Hand-written handlers, not `ResourceUpdatePipeline` | DiscountLevel delete and set-default | from brief |
-| Forms not on `useFormState` | ArticleForm | from brief |
-| Forms not on `useFormState` | MovementEditor | from brief |
-| Unsplit file | `Registers/RegisterEndpoints.cs` (596 lines) | from brief; plan.md says split only if above 600 |
-| Partly split file | `CardTerminals/CardTerminalEndpoints.cs` (593 lines): SumUp calls mixed with HTTP | from brief |
-| Large non-endpoint file | `Pos/CardPaymentService.cs` (671 lines) | from brief |
-| Lint warning (pre-existing) | `sections/admin/proceedsAccounts/ProceedsAccountFormDialog.tsx:384` (`useEffect` on `[mode]`) | from brief; eslint not re-run in this audit |
-| Duplication gate (not in brief) | `Printers/PrinterService.cs`: 6 history adds and 6 execution-strategy envelopes | this audit; blocks SC-003 |
+| Hand-written handlers, not `ResourceUpdatePipeline` | MovementReasons; StockLocation set-active and delete; ProceedsAccount set-active; Category update and status; CardTerminals; Printers; Customers; DiscountLevel delete and set-default | Extra rules (cascades, defaults, SumUp calls, erase) that would make the pipeline more complex than the handler |
+| Forms not on `useFormState` | ArticleForm, MovementEditor | "Done" result, EAN conflict handling and reset-after-save, or dialogs on `ConfirmDialog` |
+| Unsplit file | `Registers/RegisterEndpoints.cs` (596 lines) | Below the 600-line split threshold |
+| Partly split file | `CardTerminals/CardTerminalEndpoints.cs` (593 lines) | SumUp calls are interleaved with HTTP handling and have no transactions |
+| Large non-endpoint file | `Pos/CardPaymentService.cs` (671 lines) | Below 700; payment state machine kept in one place |
+| Pre-existing lint warning | `ProceedsAccountFormDialog.tsx:384` (`react-hooks/exhaustive-deps`) | Present before this branch; CI lint has no `--max-warnings` |
+
+## Follow-ups (out of scope)
+
+- Printer and card-terminal dialogs lack a focus trap and Escape handling.
+- `fisc` (feature 011) needs to merge this branch after it lands on `main`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
