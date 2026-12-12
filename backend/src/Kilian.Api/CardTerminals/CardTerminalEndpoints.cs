@@ -228,7 +228,7 @@ public static class CardTerminalEndpoints
             IsActive = true,
         };
         db.CardTerminals.Add(terminal);
-        db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.Created, CardTerminalHistory.Created(name!)));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, terminal.Id, HistoryEvent.Created, actor, time.GetUtcNow(), CardTerminalHistory.Created(name!));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -315,7 +315,7 @@ public static class CardTerminalEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var before = terminal.Name;
         terminal.Name = name!;
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.Changed, CardTerminalHistory.Renamed(before, name!)));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.Changed, actor, time.GetUtcNow(), CardTerminalHistory.Renamed(before, name!));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -378,7 +378,7 @@ public static class CardTerminalEndpoints
 
         await pins.DeleteAsync(id, cancellationToken);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.Deleted, CardTerminalHistory.Deleted(terminal.Name)));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), CardTerminalHistory.Deleted(terminal.Name));
         db.CardTerminals.Remove(terminal);
         try
         {
@@ -440,12 +440,14 @@ public static class CardTerminalEndpoints
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         var before = terminal.IsActive;
         terminal.IsActive = isActive;
-        db.HistoryEntries.Add(NewEntry(
-            actor,
-            time,
+        HistoryWriter.Add(
+            db,
+            HistoryEntityType.CardTerminal,
             id,
             isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated,
-            CardTerminalHistory.Activation(before, isActive)));
+            actor,
+            time.GetUtcNow(),
+            CardTerminalHistory.Activation(before, isActive));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -502,7 +504,7 @@ public static class CardTerminalEndpoints
         }
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.PinViewed, CardTerminalHistory.None));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.PinViewed, actor, time.GetUtcNow(), CardTerminalHistory.None);
         await db.SaveChangesAsync(cancellationToken);
         loggers.CreateLogger(LoggerName).LogInformation("CardTerminalChanged {TerminalId} {Action} {UserOid}", id, "PinViewed", actor.Id);
 
@@ -550,7 +552,7 @@ public static class CardTerminalEndpoints
 
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         MenuLockService.Apply(terminal, attempt);
-        db.HistoryEntries.Add(NewEntry(actor, time, id, HistoryEvent.PinRenewed, CardTerminalHistory.None));
+        HistoryWriter.Add(db, HistoryEntityType.CardTerminal, id, HistoryEvent.PinRenewed, actor, time.GetUtcNow(), CardTerminalHistory.None);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -594,10 +596,10 @@ public static class CardTerminalEndpoints
         switch (attempt.Outcome)
         {
             case MenuLockOutcome.Supported:
-                db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockActivated, CardTerminalHistory.LockError(previousError, null)));
+                HistoryWriter.Add(db, HistoryEntityType.CardTerminal, terminal.Id, HistoryEvent.MenuLockActivated, actor, time.GetUtcNow(), CardTerminalHistory.LockError(previousError, null));
                 break;
             case MenuLockOutcome.Unproven:
-                db.HistoryEntries.Add(NewEntry(actor, time, terminal.Id, HistoryEvent.MenuLockFailed, CardTerminalHistory.LockError(previousError, attempt.Error)));
+                HistoryWriter.Add(db, HistoryEntityType.CardTerminal, terminal.Id, HistoryEvent.MenuLockFailed, actor, time.GetUtcNow(), CardTerminalHistory.LockError(previousError, attempt.Error));
                 break;
         }
 
@@ -666,16 +668,4 @@ public static class CardTerminalEndpoints
 
     private static async Task<IResult> GoneAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         await db.CardTerminals.AsNoTracking().AnyAsync(t => t.Id == id, cancellationToken) ? Preconditions.PreconditionFailed() : Preconditions.NotFound();
-
-    private static HistoryEntry NewEntry(CurrentUser actor, TimeProvider time, Guid id, HistoryEvent historyEvent, IReadOnlyList<HistoryChange> changes) =>
-        new()
-        {
-            EntityType = HistoryEntityType.CardTerminal,
-            EntityId = id,
-            Event = historyEvent,
-            OccurredAt = time.GetUtcNow(),
-            ActorId = actor.Id,
-            ActorName = actor.DisplayName,
-            Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-        };
 }
