@@ -251,7 +251,7 @@ public static class RegisterEndpoints
         return Results.Created($"/api/registers/{created.Id}", body);
     }
 
-    private static async Task<IResult> UpdateRegister(
+    private static Task<IResult> UpdateRegister(
         Guid id,
         HttpContext context,
         KilianDbContext db,
@@ -261,128 +261,82 @@ public static class RegisterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        return await db.InTransactionAsync(async transaction =>
+        var prepared = new PreparedUpdate();
+        return ResourceUpdatePipeline.UpdateAsync(context, db, time, loggers, id, Spec(db, id, context, clock, time, loggers), new UpdateSteps<Register, RegisterInput>
         {
-            // Lock order: register, state, then the new location and account.
-            var register = await db.LockRegisterAsync(id, cancellationToken);
-            var request = context.Request;
-            if (register is null)
+            Read = async (request, ct) => await JsonBody.ReadObjectAsync(request, ct) is { } root ? RegisterInput.From(root) : null,
+            Validate = input => input.Validate(),
+            // Lock order: register (the load), state, then the new location and account. The refusals come before the diff.
+            Check = async (_, register, input, ct) =>
             {
-                return Preconditions.NotFound();
-            }
+                var state = await db.LockStateAsync(id, ct)
+                    ?? throw new InvalidOperationException($"Register {id} has no state row.");
+                var name = input.TrimmedName!;
+                var locationId = input.LocationId!.Value;
+                var accountId = input.AccountId!.Value;
+                prepared.Before = await SnapshotAsync(db, register, ct);
 
-            // Order (research R4): existence, If-Match presence, If-Match value, then the body.
-            if (Preconditions.Check(request, register.RowVersion) is { } refusal)
-            {
-                return refusal;
-            }
+                if (accountId != register.AccountId && state.LastNumber > 0)
+                {
+                    logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Changed, "accountLocked");
+                    return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "accountLocked" });
+                }
 
-            if (!request.HasJsonContentType())
-            {
-                return JsonBody.UnsupportedMediaType();
-            }
+                // Only a changed location or account is checked: an unchanged one may have been deactivated since.
+                var conflicts = new Dictionary<string, string[]>();
+                prepared.Location = null;
+                prepared.Account = null;
+                if (locationId != register.LocationId)
+                {
+                    prepared.Location = await db.LockAsync<StockLocation>(locationId, ct);
+                    AddLocationConflict(conflicts, prepared.Location);
+                }
 
-            if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root)
-            {
-                return JsonBody.InvalidBody();
-            }
+                if (accountId != register.AccountId)
+                {
+                    prepared.Account = await db.LockAsync<ProceedsAccount>(accountId, ct);
+                    AddAccountConflict(conflicts, prepared.Account);
+                }
 
-            var input = RegisterInput.From(root);
-            var errors = input.Validate();
-            if (errors.Count > 0)
-            {
-                return Results.ValidationProblem(errors);
-            }
+                // The terminal is checked only when the body changes it; an absent cardTerminalId keeps the current one.
+                prepared.Terminal = input.CardTerminalSent && input.CardTerminalId != register.CardTerminalId
+                    ? await LockTerminalAsync(db, input.CardTerminalId, conflicts, ct)
+                    : null;
+                prepared.NewTerminalId = input.CardTerminalSent ? input.CardTerminalId : register.CardTerminalId;
 
-            var state = await db.LockStateAsync(id, cancellationToken)
-                ?? throw new InvalidOperationException($"Register {id} has no state row.");
-            var name = input.TrimmedName!;
-            var locationId = input.LocationId!.Value;
-            var accountId = input.AccountId!.Value;
-            var before = await SnapshotAsync(db, register, cancellationToken);
+                if (conflicts.Count == 0 && name != register.Name && await db.Registers.AnyAsync(r => r.Id != id && r.Name == name, ct))
+                {
+                    conflicts["name"] = ["nameTaken"];
+                }
 
-            if (accountId != register.AccountId && state.LastNumber > 0)
+                return conflicts.Count > 0 ? Refused(logger, HistoryEvent.Changed, conflicts) : null;
+            },
+            Apply = (register, input) =>
             {
-                logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Changed, "accountLocked");
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "accountLocked" });
-            }
+                var before = prepared.Before!;
+                var after = before with
+                {
+                    Name = input.TrimmedName!,
+                    LocationName = prepared.Location?.Name ?? before.LocationName,
+                    AccountLabel = prepared.Account is null ? before.AccountLabel : AccountLabel(prepared.Account),
+                    CardTerminalName = prepared.NewTerminalId is null ? null : prepared.Terminal?.Name ?? before.CardTerminalName,
+                };
+                var changes = RegisterHistory.Changed(before, after);
+                if (changes.Count > 0)
+                {
+                    register.Name = input.TrimmedName!;
+                    register.LocationId = input.LocationId!.Value;
+                    register.AccountId = input.AccountId!.Value;
+                    register.CardTerminalId = prepared.NewTerminalId;
+                }
 
-            // Only a changed location or account is checked: an unchanged one may have been deactivated since.
-            var conflicts = new Dictionary<string, string[]>();
-            StockLocation? location = null;
-            ProceedsAccount? account = null;
-            if (locationId != register.LocationId)
-            {
-                location = await db.LockAsync<StockLocation>(locationId, cancellationToken);
-                AddLocationConflict(conflicts, location);
-            }
-
-            if (accountId != register.AccountId)
-            {
-                account = await db.LockAsync<ProceedsAccount>(accountId, cancellationToken);
-                AddAccountConflict(conflicts, account);
-            }
-
-            // The terminal is checked only when the body changes it; an absent cardTerminalId keeps the current one.
-            var terminal = input.CardTerminalSent && input.CardTerminalId != register.CardTerminalId
-                ? await LockTerminalAsync(db, input.CardTerminalId, conflicts, cancellationToken)
-                : null;
-            var newTerminalId = input.CardTerminalSent ? input.CardTerminalId : register.CardTerminalId;
-
-            if (conflicts.Count == 0 && name != register.Name && await db.Registers.AnyAsync(r => r.Id != id && r.Name == name, cancellationToken))
-            {
-                conflicts["name"] = ["nameTaken"];
-            }
-
-            if (conflicts.Count > 0)
-            {
-                return Refused(logger, HistoryEvent.Changed, conflicts);
-            }
-
-            var after = before with
-            {
-                Name = name,
-                LocationName = location?.Name ?? before.LocationName,
-                AccountLabel = account is null ? before.AccountLabel : AccountLabel(account),
-                CardTerminalName = newTerminalId is null ? null : terminal?.Name ?? before.CardTerminalName,
-            };
-            var changes = RegisterHistory.Changed(before, after);
-            if (changes.Count == 0)
-            {
-                // Nothing happened: no write, no history entry, same ETag.
-                return await OkAsync(register, context, db, clock, time, loggers, cancellationToken);
-            }
-
-            register.Name = name;
-            register.LocationId = locationId;
-            register.AccountId = accountId;
-            register.CardTerminalId = newTerminalId;
-            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            HistoryWriter.Add(db, HistoryEntityType.Register, id, HistoryEvent.Changed, actor, time.GetUtcNow(), changes);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                db.ChangeTracker.Clear();
-                var gone = await Gone(db, id, cancellationToken);
-                await transaction.RollbackAsync(cancellationToken);
-                return gone;
-            }
-            catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return Refused(logger, HistoryEvent.Changed, new Dictionary<string, string[]> { ["name"] = ["nameTaken"] });
-            }
-
-            logger.LogInformation("Register {RegisterId} {Event}", id, HistoryEvent.Changed);
-            return await OkAsync(register, context, db, clock, time, loggers, cancellationToken);
+                return changes;
+            },
+            OnUniqueViolation = () => Refused(logger, HistoryEvent.Changed, new Dictionary<string, string[]> { ["name"] = ["nameTaken"] }),
         }, cancellationToken);
     }
 
-    private static async Task<IResult> SetRegisterActive(
+    private static Task<IResult> SetRegisterActive(
         Guid id,
         HttpContext context,
         KilianDbContext db,
@@ -392,142 +346,112 @@ public static class RegisterEndpoints
         CancellationToken cancellationToken)
     {
         var logger = loggers.CreateLogger(LoggerName);
-        return await db.InTransactionAsync(async transaction =>
+        RegisterSnapshot? before = null;
+        return ResourceUpdatePipeline.SetActiveAsync(context, db, time, loggers, id, Spec(db, id, context, clock, time, loggers), new ActiveSteps<Register>
         {
-            // Lock order: register, state, location (reactivation only).
-            var register = await db.LockRegisterAsync(id, cancellationToken);
-            var request = context.Request;
-            if (register is null)
+            IsActive = register => register.IsActive,
+            // Lock order: register (the load), state, location (reactivation only).
+            Refuse = async (_, register, isActive, ct) =>
             {
-                return Preconditions.NotFound();
-            }
-
-            if (Preconditions.Check(request, register.RowVersion) is { } refusal)
-            {
-                return refusal;
-            }
-
-            if (!request.HasJsonContentType())
-            {
-                return JsonBody.UnsupportedMediaType();
-            }
-
-            if (await JsonBody.ReadObjectAsync(request, cancellationToken) is not { } root || JsonBody.GetBoolean(root, "isActive") is not { } isActive)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["isActive"] = ["required"] });
-            }
-
-            if (register.IsActive == isActive)
-            {
-                // Nothing happened: no write, no history entry, same ETag.
-                return await OkAsync(register, context, db, clock, time, loggers, cancellationToken);
-            }
-
-            var state = await db.LockStateAsync(id, cancellationToken)
-                ?? throw new InvalidOperationException($"Register {id} has no state row.");
-            if (!isActive && await db.CardPayments.AnyAsync(p => p.RegisterId == id && Pos.CardPaymentStateMachine.ActiveStatuses.Contains(p.Status), cancellationToken))
-            {
-                logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, Pos.PosRefusal.CardPaymentRunning);
-                return Pos.PosRefusal.Of(Pos.PosRefusal.CardPaymentRunning);
-            }
-
-            if (!isActive && state.OpenDayId is not null)
-            {
-                logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "dayOpen");
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "dayOpen" });
-            }
-
-            if (isActive)
-            {
-                // A register never sells from an inactive location, so reactivating needs the location active (locked, like on create).
-                var location = await db.LockAsync<StockLocation>(register.LocationId, cancellationToken);
-                if (location is not { IsActive: true })
+                var state = await db.LockStateAsync(id, ct)
+                    ?? throw new InvalidOperationException($"Register {id} has no state row.");
+                if (!isActive && await db.CardPayments.AnyAsync(p => p.RegisterId == id && Pos.CardPaymentStateMachine.ActiveStatuses.Contains(p.Status), ct))
                 {
-                    logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Reactivated, "locationInactive");
+                    logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, Pos.PosRefusal.CardPaymentRunning);
+                    return Pos.PosRefusal.Of(Pos.PosRefusal.CardPaymentRunning);
+                }
+
+                if (!isActive && state.OpenDayId is not null)
+                {
+                    logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "dayOpen");
+                    return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "dayOpen" });
+                }
+
+                if (isActive)
+                {
+                    // A register never sells from an inactive location, so reactivating needs the location active (locked, like on create).
+                    var location = await db.LockAsync<StockLocation>(register.LocationId, ct);
+                    if (location is not { IsActive: true })
+                    {
+                        logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Reactivated, "locationInactive");
+                        return Results.Problem(
+                            statusCode: StatusCodes.Status409Conflict,
+                            extensions: new Dictionary<string, object?> { ["code"] = "locationInactive", ["name"] = location?.Name });
+                    }
+                }
+
+                before = await SnapshotAsync(db, register, ct);
+                return null;
+            },
+            Apply = (register, isActive) =>
+            {
+                var after = before! with { IsActive = isActive };
+                register.IsActive = isActive;
+                return isActive ? RegisterHistory.Reactivated(before!, after) : RegisterHistory.Deactivated(before!, after);
+            },
+        }, cancellationToken);
+    }
+
+    private static Task<IResult> DeleteRegister(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        ShopClock clock,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        RegisterSnapshot? snapshot = null;
+        return ResourceUpdatePipeline.DeleteAsync(context, db, time, loggers, id, Spec(db, id, context, clock, time, loggers), new DeleteSteps<Register>
+        {
+            // Lock order: register (the load), then its state. The state row goes with the register.
+            Refuse = async (_, logger, register, ct) =>
+            {
+                var state = await db.LockStateAsync(id, ct)
+                    ?? throw new InvalidOperationException($"Register {id} has no state row.");
+                if (state.LastNumber > 0)
+                {
+                    logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasRegisterTransactions");
                     return Results.Problem(
                         statusCode: StatusCodes.Status409Conflict,
-                        extensions: new Dictionary<string, object?> { ["code"] = "locationInactive", ["name"] = location?.Name });
+                        extensions: new Dictionary<string, object?> { ["code"] = "hasRegisterTransactions" });
                 }
-            }
 
-            var before = await SnapshotAsync(db, register, cancellationToken);
-            var after = before with { IsActive = isActive };
-            var changes = isActive ? RegisterHistory.Reactivated(before, after) : RegisterHistory.Deactivated(before, after);
-            var storedEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
-            register.IsActive = isActive;
-            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            HistoryWriter.Add(db, HistoryEntityType.Register, id, storedEvent, actor, time.GetUtcNow(), changes);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                db.ChangeTracker.Clear();
-                var gone = await Gone(db, id, cancellationToken);
-                await transaction.RollbackAsync(cancellationToken);
-                return gone;
-            }
-
-            logger.LogInformation("Register {RegisterId} {Event}", id, storedEvent);
-            return await OkAsync(register, context, db, clock, time, loggers, cancellationToken);
+                snapshot = await SnapshotAsync(db, register, ct);
+                db.RegisterStates.Remove(state);
+                return null;
+            },
+            Deleted = _ => RegisterHistory.Deleted(snapshot!),
+            // No reference is checked here; a foreign-key violation is a bug and propagates.
+            OnForeignKey = (_, _, _) => Task.FromResult<IResult?>(null),
         }, cancellationToken);
     }
 
-    private static async Task<IResult> DeleteRegister(
-        Guid id,
-        HttpContext context,
-        KilianDbContext db,
-        TimeProvider time,
-        ILoggerFactory loggers,
-        CancellationToken cancellationToken)
+    /// <summary>The register is locked in the load (first in the lock order); the answer is the details with their ETag.</summary>
+    private static ResourceSpec<Register> Spec(KilianDbContext db, Guid id, HttpContext context, ShopClock clock, TimeProvider time, ILoggerFactory loggers) => new()
     {
-        var logger = loggers.CreateLogger(LoggerName);
-        return await db.InTransactionAsync(async transaction =>
-        {
-            var register = await db.LockRegisterAsync(id, cancellationToken);
-            if (register is null)
-            {
-                return Preconditions.NotFound();
-            }
+        EntityType = HistoryEntityType.Register,
+        LogCategory = LoggerName,
+        Load = (_, _, ct) => db.LockRegisterAsync(id, ct),
+        Exists = (_, _, ct) => db.Registers.AsNoTracking().AnyAsync(r => r.Id == id, ct),
+        RowVersion = register => register.RowVersion,
+        Respond = (register, ct) => OkAsync(register, context, db, clock, time, loggers, ct),
+        Log = (logger, registerId, registerEvent) => logger.LogInformation("Register {RegisterId} {Event}", registerId, registerEvent),
+        InTransaction = true,
+    };
 
-            if (Preconditions.Check(context.Request, register.RowVersion) is { } refusal)
-            {
-                return refusal;
-            }
+    /// <summary>What the update's check found and the diff uses; every attempt of the transaction overwrites it.</summary>
+    private sealed class PreparedUpdate
+    {
+        public RegisterSnapshot? Before { get; set; }
 
-            var state = await db.LockStateAsync(id, cancellationToken)
-                ?? throw new InvalidOperationException($"Register {id} has no state row.");
-            if (state.LastNumber > 0)
-            {
-                logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deleted, "hasRegisterTransactions");
-                return Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
-                    extensions: new Dictionary<string, object?> { ["code"] = "hasRegisterTransactions" });
-            }
+        public StockLocation? Location { get; set; }
 
-            var snapshot = await SnapshotAsync(db, register, cancellationToken);
-            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            HistoryWriter.Add(db, HistoryEntityType.Register, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), RegisterHistory.Deleted(snapshot));
-            db.RegisterStates.Remove(state);
-            db.Registers.Remove(register);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                db.ChangeTracker.Clear();
-                var gone = await Gone(db, id, cancellationToken);
-                await transaction.RollbackAsync(cancellationToken);
-                return gone;
-            }
+        public ProceedsAccount? Account { get; set; }
 
-            logger.LogInformation("Register {RegisterId} {Event}", id, HistoryEvent.Deleted);
-            return Results.NoContent();
-        }, cancellationToken);
+        public CardTerminal? Terminal { get; set; }
+
+        public Guid? NewTerminalId { get; set; }
     }
 
     /// <summary>Locks the location, then the account (both <c>UPDLOCK</c>) and reports what refuses them.</summary>
