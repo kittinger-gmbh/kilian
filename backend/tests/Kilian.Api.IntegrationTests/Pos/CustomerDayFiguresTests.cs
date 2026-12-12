@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Kilian.Api.IntegrationTests.Customers;
 using Kilian.Api.IntegrationTests.Articles;
+using Kilian.Api.IntegrationTests.Customers;
 using Kilian.Api.IntegrationTests.Support;
 
 namespace Kilian.Api.IntegrationTests.Pos;
