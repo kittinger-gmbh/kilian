@@ -135,11 +135,11 @@ public static class InventoryBooking
     /// </summary>
     internal static async Task<(IReadOnlyList<EvaluationRow> Rows, BookingPreviewResponse Preview)> PreviewAsync(KilianDbContext db, InventoryRun run, CancellationToken cancellationToken)
     {
-        var (articles, stock, counted) = await InventoryRunEndpoints.OpenEvaluationInputAsync(db, run, passed: true, cancellationToken);
+        var (articles, stock, counted) = await InventoryRunQueries.OpenEvaluationInputAsync(db, run, passed: true, cancellationToken);
         var rows = InventoryEvaluation.Rows(articles, stock, counted);
         var (articleCount, valueChange) = Preview(rows);
         var decreased = rows.Where(row => row.Difference < 0).Select(row => row.ArticleId).Distinct().ToList();
-        var laterDeltas = await InventoryRunEndpoints.LaterDeltasAsync(db, run, decreased, cancellationToken);
+        var laterDeltas = await InventoryRunQueries.LaterDeltasAsync(db, run, decreased, cancellationToken);
         var negative = NegativeStock(rows, laterDeltas);
         var preview = new BookingPreviewResponse(
             articleCount,
@@ -223,7 +223,7 @@ public static class InventoryBooking
 
             // Lock order: run, articles (id order), location. The articles are found first, then locked, then evaluated again with their
             // data and valuations stable until the commit.
-            var (articles, stock, counted) = await InventoryRunEndpoints.OpenEvaluationInputAsync(db, run, passed: true, cancellationToken);
+            var (articles, stock, counted) = await InventoryRunQueries.OpenEvaluationInputAsync(db, run, passed: true, cancellationToken);
             var articleIds = stock.Select(s => s.ArticleId).Concat(counted.Select(c => c.ArticleId)).Distinct().Order().ToList();
             foreach (var chunk in articleIds.Chunk(LockChunk))
             {
