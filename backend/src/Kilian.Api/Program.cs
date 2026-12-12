@@ -2,11 +2,14 @@ using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
+using Kilian.Api.Customers;
 using Kilian.Api.Data;
+using Kilian.Api.DiscountLevels;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
 using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
+using Kilian.Api.Maintenance;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Pos;
 using Kilian.Api.Printers;
@@ -20,6 +23,12 @@ using Kilian.Api.Telemetry;
 using Kilian.Api.Users;
 using Kilian.Api.Vendors;
 using Microsoft.Extensions.Options;
+
+// A scheduled job (Container Apps Job, feature 015 R1) runs on a plain host: no web host, no migrations.
+if (MaintenanceJob.IsRequested(args))
+{
+    return await MaintenanceJob.RunAsync(args);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -65,6 +74,8 @@ app.MapAppConfig(testAuthEnabled);
 app.MapKilianHealth();
 app.MapMe();
 app.MapVendors();
+app.MapDiscountLevels();
+app.MapCustomers();
 app.MapTaxRates();
 app.MapProceedsAccounts();
 app.MapCategories();
@@ -89,5 +100,6 @@ if (testAuthEnabled)
 app.MapSpaFallback();
 
 app.Run();
+return 0;
 
 public partial class Program;

@@ -88,6 +88,23 @@ export const sections: readonly Section[] = [
     ],
   },
   {
+    path: "/kunden",
+    label: "nav.customers",
+    requiredPermission: "sections.customers.view",
+    links: [
+      {
+        path: "/kunden",
+        label: "nav.customers.list",
+        requiredPermission: "customers.view",
+      },
+      {
+        path: "/kunden/neu",
+        label: "nav.customers.new",
+        requiredPermission: "customers.edit",
+      },
+    ],
+  },
+  {
     path: "/inventur",
     label: "nav.inventory",
     requiredPermission: "sections.inventory.view",
@@ -148,6 +165,16 @@ export const sections: readonly Section[] = [
         path: "/admin/drucker",
         label: "printers.title",
         requiredPermission: "printers.manage",
+      },
+      {
+        path: "/admin/rabattstufen",
+        label: "nav.admin.discountLevels",
+        requiredPermission: "discountLevels.manage",
+      },
+      {
+        path: "/admin/kunden-aufbewahrung",
+        label: "nav.admin.customerRetention",
+        requiredPermission: "customers.manage",
       },
     ],
   },

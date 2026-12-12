@@ -10,7 +10,11 @@ public sealed record TransactionRef(Guid Id, int Number);
 /// <summary>The register of a transaction as shown inside it.</summary>
 public sealed record TransactionRegisterRef(Guid Id, string Name);
 
-/// <summary>The <c>SaleLine</c> schema; the article name, EAN, tax rate and account are the copies taken at finalize.</summary>
+/// <summary>
+/// The <c>SaleLine</c> schema; the article name, EAN, tax rate and account are the copies taken at finalize. The last three members are the
+/// customer fields of feature 015 (<c>SaleLineCustomerFields</c>): the percent, the source (<c>none</c>, <c>entered</c>, <c>customer</c>) and
+/// the eligibility recorded when the line was added.
+/// </summary>
 public sealed record SaleLineResponse(
     int Position,
     Guid ArticleId,
@@ -22,7 +26,42 @@ public sealed record SaleLineResponse(
     decimal DistributedDiscount,
     decimal LineTotal,
     decimal TaxRate,
-    ProceedsAccountRef Account);
+    ProceedsAccountRef Account,
+    decimal? LineDiscountPercent,
+    string LineDiscountSource,
+    bool CustomerDiscountEligible)
+{
+    /// <summary>The contract's <c>LineDiscountSourceStored</c> value of a stored source.</summary>
+    public static string SourceName(Pos.LineDiscountSource source) => source switch
+    {
+        Pos.LineDiscountSource.Entered => "entered",
+        Pos.LineDiscountSource.CustomerDefault => "customer",
+        _ => "none",
+    };
+}
+
+/// <summary>The <c>CustomerLink</c> schema: the customer of a transaction list row, with the status as it is now.</summary>
+public sealed record CustomerLinkResponse(Guid Id, string DisplayName, string Status)
+{
+    /// <summary>The link of a customer as it is now; an anonymised customer shows its anonymised name.</summary>
+    public static CustomerLinkResponse From(Customers.Customer customer) =>
+        new(customer.Id, Customers.CustomerSummary.DisplayNameOf(customer), Customers.CustomerHistory.StatusName(customer.Status));
+
+    /// <summary>A link for a customer row that no longer exists (should not happen: the sale references it).</summary>
+    public static CustomerLinkResponse Missing(Guid id) => new(id, "Anonymisierter Kunde", "anonymised");
+}
+
+/// <summary>
+/// The <c>SaleCustomer</c> schema: the customer link plus the snapshot the sale or cancellation stored (the discount percent and level name
+/// as the till showed them, and the customer discount total in euros).
+/// </summary>
+public sealed record SaleCustomerResponse(
+    Guid Id,
+    string DisplayName,
+    string Status,
+    decimal DiscountPercent,
+    string? DiscountLevelName,
+    decimal CustomerDiscount);
 
 /// <summary>The <c>TaxTotal</c> schema: gross, net and tax of one tax rate.</summary>
 public sealed record TaxTotalResponse(decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
@@ -69,6 +108,9 @@ public sealed record RegisterTransactionDetails(
 
     /// <summary>Sales and cancellations: the transaction discount plus the line discounts (as in the transaction list); <c>null</c> for cash movements.</summary>
     public decimal? DiscountsTotal { get; init; }
+
+    /// <summary>Sales and cancellations: the customer of the transaction with the snapshot it stored; <c>null</c> without customer and for cash movements.</summary>
+    public SaleCustomerResponse? Customer { get; init; }
 
     /// <summary>The contract's <c>PaymentMethod</c> value of a stored payment method (<c>cash</c>, <c>card</c>, <c>cashAndCard</c>); <c>null</c> for cash movements.</summary>
     public static string? PaymentMethodName(Pos.PaymentMethod? method) => method switch
@@ -131,6 +173,20 @@ public sealed record RegisterTransactionDetails(
         }
 
         var isSaleKind = row.Kind is TransactionKind.Sale or TransactionKind.Cancellation;
+        SaleCustomerResponse? customer = null;
+        if (isSaleKind && row.CustomerId is { } customerId)
+        {
+            var linked = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == customerId, cancellationToken);
+            var link = linked is null ? CustomerLinkResponse.Missing(customerId) : CustomerLinkResponse.From(linked);
+            customer = new SaleCustomerResponse(
+                link.Id,
+                link.DisplayName,
+                link.Status,
+                row.CustomerDiscountPercent ?? 0m,
+                row.CustomerDiscountLevelName,
+                row.CustomerDiscountAmount ?? 0m);
+        }
+
         return new RegisterTransactionDetails(
             row.Id,
             row.Number,
@@ -146,7 +202,8 @@ public sealed record RegisterTransactionDetails(
             new TransactionRegisterRef(registerId, registerName),
             businessDay,
             lines.Select(l => new SaleLineResponse(
-                l.Position, l.ArticleId, l.ArticleName, l.Ean?.Trim(), l.Count, l.UnitPrice, l.LineDiscount, l.DistributedDiscount, l.LineTotal, l.TaxRate, accounts[l.AccountId])).ToList(),
+                l.Position, l.ArticleId, l.ArticleName, l.Ean?.Trim(), l.Count, l.UnitPrice, l.LineDiscount, l.DistributedDiscount, l.LineTotal, l.TaxRate, accounts[l.AccountId],
+                l.LineDiscountPercent, SaleLineResponse.SourceName(l.LineDiscountSource), l.CustomerDiscountEligible)).ToList(),
             row.Subtotal,
             row.DiscountKind is { } kind
                 ? new TransactionDiscountResponse(kind == DiscountKind.Percent ? "percent" : "amount", row.DiscountValue!.Value, row.DiscountAmount!.Value)
@@ -165,6 +222,7 @@ public sealed record RegisterTransactionDetails(
         {
             ReturnsTotal = isSaleKind ? lines.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,
             DiscountsTotal = isSaleKind ? DayFigures.Sign(row.Kind) * ((row.DiscountAmount ?? 0m) + lines.Sum(l => l.LineDiscount)) : null,
+            Customer = customer,
         };
     }
 }
@@ -196,6 +254,9 @@ public sealed record RegisterTransactionSummary(
     /// <summary>Sales and cancellations: the transaction discount plus the line discounts (positive on a sale, negative on a cancellation); <c>null</c> for cash movements.</summary>
     public decimal? DiscountsTotal { get; init; }
 
+    /// <summary>Sales and cancellations: the customer of the transaction (<c>CustomerLink</c>); <c>null</c> without customer and for cash movements.</summary>
+    public CustomerLinkResponse? Customer { get; init; }
+
     /// <summary>
     /// The rows of one page of a business day, in the given order, with the line count of each sale or cancellation and the links between a
     /// sale and its cancellation (both directions, also when the other side is on another page).
@@ -210,6 +271,11 @@ public sealed record RegisterTransactionSummary(
             .Select(l => new { l.TransactionId, l.Count, l.LineTotal, l.LineDiscount })
             .ToListAsync(cancellationToken);
         var linesOf = lines.ToLookup(l => l.TransactionId);
+
+        var customerIds = rows.Where(r => r.CustomerId is not null).Select(r => r.CustomerId!.Value).Distinct().ToList();
+        var customers = customerIds.Count == 0
+            ? new Dictionary<Guid, Customers.Customer>()
+            : await db.Customers.AsNoTracking().Where(c => customerIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, cancellationToken);
 
         var cancelledBy = await db.RegisterTransactions.AsNoTracking()
             .Where(t => t.CancelsTransactionId != null && ids.Contains(t.CancelsTransactionId.Value))
@@ -243,6 +309,9 @@ public sealed record RegisterTransactionSummary(
                 ReturnsTotal = isSaleKind ? own.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,
                 DiscountsTotal = isSaleKind
                     ? DayFigures.Sign(row.Kind) * ((row.DiscountAmount ?? 0m) + own.Sum(l => l.LineDiscount))
+                    : null,
+                Customer = isSaleKind && row.CustomerId is { } customerId
+                    ? customers.TryGetValue(customerId, out var linked) ? CustomerLinkResponse.From(linked) : CustomerLinkResponse.Missing(customerId)
                     : null,
             };
         }).ToList();

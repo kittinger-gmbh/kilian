@@ -2,10 +2,12 @@
 // Opening /kassa/:id asks for the register's current card payment first: an active one restores the basket and the panel,
 // an ended one of the last 10 minutes is shown once per device (sessionStorage `kilian.pos.cardSeen.<id>`).
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SalePage } from "../../../src/sections/pos/SalePage";
-import { REGISTER_1, REGISTER_ID, eur, renderRoutes, setLayout } from "./posTestUtils";
+import { REGISTER_1, REGISTER_ID, eur, json, renderRoutes, setLayout } from "./posTestUtils";
+import { CUSTOMER_ERIKA_ID, ERIKA } from "./customerTestUtils";
 import {
   PAYMENT_ID,
   cardPayment,
@@ -66,6 +68,34 @@ describe("opening the sales screen", () => {
     // The basket is part of the locked page: no scan field, no pay button.
     expect(screen.queryByRole("textbox", { name: SCAN_LABEL })).toBeNull();
     expect(screen.queryByRole("button", { name: "Bezahlen" })).toBeNull();
+  });
+
+  // The restored sale opens on the payment step; the customer bar sits in the basket step, shown after "Zurück".
+  const failedWithCustomer = () =>
+    cardPayment({
+      status: "failed",
+      active: false,
+      progress: null,
+      failureCode: "declined",
+      sale: {
+        ...storedSale(),
+        customer: { id: CUSTOMER_ERIKA_ID, discountPercent: 10, discountLevelName: "Stammkunde" },
+      } as unknown as ReturnType<typeof storedSale>,
+    });
+
+  it("names the restored customer from the customer lookup", async () => {
+    const { server } = open(failedWithCustomer());
+    server.customerRead = () => json(200, { ...ERIKA, number: 1, status: "active" });
+    await userEvent.click(await screen.findByRole("button", { name: "Zurück" }));
+    expect(await screen.findByText("Erika Muster")).toBeTruthy();
+    expect(server.customerReads).toEqual([CUSTOMER_ERIKA_ID]);
+  });
+
+  it("keeps the fallback name and the payment when the customer lookup fails", async () => {
+    const { server } = open(failedWithCustomer());
+    await waitFor(() => expect(server.customerReads).toEqual([CUSTOMER_ERIKA_ID]));
+    await userEvent.click(await screen.findByRole("button", { name: "Zurück" }));
+    expect(await screen.findByText("Kunde")).toBeTruthy();
   });
 
   it("follows the restored payment to its success: status text, empty basket, scan field focused", async () => {

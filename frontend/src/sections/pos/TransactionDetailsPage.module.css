@@ -139,3 +139,41 @@
 .cancelAction {
   composes: button danger from "../../components/Button.module.css";
 }
+
+/* The customer of the sale (design-guidelines 3s): name (link with customers.view) and level under the title. */
+.customer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0;
+}
+
+.customerName {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.customerLevel {
+  color: var(--color-text-muted);
+}
+
+/* "Kundenrabatt 10 %" under the article name. */
+.note {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The lines have no filter row, so from 768 px their columns size to their content. The list tables fix every numeric column at
+   8 rem; six of them leave no room for the article name at 1024 px, where it collapsed to 0 px and its note could not be seen. */
+@media (min-width: 768px) {
+  table.lines {
+    table-layout: auto;
+  }
+
+  table.lines :is(th, td).numeric {
+    width: auto;
+    white-space: nowrap;
+  }
+}

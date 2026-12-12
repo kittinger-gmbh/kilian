@@ -24,6 +24,9 @@ public sealed class Category
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Feature 015: products of this category (and its subcategories) get no customer discount.</summary>
+    public bool NoCustomerDiscount { get; set; }
+
     /// <summary>SQL Server <c>rowversion</c>; concurrency token and source of the ETag.</summary>
     public byte[] RowVersion { get; set; } = [];
 }

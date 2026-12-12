@@ -40,4 +40,26 @@ public sealed class RegisterSaleLine
 
     /// <summary>The proceeds account of the article's category at finalize.</summary>
     public Guid AccountId { get; set; }
+
+    /// <summary>Percent of the line discount when it was entered or defaulted as a percentage (feature 015).</summary>
+    public decimal? LineDiscountPercent { get; set; }
+
+    /// <summary>Where the line discount came from (feature 015). Stored as <c>tinyint</c>.</summary>
+    public LineDiscountSource LineDiscountSource { get; set; }
+
+    /// <summary>The eligibility of the article for the customer default, recorded when the line was added (feature 015).</summary>
+    public bool CustomerDiscountEligible { get; set; } = true;
+}
+
+/// <summary>Where a line discount came from. Stored as <c>tinyint</c>; append only.</summary>
+public enum LineDiscountSource : byte
+{
+    /// <summary>No line discount.</summary>
+    None = 0,
+
+    /// <summary>Entered by the cashier (a euro amount or a percentage), or an explicit removal.</summary>
+    Entered = 1,
+
+    /// <summary>The linked customer's discount level.</summary>
+    CustomerDefault = 2,
 }

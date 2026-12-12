@@ -14,6 +14,11 @@ const viewports = {
 // phone project would run each of their cases twice (once at its own 360 px, once at the loop's 360 px), so it skips
 // them; the desktop project keeps them, and their loop still covers the phone and tablet sizes there.
 const ownViewportFiles = [
+  "customers-us1-list",
+  "customers-us2-till",
+  "customers-us3-levels",
+  "customers-us4-sales",
+  "customers-us6-label",
   "card-us1-pay",
   "card-us2-abort",
   "card-us3-setup",
@@ -34,6 +39,12 @@ const ownViewportFiles = [
   "printers-us5-status-queue",
 ];
 const ownViewportSpecs = new RegExp(`(?:${ownViewportFiles.join("|")})\\.spec\\.ts$`);
+
+// The retention spec runs the job that sweeps every customer due on the day. It has no dependencies: CI runs it in its own job
+// (image-e2e-retention) with its own app instance and one worker, so no other spec of that database runs next to it. Listing
+// the project together with the others would make `--shard` put every test of the run into one shard.
+const retentionFiles = ["customers-us5-erase"];
+const retentionSpecs = new RegExp(`(?:${retentionFiles.join("|")})\\.spec\\.ts$`);
 
 const printerStateFiles = [
   "printers-us2-choose",
@@ -84,13 +95,20 @@ export default defineConfig({
     {
       name: "phone",
       grepInvert: PRINTER_STATE,
-      testIgnore: [cameraSpecs, ownViewportSpecs],
+      testIgnore: [cameraSpecs, ownViewportSpecs, retentionSpecs],
       use: { viewport: viewports.phone },
     },
     {
       name: "desktop",
       grepInvert: PRINTER_STATE,
-      testIgnore: cameraSpecs,
+      testIgnore: [cameraSpecs, retentionSpecs],
+      use: { viewport: viewports.desktop },
+    },
+    {
+      name: "retention",
+      testMatch: retentionSpecs,
+      // One worker: the job's sweep acts on every customer of the app instance that is due on the fake date.
+      fullyParallel: false,
       use: { viewport: viewports.desktop },
     },
     ...printerStateProjects,

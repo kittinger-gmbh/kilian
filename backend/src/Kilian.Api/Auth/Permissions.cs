@@ -48,6 +48,13 @@ public static class Permissions
     public const string CardTerminalsManage = "cardTerminals.manage";
     public const string CardTerminalsPinView = "cardTerminals.pin.view";
 
+    public const string CustomersSectionView = "sections.customers.view";
+    public const string CustomersView = "customers.view";
+    public const string CustomersEdit = "customers.edit";
+    public const string CustomersManage = "customers.manage";
+    public const string DiscountLevelsView = "discountLevels.view";
+    public const string DiscountLevelsManage = "discountLevels.manage";
+
     public static readonly IReadOnlyList<string> All =
     [
         StartView, ArticlesSectionView, ArticlesView, ArticlesEdit, ArticlesDelete, AdminView, VendorsView, VendorsManage,
@@ -58,6 +65,7 @@ public static class Permissions
         PosSectionView, PosSell, RegistersView, RegistersManage,
         PrintersView, PrintersQueueClear, PrintersManage,
         CardTerminalsView, CardTerminalsManage, CardTerminalsPinView,
+        CustomersSectionView, CustomersView, CustomersEdit, CustomersManage, DiscountLevelsView, DiscountLevelsManage,
     ];
 
     public static readonly IReadOnlyList<string> UserGrants =
@@ -68,6 +76,7 @@ public static class Permissions
             PosSectionView, PosSell, RegistersView,
             PrintersView, PrintersQueueClear,
             CardTerminalsView,
+            CustomersSectionView, CustomersView, CustomersEdit, DiscountLevelsView,
         ];
 
     /// <summary><c>has(user, p) = role == Admin || (role == User &amp;&amp; p ∈ UserGrants)</c>.</summary>

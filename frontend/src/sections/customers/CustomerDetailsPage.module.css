@@ -1,0 +1,26 @@
+.barcode {
+  display: block;
+  width: 100%;
+  max-width: 20rem;
+  height: auto;
+  color: var(--color-text);
+}
+
+.cardNumber {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+/* The address as two lines: street and house number, then PLZ and Ort. */
+.address {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.addressLine {
+  display: block;
+}

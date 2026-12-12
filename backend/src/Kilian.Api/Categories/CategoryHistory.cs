@@ -10,12 +10,12 @@ namespace Kilian.Api.Categories;
 /// </summary>
 public static class CategoryHistory
 {
-    /// <summary><c>name</c>, <c>parent</c> (subcategories only), <c>proceedsAccount</c> and <c>isActive</c>, each with Old = null.</summary>
+    /// <summary><c>name</c>, <c>parent</c> (subcategories only), <c>proceedsAccount</c>, <c>noCustomerDiscount</c> and <c>isActive</c>, each with Old = null.</summary>
     public static IReadOnlyList<HistoryChange> Created(Category category) => HistoryChange.Created(Snapshot(category));
 
-    /// <summary>Only <c>name</c> and <c>proceedsAccount</c> (in one result); empty when neither changed.</summary>
+    /// <summary>Only <c>name</c>, <c>proceedsAccount</c> and <c>noCustomerDiscount</c> (in one result); empty when none changed.</summary>
     public static IReadOnlyList<HistoryChange> Changed(Category before, Category after) =>
-        HistoryChange.Changed(Snapshot(before), Snapshot(after)).Where(change => change.Field is "name" or "proceedsAccount").ToList();
+        HistoryChange.Changed(Snapshot(before), Snapshot(after)).Where(change => change.Field is "name" or "proceedsAccount" or "noCustomerDiscount").ToList();
 
     /// <summary>All attributes of the deleted category as old values with New = null.</summary>
     public static IReadOnlyList<HistoryChange> Deleted(Category category) => HistoryChange.Deleted(Snapshot(category));
@@ -67,6 +67,7 @@ public static class CategoryHistory
             ["accountNumber"] = (int)account.AccountNumber,
             ["name"] = account.Name,
         }));
+        attributes.Add(("noCustomerDiscount", JsonValue.Create(category.NoCustomerDiscount)));
         attributes.Add(("isActive", JsonValue.Create(category.IsActive)));
         return [.. attributes];
     }

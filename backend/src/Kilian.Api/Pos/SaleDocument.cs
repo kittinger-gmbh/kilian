@@ -1,25 +1,42 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Kilian.Api.Pos;
 
 /// <summary>
 /// Request of <c>recordSale</c> (contract <c>SaleInput</c>, research R6): the client-generated <paramref name="Id"/> makes a repeat
 /// idempotent; the lines are the basket as shown (unit prices as shown when added); totals sent by the client are not part of the
 /// request and are recomputed on the server (research R7). Nullable members are the ones the contract marks as required, so a missing
-/// value reaches the validation as <c>required</c> instead of a default.
+/// value reaches the validation as <c>required</c> instead of a default. <paramref name="Customer"/> is the customer snapshot the till
+/// took when the customer was linked (<c>null</c> for a sale without customer, and for 010 clients).
 /// </summary>
 public sealed record SaleInput(
     Guid Id,
     IReadOnlyList<SaleLineInput>? Lines,
     DiscountInput? Discount,
     string? PaymentMethod,
-    decimal? Given);
+    decimal? Given,
+    SaleCustomerInput? Customer = null);
 
-/// <summary>One basket line of a sale request (contract <c>SaleLineInput</c>). A negative <paramref name="Count"/> is a return line.</summary>
+/// <summary>
+/// One basket line of a sale request (contract <c>SaleLineInput</c>). A negative <paramref name="Count"/> is a return line.
+/// The customer fields (feature 015): <paramref name="LineDiscountPercent"/> is the percent entered or defaulted (mutually exclusive with
+/// <paramref name="LineDiscount"/>); <paramref name="LineDiscountSource"/> is <see cref="LineDiscountSource.CustomerDefault"/> for a line
+/// carrying the customer default, else <see cref="LineDiscountSource.Entered"/> (a removal is entered with 0); a 010 client sends neither
+/// and gets entered and eligible.
+/// </summary>
 public sealed record SaleLineInput(
     Guid ArticleId,
     decimal? Count,
     decimal? UnitPrice,
     decimal? LineDiscount,
-    string? Ean);
+    string? Ean,
+    decimal? LineDiscountPercent = null,
+    [property: JsonConverter(typeof(LineDiscountSourceNameConverter))] LineDiscountSource LineDiscountSource = LineDiscountSource.Entered,
+    bool CustomerDiscountEligible = true);
+
+/// <summary>The customer snapshot of a sale request (contract <c>SaleCustomerInput</c>): the id and the discount the till showed at link time.</summary>
+public sealed record SaleCustomerInput(Guid Id, decimal DiscountPercent, string? DiscountLevelName);
 
 /// <summary>The transaction discount of a sale request (contract <c>DiscountInput</c>): euros or percent.</summary>
 public sealed record DiscountInput(string? Kind, decimal? Value);
@@ -61,10 +78,15 @@ public static class SaleDocument
                 errors.Add("lines", "duplicateArticle");
             }
 
+            if (input.Customer is { } customer)
+            {
+                ValidateCustomer(customer, errors);
+            }
+
             var allLinesValid = true;
             for (var index = 0; index < lines.Count; index++)
             {
-                allLinesValid &= ValidateLine(lines[index], $"lines[{index}]", errors);
+                allLinesValid &= ValidateLine(lines[index], $"lines[{index}]", input.Customer is not null, errors);
             }
 
             if (input.Discount is { } discount && allLinesValid)
@@ -73,9 +95,10 @@ public static class SaleDocument
             }
 
             // The total without a transaction discount; with a discount the recorder checks <c>given</c> against the discounted total (US6).
+            // A percent line discount is computed from the line amount (PosMath, R5), like the recorder does.
             if (input.Given is { } given && input.Discount is null && allLinesValid)
             {
-                var total = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+                var total = lines.Sum(LineTotalOf);
                 if (total <= 0m)
                 {
                     errors.Add("given", "notAllowed");
@@ -91,13 +114,26 @@ public static class SaleDocument
     }
 
     /// <summary>
+    /// The line discount in euros of a valid line: with a percent <see cref="PosMath.LinePercentDiscount"/> (the server computes the euros, R5),
+    /// else the amount sent (0 when none).
+    /// </summary>
+    internal static decimal LineDiscountOf(SaleLineInput line) =>
+        line.LineDiscountPercent is { } percent
+            ? PosMath.LinePercentDiscount(line.Count!.Value, line.UnitPrice!.Value, percent)
+            : line.LineDiscount ?? 0m;
+
+    /// <summary>The line total before the transaction discount of a valid line (count, unit price and line discount all passed).</summary>
+    internal static decimal LineTotalOf(SaleLineInput line) =>
+        PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, LineDiscountOf(line));
+
+    /// <summary>
     /// Checks the transaction discount (FR-020, data-model "Validation codes"): <c>discount</c> → <c>outOfRange</c> (kind unknown, value at or
     /// below 0, percent above 100), <c>tooManyDecimals</c>, <c>withReturns</c> (any return line), <c>exceedsSubtotal</c> (amount above the
     /// subtotal after line discounts). Only called for lines that passed.
     /// </summary>
     private static void ValidateDiscount(DiscountInput discount, IReadOnlyList<SaleLineInput> lines, ErrorBag errors)
     {
-        var subtotal = lines.Sum(line => PosMath.LineTotal(line.Count!.Value, line.UnitPrice!.Value, line.LineDiscount ?? 0m));
+        var subtotal = lines.Sum(LineTotalOf);
         var isAmount = discount.Kind == "amount";
         var isPercent = discount.Kind == "percent";
         if ((!isAmount && !isPercent) || discount.Value is not { } value || value <= 0m)
@@ -122,8 +158,25 @@ public static class SaleDocument
         }
     }
 
+    /// <summary>
+    /// Checks the customer snapshot (contract <c>SaleCustomerInput</c>): the percent is 0 to 100 with at most two decimals. Whether the
+    /// customer exists and is active is the recorder's question (<c>customerNotFound</c>, <c>customerInactive</c>).
+    /// </summary>
+    private static void ValidateCustomer(SaleCustomerInput customer, ErrorBag errors)
+    {
+        var percent = customer.DiscountPercent;
+        if (percent < 0m || percent > 100m)
+        {
+            errors.Add("customer.discountPercent", "outOfRange");
+        }
+        else if (decimal.Round(percent, 2) != percent)
+        {
+            errors.Add("customer.discountPercent", "tooManyDecimals");
+        }
+    }
+
     /// <summary>Checks one line; returns <c>false</c> when any of its fields has a code.</summary>
-    private static bool ValidateLine(SaleLineInput line, string path, ErrorBag errors)
+    private static bool ValidateLine(SaleLineInput line, string path, bool hasCustomer, ErrorBag errors)
     {
         var valid = true;
         void Fail(string field, string code)
@@ -181,6 +234,29 @@ public static class SaleDocument
             }
         }
 
+        if (line.LineDiscountPercent is { } percent)
+        {
+            // An amount and a percent are mutually exclusive; an amount of 0 is the explicit "none" and is not an amount.
+            if (line.LineDiscount is { } amount && amount != 0m)
+            {
+                Fail("lineDiscount", "lineDiscount.ambiguous");
+            }
+
+            if (percent <= 0m || percent > 100m)
+            {
+                Fail("lineDiscountPercent", "lineDiscountPercent.outOfRange");
+            }
+            else if (decimal.Round(percent, 2) != percent)
+            {
+                Fail("lineDiscountPercent", "lineDiscountPercent.tooManyDecimals");
+            }
+        }
+
+        if (line.LineDiscountSource == LineDiscountSource.CustomerDefault && !hasCustomer)
+        {
+            Fail("lineDiscountSource", "lineDiscount.noCustomer");
+        }
+
         return valid;
     }
 
@@ -214,4 +290,14 @@ public static class SaleDocument
         public IReadOnlyDictionary<string, string[]> ToDictionary() =>
             _codes.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray(), StringComparer.Ordinal);
     }
+}
+
+/// <summary>The contract names of <see cref="LineDiscountSource"/> in a stored sale request: <c>entered</c> and <c>customer</c> (none reads and writes as entered).</summary>
+internal sealed class LineDiscountSourceNameConverter : JsonConverter<LineDiscountSource>
+{
+    public override LineDiscountSource Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String && reader.GetString() == "customer" ? LineDiscountSource.CustomerDefault : LineDiscountSource.Entered;
+
+    public override void Write(Utf8JsonWriter writer, LineDiscountSource value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value == LineDiscountSource.CustomerDefault ? "customer" : "entered");
 }

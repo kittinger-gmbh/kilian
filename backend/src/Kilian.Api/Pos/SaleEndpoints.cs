@@ -224,12 +224,26 @@ public static partial class SaleEndpoints
                         errors[$"lines[{index}].ean"] = ["invalid"];
                     }
 
+                    var source = LineDiscountSource.Entered;
+                    var sourceName = JsonBody.GetString(element, "lineDiscountSource");
+                    if (sourceName == "customer")
+                    {
+                        source = LineDiscountSource.CustomerDefault;
+                    }
+                    else if (sourceName is not (null or "entered"))
+                    {
+                        errors[$"lines[{index}].lineDiscountSource"] = ["invalid"];
+                    }
+
                     lines.Add(new SaleLineInput(
                         articleId,
                         JsonBody.GetDecimal(element, "count"),
                         JsonBody.GetDecimal(element, "unitPrice"),
                         JsonBody.GetDecimal(element, "lineDiscount"),
-                        ean));
+                        ean,
+                        JsonBody.GetDecimal(element, "lineDiscountPercent"),
+                        source,
+                        JsonBody.GetBoolean(element, "customerDiscountEligible") ?? true));
                 }
 
                 index++;
@@ -242,7 +256,32 @@ public static partial class SaleEndpoints
             discount = new DiscountInput(JsonBody.GetString(discountElement, "kind"), JsonBody.GetDecimal(discountElement, "value"));
         }
 
-        return (new SaleInput(id, lines, discount, payment, paymentMethodRequired ? JsonBody.GetDecimal(root, "given") : null), errors);
+        SaleCustomerInput? customer = null;
+        if (root.TryGetProperty("customer", out var customerElement) && customerElement.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
+        {
+            if (customerElement.ValueKind != JsonValueKind.Object)
+            {
+                errors["customer"] = ["invalid"];
+            }
+            else
+            {
+                var customerId = Guid.TryParse(JsonBody.GetString(customerElement, "id"), out var parsedCustomer) ? parsedCustomer : Guid.Empty;
+                if (customerId == Guid.Empty)
+                {
+                    errors["customer.id"] = ["required"];
+                }
+
+                var percent = JsonBody.GetDecimal(customerElement, "discountPercent");
+                if (percent is null)
+                {
+                    errors["customer.discountPercent"] = ["required"];
+                }
+
+                customer = new SaleCustomerInput(customerId, percent ?? 0m, JsonBody.GetString(customerElement, "discountLevelName"));
+            }
+        }
+
+        return (new SaleInput(id, lines, discount, payment, paymentMethodRequired ? JsonBody.GetDecimal(root, "given") : null, customer), errors);
     }
 
     [GeneratedRegex("^[0-9]{13}$", RegexOptions.CultureInvariant)]

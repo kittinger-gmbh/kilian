@@ -40,7 +40,31 @@
     { "total": "20.00", "expected": ["20.00", "50.00", "100.00"], "note": "next amounts strictly greater than the total; duplicates dropped; at most five" },
     { "total": "120.00", "expected": ["120.00"] }
   ],
-  "denominationsCents_note": "Frontend only: the closing screen sums denomination counts into the counted total; the backend never receives or stores counts.",
+  "percentLineDiscount_note": "Feature 015 (US2, FR-027, FR-027b): a line discount in percent is |line amount| x percent / 100, rounded to cents half away from zero, positive also for a return line (sign-aware through LineTotal). Percent in 0 < p <= 100.",
+  "percentLineDiscount": [
+    { "count": "1", "unitPrice": "0.10", "percent": "1", "expected": "0.00", "note": "0.001 rounds to 0.00; the percent and the source are kept on the line (FR-027b)" },
+    { "count": "1", "unitPrice": "0.05", "percent": "10", "expected": "0.01", "note": "0.005 rounds away from zero" },
+    { "count": "1", "unitPrice": "33.33", "percent": "15", "expected": "5.00", "note": "4.9995 rounds to 5.00" },
+    { "count": "1.5", "unitPrice": "3.33", "percent": "10", "expected": "0.50", "note": "line amount first: 1.5 x 3.33 = 5.00, then 10 %" },
+    { "count": "2", "unitPrice": "4.50", "percent": "100", "expected": "9.00", "note": "100 % takes the whole line amount" },
+    { "count": "-1", "unitPrice": "10.00", "percent": "10", "expected": "1.00", "note": "return line: the discount is positive; LineTotal subtracts sign(count) x discount" }
+  ],
+  "customerBasket_note": "Feature 015 (US2 scenarios 5 to 7 and 10). Shape: customerPercent (string, 0 allowed = a 0 % level), lines[] with count, unitPrice, eligible (customerDiscountEligible), entered (null = no entered discount, or { kind: amount|percent, value }; amount 0 = explicit removal, source entered), wholeSale (null, or { kind: amount|percent, value }). A line without entered discount gets the customer percent when eligible and the percent is above 0. expectedLineTotals per line, expectedTotal = sum of line totals minus the whole-sale discount (distribution as in 010).",
+  "customerBasket": [
+    { "description": "scenario 5: EUR 100.00 at 10 % gives EUR 90.00", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": null }], "wholeSale": null, "expectedLineTotals": ["90.00"], "expectedTotal": "90.00" },
+    { "description": "scenario 6: entered 15 % replaces the default", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": { "kind": "percent", "value": "15" } }], "wholeSale": null, "expectedLineTotals": ["85.00"], "expectedTotal": "85.00" },
+    { "description": "scenario 6: entered EUR 12.00 replaces the default", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": { "kind": "amount", "value": "12.00" } }], "wholeSale": null, "expectedLineTotals": ["88.00"], "expectedTotal": "88.00" },
+    { "description": "scenario 7: 5 % whole-sale on EUR 90.00 gives EUR 85.50", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": null }], "wholeSale": { "kind": "percent", "value": "5" }, "expectedLineTotals": ["90.00"], "expectedTotal": "85.50" },
+    { "description": "scenario 7: EUR 5.00 whole-sale on EUR 90.00 gives EUR 85.00", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": null }], "wholeSale": { "kind": "amount", "value": "5.00" }, "expectedLineTotals": ["90.00"], "expectedTotal": "85.00" },
+    { "description": "scenario 10: excluded EUR 50.00 line, eligible EUR 50.00 line at 10 %, 5 % whole-sale", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "50.00", "eligible": false, "entered": null }, { "count": "1", "unitPrice": "50.00", "eligible": true, "entered": null }], "wholeSale": { "kind": "percent", "value": "5" }, "expectedLineTotals": ["50.00", "45.00"], "expectedTotal": "90.25" },
+    { "description": "scenario 10: an excluded line may still get a manual discount", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "50.00", "eligible": false, "entered": { "kind": "amount", "value": "5.00" } }], "wholeSale": null, "expectedLineTotals": ["45.00"], "expectedTotal": "45.00" },
+    { "description": "eligible return line refunded at the discounted price: -20.00 with 10 % gives -18.00", "customerPercent": "10", "lines": [{ "count": "-1", "unitPrice": "20.00", "eligible": true, "entered": null }], "wholeSale": null, "expectedLineTotals": ["-18.00"], "expectedTotal": "-18.00" },
+    { "description": "a 0 % level links without discount lines", "customerPercent": "0", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": null }], "wholeSale": null, "expectedLineTotals": ["100.00"], "expectedTotal": "100.00" }
+  ],
+  "removedDiscount": [
+    { "description": "entered 0 on an eligible line stays 0 (no default applied again)", "customerPercent": "10", "lines": [{ "count": "1", "unitPrice": "100.00", "eligible": true, "entered": { "kind": "amount", "value": "0.00" } }], "wholeSale": null, "expectedLineTotals": ["100.00"], "expectedTotal": "100.00" }
+  ],
+  "denominationsCents_note":"Frontend only: the closing screen sums denomination counts into the counted total; the backend never receives or stores counts.",
   "denominationsCents": {
     "n500": 50000, "n200": 20000, "n100": 10000, "n50": 5000, "n20": 2000, "n10": 1000, "n5": 500,
     "c200": 200, "c100": 100, "c50": 50, "c20": 20, "c10": 10, "c5": 5, "c2": 2, "c1": 1

@@ -170,6 +170,7 @@ export const KERZE: PosArticle = {
   eans: [EAN_KERZE],
   mainEan: EAN_KERZE,
   stockTotal: 4,
+  customerDiscountEligible: true,
   sellingPrice: 9.9,
 };
 

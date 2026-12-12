@@ -59,6 +59,8 @@ function sale(patch: Partial<RegisterTransactionDetails> = {}): RegisterTransact
         lineTotal: 18.8,
         taxRate: 20,
         account: account4020,
+        lineDiscountSource: "none",
+        customerDiscountEligible: true,
       },
       {
         position: 2,
@@ -72,6 +74,8 @@ function sale(patch: Partial<RegisterTransactionDetails> = {}): RegisterTransact
         lineTotal: 14.85,
         taxRate: 10,
         account: account4010,
+        lineDiscountSource: "none",
+        customerDiscountEligible: true,
       },
     ],
     subtotal: 33.65,

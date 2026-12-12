@@ -905,6 +905,7 @@ components:
             - taxRate
             - parent
             - proceedsAccount
+            - noCustomerDiscount
             - vendor
             - category
             - buyingPrice

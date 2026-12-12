@@ -92,6 +92,10 @@ export interface CardServer {
   abortAnswer: () => Response | Promise<Response>;
   /** Answers a resolve whose ETag matched; the default is 200 with a `resolvedFailed` payment. */
   resolveAnswer: () => Response | Promise<Response>;
+  /** Answers `GET /api/customers/{id}` (the customer of a restored sale); the default is 404. */
+  customerRead: (id: string) => Response | Promise<Response>;
+  /** The ids of every `GET /api/customers/{id}` call so far. */
+  customerReads: string[];
 }
 
 /** Without `If-Match` 428, with a stale one 412 (no answer body), otherwise the answer of the endpoint. */
@@ -136,6 +140,8 @@ export function serveCard(
       server.current = { ...server.current, abortRequested: true };
       return json(202, server.current);
     },
+    customerRead: () => json(404, { status: 404, code: "notFound" }),
+    customerReads: [],
     resolveAnswer: () => {
       server.current = cardPayment({
         status: "resolvedFailed",
@@ -151,6 +157,11 @@ export function serveCard(
     const path = new URL(url, "http://localhost").pathname;
     if (method === "GET" && path === `/api/articles/${KERZE_ID}`) {
       return Promise.resolve(json(200, { id: KERZE_ID, name: "Stumpenkerze rot" }));
+    }
+    if (method === "GET" && path.startsWith("/api/customers/")) {
+      const id = decodeURIComponent(path.slice("/api/customers/".length));
+      server.customerReads.push(id);
+      return Promise.resolve(server.customerRead(id));
     }
     if (method === "GET" && path.endsWith("/card-terminal")) {
       return Promise.resolve(json(200, { terminal: server.terminal }));

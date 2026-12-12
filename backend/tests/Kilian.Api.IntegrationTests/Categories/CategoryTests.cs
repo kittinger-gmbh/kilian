@@ -509,7 +509,7 @@ public sealed class CategoryTests : IClassFixture<KilianFactory>
 
         Assert.Equal(["Deleted", "Changed", "Created"], Events(history));
         var created = history.EnumerateArray().Last().GetProperty("changes").EnumerateArray().ToArray();
-        Assert.Equal(["name", "parent", "proceedsAccount", "isActive"], created.Select(c => c.GetProperty("field").GetString()!).ToArray());
+        Assert.Equal(["name", "parent", "proceedsAccount", "noCustomerDiscount", "isActive"], created.Select(c => c.GetProperty("field").GetString()!).ToArray());
         Assert.Equal(parent.Name, created[1].GetProperty("new").GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{Url}/{Guid.NewGuid()}/history")).StatusCode);
     }

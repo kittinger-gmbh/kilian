@@ -172,7 +172,7 @@ jobs:
           - shard: inventory-vendors
             filter: "FullyQualifiedName~Kilian.Api.IntegrationTests.Inventory.|FullyQualifiedName~Kilian.Api.IntegrationTests.Labels.|FullyQualifiedName~Kilian.Api.IntegrationTests.Vendors.|FullyQualifiedName~Kilian.Api.IntegrationTests.MovementReasons.|FullyQualifiedName~Kilian.Api.IntegrationTests.StockLocations."
           - shard: rest
-            filter: "FullyQualifiedName!~Kilian.Api.IntegrationTests.Articles.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Auth.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Contract.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Stock.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Telemetry.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Hosting.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Data.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Pos.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Registers.&FullyQualifiedName!~Kilian.Api.IntegrationTests.CardTerminals.&FullyQualifiedName!~Kilian.Api.IntegrationTests.TaxRates.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Inventory.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Labels.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Vendors.&FullyQualifiedName!~Kilian.Api.IntegrationTests.MovementReasons.&FullyQualifiedName!~Kilian.Api.IntegrationTests.StockLocations."
+            filter: "FullyQualifiedName!~Kilian.Api.IntegrationTests.Articles.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Auth.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Contract.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Stock.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Telemetry.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Hosting.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Data.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Pos.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Registers.&FullyQualifiedName!~Kilian.Api.IntegrationTests.CardTerminals.&FullyQualifiedName!~Kilian.Api.IntegrationTests.TaxRates.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Inventory.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Labels.&FullyQualifiedName!~Kilian.Api.IntegrationTests.Vendors.&FullyQualifiedName!~Kilian.Api.IntegrationTests.MovementReasons.&FullyQualifiedName!~Kilian.Api.IntegrationTests.StockLocations.&Category!=Performance"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -381,7 +381,8 @@ jobs:
 
   # The E2E suite is sharded per test (Playwright config: fullyParallel). Each shard runs its own image and SQL Server,
   # because each needs its own app instance. The printer-state projects need one app instance and one worker, so they run
-  # in a separate job per device (image-e2e-printer-state) and are excluded here. Five shards keep each shard's tests at
+  # in a separate job per device (image-e2e-printer-state) and are excluded here. The retention project runs the maintenance job
+  # on its own app instance, so it has a separate job too (image-e2e-retention). Five shards keep each shard's tests at
   # about 2 minutes, below the printer-state desktop job; more shards only add image builds and wait for free runners
   # (the organisation has 20 concurrent jobs, and a full CI run already needs more).
   image-e2e:
@@ -454,10 +455,38 @@ jobs:
           path: frontend/test-results
           if-no-files-found: ignore
 
+  image-e2e-retention:
+    # The retention journeys run the maintenance job, which sweeps every customer due on the fake date of the app instance. They
+    # need an app instance of their own and one worker, so they run in a separate job (not sharded with image-e2e).
+    name: image-e2e-retention
+    needs: changes
+    if: needs.changes.outputs.run_e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up the E2E stack
+        uses: ./.github/actions/e2e-setup
+      - name: Playwright E2E (retention)
+        working-directory: frontend
+        run: npm run e2e -- --project=retention --workers=1
+      - name: Container logs
+        if: failure()
+        run: |
+          docker logs kilian-e2e
+          docker logs kilian-sql
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results-retention
+          path: frontend/test-results
+          if-no-files-found: ignore
+
   ci-ok:
     # The one check to require. Skipped jobs are fine; a failed or cancelled job fails this one.
     if: always()
-    needs: [changes, backend, backend-integration, import-image, label-connector, frontend, frontend-unit, gitleaks, semgrep, bicep, bicep-what-if, image-e2e, image-e2e-printer-state]
+    needs: [changes, backend, backend-integration, import-image, label-connector, frontend, frontend-unit, gitleaks, semgrep, bicep, bicep-what-if, image-e2e, image-e2e-printer-state, image-e2e-retention]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

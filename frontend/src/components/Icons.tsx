@@ -252,6 +252,16 @@ export const SearchIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Person with a magnifying glass: "Kunde suchen" at the till. */
+export const UserSearchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="10" cy="8" r="4" />
+    <path d="M2 21v-1a6 6 0 0 1 6-6h1" />
+    <circle cx="17" cy="17" r="3" />
+    <line x1="22" y1="22" x2="19.2" y2="19.2" />
+  </Icon>
+);
+
 /** Printer with a sheet coming out: "Etiketten drucken" (one label or one article). */
 export const PrinterIcon = (p: IconProps) => (
   <Icon {...p}>

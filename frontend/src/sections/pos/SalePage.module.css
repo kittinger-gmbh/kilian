@@ -149,6 +149,11 @@
 }
 
 /* The amount stays in one piece and right-aligned when the row wraps on narrow screens or with wide fonts. */
+/* "davon Kundenrabatt": part of the subtotal's reduction, shown quieter than the rows that change the sum. */
+.customerRow {
+  color: var(--color-text-muted);
+}
+
 .totalRow dd {
   margin-left: auto;
   white-space: nowrap;

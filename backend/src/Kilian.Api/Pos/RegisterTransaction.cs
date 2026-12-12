@@ -104,4 +104,16 @@ public sealed class RegisterTransaction
 
     /// <summary>Deposits and withdrawals: the trimmed reason, 1 to 200 characters.</summary>
     public string? Reason { get; set; }
+
+    /// <summary>Sales and cancellations with a linked customer (feature 015): the customer, the snapshot of the level at link time.</summary>
+    public Guid? CustomerId { get; set; }
+
+    /// <summary>Snapshot of the customer's discount level name at link time.</summary>
+    public string? CustomerDiscountLevelName { get; set; }
+
+    /// <summary>Snapshot of the customer's discount level percent at link time.</summary>
+    public decimal? CustomerDiscountPercent { get; set; }
+
+    /// <summary>The sum of the lines' customer-default discounts, positive as stored.</summary>
+    public decimal? CustomerDiscountAmount { get; set; }
 }

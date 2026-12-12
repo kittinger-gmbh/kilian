@@ -156,6 +156,9 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
   test("adds, renames, refuses bad and duplicate numbers, deactivates, reactivates and deletes", async ({
     page,
   }) => {
+    // A long journey with axe scans: the account and category lists grow with every spec that leaves data behind, and an
+    // axe scan of a list with hundreds of rows takes seconds, so the 30 s default is too tight on a loaded app instance.
+    test.setTimeout(90_000);
     const [rate] = (await freeTaxRates(page, 1)) as [number];
     const { number, name } = await uniqueAccount(page);
     const renamed = `${name} neu`;

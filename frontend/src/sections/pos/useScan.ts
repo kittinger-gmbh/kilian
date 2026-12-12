@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
 import { ApiError, NetworkError } from "../../api/client";
 import { t } from "../../i18n/de";
+import { CARD_PREFIX } from "../customers/cardNumber";
 import { normalise, validate } from "../articles/ean";
-import type { LookupResult, PosArticle } from "./types";
+import type { CardLookupResult, LookupResult, PosArticle, TillCustomer } from "./types";
 
 // Scan rule (research R9, FR-014–FR-016): only a valid EAN (spaces and hyphens removed) is looked up; anything else
 // is text for the article search dialog.
@@ -14,6 +15,10 @@ export interface ScanOptions {
   onAdd: (article: PosArticle) => void;
   /** Anything that is no valid EAN: the page opens the article search dialog prefilled with it. */
   onSearch: (q: string) => void;
+  /** `POST /api/customers/card-lookup`: a valid card number of the customer range never goes to the article lookup. */
+  lookupCard?: (cardNumber: string) => Promise<CardLookupResult>;
+  /** The customer of a scanned card, to link on the sale. */
+  onCustomer?: (customer: TillCustomer) => void;
 }
 
 /** A message for the status bar; `advancedSearch` adds the "Erweiterte Suche" action. */
@@ -40,8 +45,43 @@ function failureText(error: unknown): string {
 }
 
 export function useScan(options: ScanOptions): UseScan {
-  const { lookup, onAdd, onSearch } = options;
+  const { lookup, onAdd, onSearch, lookupCard, onCustomer } = options;
   const [message, setMessage] = useState<ScanMessage | null>(null);
+
+  /** A valid card number of the customer range: links the customer, never adds an article (FR-022, FR-023). */
+  const scanCard = useCallback(
+    async (cardNumber: string): Promise<boolean> => {
+      if (!lookupCard) {
+        setMessage({
+          text: t("pos.scan.unknownCard", { number: cardNumber }),
+          advancedSearch: false,
+        });
+        return false;
+      }
+      let answer: CardLookupResult;
+      try {
+        answer = await lookupCard(cardNumber);
+      } catch (error: unknown) {
+        setMessage({ text: failureText(error), advancedSearch: false });
+        return false;
+      }
+      if (answer.kind === "customer") {
+        onCustomer?.(answer.customer);
+      } else if (answer.kind === "unknown") {
+        setMessage({
+          text: t("pos.scan.unknownCard", { number: cardNumber }),
+          advancedSearch: false,
+        });
+      } else {
+        setMessage({
+          text: t("pos.scan.customerInactive", { name: answer.displayName }),
+          advancedSearch: false,
+        });
+      }
+      return false;
+    },
+    [lookupCard, onCustomer],
+  );
 
   const scan = useCallback(
     async (input: string): Promise<boolean> => {
@@ -56,6 +96,9 @@ export function useScan(options: ScanOptions): UseScan {
       }
       const ean = normalise(text);
       setMessage(null);
+      if (ean.startsWith(CARD_PREFIX)) {
+        return scanCard(ean);
+      }
       let answer: LookupResult;
       try {
         answer = await lookup(ean);
@@ -78,7 +121,7 @@ export function useScan(options: ScanOptions): UseScan {
       onAdd(article);
       return true;
     },
-    [lookup, onAdd, onSearch],
+    [lookup, onAdd, onSearch, scanCard],
   );
 
   const clearMessage = useCallback(() => setMessage(null), []);

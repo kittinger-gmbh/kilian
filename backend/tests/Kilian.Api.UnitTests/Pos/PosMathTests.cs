@@ -44,6 +44,14 @@ public sealed class PosMathTests
     public static IEnumerable<object[]> DistributionVectors() =>
         Group("distribution", v => [Joined(v, "lineTotals"), Text(v, "discount"), Joined(v, "expected")]);
 
+    public static IEnumerable<object[]> PercentLineDiscountVectors() =>
+        Group("percentLineDiscount", v => [Text(v, "count"), Text(v, "unitPrice"), Text(v, "percent"), Text(v, "expected")]);
+
+    /// <summary>The basket vectors (feature 015, US2): the whole vector as JSON text, parsed by the test.</summary>
+    public static IEnumerable<object[]> CustomerBasketVectors() => Group("customerBasket", v => [v.GetRawText()]);
+
+    public static IEnumerable<object[]> RemovedDiscountVectors() => Group("removedDiscount", v => [v.GetRawText()]);
+
     public static IEnumerable<object[]> TaxFromGrossVectors() =>
         Group("taxFromGross", v => [Text(v, "gross"), Text(v, "rate"), Text(v, "tax"), Text(v, "net")]);
 
@@ -100,6 +108,96 @@ public sealed class PosMathTests
                 Assert.True(Math.Abs(shares[i] - exact) <= 0.01m, $"case {caseNumber}: share {i} is more than a cent off {exact}");
             }
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(PercentLineDiscountVectors))]
+    public void PercentLineDiscount_MatchesTheFixture(string count, string unitPrice, string percent, string expected) =>
+        Assert.Equal(Euro(expected), PosMath.LinePercentDiscount(Euro(count), Euro(unitPrice), Euro(percent)));
+
+    [Fact]
+    public void PercentLineDiscount_NeverExceedsTheLineAmount_AndIsNeverNegative()
+    {
+        var random = new Random(7);
+        for (var caseNumber = 0; caseNumber < 500; caseNumber++)
+        {
+            var count = random.Next(-5000, 5001) / 100m;
+            var unitPrice = random.Next(0, 99_999) / 100m;
+            var percent = random.Next(1, 10_001) / 100m;
+            var lineAmount = Math.Abs(PosMath.LineAmount(count, unitPrice));
+
+            var discount = PosMath.LinePercentDiscount(count, unitPrice, percent);
+
+            Assert.True(discount >= 0, $"case {caseNumber}: discount {discount} is negative");
+            Assert.True(discount <= lineAmount, $"case {caseNumber}: discount {discount} exceeds the line amount {lineAmount}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CustomerBasketVectors))]
+    public void CustomerBasket_MatchesTheFixture(string vectorJson) => AssertBasket(vectorJson);
+
+    [Theory]
+    [MemberData(nameof(RemovedDiscountVectors))]
+    public void RemovedDiscount_MatchesTheFixture(string vectorJson) => AssertBasket(vectorJson);
+
+    [Fact]
+    public void Distribute_OnCustomerDiscountedLineTotals_StillSumsExactly()
+    {
+        // 010 FR-020 to FR-022 unchanged: a whole-sale discount over the line totals that already carry a customer default.
+        var lineTotals = new[] { 90.00m, 45.00m };
+        var discount = PosMath.PercentDiscount(lineTotals.Sum(), 5m);
+
+        var shares = PosMath.Distribute(lineTotals, discount);
+
+        Assert.Equal(discount, shares.Sum());
+        Assert.Equal(new[] { 4.50m, 2.25m }, shares);
+    }
+
+    /// <summary>
+    /// Composes a basket the way the recorder will: a line with an entered discount uses it (amount, or percent through
+    /// <see cref="PosMath.LinePercentDiscount"/>), an eligible line without one gets the customer percent, an ineligible line none; the
+    /// whole-sale discount is distributed over the line totals (010).
+    /// </summary>
+    private static void AssertBasket(string vectorJson)
+    {
+        using var document = JsonDocument.Parse(vectorJson);
+        var vector = document.RootElement;
+        var customerPercent = Euro(Text(vector, "customerPercent"));
+
+        var lineTotals = new List<decimal>();
+        foreach (var line in vector.GetProperty("lines").EnumerateArray())
+        {
+            var count = Euro(Text(line, "count"));
+            var unitPrice = Euro(Text(line, "unitPrice"));
+            var eligible = line.GetProperty("eligible").GetBoolean();
+            decimal lineDiscount;
+            if (line.GetProperty("entered") is { ValueKind: JsonValueKind.Object } entered)
+            {
+                var value = Euro(Text(entered, "value"));
+                lineDiscount = Text(entered, "kind") == "percent" ? PosMath.LinePercentDiscount(count, unitPrice, value) : value;
+            }
+            else
+            {
+                lineDiscount = eligible && customerPercent > 0 ? PosMath.LinePercentDiscount(count, unitPrice, customerPercent) : 0m;
+            }
+
+            lineTotals.Add(PosMath.LineTotal(count, unitPrice, lineDiscount));
+        }
+
+        var wholeSale = 0m;
+        if (vector.GetProperty("wholeSale") is { ValueKind: JsonValueKind.Object } discount)
+        {
+            var value = Euro(Text(discount, "value"));
+            var subtotal = lineTotals.Sum();
+            wholeSale = Text(discount, "kind") == "percent" ? PosMath.PercentDiscount(subtotal, value) : value;
+        }
+
+        var shares = PosMath.Distribute(lineTotals, wholeSale);
+        var total = lineTotals.Sum() - shares.Sum();
+
+        Assert.Equal(Euros(Joined(vector, "expectedLineTotals")), lineTotals);
+        Assert.Equal(Euro(Text(vector, "expectedTotal")), total);
     }
 
     [Theory]

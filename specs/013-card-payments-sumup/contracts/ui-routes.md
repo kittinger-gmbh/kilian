@@ -98,6 +98,11 @@ icon). No line without a terminal.
 
 **Bar** (unchanged from 010).
 
+**Customer bar** (feature 015): once a card payment has started (also for "Bar + Karte" with a cash part), the customer bar
+above the basket is locked: "Kunde wechseln" and "Entfernen" are disabled until the payment is finished or aborted, so the
+sale the terminal charges keeps the customer it started with. A refusal `customerInactive` at start shows the 010 text
+"Kunde „{Name}“ ist nicht mehr aktiv. Bitte den Kunden entfernen." with "Kunde entfernen"; the card payment does not start.
+
 **Karte**: "Zu zahlen {Summe}", "Mit Karte: {Summe}". Button "Kartenzahlung starten" (primary, 56 px).
 
 **Bar + Karte**: field **Bar-Anteil** (number pad, required, 0 < x < Summe), then "Gegeben" + quick selects relative to the cash

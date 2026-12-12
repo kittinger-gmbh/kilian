@@ -171,5 +171,6 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
 }
 
 output appId string = app.id
+output managedEnvironmentId string = env.id
 output appName string = app.name
 output fqdn string = app.properties.configuration.ingress.fqdn

@@ -10,7 +10,7 @@ import {
 import { Link, useBlocker, useParams } from "react-router";
 import { CameraScanButton } from "../../components/camera/CameraScanButton";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { SearchIcon } from "../../components/Icons";
+import { SearchIcon, UserSearchIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
@@ -18,11 +18,14 @@ import { formatEuro } from "../articles/formatEuro";
 import type { Article } from "../articles/types";
 import { BasketLines } from "./BasketLines";
 import { CashMovementDialog } from "./CashMovementDialog";
+import { CustomerBar } from "./CustomerBar";
+import { CustomerSearchDialog } from "./CustomerSearchDialog";
 import { DiscountDialog } from "./DiscountDialog";
 import {
   basketFromSale,
   basketReducer,
   basketTotals,
+  customerDiscountCents,
   initialBasket,
   stepCount,
   type BasketArticle,
@@ -36,7 +39,15 @@ import {
 import { writeLastRegister } from "./lastRegister";
 import { newId } from "./newId";
 import { PaymentStep } from "./PaymentStep";
-import type { CardPayment, CardPaymentAnswer, PosArticle, Register, SaleInput } from "./types";
+import type {
+  CardPayment,
+  CardPaymentAnswer,
+  CustomerSnapshot,
+  PosArticle,
+  Register,
+  SaleInputWithCustomer,
+  TillCustomer,
+} from "./types";
 import { useClosingsApi } from "./useClosingsApi";
 import { useScan } from "./useScan";
 import { useCardTerminal } from "./useCardTerminal";
@@ -70,9 +81,19 @@ function germanDate(iso: string): string {
 }
 
 /** The stored sale request of a card payment that has not been recorded (`sale` is the request until the sale is settled). */
-function storedSale(payment: CardPayment): SaleInput | null {
+function storedSale(payment: CardPayment): SaleInputWithCustomer | null {
   const sale = payment.sale;
   return sale && "lines" in sale && !("number" in sale) ? sale : null;
+}
+
+/** The snapshot the sale keeps of a customer (contract `SaleCustomerInput`): the level can change meanwhile. */
+function snapshotOf(customer: TillCustomer): CustomerSnapshot {
+  return {
+    id: customer.id,
+    displayName: customer.displayName,
+    discountLevelName: customer.discountLevel?.name ?? null,
+    discountPercent: customer.discountLevel?.percent ?? 0,
+  };
 }
 
 type RegisterState =
@@ -96,6 +117,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const [search, setSearch] = useState<{ q: string } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
+  const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | null>(null);
   const [notice, setNotice] = useState<StatusMessage | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -163,12 +185,24 @@ function SaleScreen({ registerId }: { registerId: string }) {
         ),
       );
       if (cancelled) return;
+      // The stored request carries no customer name: the bar shows "Kunde" until another customer is linked.
+      if (sale.customer) names.set(sale.customer.id, t("pos.customer.restoredName"));
       dispatch({
         type: "restore",
         state: basketFromSale(sale, names, t("pos.card.unknownArticle"), newId),
       });
       setResume({ saleId: sale.id, payment, etag });
       setStep("pay");
+      // The name of the restored customer comes from the customer lookup; a failure keeps the fallback and the payment runs on.
+      if (sale.customer) {
+        const customerId = sale.customer.id;
+        api.getCustomerName(customerId).then(
+          (name) => {
+            if (!cancelled) dispatch({ type: "setCustomerName", customerId, name });
+          },
+          () => undefined,
+        );
+      }
     };
     api
       .getCurrentCardPayment(registerId)
@@ -181,6 +215,14 @@ function SaleScreen({ registerId }: { registerId: string }) {
       cancelled = true;
     };
   }, [api, registerId]);
+
+  // The customer is locked while a card payment runs (FR-027); the reducer ignores changes then.
+  const customerLocked = state.customerLocked ?? false;
+  useEffect(() => {
+    if (cardActive !== customerLocked) {
+      dispatch({ type: "lockCustomer", locked: cardActive });
+    }
+  }, [cardActive, customerLocked]);
 
   useEffect(() => {
     if (highlightId === null) {
@@ -238,6 +280,16 @@ function SaleScreen({ registerId }: { registerId: string }) {
     [focusScan],
   );
 
+  const linkCustomer = useCallback(
+    (customer: TillCustomer) => {
+      dispatch({ type: "setCustomer", customer: snapshotOf(customer) });
+      setChangeCents(null);
+      setAnnouncement(t("pos.customer.linked", { name: customer.displayName }));
+      focusScan();
+    },
+    [focusScan],
+  );
+
   const scan = useScan({
     lookup: api.lookup,
     onAdd: (article: PosArticle) =>
@@ -246,8 +298,12 @@ function SaleScreen({ registerId }: { registerId: string }) {
         name: article.name,
         ean: article.mainEan ?? null,
         sellingPrice: article.sellingPrice === null ? null : Number(article.sellingPrice),
+        customerDiscountEligible: (article as { customerDiscountEligible?: boolean })
+          .customerDiscountEligible,
       }),
     onSearch: (q) => setSearch({ q }),
+    lookupCard: api.lookupCustomerCard,
+    onCustomer: linkCustomer,
   });
 
   const pickFromSearch = (article: Article) => {
@@ -257,6 +313,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
       name: article.name,
       ean: null,
       sellingPrice: article.sellingPrice,
+      customerDiscountEligible: (article as { customerDiscountEligible?: boolean })
+        .customerDiscountEligible,
     });
   };
 
@@ -350,6 +408,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
 
   const totals = basketTotals(state);
   const lineCount = state.lines.length;
+  const customerDiscount = state.customer != null ? customerDiscountCents(state) : 0;
   const leaving = blocker.state === "blocked";
   const discountLabel =
     state.discount?.kind === "percent"
@@ -464,6 +523,17 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   >
                     <SearchIcon size={20} /> {t("pos.search.advanced")}
                   </button>
+                  {state.customer == null && (
+                    <button
+                      type="button"
+                      tabIndex={0}
+                      className={styles.tool}
+                      data-touch="primary"
+                      onClick={() => setCustomerSearchOpen(true)}
+                    >
+                      <UserSearchIcon size={20} /> {t("pos.customer.search")}
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -482,6 +552,18 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 }
               />
             )}
+            {state.customer != null && (
+              <CustomerBar
+                customer={state.customer}
+                locked={customerLocked}
+                onRemove={() => {
+                  dispatch({ type: "removeCustomer" });
+                  setAnnouncement(t("pos.customer.removed"));
+                  focusScan();
+                }}
+                onReplace={linkCustomer}
+              />
+            )}
             {lineCount === 0 ? (
               <p className={styles.empty}>{t("pos.sale.empty")}</p>
             ) : (
@@ -490,6 +572,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 dispatch={dispatch}
                 highlightId={highlightId}
                 onDone={focusScan}
+                customerLinked={state.customer != null}
               />
             )}
           </section>
@@ -504,6 +587,12 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 <dt>{t("pos.totals.subtotal")}</dt>
                 <dd>{euros(totals.subtotalCents)}</dd>
               </div>
+              {customerDiscount > 0 && (
+                <div className={`${styles.totalRow} ${styles.customerRow}`}>
+                  <dt>{t("pos.totals.customerDiscount")}</dt>
+                  <dd>{t("pos.line.discountAmount", { amount: euros(customerDiscount) })}</dd>
+                </div>
+              )}
               {state.discount && (
                 <div className={styles.totalRow}>
                   <dt>{t("pos.totals.discount", { label: discountLabel })}</dt>
@@ -602,6 +691,17 @@ function SaleScreen({ registerId }: { registerId: string }) {
           }}
         />
       )}
+      <CustomerSearchDialog
+        open={customerSearchOpen}
+        onPick={(customer) => {
+          setCustomerSearchOpen(false);
+          linkCustomer(customer);
+        }}
+        onClose={() => {
+          setCustomerSearchOpen(false);
+          focusScan();
+        }}
+      />
       <DiscountDialog
         open={discountOpen}
         subtotalCents={totals.subtotalCents}

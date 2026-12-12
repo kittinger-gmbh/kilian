@@ -40,7 +40,7 @@ public sealed class CategoryHistoryTests
     {
         var changes = Wire(CategoryHistory.Created(Sub()));
 
-        Assert.Equal(["name", "parent", "proceedsAccount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["name", "parent", "proceedsAccount", "noCustomerDiscount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.All(changes, c => Assert.Equal(JsonValueKind.Null, c.GetProperty("old").ValueKind));
         Assert.Equal("Kerzen", changes[0].GetProperty("new").GetString());
         var parent = changes[1].GetProperty("new");
@@ -50,7 +50,8 @@ public sealed class CategoryHistoryTests
         Assert.Equal(Account.Id, account.GetProperty("id").GetGuid());
         Assert.Equal(4020, account.GetProperty("accountNumber").GetInt32());
         Assert.Equal("Erlöse 20 %", account.GetProperty("name").GetString());
-        Assert.Equal(JsonValueKind.True, changes[3].GetProperty("new").ValueKind);
+        Assert.Equal(JsonValueKind.False, changes[3].GetProperty("new").ValueKind);
+        Assert.Equal(JsonValueKind.True, changes[4].GetProperty("new").ValueKind);
     }
 
     [Fact]
@@ -58,7 +59,7 @@ public sealed class CategoryHistoryTests
     {
         var changes = Wire(CategoryHistory.Created(TopLevel()));
 
-        Assert.Equal(["name", "proceedsAccount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["name", "proceedsAccount", "noCustomerDiscount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
     }
 
     [Fact]
@@ -115,7 +116,7 @@ public sealed class CategoryHistoryTests
     {
         var changes = Wire(CategoryHistory.Deleted(Sub()));
 
-        Assert.Equal(["name", "parent", "proceedsAccount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["name", "parent", "proceedsAccount", "noCustomerDiscount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.All(changes, c => Assert.Equal(JsonValueKind.Null, c.GetProperty("new").ValueKind));
         Assert.Equal("Kerzen", changes[0].GetProperty("old").GetString());
         Assert.Equal("Weihnachten", changes[1].GetProperty("old").GetProperty("name").GetString());
@@ -126,7 +127,7 @@ public sealed class CategoryHistoryTests
     {
         var changes = Wire(CategoryHistory.Deleted(TopLevel()));
 
-        Assert.Equal(["name", "proceedsAccount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["name", "proceedsAccount", "noCustomerDiscount", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
     }
 
     // ---- US4: status entries (T091) ----

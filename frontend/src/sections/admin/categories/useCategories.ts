@@ -38,6 +38,7 @@ export interface CategoryCreateInput {
   name: string;
   proceedsAccountId: string;
   parentId?: string;
+  noCustomerDiscount: boolean;
 }
 
 /** Asset accounts (2000 to 2999) are never offered for categories (filter by `kind`). */
@@ -45,6 +46,7 @@ type AccountDto = components["schemas"]["AccountRef"];
 
 type CategoryDto = CategoryListItem & {
   parent?: { id: string; displayName: string; isActive: boolean } | null;
+  noCustomerDiscount: boolean;
 };
 
 function toItem(category: CategoryListItem): CategoryListItem {
@@ -135,6 +137,7 @@ export function useCategories() {
         name: item.name,
         proceedsAccount: item.proceedsAccount,
         parent: dto.parent ?? null,
+        noCustomerDiscount: dto.noCustomerDiscount,
         etag: item.etag,
       };
     },
@@ -161,11 +164,11 @@ export function useCategories() {
     [api, fetchList],
   );
 
-  /** Changes name and account with If-Match. 412 -> "conflict" (caller re-reads), 404 -> "gone". */
+  /** Changes name, account and "Kein Kundenrabatt" with If-Match. 412 -> "conflict" (caller re-reads), 404 -> "gone". */
   const update = useCallback(
     async (
       id: string,
-      input: { name: string; proceedsAccountId: string },
+      input: { name: string; proceedsAccountId: string; noCustomerDiscount: boolean },
       etag: string,
     ): Promise<CategorySubmitResult> => {
       try {

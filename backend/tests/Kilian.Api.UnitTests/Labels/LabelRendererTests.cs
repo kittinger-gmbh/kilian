@@ -109,6 +109,47 @@ public sealed class LabelRendererTests
         Assert.Equal(ean, EanImageDecoder.Decode(pbm));
     }
 
+    public static TheoryData<string> PriceLessEans => new()
+    {
+        { "4006381333931" },
+        { "2100000000012" },
+        { "96385074" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PriceLessEans))]
+    public void Render_WithoutPrice_KeepsTheBarcodeAndDrawsNoPriceLine(string ean)
+    {
+        // The customer card label (FR-048): same size and symbology path, no price line. Above the price line (PriceTop = 196 px in
+        // LabelRenderer) the image is identical to the priced label; the price line itself is blank.
+        const int priceTopPx = 196;
+        var priced = EanImageDecoder.ReadPbm(Render(ean, "9.90"), out _, out _);
+        var pbm = LabelRenderer.Render(ean, price: null).ToPbm();
+
+        Assert.Equal("P4\n300 300\n", Encoding.ASCII.GetString(pbm, 0, PbmHeaderLength));
+        Assert.Equal(PbmHeaderLength + BytesPerRow * SizePx, pbm.Length);
+        AssertInsideSafeMargin(pbm);
+        Assert.Equal(ean, EanImageDecoder.Decode(pbm));
+
+        var black = EanImageDecoder.ReadPbm(pbm, out var width, out var height);
+        Assert.Equal(SizePx, width);
+        Assert.Equal(SizePx, height);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (y < priceTopPx)
+                {
+                    Assert.Equal(priced[x, y], black[x, y]);
+                }
+                else
+                {
+                    Assert.False(black[x, y], $"Ink on the price line at ({x},{y}).");
+                }
+            }
+        }
+    }
+
     private static void AssertInsideSafeMargin(byte[] pbm)
     {
         var black = EanImageDecoder.ReadPbm(pbm, out var width, out var height);

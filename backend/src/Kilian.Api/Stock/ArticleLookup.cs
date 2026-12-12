@@ -10,6 +10,7 @@ namespace Kilian.Api.Stock;
 /// <summary>
 /// The <c>LookupArticle</c> schema: an article as the movement editors list it, with its stock. <see cref="SellingPrice"/> is the VK
 /// brutto the register adds to a basket (feature 010, research R9); <c>null</c> when the article has none.
+/// <see cref="CustomerDiscountEligible"/> is <c>false</c> when its category or its parent is marked "Kein Kundenrabatt" (feature 015, FR-027a, R11).
 /// </summary>
 public sealed record LookupArticle(
     Guid Id,
@@ -22,6 +23,7 @@ public sealed record LookupArticle(
     string? MainEan,
     decimal? SellingPrice,
     decimal StockTotal,
+    bool CustomerDiscountEligible,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation);
 
 /// <summary>
@@ -203,6 +205,8 @@ public static class ArticleLookup
             a.Eans.FirstOrDefault(e => e.IsMain)?.Ean,
             a.SellingPrice,
             totals.GetValueOrDefault(a.Id),
+            // Feature 015 (FR-027a, research R11): the category or its parent may be marked "Kein Kundenrabatt".
+            !(a.Category!.NoCustomerDiscount || a.Category.Parent?.NoCustomerDiscount == true),
             atLocation is null ? null : atLocation.GetValueOrDefault(a.Id)))
             .ToList();
     }

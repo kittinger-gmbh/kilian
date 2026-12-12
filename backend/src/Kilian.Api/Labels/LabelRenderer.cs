@@ -14,10 +14,13 @@ public static class LabelRenderer
     private const int DigitGlyphSpacing = 2;
     private const int PriceGlyphSpacing = 1;
 
-    /// <summary>Renders the label for an EAN (8 or 13 digits, normalised) and a price.</summary>
-    public static LabelImage Render(string ean, decimal price) => Render(ean, price, LabelFormat.S0929120);
+    /// <summary>
+    /// Renders the label for an EAN (8 or 13 digits, normalised) and a price. Without a price (<c>null</c>, the customer card label of
+    /// feature 015, FR-048) the price line stays blank; the barcode and its digits are laid out the same way.
+    /// </summary>
+    public static LabelImage Render(string ean, decimal? price) => Render(ean, price, LabelFormat.S0929120);
 
-    public static LabelImage Render(string ean, decimal price, LabelFormat format)
+    public static LabelImage Render(string ean, decimal? price, LabelFormat format)
     {
         var encoded = EanBarcode.Encode(ean);
         if (encoded.Modules is null)
@@ -28,7 +31,11 @@ public static class LabelRenderer
         var image = new LabelImage(format.WidthPx, format.HeightPx);
         var guardBottom = DrawBarcode(image, format, ean, encoded.Modules);
         DrawCentred(image, format, LabelGlyphs.Digits, EanBarcode.Group(ean), guardBottom + DigitsGap, DigitGlyphSpacing);
-        DrawCentred(image, format, LabelGlyphs.Price, LabelPrice.Format(price), PriceTop, PriceGlyphSpacing);
+        if (price is { } amount)
+        {
+            DrawCentred(image, format, LabelGlyphs.Price, LabelPrice.Format(amount), PriceTop, PriceGlyphSpacing);
+        }
+
         return image;
     }
 

@@ -57,6 +57,8 @@ describe("Admin index page", () => {
       "/admin/lagerorte",
       "/admin/bewegungsgruende",
       "/admin/drucker",
+      "/admin/rabattstufen",
+      "/admin/kunden-aufbewahrung",
     ]);
     expect(await within(main).findByRole("link", { name: /Lieferanten.*12 aktiv/ })).toBeTruthy();
     expect(await within(main).findByRole("link", { name: /Steuersätze.*1 aktiv/ })).toBeTruthy();
@@ -105,6 +107,40 @@ describe("Admin index page", () => {
     expect(within(main).getAllByRole("link")).toHaveLength(1);
     expect(await within(main).findByRole("link", { name: /2 aktiv/ })).toBeTruthy();
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual(["/api/vendors"]);
+  });
+
+  it("shows the Rabattstufen tile with the number of levels, for discountLevels.manage", async () => {
+    serve({ "/api/discount-levels": items(3) });
+    renderAt("/admin");
+    const main = screen.getByRole("main");
+    const tile = await within(main).findByRole("link", { name: /Rabattstufen.*3 Stufen/ });
+    expect(tile.getAttribute("href")).toBe("/admin/rabattstufen");
+  });
+
+  it("shows the Aufbewahrungsfristen tile for customers.manage", () => {
+    serve({});
+    renderAt("/admin", {
+      ...admin,
+      permissions: ["sections.start.view", "sections.admin.view", "customers.manage"],
+    });
+    const main = screen.getByRole("main");
+    const tile = within(main).getByRole("link", { name: "Aufbewahrungsfristen" });
+    expect(tile.getAttribute("href")).toBe("/admin/kunden-aufbewahrung");
+    expect(within(main).queryByRole("link", { name: /Rabattstufen/ })).toBeNull();
+  });
+
+  it("hides the Kunden tiles without discountLevels.manage or customers.manage", () => {
+    serve({ "/api/discount-levels": items(2) });
+    renderAt("/admin", {
+      ...admin,
+      permissions: ["sections.start.view", "sections.admin.view", "customers.view"],
+    });
+    const main = screen.getByRole("main");
+    expect(within(main).queryByRole("link", { name: /Rabattstufen/ })).toBeNull();
+    expect(within(main).queryByRole("link", { name: /Aufbewahrungsfristen/ })).toBeNull();
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).not.toContain(
+      "/api/discount-levels",
+    );
   });
 
   it("keeps the tile without a count when the list cannot be read", async () => {

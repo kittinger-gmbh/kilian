@@ -15,12 +15,18 @@ import RegisterDetailsPage from "./sections/admin/registers/RegisterDetailsPage"
 import RegistersPage from "./sections/admin/registers/RegistersPage";
 import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
 import TaxRatesPage from "./sections/admin/taxRates/TaxRatesPage";
+import DiscountLevelDetailsPage from "./sections/admin/discountLevels/DiscountLevelDetailsPage";
+import DiscountLevelsPage from "./sections/admin/discountLevels/DiscountLevelsPage";
 import VendorDetailsPage from "./sections/admin/vendors/VendorDetailsPage";
 import VendorsPage from "./sections/admin/vendors/VendorsPage";
 import { ArticleDetailsPage } from "./sections/articles/ArticleDetailsPage";
 import { ArticleFormPage } from "./sections/articles/ArticleFormPage";
 import { ArticleListPage } from "./sections/articles/ArticleListPage";
 import { ArticleSearchPage } from "./sections/articles/ArticleSearchPage";
+import { RetentionPage } from "./sections/admin/customerRetention/RetentionPage";
+import { CustomerDetailsPage } from "./sections/customers/CustomerDetailsPage";
+import { CustomerFormPage } from "./sections/customers/CustomerFormPage";
+import { CustomerListPage } from "./sections/customers/CustomerListPage";
 import { InventoryCapturePage } from "./sections/inventory/InventoryCapturePage";
 import { InventoryEvaluationPage } from "./sections/inventory/InventoryEvaluationPage";
 import { InventoryRunListPage } from "./sections/inventory/InventoryRunListPage";
@@ -173,6 +179,72 @@ export const routes: RouteObject[] = [
           </RequirePermission>
         ),
         handle: { title: t("articles.search.title") },
+      },
+      {
+        path: "/kunden",
+        element: (
+          <RequirePermission permission="customers.view">
+            <CustomerListPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("customers.list.title") },
+      },
+      {
+        path: "/kunden/neu",
+        element: (
+          <RequirePermission permission="customers.edit">
+            <CustomerFormPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("customers.new.title") },
+      },
+      {
+        path: "/kunden/:id",
+        element: (
+          <RequirePermission permission="customers.view">
+            <CustomerDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Nachname} {Vorname} – KILIAN" once the customer is loaded.
+        handle: { title: t("customers.details.loadingTitle") },
+      },
+      {
+        path: "/kunden/:id/bearbeiten",
+        element: (
+          <RequirePermission permission="customers.edit">
+            <CustomerFormPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Nachname} {Vorname} bearbeiten – KILIAN" once the customer is loaded.
+        handle: { title: t("customers.edit.loadingTitle") },
+      },
+      {
+        path: "/admin/rabattstufen",
+        element: (
+          <RequirePermission permission="discountLevels.manage">
+            <DiscountLevelsPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("discountLevels.list.title") },
+      },
+      {
+        path: "/admin/rabattstufen/:id",
+        element: (
+          <RequirePermission permission="discountLevels.manage">
+            <DiscountLevelDetailsPage />
+          </RequirePermission>
+        ),
+        // The page replaces this with "{Name} – KILIAN" once the level is loaded.
+        handle: { title: t("discountLevels.details.title") },
+      },
+      {
+        path: "/admin/kunden-aufbewahrung",
+        element: (
+          <RequirePermission permission="customers.manage">
+            <RetentionPage />
+          </RequirePermission>
+        ),
+        handle: { title: t("customers.retention.title") },
       },
       {
         path: "/admin",

@@ -260,6 +260,7 @@ public static class CategoryEndpoints
                 Parent = parent,
                 ProceedsAccountId = accountId,
                 ProceedsAccount = account,
+                NoCustomerDiscount = input.NoCustomerDiscount,
             };
             db.Categories.Add(category);
             db.HistoryEntries.Add(NewEntry(context, loggers, time, category.Id, HistoryEvent.Created, CategoryHistory.Created(category)));
@@ -399,6 +400,7 @@ public static class CategoryEndpoints
 
             var account = accountChanges ? newAccount! : oldAccount;
             category.Name = name;
+            category.NoCustomerDiscount = input.NoCustomerDiscount;
             category.ProceedsAccountId = account.Id;
             if (accountChanges)
             {
@@ -737,6 +739,7 @@ public static class CategoryEndpoints
         ProceedsAccountId = account.Id,
         ProceedsAccount = account,
         IsActive = category.IsActive,
+        NoCustomerDiscount = category.NoCustomerDiscount,
         RowVersion = category.RowVersion,
     };
 

@@ -57,7 +57,13 @@ describe("phone burger menu", () => {
     const navs = screen.getAllByRole("navigation", { name: "Hauptmenü" });
     expect(navs).toHaveLength(1);
     const links = within(navs[0]!).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Start", "Kassa", "Artikel", "Admin"]);
+    expect(links.map((l) => l.textContent)).toEqual([
+      "Start",
+      "Kassa",
+      "Artikel",
+      "Kunden",
+      "Admin",
+    ]);
     expect(links[0]!.getAttribute("aria-current")).toBe("page");
 
     await user.click(links[2]!);

@@ -58,7 +58,7 @@ public static class Ean
     }
 
     /// <summary>The GS1 modulo-10 check digit of the digits without it: weights 3 and 1 counted from the right.</summary>
-    private static int CheckDigit(string body)
+    internal static int CheckDigit(string body)
     {
         var sum = 0;
         for (var i = 0; i < body.Length; i++)
