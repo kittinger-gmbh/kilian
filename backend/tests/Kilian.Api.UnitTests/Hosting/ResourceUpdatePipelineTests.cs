@@ -119,8 +119,8 @@ public sealed class ResourceUpdatePipelineTests
     private static Task<IResult> Update(DefaultHttpContext context, KilianDbContext db, Probe probe, UpdateSteps<Vendor, NameInput>? steps = null) =>
         ResourceUpdatePipeline.UpdateAsync(context, db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), Spec(probe), steps ?? UpdateSteps(), CancellationToken.None);
 
-    private static Task<IResult> SetActive(DefaultHttpContext context, KilianDbContext db, Probe probe) =>
-        ResourceUpdatePipeline.SetActiveAsync(context, db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), Spec(probe), ActiveSteps(), CancellationToken.None);
+    private static Task<IResult> SetActive(DefaultHttpContext context, KilianDbContext db, Probe probe, ActiveSteps<Vendor>? steps = null) =>
+        ResourceUpdatePipeline.SetActiveAsync(context, db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), Spec(probe), steps ?? ActiveSteps(), CancellationToken.None);
 
     private static Task<IResult> Delete(DefaultHttpContext context, KilianDbContext db, Probe probe, DeleteSteps<Vendor>? steps = null) =>
         ResourceUpdatePipeline.DeleteAsync(context, db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), Spec(probe), steps ?? DeleteSteps(), CancellationToken.None);
@@ -354,5 +354,123 @@ public sealed class ResourceUpdatePipelineTests
 
         Assert.Equal(expected, Status(result));
         Assert.Empty(probe.Logged);
+    }
+
+    [Fact]
+    public async Task Update_Check_RefusesBeforeTheDiffEvenWhenNothingChanged()
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor(name: "same") };
+        var calls = new List<string>();
+        var steps = UpdateSteps(calls) with { Check = (_, _, _, _) => Task.FromResult<IResult?>(Results.Conflict("locked")) };
+
+        var result = await Update(Request(Etag(probe.Stored), "{\"name\":\"same\"}"), db, probe, steps);
+
+        Assert.Equal(409, Status(result));
+        Assert.Empty(calls);
+        Assert.Equal(0, probe.Saves);
+    }
+
+    [Fact]
+    public async Task Update_Check_RunsAfterValidationAndBeforeApply()
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor() };
+        var order = new List<string>();
+        var steps = UpdateSteps() with
+        {
+            Validate = input => { order.Add("validate"); return new Dictionary<string, string[]>(); },
+            Check = (_, _, _, _) => { order.Add("check"); return Task.FromResult<IResult?>(null); },
+            Apply = (item, input) => { order.Add("apply"); item.Name = input.Name!; return [new HistoryChange("name", null, JsonValue.Create(input.Name))]; },
+        };
+
+        var result = await Update(Request(Etag(probe.Stored), "{\"name\":\"new\"}"), db, probe, steps);
+
+        Assert.Equal(200, Status(result));
+        Assert.Equal(["validate", "check", "apply"], order);
+    }
+
+    [Fact]
+    public async Task Update_InvalidInput_SkipsTheCheck()
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor() };
+        var checks = 0;
+        var steps = UpdateSteps() with { Check = (_, _, _, _) => { checks++; return Task.FromResult<IResult?>(null); } };
+
+        var result = await Update(Request(Etag(probe.Stored), "{\"name\":\"\"}"), db, probe, steps);
+
+        Assert.Equal(400, Status(result));
+        Assert.Equal(0, checks);
+    }
+
+    [Fact]
+    public async Task SetActive_Refuse_IsReturnedAfterTheNoOpCheckAndBeforeAnythingIsWritten()
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor(isActive: true) };
+        var seen = new List<bool>();
+        var steps = ActiveSteps() with
+        {
+            Refuse = (_, _, isActive, _) =>
+            {
+                seen.Add(isActive);
+                return Task.FromResult<IResult?>(Results.Conflict("blocked"));
+            },
+        };
+
+        var noOp = await SetActive(Request(Etag(probe.Stored), "{\"isActive\":true}"), db, probe, steps);
+        var refused = await SetActive(Request(Etag(probe.Stored), "{\"isActive\":false}"), db, probe, steps);
+
+        Assert.Equal(200, Status(noOp));
+        Assert.Equal(409, Status(refused));
+        Assert.Equal([false], seen);
+        Assert.Equal(0, probe.Saves);
+        Assert.True(probe.Stored.IsActive);
+    }
+
+    [Fact]
+    public async Task AfterSave_RunsOnceAfterTheSaveForUpdateSetActiveAndDelete()
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor() };
+        var order = new List<string>();
+        var spec = Spec(probe) with
+        {
+            Save = (_, _) => { order.Add("save"); return Task.CompletedTask; },
+            AfterSave = (_, _, _) => { order.Add("afterSave"); return Task.CompletedTask; },
+        };
+
+        await ResourceUpdatePipeline.UpdateAsync(Request(Etag(probe.Stored), "{\"name\":\"new\"}"), db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), spec, UpdateSteps(), CancellationToken.None);
+        await ResourceUpdatePipeline.SetActiveAsync(Request(Etag(probe.Stored), "{\"isActive\":false}"), db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), spec, ActiveSteps(), CancellationToken.None);
+        await ResourceUpdatePipeline.DeleteAsync(Request(Etag(probe.Stored)), db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), spec, DeleteSteps(), CancellationToken.None);
+
+        Assert.Equal(["save", "afterSave", "save", "afterSave", "save", "afterSave"], order);
+    }
+
+    [Theory]
+    [InlineData(true, 412)]
+    [InlineData(false, 404)]
+    public async Task AfterSave_ConcurrencyException_IsALostRace(bool stillExists, int expected)
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor(), StillExists = stillExists };
+        var spec = Spec(probe) with { AfterSave = (_, _, _) => Task.FromException(new DbUpdateConcurrencyException()) };
+
+        var result = await ResourceUpdatePipeline.DeleteAsync(Request(Etag(probe.Stored)), db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), spec, DeleteSteps(), CancellationToken.None);
+
+        Assert.Equal(expected, Status(result));
+        Assert.Empty(probe.Logged);
+    }
+
+    [Fact]
+    public async Task Update_WithoutRespond_IsAnError()
+    {
+        await using var db = NewContext();
+        var probe = new Probe { Stored = NewVendor(name: "same") };
+        var spec = Spec(probe) with { Respond = null };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ResourceUpdatePipeline.UpdateAsync(
+            Request(Etag(probe.Stored), "{\"name\":\"same\"}"), db, TimeProvider.System, NullLoggerFactory.Instance, Guid.NewGuid(), spec, UpdateSteps(), CancellationToken.None));
     }
 }

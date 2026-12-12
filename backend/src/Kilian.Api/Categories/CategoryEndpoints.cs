@@ -606,7 +606,7 @@ public static class CategoryEndpoints
         return Results.Ok(body);
     }
 
-    private static async Task<IResult> DeleteCategory(
+    private static Task<IResult> DeleteCategory(
         Guid id,
         HttpContext context,
         KilianDbContext db,
@@ -614,93 +614,60 @@ public static class CategoryEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        // Same order as the other writes (research R4): existence, If-Match presence, If-Match value.
-        var current = await db.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-        if (current is null)
+        Category? parent = null;
+        return ResourceUpdatePipeline.DeleteAsync(context, db, time, loggers, id, new ResourceSpec<Category>
         {
-            return Preconditions.NotFound();
-        }
-
-        if (Preconditions.Check(context.Request, current.RowVersion) is { } refusal)
+            EntityType = HistoryEntityType.Category,
+            LogCategory = LogCategory,
+            // Lock order: parent, then the category itself. A concurrent create of a subcategory holds the same locks. The parent is read
+            // before (without a lock) to know which row to lock first; a stale ETag or a missing row is refused after the locks.
+            Load = async (_, _, ct) =>
+            {
+                var parentId = await db.Categories.AsNoTracking().Where(c => c.Id == id).Select(c => c.ParentId).FirstOrDefaultAsync(ct);
+                parent = parentId is { } pid ? await db.LockAsync<Category>(pid, ct) : null;
+                return await db.LockAsync<Category>(id, ct);
+            },
+            Exists = (_, _, ct) => db.Categories.AsNoTracking().AnyAsync(c => c.Id == id, ct),
+            RowVersion = category => category.RowVersion,
+            Log = (logger, categoryId, categoryEvent) => logger.LogInformation("Category {Id} {Event}", categoryId, categoryEvent),
+            InTransaction = true,
+            // The family bump belongs to the same save: anything in the family changes the rowversion of the top-level category.
+            AfterSave = (_, category, ct) => CategoryFamily.BumpAsync(db, CategoryFamily.TopLevelId(category), id, ct),
+        }, new DeleteSteps<Category>
         {
-            return refusal;
-        }
+            Refuse = async (_, logger, category, ct) =>
+            {
+                var subcategories = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, ct);
+                if (subcategories > 0)
+                {
+                    return InUse(logger, id, subcategories);
+                }
 
-        var logger = loggers.CreateLogger(LogCategory);
-        var parentId = current.ParentId;
+                // Research R12: articles of any status block the delete. The foreign key of the articles is the backstop (OnForeignKey).
+                var articles = await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == id, ct);
+                if (articles > 0)
+                {
+                    return HasArticles(logger, HistoryEvent.Deleted, id, articles);
+                }
 
-        var result = await db.InTransactionAsync(async transaction =>
-        {
-            // Lock order: parent, then the category itself. A concurrent create of a subcategory holds the same locks.
-            var parent = parentId is { } pid ? await db.LockAsync<Category>(pid, cancellationToken) : null;
-            var category = await db.LockAsync<Category>(id, cancellationToken);
-            if (category is null)
+                category.Parent = parent;
+                category.ProceedsAccount = await db.ProceedsAccounts.FirstAsync(a => a.Id == category.ProceedsAccountId, ct);
+                return null;
+            },
+            Deleted = CategoryHistory.Deleted,
+            // Backstop: a subcategory or an article was added although the parent is locked.
+            OnForeignKey = async (_, logger, ct) =>
             {
-                return Preconditions.NotFound();
-            }
-
-            if (Preconditions.Check(context.Request, category.RowVersion) is { } stale)
-            {
-                return stale;
-            }
-
-            var subcategories = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, cancellationToken);
-            if (subcategories > 0)
-            {
-                return InUse(logger, id, subcategories);
-            }
-
-            // Research R12: articles of any status block the delete. The foreign key of the articles is the backstop (see the catch below).
-            var articles = await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == id, cancellationToken);
-            if (articles > 0)
-            {
-                return HasArticles(logger, HistoryEvent.Deleted, id, articles);
-            }
-
-            category.Parent = parent;
-            category.ProceedsAccount = await db.ProceedsAccounts.FirstAsync(a => a.Id == category.ProceedsAccountId, cancellationToken);
-            var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-            HistoryWriter.Add(db, HistoryEntityType.Category, id, HistoryEvent.Deleted, actor, time.GetUtcNow(), CategoryHistory.Deleted(category));
-            db.Categories.Remove(category);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                await CategoryFamily.BumpAsync(db, CategoryFamily.TopLevelId(category), id, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                db.ChangeTracker.Clear();
-                var gone = await Gone(db, id, cancellationToken);
-                await transaction.RollbackAsync(cancellationToken);
-                return gone;
-            }
-            catch (DbUpdateException exception) when (SqlErrors.IsForeignKeyViolation(exception))
-            {
-                // Backstop: a subcategory or an article was added although the parent is locked.
-                db.ChangeTracker.Clear();
-                var count = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, cancellationToken);
+                var count = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, ct);
                 if (count > 0)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
                     return InUse(logger, id, count);
                 }
 
-                var late = await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == id, cancellationToken);
-                if (late == 0)
-                {
-                    throw;
-                }
-
-                await transaction.RollbackAsync(cancellationToken);
-                return HasArticles(logger, HistoryEvent.Deleted, id, late);
-            }
-
-            logger.LogInformation("Category {Id} {Event}", id, HistoryEvent.Deleted);
-            return Results.NoContent();
+                var late = await db.Articles.AsNoTracking().CountAsync(a => a.CategoryId == id, ct);
+                return late == 0 ? null : HasArticles(logger, HistoryEvent.Deleted, id, late);
+            },
         }, cancellationToken);
-
-        return result;
     }
 
     private sealed record StatusResult(Category Target, string? ParentName, IReadOnlyList<CategoryRef> Changed, int SubcategoryCount);

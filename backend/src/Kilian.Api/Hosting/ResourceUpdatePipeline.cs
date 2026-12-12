@@ -25,8 +25,17 @@ public sealed record ResourceSpec<TEntity>
 
     public required Func<TEntity, byte[]> RowVersion { get; init; }
 
-    /// <summary>The 200 body of update and set-active; the pipeline sets the <c>ETag</c> header from the row version before it is called.</summary>
-    public required Func<TEntity, CancellationToken, Task<IResult>> Respond { get; init; }
+    /// <summary>
+    /// The 200 body of update and set-active; the pipeline sets the <c>ETag</c> header from the row version before it is called. It runs after
+    /// the transaction (if any) is committed, so a slow read never holds the locks. Only a resource that has no update or set-active may leave it out.
+    /// </summary>
+    public Func<TEntity, CancellationToken, Task<IResult>>? Respond { get; init; }
+
+    /// <summary>
+    /// Runs right after a successful <c>SaveChanges</c> and before the commit, in the same try block, so a concurrency exception it
+    /// raises is a lost race too (for example the rowversion bump of a category family). Optional.
+    /// </summary>
+    public Func<KilianDbContext, TEntity, CancellationToken, Task>? AfterSave { get; init; }
 
     /// <summary>Writes the "{Entity} {Id} {Event}" information line after a successful write.</summary>
     public required Action<ILogger, Guid, HistoryEvent> Log { get; init; }
@@ -52,6 +61,12 @@ public sealed record UpdateSteps<TEntity, TInput>
     /// <summary>Writes the input to the tracked row and returns the history changes; empty means nothing changed (no write, same ETag).</summary>
     public required Func<TEntity, TInput, IReadOnlyList<HistoryChange>> Apply { get; init; }
 
+    /// <summary>
+    /// Checks that run after validation and before <see cref="Apply"/>, for a feature whose conflicts (and the locks they take) precede the
+    /// diff: the refusal comes even when nothing changed. Returns the refusal or <c>null</c>. Optional.
+    /// </summary>
+    public Func<KilianDbContext, TEntity, TInput, CancellationToken, Task<IResult?>>? Check { get; init; }
+
     /// <summary>Checks after the no-op detection, for example name uniqueness; returns the refusal or <c>null</c>.</summary>
     public Func<KilianDbContext, TEntity, TInput, CancellationToken, Task<IResult?>>? Conflict { get; init; }
 
@@ -67,6 +82,9 @@ public sealed record ActiveSteps<TEntity>
 
     /// <summary>Sets the flag on the tracked row and returns the history changes for the event (Reactivated or Deactivated).</summary>
     public required Func<TEntity, bool, IReadOnlyList<HistoryChange>> Apply { get; init; }
+
+    /// <summary>Checks after the no-op detection and before <see cref="Apply"/> (further locks, blocking references); returns the refusal or <c>null</c>. Optional.</summary>
+    public Func<KilianDbContext, TEntity, bool, CancellationToken, Task<IResult?>>? Refuse { get; init; }
 }
 
 /// <summary>The steps that only the delete of one resource has.</summary>
@@ -126,11 +144,16 @@ public static class ResourceUpdatePipeline
                 return Results.ValidationProblem(errors);
             }
 
+            if (steps.Check is not null && await steps.Check(db, entity!, input, cancellationToken) is { } refused)
+            {
+                return refused;
+            }
+
             var changes = steps.Apply(entity!, input);
             if (changes.Count == 0)
             {
                 // Nothing happened: no write, no history entry, same ETag.
-                return await Ok(context, spec, entity!, cancellationToken);
+                return await Ok(context, db, spec, entity!, cancellationToken);
             }
 
             if (steps.Conflict is not null && await steps.Conflict(db, entity!, input, cancellationToken) is { } conflict)
@@ -141,7 +164,7 @@ public static class ResourceUpdatePipeline
             AddHistory(context, db, time, loggers, id, spec, HistoryEvent.Changed, changes);
             try
             {
-                await SaveAsync(db, spec, cancellationToken);
+                await SaveAsync(db, entity!, spec, cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -153,8 +176,9 @@ public static class ResourceUpdatePipeline
                 return steps.OnUniqueViolation();
             }
 
+            await CommitAsync(db, cancellationToken);
             spec.Log(loggers.CreateLogger(spec.LogCategory), id, HistoryEvent.Changed);
-            return await Ok(context, spec, entity!, cancellationToken);
+            return await Ok(context, db, spec, entity!, cancellationToken);
         });
 
     public static Task<IResult> SetActiveAsync<TEntity>(
@@ -189,22 +213,28 @@ public static class ResourceUpdatePipeline
             if (steps.IsActive(entity!) == isActive)
             {
                 // Nothing happened: no write, no history entry, same ETag.
-                return await Ok(context, spec, entity!, cancellationToken);
+                return await Ok(context, db, spec, entity!, cancellationToken);
+            }
+
+            if (steps.Refuse is not null && await steps.Refuse(db, entity!, isActive, cancellationToken) is { } refused)
+            {
+                return refused;
             }
 
             var historyEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
             AddHistory(context, db, time, loggers, id, spec, historyEvent, steps.Apply(entity!, isActive));
             try
             {
-                await SaveAsync(db, spec, cancellationToken);
+                await SaveAsync(db, entity!, spec, cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
                 return await LostRace(db, id, spec, cancellationToken);
             }
 
+            await CommitAsync(db, cancellationToken);
             spec.Log(loggers.CreateLogger(spec.LogCategory), id, historyEvent);
-            return await Ok(context, spec, entity!, cancellationToken);
+            return await Ok(context, db, spec, entity!, cancellationToken);
         });
 
     public static Task<IResult> DeleteAsync<TEntity>(
@@ -235,7 +265,7 @@ public static class ResourceUpdatePipeline
             db.Remove(entity!);
             try
             {
-                await SaveAsync(db, spec, cancellationToken);
+                await SaveAsync(db, entity!, spec, cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -254,6 +284,7 @@ public static class ResourceUpdatePipeline
                 return refused;
             }
 
+            await CommitAsync(db, cancellationToken);
             spec.Log(logger, id, HistoryEvent.Deleted);
             return Results.NoContent();
         });
@@ -267,11 +298,12 @@ public static class ResourceUpdatePipeline
         where TEntity : class =>
         entity is null ? Preconditions.NotFound() : Preconditions.Check(request, spec.RowVersion(entity));
 
-    private static async Task<IResult> Ok<TEntity>(HttpContext context, ResourceSpec<TEntity> spec, TEntity entity, CancellationToken cancellationToken)
+    private static async Task<IResult> Ok<TEntity>(HttpContext context, KilianDbContext db, ResourceSpec<TEntity> spec, TEntity entity, CancellationToken cancellationToken)
         where TEntity : class
     {
+        await CommitAsync(db, cancellationToken);
         context.Response.Headers.ETag = ETags.Format(spec.RowVersion(entity));
-        return await spec.Respond(entity, cancellationToken);
+        return await (spec.Respond ?? throw new InvalidOperationException("This resource has no update or set-active response."))(entity, cancellationToken);
     }
 
     private static void AddHistory<TEntity>(
@@ -290,9 +322,27 @@ public static class ResourceUpdatePipeline
     }
 
     /// <summary>One SaveChanges is one transaction: the row and its history entry, guarded by the rowversion.</summary>
-    private static Task SaveAsync<TEntity>(KilianDbContext db, ResourceSpec<TEntity> spec, CancellationToken cancellationToken)
-        where TEntity : class =>
-        spec.Save is null ? db.SaveChangesAsync(cancellationToken) : spec.Save(db, cancellationToken);
+    private static async Task SaveAsync<TEntity>(KilianDbContext db, TEntity entity, ResourceSpec<TEntity> spec, CancellationToken cancellationToken)
+        where TEntity : class
+    {
+        await (spec.Save is null ? db.SaveChangesAsync(cancellationToken) : spec.Save(db, cancellationToken));
+        if (spec.AfterSave is not null)
+        {
+            await spec.AfterSave(db, entity, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Commits the open transaction of a lock-chain operation before the answer is built (the answer may read slowly, for example from a
+    /// card terminal, and must not hold the locks); without a transaction nothing is open. The envelope commits nothing more afterwards.
+    /// </summary>
+    private static async Task CommitAsync(KilianDbContext db, CancellationToken cancellationToken)
+    {
+        if (db.Database.CurrentTransaction is { } transaction)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
 
     private static async Task<IResult> LostRace<TEntity>(KilianDbContext db, Guid id, ResourceSpec<TEntity> spec, CancellationToken cancellationToken)
         where TEntity : class
