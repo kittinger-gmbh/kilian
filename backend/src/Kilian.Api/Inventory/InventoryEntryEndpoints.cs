@@ -770,7 +770,7 @@ public static class InventoryEntryEndpoints
         var changes = ArticleHistory.Changed(before, article);
         if (changes.Count > 0)
         {
-            db.HistoryEntries.Add(ArticleEndpoints.NewEntry(context, loggers, time, article.Id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.Article, article.Id, HistoryEvent.Changed, CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>()), time.GetUtcNow(), changes);
             await db.SaveChangesAsync(cancellationToken);
         }
 

@@ -140,7 +140,7 @@ public static class MovementFinalizer
             movement.LastChangedAt = now;
             movement.LastChangedById = actor.Id;
             movement.LastChangedByName = actor.DisplayName;
-            db.HistoryEntries.Add(StockMovementEndpoints.NewEntry(actor, now, id, HistoryEvent.Finalized, changes));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, id, HistoryEvent.Finalized, actor, now, changes);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new Outcome(null, movement.Type, movement.Lines.Count);

@@ -313,8 +313,8 @@ public static class InventoryBooking
 
             db.StockMovements.Add(movement);
             var reason = new NamedRef(MovementReason.InventoryId, "Inventur");
-            db.HistoryEntries.Add(StockMovementEndpoints.NewEntry(actor, now, movement.Id, HistoryEvent.Created, HistoryChange.Created([("reason", reason.ToJson())])));
-            db.HistoryEntries.Add(StockMovementEndpoints.NewEntry(actor, now, movement.Id, HistoryEvent.Finalized, MovementLedger.FinalizedChanges(movement)));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, movement.Id, HistoryEvent.Created, actor, now, HistoryChange.Created([("reason", reason.ToJson())]));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, movement.Id, HistoryEvent.Finalized, actor, now, MovementLedger.FinalizedChanges(movement));
 
             db.InventoryBookingLines.AddRange(BookingLines(run.Id, rows));
 
@@ -327,7 +327,7 @@ public static class InventoryBooking
             run.LastChangedAt = now;
             run.LastChangedById = actor.Id;
             run.LastChangedByName = actor.DisplayName;
-            db.HistoryEntries.Add(InventoryRunEndpoints.NewEntry(actor, now, run.Id, HistoryEvent.Booked, InventoryHistory.Booked(movementRef, preview.ArticleCount, preview.ValueChange)));
+            HistoryWriter.Add(db, HistoryEntityType.InventoryRun, run.Id, HistoryEvent.Booked, actor, now, InventoryHistory.Booked(movementRef, preview.ArticleCount, preview.ValueChange));
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

@@ -189,17 +189,6 @@ public static class StockMovementEndpoints
         await db.StockMovementLines.Where(l => l.MovementId == id).Include(l => l.Counts).LoadAsync(cancellationToken);
     }
 
-    internal static HistoryEntry NewEntry(CurrentUser actor, DateTimeOffset now, Guid id, HistoryEvent historyEvent, IReadOnlyList<HistoryChange> changes) => new()
-    {
-        EntityType = HistoryEntityType.StockMovement,
-        EntityId = id,
-        Event = historyEvent,
-        OccurredAt = now,
-        ActorId = actor.Id,
-        ActorName = actor.DisplayName,
-        Changes = JsonSerializer.Serialize(changes, HistoryEndpoints.Json),
-    };
-
     // ------------------------------------------------------------------ read
 
     private static async Task<IResult> GetMovement(Guid id, HttpContext context, KilianDbContext db, CancellationToken cancellationToken)
@@ -284,7 +273,7 @@ public static class StockMovementEndpoints
 
             var header = MovementHistory.HeaderAfter(movement, document, references.Names);
             var changes = MovementHistory.Created(type, header, document.Lines, references.Names);
-            db.HistoryEntries.Add(NewEntry(actor, now, movement.Id, HistoryEvent.Created, changes));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, movement.Id, HistoryEvent.Created, actor, now, changes);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new CreateOutcome(movement.Id, null);
@@ -473,7 +462,7 @@ public static class StockMovementEndpoints
             .FirstOrDefaultAsync(cancellationToken);
         if (!MovementHistory.CanMerge(newest, actor.Id, now))
         {
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Changed, changes));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, id, HistoryEvent.Changed, actor, now, changes);
             return;
         }
 
@@ -541,7 +530,7 @@ public static class StockMovementEndpoints
                 cancellationToken);
 
             // The history entries have no foreign key, so they stay; the lines and counts go with the movement (cascade).
-            db.HistoryEntries.Add(NewEntry(actor, now, id, HistoryEvent.Deleted, MovementHistory.Deleted(movement, names)));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, id, HistoryEvent.Deleted, actor, now, MovementHistory.Deleted(movement, names));
             db.StockMovements.Remove(movement);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -678,7 +667,7 @@ public static class StockMovementEndpoints
                 null,
                 null,
                 MovementRef.Of(original.Id, original.Type, original.Status, original.CreatedAt, original.EffectiveAt, (await InventoryRunRef.LoadAsync(db, [original.InventoryRunId], cancellationToken)).GetValueOrDefault(original.InventoryRunId ?? Guid.Empty)));
-            db.HistoryEntries.Add(NewEntry(actor, now, movement.Id, HistoryEvent.Created, MovementHistory.Created(MovementType.Correction, header, lines, names)));
+            HistoryWriter.Add(db, HistoryEntityType.StockMovement, movement.Id, HistoryEvent.Created, actor, now, MovementHistory.Created(MovementType.Correction, header, lines, names));
 
             try
             {
