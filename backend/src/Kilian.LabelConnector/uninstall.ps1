@@ -1,7 +1,7 @@
 ﻿#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Removes the KILIAN Label Connector service of one printer, or the legacy 006 installation.
+    Removes the KILIAN Label Connector service of one printer or the legacy 006 installation.
 
 .DESCRIPTION
     Implements contracts/connector.md, "Install" (uninstall).

@@ -30,7 +30,8 @@
     which key is missing.
 
 .PARAMETER PrinterId
-    The id of the printer in KILIAN (a GUID). Required. The printer's details page in KILIAN shows the complete command line.
+    The id of the printer in KILIAN (a GUID). Required for a printer installation. The printer's details page in KILIAN shows the
+    complete command line.
 
 .PARAMETER KilianBaseUrl
     KILIAN's origin, for example https://kilian.example.at.
@@ -46,6 +47,11 @@
 
 .PARAMETER PrinterName
     The print queue name on this computer, for example "DYMO LabelWriter 450". Required for a new configuration.
+
+.PARAMETER Model
+    The printer model, LW450 (labels, the default) or TSP143 (Star receipt printer, feature 012). Written as Printer:Model. A
+    reinstall keeps the model of the existing configuration when the parameter is not given. KILIAN refuses jobs of the other
+    kind: labels need an LW450, receipts a TSP143.
 
 .PARAMETER RenewCertificate
     Creates a new certificate for this printer, writes its .cer and, after your confirmation in KILIAN, switches to it.
@@ -67,6 +73,9 @@
 
 .EXAMPLE
     .\install.ps1 -PrinterId 3f2c9a1e-7b1d-4c55-9a0e-2d6f1b8e4c10 -RenewCertificate
+
+.EXAMPLE
+    .\install.ps1 -PrinterId 3f2c9a1e-7b1d-4c55-9a0e-2d6f1b8e4c10 -KilianBaseUrl https://kilian.example.at -TenantId <tenant> -KilianClientId <kilian client id> -PrinterName "DYMO LabelWriter 450"
 #>
 [CmdletBinding()]
 param(
@@ -76,6 +85,7 @@ param(
     [string] $KilianClientId,
     [string] $ConnectorClientId,
     [string] $PrinterName,
+    [ValidateSet('LW450', 'TSP143')] [string] $Model,
     [switch] $RenewCertificate,
     [Nullable[int]] $DotTab,
     [Nullable[int]] $TopOffsetLines,
@@ -85,6 +95,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+$EventSource = 'KILIAN Label Connector'
+$ExeName = 'Kilian.LabelConnector.exe'
+$OutputDir = (Get-Location).Path
 
 try {
     $printerGuid = [Guid]::Parse($PrinterId)
@@ -97,14 +111,15 @@ $Id = $printerGuid.ToString('D')
 $ServiceName = 'KilianPrinter_' + $printerGuid.ToString('N')
 $ServiceAccount = "NT SERVICE\$ServiceName"
 $DisplayName = "KILIAN Label Connector ($Id)"
-$EventSource = 'KILIAN Label Connector'
+$ServiceDescription = "Prints KILIAN labels on the shop label printer ($Id)."
 $CertificateSubject = "CN=kilian-printer-$Id"
-$ExeName = 'Kilian.LabelConnector.exe'
-$PrinterDir = Join-Path 'C:\ProgramData\KILIAN\Printers' $Id
-$ConfigPath = Join-Path $PrinterDir 'appsettings.json'
-$OutputDir = (Get-Location).Path
+$CertificatePrefix = "kilian-printer-$Id"
+$ConfigDir = Join-Path 'C:\ProgramData\KILIAN\Printers' $Id
+$InstallHint = "-PrinterId $Id"
 $NextStepText = 'Nächster Schritt: Diese Datei in KILIAN beim Drucker unter „Zertifikat hochladen“ auswählen.'
 $RenewStepText = 'Nächster Schritt: Diese Datei in KILIAN beim Drucker unter „Zugang erneuern“ hochladen.'
+
+$ConfigPath = Join-Path $ConfigDir 'appsettings.json'
 
 function Write-Step([string] $Message) {
     Write-Host "==> $Message"
@@ -124,7 +139,7 @@ function New-ConnectorCertificate {
         -NotAfter (Get-Date).AddYears(2)
 }
 
-function Get-ValidPrinterCertificate {
+function Get-ValidConnectorCertificate {
     return Get-ChildItem -Path 'Cert:\LocalMachine\My' |
         Where-Object { $_.Subject -eq $CertificateSubject -and $_.NotBefore -le (Get-Date) -and $_.NotAfter -gt (Get-Date) } |
         Sort-Object NotAfter -Descending |
@@ -239,7 +254,7 @@ function Assert-Set([string] $Value, [string] $Key) {
 }
 
 function Write-Config($Connector, $Printer) {
-    New-Item -ItemType Directory -Force -Path $PrinterDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
     Write-Step "Writing $ConfigPath"
     $config = [ordered]@{
         Connector = [ordered]@{
@@ -252,7 +267,7 @@ function Write-Config($Connector, $Printer) {
             PrinterName = $Connector.PrinterName
         }
         Printer = [ordered]@{
-            Model = 'LW450'
+            Model = if ($Printer.Model) { [string] $Printer.Model } else { 'LW450' }
             Dpi = 300
             DotTab = $Printer.DotTab
             TopOffsetLines = $Printer.TopOffsetLines
@@ -278,17 +293,17 @@ function Wait-ServiceGone([string] $Name) {
 if ($RenewCertificate) {
     $existing = Read-ExistingConfig
     if ($existing.Connector.Count -eq 0) {
-        throw "No configuration for printer $Id at $ConfigPath. Run install.ps1 -PrinterId $Id first."
+        throw "No configuration for $Id at $ConfigPath. Run install.ps1 $InstallHint first."
     }
 
     $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     if (-not $service) {
-        throw "The service $ServiceName is not installed. Run install.ps1 -PrinterId $Id first."
+        throw "The service $ServiceName is not installed. Run install.ps1 $InstallHint first."
     }
 
     $certificate = New-ConnectorCertificate
     Grant-KeyRead $certificate $ServiceAccount
-    $cerPath = Export-PublicCertificate $certificate ("kilian-printer-{0}-{1}.cer" -f $Id, $certificate.Thumbprint.Substring(0, 8))
+    $cerPath = Export-PublicCertificate $certificate ("{0}-{1}.cer" -f $CertificatePrefix, $certificate.Thumbprint.Substring(0, 8))
 
     Write-Host ''
     Write-Host "New certificate thumbprint: $($certificate.Thumbprint)"
@@ -313,7 +328,7 @@ if ($RenewCertificate) {
     return
 }
 
-# Values: parameters first, then this printer's existing configuration (reinstall), then the defaults.
+# Values: parameters first, then this installation's existing configuration (reinstall), then the defaults.
 $existing = Read-ExistingConfig
 $existingConnector = $existing.Connector
 $existingPrinter = $existing.Printer
@@ -322,14 +337,16 @@ $baseUrl = Get-Value $KilianBaseUrl $existingConnector['KilianBaseUrl'] ''
 $tenant = Get-Value $TenantId $existingConnector['TenantId'] ''
 $connectorClient = Get-Value $ConnectorClientId $existingConnector['ClientId'] '<client id of kilian-label-connector-prod>'
 $scope = if ($KilianClientId) { "api://$KilianClientId/.default" } else { Get-Value '' $existingConnector['KilianScope'] '' }
-$printer = Get-Value $PrinterName $existingConnector['PrinterName'] ''
-$dotTab = Get-IntValue $DotTab $existingPrinter['DotTab'] 0
-$topOffset = Get-IntValue $TopOffsetLines $existingPrinter['TopOffsetLines'] 0
-$pitch = Get-IntValue $LabelLines $existingPrinter['LabelLines'] 300
 
 Assert-Set $baseUrl 'KilianBaseUrl (-KilianBaseUrl)'
 Assert-Set $tenant 'TenantId (-TenantId)'
 Assert-Set $scope 'KilianScope (-KilianClientId)'
+
+$printer = Get-Value $PrinterName $existingConnector['PrinterName'] ''
+$selectedModel = Get-Value $Model $existingPrinter['Model'] 'LW450'
+$dotTab = Get-IntValue $DotTab $existingPrinter['DotTab'] 0
+$topOffset = Get-IntValue $TopOffsetLines $existingPrinter['TopOffsetLines'] 0
+$pitch = Get-IntValue $LabelLines $existingPrinter['LabelLines'] 300
 Assert-Set $printer 'PrinterName (-PrinterName)'
 
 # Stop a running service of this printer before its files and registration are replaced.
@@ -341,7 +358,7 @@ if ($service -and $service.Status -ne 'Stopped') {
 }
 
 # 1. Certificate
-$certificate = Get-ValidPrinterCertificate
+$certificate = Get-ValidConnectorCertificate
 if ($certificate) {
     Write-Step "Reusing the valid certificate $($certificate.Thumbprint)"
 }
@@ -389,7 +406,7 @@ if ($service) {
 
 Write-Step "Creating the service $ServiceName"
 New-Service -Name $ServiceName -BinaryPathName ('"{0}" --config "{1}"' -f $exePath, $ConfigPath) -DisplayName $DisplayName `
-    -Description "Prints KILIAN labels on the shop label printer ($Id)." -StartupType Automatic | Out-Null
+    -Description $ServiceDescription -StartupType Automatic | Out-Null
 
 & sc.exe config $ServiceName obj= $ServiceAccount | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "sc.exe could not set the service account to $ServiceAccount." }
@@ -399,7 +416,7 @@ if ($LASTEXITCODE -ne 0) { throw 'sc.exe could not set the recovery actions.' }
 # 5. Key access for this service account only. The account exists only once the service does, so this runs after step 4.
 Grant-KeyRead $certificate $ServiceAccount
 
-# 6. Configuration of this printer
+# 6. Configuration of this installation
 Write-Config @{
     KilianBaseUrl = $baseUrl
     TenantId = $tenant
@@ -408,16 +425,19 @@ Write-Config @{
     CertificateThumbprint = $certificate.Thumbprint
     PrinterName = $printer
 } @{
+    Model = $selectedModel
     DotTab = $dotTab
     TopOffsetLines = $topOffset
     LabelLines = $pitch
 }
 
 # 7. Public certificate for KILIAN
-$cerPath = Export-PublicCertificate $certificate ("kilian-printer-{0}.cer" -f $Id)
+$cerPath = Export-PublicCertificate $certificate ("{0}.cer" -f $CertificatePrefix)
 
 Write-Host ''
 Write-Host "Printer: $Id"
+Write-Host "Model: $selectedModel (Printer:Model; change it with -Model LW450 or -Model TSP143)"
+
 Write-Host "Certificate thumbprint: $($certificate.Thumbprint)"
 Write-Host "Expires: $($certificate.NotAfter.ToString('yyyy-MM-dd'))"
 Write-Host "Public certificate: $cerPath"

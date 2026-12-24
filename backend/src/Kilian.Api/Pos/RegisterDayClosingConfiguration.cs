@@ -15,6 +15,7 @@ public sealed class RegisterDayClosingConfiguration : IEntityTypeConfiguration<R
         closing.Property(c => c.Counted).HasPrecision(9, 2);
         closing.Property(c => c.Expected).HasPrecision(9, 2);
         closing.Property(c => c.Figures).IsRequired();
+        closing.Property(c => c.Denominations).HasMaxLength(RegisterDayClosing.DenominationsMaxLength);
         closing.Property(c => c.ClosedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
         closing.Property(c => c.ReopenedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);
         closing.HasIndex(c => new { c.RegisterId, c.ClosedAt }).IsDescending(false, true);

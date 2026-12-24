@@ -1,0 +1,6 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110",
+  "title": "Error",
+  "status": 500,
+  "detail": "Unhandled error while processing request."
+}

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseRksvCategory } from "./support/fiscal";
 import { chooseSearchable } from "./searchableSelect";
 import { freeAccountNumbers, freeTaxRates } from "./freeMasterData";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
@@ -111,6 +112,7 @@ async function addRate(page: Page, value: number) {
   await rateAddDialog(page)
     .getByRole("textbox", { name: t("taxRates.form.percentage") })
     .fill(asInput(value));
+  await chooseRksvCategory(rateAddDialog(page));
   await rateAddDialog(page)
     .getByRole("button", { name: t("taxRates.form.save") })
     .click();

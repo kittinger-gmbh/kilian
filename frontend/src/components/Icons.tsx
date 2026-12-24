@@ -325,6 +325,14 @@ export const SortDescIcon = (p: IconProps) => (
 );
 
 /** Cash register: "Kassa". */
+export const BuildingIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="4" y="3" width="16" height="18" rx="1" />
+    <path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1" />
+    <path d="M10 21v-3h4v3" />
+  </Icon>
+);
+
 export const CashRegisterIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="4" width="18" height="6" rx="1" />

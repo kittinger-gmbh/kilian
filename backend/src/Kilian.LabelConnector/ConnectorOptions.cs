@@ -96,29 +96,33 @@ public sealed class PrinterProfileValidator : IValidateOptions<PrinterProfile>
     {
         var failures = new List<string>();
 
-        if (profile.Model != "LW450")
+        if (profile.Model is not (PrinterProfile.Lw450 or PrinterProfile.Tsp143))
         {
-            failures.Add("Printer:Model must be LW450, the only supported printer model.");
+            failures.Add("Printer:Model must be LW450 or TSP143.");
         }
 
-        if (profile.Dpi != 300)
+        // The placement values are the LW450's; the TSP143 has none.
+        if (profile.Model == PrinterProfile.Lw450)
         {
-            failures.Add("Printer:Dpi must be 300.");
-        }
+            if (profile.Dpi != 300)
+            {
+                failures.Add("Printer:Dpi must be 300.");
+            }
 
-        if (profile.DotTab < 0)
-        {
-            failures.Add("Printer:DotTab must not be negative.");
-        }
+            if (profile.DotTab < 0)
+            {
+                failures.Add("Printer:DotTab must not be negative.");
+            }
 
-        if (profile.TopOffsetLines < 0)
-        {
-            failures.Add("Printer:TopOffsetLines must not be negative.");
-        }
+            if (profile.TopOffsetLines < 0)
+            {
+                failures.Add("Printer:TopOffsetLines must not be negative.");
+            }
 
-        if (profile.LabelLines <= 0)
-        {
-            failures.Add("Printer:LabelLines must be positive.");
+            if (profile.LabelLines <= 0)
+            {
+                failures.Add("Printer:LabelLines must be positive.");
+            }
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

@@ -93,6 +93,23 @@ export type CardTerminalSummary = Schemas["CardTerminalSummary"];
 
 export type CardTerminalStatus = Schemas["CardTerminalStatus"];
 
+// ---------------------------------------------------------------- receipts (feature 012)
+
+/** The state of one receipt print (`GET …/receipt-prints/{printId}`, the answer of `printReceipt`). */
+export type ReceiptPrintResult = Schemas["ReceiptPrintResult"];
+
+/** The outcome of a print that is no receipt (the day report): `outcome` and the reason of a failure. */
+export type PrintOutcome = Schemas["PrintOutcome"];
+
+/** The automatic print of a just-recorded transaction. */
+export type ReceiptPrintRef = Schemas["ReceiptPrintRef"];
+
+/** The fiscal data of a transaction (receipt number, Kassen-ID, signature status). */
+export type TransactionFiscal = Schemas["TransactionFiscal"];
+
+/** The print status of a transaction (status and copies). */
+export type ReceiptPrintSummary = Schemas["ReceiptPrintSummary"];
+
 /** A card payment with the `ETag` of the answer; the ETag guards abort and resolve (US2). */
 export interface CardPaymentAnswer {
   payment: CardPayment;

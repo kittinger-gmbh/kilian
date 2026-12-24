@@ -96,13 +96,20 @@ async function assignTerminalToRegister(
 ) {
   const register = (await (
     await request.get(`/api/registers/${seed.registerId}`, { headers: seed.headers })
-  ).json()) as { name: string; etag: string; location: { id: string }; account: { id: string } };
+  ).json()) as {
+    name: string;
+    etag: string;
+    location: { id: string };
+    account: { id: string };
+    receiptPrinter: { id: string } | null;
+  };
   const updated = await request.put(`/api/registers/${seed.registerId}`, {
     headers: { ...seed.headers, "If-Match": register.etag },
     data: {
       name: register.name,
       locationId: register.location.id,
       accountId: register.account.id,
+      receiptPrinterId: register.receiptPrinter?.id ?? null,
       cardTerminalId: terminalId,
     },
   });

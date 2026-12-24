@@ -19,8 +19,8 @@ if (fileIndex >= 0)
 }
 
 builder.Services.AddOptions<ConnectorOptions>().BindConfiguration(ConnectorOptions.SectionName).ValidateOnStart();
-builder.Services.AddOptions<PrinterProfile>().BindConfiguration("Printer").ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<ConnectorOptions>, ConnectorOptionsValidator>();
+builder.Services.AddOptions<PrinterProfile>().BindConfiguration("Printer").ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<PrinterProfile>, PrinterProfileValidator>();
 
 if (!OperatingSystem.IsWindows())
@@ -30,6 +30,7 @@ if (!OperatingSystem.IsWindows())
 }
 
 WindowsHost.Configure(builder);
+
 builder.Build().Run();
 return 0;
 

@@ -198,6 +198,8 @@ test.describe("US3 roles", () => {
           "customers.manage",
           "discountLevels.view",
           "discountLevels.manage",
+          "companyProfile.manage",
+          "fiscal.manage",
         ],
       },
       user: {

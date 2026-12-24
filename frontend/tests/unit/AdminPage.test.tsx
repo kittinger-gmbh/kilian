@@ -13,6 +13,16 @@ function serve(lists: Record<string, { isActive: boolean }[]>) {
   });
 }
 
+/** The company data endpoint answers with the completeness only; the other lists are missing. */
+function serveCompany(profile: { complete: boolean }) {
+  fetchMock.mockImplementation((input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://localhost").pathname;
+    return Promise.resolve(
+      url === "/api/company-profile" ? json(200, profile) : new Response(null, { status: 500 }),
+    );
+  });
+}
+
 const items = (active: number, inactive = 0) => [
   ...Array.from({ length: active }, () => ({ isActive: true })),
   ...Array.from({ length: inactive }, () => ({ isActive: false })),
@@ -48,6 +58,7 @@ describe("Admin index page", () => {
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
     ).toEqual([
+      "/admin/firmendaten",
       "/admin/lieferanten",
       "/admin/steuersaetze",
       "/admin/konten",
@@ -71,6 +82,25 @@ describe("Admin index page", () => {
     expect(await within(main).findByRole("link", { name: /Lagerorte.*2 aktiv/ })).toBeTruthy();
     expect(
       await within(main).findByRole("link", { name: /Bewegungsgründe.*4 aktiv/ }),
+    ).toBeTruthy();
+  });
+
+  it("shows the Firmendaten tile as Unvollständig with the data incomplete", async () => {
+    serveCompany({ complete: false });
+    renderAt("/admin");
+    const tile = await within(screen.getByRole("main")).findByRole("link", {
+      name: /Firmendaten.*Unvollständig/,
+    });
+    expect(tile.getAttribute("href")).toBe("/admin/firmendaten");
+  });
+
+  it("shows the Firmendaten tile as Vollständig with the data complete", async () => {
+    serveCompany({ complete: true });
+    renderAt("/admin");
+    expect(
+      await within(screen.getByRole("main")).findByRole("link", {
+        name: /Firmendaten.*Vollständig/,
+      }),
     ).toBeTruthy();
   });
 

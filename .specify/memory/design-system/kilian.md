@@ -208,6 +208,11 @@ These German terms are fixed. The API and the code use the English word.
 | Kundenrabatt        | customer discount | The customer's percentage as the default line discount ("10 % Kundenrabatt"); the cashier can replace it; "kein Kundenrabatt" marks an excluded line or category |
 | Anonymisieren       | anonymise        | Irreversibly wipes a customer's personal data, also from the history; the sales stay as "Anonymisierter Kunde Nr. {n}" |
 | Aufbewahrungsfrist  | retention period | Three years without a sale (counted from the last linked sale, or from creation); then the customer is anonymised or deleted automatically |
+| Bondrucker          | receipt printer  | Printer type for receipts, model TSP143; several registers may share one |
+| Belegdruck          | receipt print    | Printing a receipt, original or copy, automatic or on request |
+| fiskaltrust-Verbindung | fiskaltrust connection | Read-only status of the fiskaltrust cloud cashbox: "Nicht eingerichtet", "Verbunden", "Zugangsdaten abgelehnt", "Nicht erreichbar"; replaces "Middleware-Verbindung" (2026-12-04) |
+| Sonderbeleg         | special receipt  | Signed receipt without money: start, null, monthly, yearly or stop receipt |
+| Tagesbericht        | day report       | Unsigned report printed when a day closes with "Tagesbericht drucken" |
 
 ## 8. Named exceptions
 
@@ -236,7 +241,7 @@ pull request; the row is removed then.
 
 ("K" is kittinger.md.)
 
-**Changelog**: 1.2.0 (2026-11-27) adds the printers of feature 011: the printer status badges and their tones (section 4,
+**Changelog**: 1.4.0 (2026-12-05) replaces the glossary term "Middleware-Verbindung" by "fiskaltrust-Verbindung" (feature 012, T136). 1.2.0 (2026-11-27) adds the printers of feature 011: the printer status badges and their tones (section 4,
 where the warning tone now has uses); the printer page and the start card as page patterns (section 5, guideline 3q); the
 install command box as a component (section 6); the glossary terms Drucker, Standarddrucker, Warteschlange, Zugang erneuern
 and Zugang entziehen (section 7). 1.1.0 (2026-11-17) the implementation of the design system is in the code: section 9 lists

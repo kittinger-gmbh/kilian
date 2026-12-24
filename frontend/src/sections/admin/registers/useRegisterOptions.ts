@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../../../i18n/de";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import { cardTerminalStatusText } from "../cardTerminals/cardTerminalStatus";
+import type { ReceiptPrinterRef } from "./types";
 import type {
   AccountOption,
   CardTerminalOption,
@@ -15,6 +16,7 @@ interface RegisterOptionsInput {
   loadLocations: () => Promise<LocationOption[]>;
   loadAccounts: () => Promise<AccountOption[]>;
   loadCardTerminals: () => Promise<CardTerminalOption[]>;
+  loadReceiptPrinters: () => Promise<ReceiptPrinterRef[]>;
 }
 
 /** Loads the locations, accounts and card terminals of the register form and builds the select options. */
@@ -23,10 +25,12 @@ export function useRegisterOptions({
   loadLocations,
   loadAccounts,
   loadCardTerminals,
+  loadReceiptPrinters,
 }: RegisterOptionsInput) {
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [terminals, setTerminals] = useState<CardTerminalOption[]>([]);
+  const [receiptPrinters, setReceiptPrinters] = useState<ReceiptPrinterRef[]>([]);
   const initialLocationId = initial?.location.id;
   const initialAccountId = initial?.account.id;
   const initialCardTerminal = initial?.cardTerminal ?? null;
@@ -45,6 +49,22 @@ export function useRegisterOptions({
       cancelled = true;
     };
   }, [loadCardTerminals]);
+  // The receipt printers of the Bondrucker field (feature 012). Without them the field offers none, and the form
+  // still saves (the register then keeps no Bondrucker).
+  useEffect(() => {
+    let cancelled = false;
+    loadReceiptPrinters().then(
+      (printers) => {
+        if (!cancelled) setReceiptPrinters(printers);
+      },
+      () => {
+        // The field shows the empty state; the printers are not listed.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [loadReceiptPrinters]);
   // Only active locations and accounts are offered; the one the register has already stays selectable.
   useEffect(() => {
     let cancelled = false;
@@ -88,5 +108,5 @@ export function useRegisterOptions({
     })),
   ];
 
-  return { locations, accounts, locationOptions, accountOptions, terminalOptions };
+  return { locations, accounts, locationOptions, accountOptions, terminalOptions, receiptPrinters };
 }

@@ -160,6 +160,7 @@ describe("Kasse form dialog (admin)", () => {
       locationId: "l2",
       accountId: "a1",
       cardTerminalId: null,
+      receiptPrinterId: null,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });

@@ -108,6 +108,16 @@ internal static class RegisterLedger
             : PosRefusal.Refuse(PosRefusal.DayClosed);
 
     /// <summary>
+    /// Takes the next number for a special receipt (feature 012): <c>LastNumber + 1</c> with the balance and turnover unchanged; no business day is
+    /// opened or used (<c>OpenDayId</c> is not touched).
+    /// </summary>
+    public static Booking BookSpecial(RegisterState state)
+    {
+        state.LastNumber++;
+        return new Booking(state.LastNumber, state.Balance, state.TurnoverTotal, null);
+    }
+
+    /// <summary>
     /// Takes the next number: <c>LastNumber + 1</c>, balance plus <paramref name="cashEffect"/> (<c>insufficientCash</c> with the current balance
     /// when that would be below 0,00), turnover plus <paramref name="turnoverDelta"/>. The state row is updated in the context.
     /// </summary>

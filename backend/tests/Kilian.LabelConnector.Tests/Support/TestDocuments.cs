@@ -16,4 +16,13 @@ internal static class TestDocuments
 
     public static LabelJobDocument Of(params LabelJobEntry[] labels) =>
         new() { Format = Format(), Labels = labels };
+
+    /// <summary>A receipt job: the given pages (default one) and the document name the API sends.</summary>
+    public static LabelJobDocument Receipt(string? documentName = "KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 B 2026-0000042 Kassa 1", params byte[][] pages) =>
+        new()
+        {
+            Kind = JobKind.Receipt,
+            Pages = pages.Length == 0 ? [[0x50, 0x34, 0x0A]] : pages,
+            DocumentName = documentName,
+        };
 }

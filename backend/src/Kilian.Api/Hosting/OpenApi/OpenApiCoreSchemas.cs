@@ -88,6 +88,20 @@ public static partial class OpenApiExtensions
         if (schemas.TryGetValue("TaxRateInput", out var taxRateInput) && taxRateInput is OpenApiSchema taxRateInputSchema)
         {
             taxRateInputSchema.Required = new HashSet<string> { "percentage" };
+            taxRateInputSchema.Properties ??= new Dictionary<string, IOpenApiSchema>();
+            taxRateInputSchema.Properties["rksvCategory"] = NullableRef("RksvCategory", document);
+        }
+
+        // Feature 012: the RKSV category of a tax rate, nullable on the rate and on the input (read by hand, so the input is lenient).
+        schemas["RksvCategory"] = EnumSchema(["normal", "reduced1", "reduced2", "zero", "special"]);
+        if (schemas.TryGetValue("TaxRate", out var taxRate) && taxRate is OpenApiSchema taxRateSchema && taxRateSchema.Properties is { } taxRateProperties)
+        {
+            taxRateProperties["rksvCategory"] = NullableRef("RksvCategory", document);
+        }
+
+        if (schemas.TryGetValue("TaxRateDetails", out var taxRateDetails) && taxRateDetails is OpenApiSchema taxRateDetailsSchema && taxRateDetailsSchema.Properties is { } taxRateDetailsProperties)
+        {
+            taxRateDetailsProperties["rksvCategory"] = NullableRef("RksvCategory", document);
         }
 
         // Both account inputs are read by hand with nullable properties; the contract requires them and types the number as integer.

@@ -7,7 +7,8 @@ info:
     features in folder order, and a later feature wins for a schema defined twice.
 
     Redefined here: `Permission` (+ `sections.customers.view`, `customers.view`, `customers.edit`, `customers.manage`,
-    `discountLevels.view`, `discountLevels.manage`).
+    `discountLevels.view`, `discountLevels.manage`) and, from feature 012, `companyProfile.manage` and `fiscal.manage`,
+    because this file is merged after 013's.
 
     Amended in their own contract files in the implementing PR (added properties given here as separate shapes):
     - 010 `SaleInput` + `customer: SaleCustomerInput | null`.
@@ -588,6 +589,8 @@ components:
         - customers.manage
         - discountLevels.view
         - discountLevels.manage
+        - companyProfile.manage
+        - fiscal.manage
     DiscountLevelRef:
       type: object
       required: [id, name, percent]

@@ -3,6 +3,7 @@ using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.Customers;
 using Kilian.Api.Data;
+using Kilian.Api.Fiscal;
 using Kilian.Api.Hosting;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
@@ -73,7 +74,13 @@ internal static partial class SaleRecorder
 
         if (!register.IsActive)
         {
-            return new SaleCheck(PosRefusal.Refuse(PosRefusal.RegisterInactive), 0m, null);
+            return new SaleCheck(await FiscalGate.InactiveRefusalAsync(db, registerId, cancellationToken), 0m, null);
+        }
+
+        // Feature 012 (research R22): the fiscal checks come before any amount goes to the terminal.
+        if (await FiscalGate.CheckAsync(db, registerId, cancellationToken) is { } fiscalRefusal)
+        {
+            return new SaleCheck(fiscalRefusal, 0m, null);
         }
 
         DateOnly? openDate = null;

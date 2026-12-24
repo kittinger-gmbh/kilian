@@ -14,19 +14,28 @@ public sealed record RegisterInput(
     Guid? LocationId,
     Guid? AccountId,
     [property: JsonIgnore] bool CardTerminalSent = false,
-    Guid? CardTerminalId = null)
+    Guid? CardTerminalId = null,
+    Guid? ReceiptPrinterId = null,
+    [property: JsonIgnore] bool ReceiptPrinterInvalid = false)
 {
     [JsonIgnore]
     public string? TrimmedName => Name?.Trim();
 
     /// <summary>Reads the body leniently: missing, <c>null</c> or a value of the wrong JSON type counts as absent (code <c>required</c>).</summary>
-    public static RegisterInput From(JsonElement root) =>
-        new(
+    public static RegisterInput From(JsonElement root)
+    {
+        // The receipt printer is optional: missing or null clears it; a value that is no id is invalid.
+        var printer = root.TryGetProperty("receiptPrinterId", out var element) && element.ValueKind != JsonValueKind.Null ? element : (JsonElement?)null;
+        var printerId = printer is { ValueKind: JsonValueKind.String } text && Guid.TryParse(text.GetString(), out var parsed) ? parsed : (Guid?)null;
+        return new RegisterInput(
             JsonBody.GetString(root, "name"),
             Guid.TryParse(JsonBody.GetString(root, "locationId"), out var locationId) ? locationId : null,
             Guid.TryParse(JsonBody.GetString(root, "accountId"), out var accountId) ? accountId : null,
             root.TryGetProperty("cardTerminalId", out _),
-            CardTerminalIdOf(root));
+            CardTerminalIdOf(root),
+            printerId,
+            printer is not null && printerId is null);
+    }
 
     /// <summary>The terminal id of the body: <c>null</c> when absent or null (clears the terminal on an update); an id that is not a GUID is <see cref="Guid.Empty"/> (reported as <c>notFound</c>).</summary>
     private static Guid? CardTerminalIdOf(JsonElement root) =>
@@ -50,6 +59,11 @@ public sealed record RegisterInput(
         if (AccountId is null)
         {
             errors["accountId"] = ["required"];
+        }
+
+        if (ReceiptPrinterInvalid)
+        {
+            errors["receiptPrinterId"] = ["invalidValue"];
         }
 
         return errors;

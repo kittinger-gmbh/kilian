@@ -21,6 +21,7 @@ public static class LabelJobDocument
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
+            writer.WriteString("kind", "labels");
             writer.WriteStartObject("format");
             writer.WriteNumber("widthMm", format.WidthMm);
             writer.WriteNumber("heightMm", format.HeightMm);

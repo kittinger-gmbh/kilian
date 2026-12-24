@@ -1,5 +1,6 @@
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
+using Kilian.Api.Fiscal;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
 using Kilian.Api.ProceedsAccounts;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.TaxRates;
 
-/// <summary>Tax-rate endpoints (data-model.md, research R3 to R5). A tax rate's percentage never changes, so there is no update.</summary>
+/// <summary>Tax-rate endpoints (data-model.md, research R3 to R5). A tax rate's percentage never changes, so there is no update; only the RKSV category (feature 012) can be set later.</summary>
 public static class TaxRateEndpoints
 {
     private const string ProblemJson = "application/problem+json";
@@ -71,6 +72,21 @@ public static class TaxRateEndpoints
             .Produces(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired)
             .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(ActiveInput)), new IfMatchDocumentation())
+            .RequireAuthorization(Permissions.TaxRatesManage);
+
+        group.MapPut("/{id:guid}/rksv-category", SetTaxRateRksvCategory)
+            .WithName("setTaxRateRksvCategory")
+            .WithSummary("Set or change the RKSV tax category of a tax rate (feature 012)")
+            .Produces<TaxRateResponse>()
+            .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired)
+            .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(RksvCategoryInput)), new IfMatchDocumentation())
             .RequireAuthorization(Permissions.TaxRatesManage);
 
         group.MapDelete("/{id:guid}", DeleteTaxRate)
@@ -148,8 +164,11 @@ public static class TaxRateEndpoints
             return JsonBody.InvalidBody();
         }
 
+        // The RKSV category is required once any register is in operation (feature 012, data-model.md "Changed: TaxRates").
         var input = TaxRateInput.From(root);
-        var errors = input.Validate();
+        var inOperation = await db.RegisterFiscalStates.AsNoTracking()
+            .AnyAsync(s => s.Status >= RegisterFiscalStatus.InOperation, cancellationToken);
+        var errors = input.Validate(requireRksvCategory: inOperation);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -163,7 +182,7 @@ public static class TaxRateEndpoints
             return Duplicate(logger);
         }
 
-        var rate = new TaxRate { Percentage = percentage };
+        var rate = new TaxRate { Percentage = percentage, RksvCategory = RksvCategories.Parse(input.RksvCategory) };
         db.TaxRates.Add(rate);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
         HistoryWriter.Add(db, HistoryEntityType.TaxRate, rate.Id, HistoryEvent.Created, actor, time.GetUtcNow(), TaxRateHistory.Created(rate));
@@ -201,6 +220,39 @@ public static class TaxRateEndpoints
                 var before = new TaxRate { Id = rate.Id, Percentage = rate.Percentage, IsActive = rate.IsActive };
                 rate.IsActive = isActive;
                 return isActive ? TaxRateHistory.Reactivated(before, rate) : TaxRateHistory.Deactivated(before, rate);
+            },
+        }, cancellationToken);
+
+    private static Task<IResult> SetTaxRateRksvCategory(
+        Guid id,
+        HttpContext context,
+        KilianDbContext db,
+        TimeProvider time,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken) =>
+        ResourceUpdatePipeline.UpdateAsync(context, db, time, loggers, id, Spec(db, id), new UpdateSteps<TaxRate, RksvCategoryInput>
+        {
+            Read = async (request, ct) => await JsonBody.ReadObjectAsync(request, ct) is { } root ? RksvCategoryInput.From(root) : null,
+            Validate = _ => new Dictionary<string, string[]>(),
+
+            // Once a register is in operation every rate needs a category (data-model.md "Changed: TaxRates"): clearing it is refused then.
+            Check = async (_, _, input, ct) =>
+            {
+                var inOperation = await db.RegisterFiscalStates.AsNoTracking().AnyAsync(s => s.Status >= RegisterFiscalStatus.InOperation, ct);
+                var errors = input.Validate(requireCategory: inOperation);
+                return errors.Count > 0 ? Results.ValidationProblem(errors) : null;
+            },
+            Apply = (rate, input) =>
+            {
+                var category = RksvCategories.Parse(input.RksvCategory);
+                if (rate.RksvCategory == category)
+                {
+                    return [];
+                }
+
+                var before = new TaxRate { Id = rate.Id, Percentage = rate.Percentage, IsActive = rate.IsActive, RksvCategory = rate.RksvCategory };
+                rate.RksvCategory = category;
+                return TaxRateHistory.RksvCategoryChanged(before, rate);
             },
         }, cancellationToken);
 

@@ -1,8 +1,10 @@
 using Kilian.Api.CardTerminals;
+using Kilian.Api.Fiscal;
 using Kilian.Api.History;
 using Kilian.Api.Pos;
 using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Stock;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Registers;
 
@@ -37,6 +39,23 @@ public static class RegisterDayStatus
     }
 }
 
+/// <summary>The register's receipt printer with its effective status (feature 011), as <c>receiptPrinter</c> of a register.</summary>
+public sealed record ReceiptPrinterRef(Guid Id, string Name, string Status)
+{
+    /// <summary>Reads the printer and its effective status; <c>null</c> when the register has none.</summary>
+    public static async Task<ReceiptPrinterRef?> LoadAsync(Data.KilianDbContext db, Printers.PrinterPresence presence, Guid? printerId, CancellationToken cancellationToken)
+    {
+        if (printerId is not { } id)
+        {
+            return null;
+        }
+
+        var name = await db.Printers.AsNoTracking().Where(p => p.Id == id).Select(p => p.Name).FirstOrDefaultAsync(cancellationToken);
+        var status = name is null ? null : await Printers.PrinterQueries.EffectiveStatusNameAsync(db, presence, id, cancellationToken);
+        return name is null || status is null ? null : new ReceiptPrinterRef(id, name, status);
+    }
+}
+
 /// <summary>
 /// The <c>Register</c> schema of the API contract: master data plus the cash state. <see cref="Etag"/> is what <c>If-Match</c> expects;
 /// the balance and the day status come from <see cref="Pos.RegisterState"/> and the day rows, so sales do not change the ETag (research R3).
@@ -46,17 +65,20 @@ public sealed record RegisterResponse(
     string Name,
     LocationRef Location,
     ProceedsAccountRef Account,
+    ReceiptPrinterRef? ReceiptPrinter,
     bool IsActive,
     decimal Balance,
     string DayStatus,
     DateOnly? OpenDayDate,
     DateTimeOffset? OpenedAt,
     string Etag,
-    CardTerminalSummaryResponse? CardTerminal)
+    CardTerminalSummaryResponse? CardTerminal,
+    RegisterFiscalSummary Fiscal)
 {
     /// <summary>
     /// <paramref name="openDay"/> is the day <see cref="RegisterState.OpenDayId"/> points at (or <c>null</c>); <paramref name="today"/> is
-    /// today's day row (or <c>null</c>). <paramref name="location"/> and <paramref name="account"/> are the references of the register.
+    /// today's day row (or <c>null</c>). <paramref name="location"/> and <paramref name="account"/> are the references of the register;
+    /// <paramref name="fiscal"/> is the fiscal summary of the tile (feature 012).
     /// </summary>
     public static RegisterResponse From(
         Register register,
@@ -66,19 +88,23 @@ public sealed record RegisterResponse(
         RegisterDay? openDay,
         RegisterDay? today,
         DateOnly todayDate,
-        CardTerminalSummaryResponse? cardTerminal = null) =>
+        RegisterFiscalSummary fiscal,
+        CardTerminalSummaryResponse? cardTerminal = null,
+        ReceiptPrinterRef? receiptPrinter = null) =>
         new(
             register.Id,
             register.Name,
             location,
             account,
+            receiptPrinter,
             register.IsActive,
             state.Balance,
             RegisterDayStatus.Of(openDay?.Date, today?.Status, todayDate),
             openDay?.Date,
             openDay?.OpenedAt,
             Hosting.ETags.Format(register.RowVersion),
-            cardTerminal);
+            cardTerminal,
+            fiscal);
 }
 
 /// <summary>
@@ -90,6 +116,7 @@ public sealed record RegisterDetails(
     string Name,
     LocationRef Location,
     ProceedsAccountRef Account,
+    ReceiptPrinterRef? ReceiptPrinter,
     bool IsActive,
     decimal Balance,
     string DayStatus,
@@ -97,6 +124,7 @@ public sealed record RegisterDetails(
     DateTimeOffset? OpenedAt,
     string Etag,
     CardTerminalSummaryResponse? CardTerminal,
+    RegisterFiscalSummary Fiscal,
     ChangeStamp Created,
     ChangeStamp LastChanged,
     bool HasTransactions)
@@ -107,6 +135,7 @@ public sealed record RegisterDetails(
             register.Name,
             register.Location,
             register.Account,
+            register.ReceiptPrinter,
             register.IsActive,
             register.Balance,
             register.DayStatus,
@@ -114,6 +143,7 @@ public sealed record RegisterDetails(
             register.OpenedAt,
             register.Etag,
             register.CardTerminal,
+            register.Fiscal,
             created,
             lastChanged,
             hasTransactions);

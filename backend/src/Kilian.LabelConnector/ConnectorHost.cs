@@ -56,9 +56,9 @@ public static class ConnectorConfiguration
 /// Wraps a logger provider so every entry names the printer (<c>[Drucker &lt;id&gt;] …</c>): several installations write to the same Event Log
 /// source (research R9, contracts/connector.md, "Logs").
 /// </summary>
-public sealed class PrinterScopedLoggerProvider(ILoggerProvider inner, string printerId) : ILoggerProvider
+public sealed class PrinterScopedLoggerProvider(ILoggerProvider inner, string printerId, string label = "Drucker") : ILoggerProvider
 {
-    public ILogger CreateLogger(string categoryName) => new PrefixedLogger(inner.CreateLogger(categoryName), $"[Drucker {printerId}] ");
+    public ILogger CreateLogger(string categoryName) => new PrefixedLogger(inner.CreateLogger(categoryName), $"[{label} {printerId}] ");
 
     public void Dispose() => inner.Dispose();
 

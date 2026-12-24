@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { BackLink } from "../../components/BackLink";
+import { StatusBar } from "../../components/StatusBar";
 import tableStyles from "../../components/ListTable.module.css";
 import { formatDate, formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
@@ -13,6 +14,9 @@ import { newId } from "./newId";
 import { useSession } from "../../session/sessionContext";
 import { useCashApi } from "./useCashApi";
 import { usePosApi } from "./usePosApi";
+import { ReceiptBlock } from "./ReceiptBlock";
+import { receiptStatusMessage } from "./ReceiptOutcome";
+import { useReceiptPrint } from "./useReceiptPrint";
 import type { RegisterTransactionDetails } from "./types";
 import { RegisterBar } from "./RegisterBar";
 import styles from "./TransactionDetailsPage.module.css";
@@ -72,6 +76,17 @@ function titleOf(transaction: RegisterTransactionDetails): string {
   }
 }
 
+/** "VISA" as "Visa"; the card data of a card part as "Visa •••• 4242", a missing brand or last four leaves the other one. */
+function cardDataText(
+  brand: string | null | undefined,
+  last4: string | null | undefined,
+): string | null {
+  const name = brand ? brand.charAt(0).toUpperCase() + brand.slice(1).toLowerCase() : null;
+  if (name && last4) return t("receipts.card", { brand: name, last4 });
+  if (name) return name;
+  return last4 ? `•••• ${last4}` : null;
+}
+
 /** The German text of a refusal (409) of a cancellation. */
 function cancelRefusalText(error: ConflictError): string {
   switch (error.code) {
@@ -122,6 +137,27 @@ export function TransactionDetailsPage() {
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ key: string; state: State } | null>(null);
+  // "Beleg drucken" (feature 012): the outcome shows in the status bar; the details are read again when the print ended.
+  const [printerName, setPrinterName] = useState<string | null>(null);
+  const reload = useCallback(() => setAttempt((current) => current + 1), []);
+  const receipt = useReceiptPrint(id, printerName, reload);
+  const receiptNode = useMemo(
+    () => receiptStatusMessage(receipt.state, (txId) => void receipt.reprint(txId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [receipt.state, receipt.reprint],
+  );
+  useEffect(() => {
+    let current = true;
+    api.getRegister(id).then(
+      (register) => {
+        if (current) setPrinterName(register.receiptPrinter?.name ?? null);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, id]);
   // The request of this transaction and attempt; until its answer is in, the page is loading.
   const requestKey = `${transactionId}|${attempt}`;
   const state: State = answer?.key === requestKey ? answer.state : { status: "loading" };
@@ -467,6 +503,12 @@ export function TransactionDetailsPage() {
                   <dd>{transaction.card.terminalName}</dd>
                 </div>
               )}
+              {cardDataText(transaction.card?.cardType, transaction.card?.cardLast4) && (
+                <div>
+                  <dt>{t("pos.details.payment.cardData")}</dt>
+                  <dd>{cardDataText(transaction.card?.cardType, transaction.card?.cardLast4)}</dd>
+                </div>
+              )}
               {transaction.card?.transactionCode && (
                 <div>
                   <dt>{t("pos.details.payment.receipt")}</dt>
@@ -476,6 +518,16 @@ export function TransactionDetailsPage() {
             </dl>
           </section>
         )}
+
+      {transaction.fiscal && (
+        <ReceiptBlock
+          registerId={id}
+          transactionId={transaction.id}
+          fiscal={transaction.fiscal}
+          prints={transaction.prints}
+          onPrint={() => void receipt.reprint(transaction.id)}
+        />
+      )}
 
       <ConfirmDialog
         open={cancelOpen}
@@ -520,6 +572,8 @@ export function TransactionDetailsPage() {
           return false;
         }}
       />
+
+      <StatusBar message={receiptNode} onDismiss={receipt.dismiss} />
 
       {taxTotals !== undefined && taxTotals.length > 0 && (
         <section className={styles.block} aria-labelledby={taxId}>

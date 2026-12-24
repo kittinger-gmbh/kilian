@@ -573,3 +573,146 @@ describe("Zugang, Löschen und Verlauf (admin, US4)", () => {
     expect(screen.getByText("Zugang entzogen")).toBeTruthy();
   });
 });
+
+// Contract: ui-routes.md "Drucker (feature 011, changed)" (feature 012): a Bondrucker has no default mark and no "Als
+// Standard festlegen"; its status reads "Kein Papier"; the group "Verwendet von" lists the registers that chose it as links
+// to their master data; the install command includes "-Model TSP143"; deleting it while a register uses it is refused.
+describe("Bondrucker details (admin, feature 012)", () => {
+  const receipt = {
+    id: "p3",
+    name: "Bondrucker Theke",
+    model: "TSP143",
+    type: "receipt",
+    isDefault: false,
+    status: "noLabels",
+    statusMessage: null,
+    statusReportedAt: "2026-03-02T11:15:30",
+    available: true,
+    certificateNotAfter: "2028-03-02T11:00:00",
+    queue: [],
+    queueMore: 0,
+    setup: {
+      ...details.setup,
+      printerId: "p3",
+      installCommand:
+        '.\\install.ps1 -PrinterId 6f1c2e3a -PrinterName "Star TSP143 (Theke)" -Model TSP143',
+    },
+    certificate: details.certificate,
+    refusedAttemptAt: null,
+    usedBy: [
+      { id: "r1", name: "Kassa 1" },
+      { id: "r2", name: "Kassa 2" },
+    ],
+  };
+
+  beforeEach(() => {
+    setViewport(false);
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows no default mark, no set-as-default action and the status Kein Papier", async () => {
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers/p3")
+        return json(200, receipt, { ETag: '"1"' });
+      if (method === "GET" && path === "/api/printers") return json(200, listing(receipt));
+      return new Response(null, { status: 404 });
+    });
+    renderAt("/admin/drucker/p3");
+
+    expect(await screen.findByRole("heading", { level: 1, name: /Bondrucker Theke/ })).toBeTruthy();
+    expect(screen.getAllByText("Kein Papier").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Standarddrucker")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Als Standard festlegen" })).toBeNull();
+  });
+
+  it("shows the install command with the model TSP143", async () => {
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers/p3")
+        return json(200, receipt, { ETag: '"1"' });
+      if (method === "GET" && path === "/api/printers") return json(200, listing(receipt));
+      return new Response(null, { status: 404 });
+    });
+    renderAt("/admin/drucker/p3");
+    await screen.findByRole("heading", { level: 1, name: /Bondrucker Theke/ });
+
+    expect(screen.getByText(receipt.setup.installCommand)).toBeTruthy();
+    expect(receipt.setup.installCommand).toContain("-Model TSP143");
+  });
+
+  it("lists the registers that use it under Verwendet von, as links to their master data", async () => {
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers/p3")
+        return json(200, receipt, { ETag: '"1"' });
+      if (method === "GET" && path === "/api/printers") return json(200, listing(receipt));
+      return new Response(null, { status: 404 });
+    });
+    renderAt("/admin/drucker/p3");
+    await screen.findByRole("heading", { level: 1, name: /Bondrucker Theke/ });
+
+    expect(screen.getByRole("heading", { level: 2, name: "Verwendet von" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Kassa 1" }).getAttribute("href")).toBe(
+      "/admin/kassen/r1",
+    );
+    expect(screen.getByRole("link", { name: "Kassa 2" }).getAttribute("href")).toBe(
+      "/admin/kassen/r2",
+    );
+  });
+
+  it("says that no register uses it when the group is empty", async () => {
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers/p3")
+        return json(200, { ...receipt, usedBy: [] }, { ETag: '"1"' });
+      if (method === "GET" && path === "/api/printers") return json(200, listing(receipt));
+      return new Response(null, { status: 404 });
+    });
+    renderAt("/admin/drucker/p3");
+    await screen.findByRole("heading", { level: 1, name: /Bondrucker Theke/ });
+
+    expect(screen.getByText("Keiner Kassa zugeordnet.")).toBeTruthy();
+  });
+
+  it("has no Verwendet von group for a label printer", async () => {
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers/p1")
+        return json(200, details, { ETag: '"1"' });
+      if (method === "GET" && path === "/api/printers") return json(200, listing(details));
+      return new Response(null, { status: 404 });
+    });
+    renderAt("/admin/drucker/p1");
+    await screen.findByRole("heading", { level: 1, name: /Laden/ });
+
+    expect(screen.queryByRole("heading", { name: "Verwendet von" })).toBeNull();
+  });
+
+  it("names the registers that use it when the deletion is refused", async () => {
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers/p3")
+        return json(200, receipt, { ETag: '"1"' });
+      if (method === "GET" && path === "/api/printers") return json(200, listing(receipt));
+      if (method === "DELETE" && path === "/api/printers/p3")
+        return json(409, {
+          status: 409,
+          traceId: "t",
+          code: "usedByRegisters",
+          names: ["Kassa 1", "Kassa 2"],
+        });
+      return new Response(null, { status: 404 });
+    });
+    renderAt("/admin/drucker/p3");
+    await screen.findByRole("heading", { level: 1, name: /Bondrucker Theke/ });
+    await userEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Drucker löschen?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Löschen" }));
+
+    expect(
+      await screen.findByText(
+        /Der Drucker ist Bondrucker der Kassen .*Kassa 1.*Kassa 2.*Bitte zuerst bei diesen Kassen einen anderen Bondrucker wählen\./,
+      ),
+    ).toBeTruthy();
+    expect(sent("DELETE")).toHaveLength(1);
+  });
+});

@@ -1,0 +1,38 @@
+{
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a1",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "4ff6ac52-4315-4a19-9246-4b8a103263f5",
+  "cbReceiptMoment": "2026-12-09T22:13:37Z",
+  "ftReceiptCase": 4707422694881165313,
+  "cbChargeItems": [
+    {
+      "Quantity": 2,
+      "Description": "Kugelschreiber blau",
+      "Amount": 7.0,
+      "VATRate": 20,
+      "ProductNumber": "4711",
+      "ftChargeItemCase": 4707422694881099795
+    },
+    {
+      "Quantity": 3,
+      "Description": "Apfelsaft 1 l",
+      "Amount": 5.4,
+      "VATRate": 10,
+      "ProductNumber": "4712",
+      "ftChargeItemCase": 4707422694881099793
+    }
+  ],
+  "cbPayItems": [
+    {
+      "Description": "Bar",
+      "Amount": 20.0,
+      "ftPayItemCase": 4707422694881099777
+    },
+    {
+      "Description": "Rückgeld",
+      "Amount": -7.6,
+      "ftPayItemCase": 4707422694883196929
+    }
+  ]
+}

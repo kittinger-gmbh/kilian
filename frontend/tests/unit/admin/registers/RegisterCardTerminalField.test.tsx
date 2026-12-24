@@ -124,6 +124,7 @@ describe("Kartenterminal field of the register form (admin)", () => {
       locationId: "l1",
       accountId: "a1",
       cardTerminalId: "t1",
+      receiptPrinterId: null,
     });
   });
 

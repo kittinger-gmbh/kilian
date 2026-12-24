@@ -1,0 +1,47 @@
+{
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a2",
+  "ftQueueItemID": "7e3746f3-f1e2-4c37-866d-8e7f0eb84a84",
+  "ftQueueRow": 22,
+  "ftCashBoxIdentification": "fiskaltrust2",
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "8a4b6496-7ba2-425c-ab0a-18451298a41b",
+  "ftReceiptIdentification": "ft15#17",
+  "ftReceiptMoment": "2026-12-09T22:23:32.8570398Z",
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Decision 37",
+      "Data": "Sign: True Counter:True"
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Counter Add",
+      "Data": "-12.4"
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "S A N D B O X",
+      "Data": "00000000-0000-0000-0000-0000000000a2"
+    },
+    {
+      "ftSignatureFormat": 3,
+      "ftSignatureType": 4707422694881099777,
+      "Caption": "www.fiskaltrust.at",
+      "Data": "_R1-AT100_fiskaltrust2_ft15#17_2026-12-09T23:23:32_-7,00_-5,40_0,00_0,00_0,00_U1RP_6f202b252965c9e2c91adf04b468f7d94a8c2d80_P37XnNyu1nI=_9uwBhkVfD3wrNLFfzZx/YNxLjGHlirKF3+OaIi+Aj85J+dK73L7OB2GHGo9r2mLOGumakId4ejYP9qyqIdb6Xw=="
+    }
+  ],
+  "ftState": 4707422694881099784,
+  "ftStateData": {
+    "AT": {
+      "Number": 37,
+      "Exception": "S",
+      "Signing": true,
+      "Counting": true,
+      "ZeroReceipt": false
+    }
+  }
+}

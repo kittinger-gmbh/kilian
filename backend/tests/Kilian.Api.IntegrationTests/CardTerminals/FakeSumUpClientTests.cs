@@ -147,6 +147,19 @@ public sealed class FakeSumUpClientTests : IClassFixture<CardTerminalFixture>
     }
 
     [Fact]
+    public async Task SuccessfulTransaction_ReportsTheCardBrandAndTheLastFourDigits()
+    {
+        var reader = NewReader();
+        var checkout = await Start(reader, 2500);
+        _api.Advance(TimeSpan.FromSeconds(2));
+
+        var transaction = await SuccessfulTransaction(checkout.ClientTransactionId!);
+
+        Assert.Equal("VISA", transaction.CardType);
+        Assert.Equal("4242", transaction.CardLast4);
+    }
+
+    [Fact]
     public async Task Refunds_SucceedOnce_ExceptForAThirteenEuroSale()
     {
         var reader = NewReader();

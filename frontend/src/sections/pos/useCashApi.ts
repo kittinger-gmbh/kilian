@@ -1,7 +1,11 @@
 import { useMemo } from "react";
 import { createApiClient } from "../../api/client";
 import { useAuth } from "../../auth/authContext";
+import type { components } from "../../api/schema";
 import type { CancelSaleInput, CashMovementInput, RegisterTransactionDetails } from "./types";
+
+/** The answer of `POST /api/registers/{id}/special-receipts` (schema `SpecialReceiptResult`). */
+export type SpecialReceiptResult = components["schemas"]["SpecialReceiptResult"];
 
 /** Typed calls of the cash movements (deposit, withdrawal) and of the cancellation of a sale (feature 010, US5 and US7). */
 export interface CashApi {
@@ -10,6 +14,8 @@ export interface CashApi {
     registerId: string,
     input: CashMovementInput,
   ): Promise<RegisterTransactionDetails>;
+  /** Records a null receipt (`kind: null`, feature 012): checks the signature unit and the printer, books nothing. */
+  recordNullReceipt(registerId: string, id: string): Promise<SpecialReceiptResult>;
   /** Records the cancellation (Storno) of a sale; refusals (`alreadyCancelled`, `locationInactive`, …) are a `ConflictError`. */
   cancelSale(
     registerId: string,
@@ -34,6 +40,14 @@ export function useCashApi(): CashApi {
           { body: input },
         );
         return data as RegisterTransactionDetails;
+      },
+      recordNullReceipt: async (registerId, id) => {
+        const { data } = await api.send<SpecialReceiptResult>(
+          "POST",
+          `/api/registers/${encodeURIComponent(registerId)}/special-receipts`,
+          { body: { id, kind: "null" } },
+        );
+        return data as SpecialReceiptResult;
       },
       cancelSale: async (registerId, transactionId, input) => {
         const { data } = await api.send<RegisterTransactionDetails>(

@@ -52,8 +52,11 @@ public sealed class WebPubSubLabelRelay : ILabelRelay
         await _client.CloseUserConnectionsAsync(UserIdOf(printerId), excluded: null, reason: null, context: new RequestContext { CancellationToken = cancellationToken });
 
     private async Task SendAsync(Guid printerId, string json, CancellationToken cancellationToken) =>
+        await SendToUserAsync(UserIdOf(printerId), json, cancellationToken);
+
+    private async Task SendToUserAsync(string userId, string json, CancellationToken cancellationToken) =>
         await _client.SendToUserAsync(
-            UserIdOf(printerId),
+            userId,
             RequestContent.Create(BinaryData.FromString(json)),
             ContentType.ApplicationJson,
             new RequestContext { CancellationToken = cancellationToken });

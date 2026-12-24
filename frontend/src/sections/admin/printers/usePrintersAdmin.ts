@@ -176,8 +176,9 @@ export function usePrintersAdmin() {
   );
 
   /**
-   * Deletes a printer (If-Match). `defaultRefused` is 409 `defaultPrinter` (another label printer exists), `unavailable`
-   * is 503 (the identity provider could not be updated, nothing was deleted).
+   * Deletes a printer (If-Match). `defaultRefused` is 409 `defaultPrinter` (another label printer exists), `usedByRegisters`
+   * is 409 with the names of the registers that choose this receipt printer (feature 012), `unavailable` is 503 (the
+   * identity provider could not be updated, nothing was deleted).
    */
   const remove = useCallback(
     async (id: string, etag: string): Promise<DeleteResult> => {
@@ -187,6 +188,9 @@ export function usePrintersAdmin() {
       } catch (error) {
         if (error instanceof ConflictError && error.code === "defaultPrinter") {
           return { kind: "defaultRefused" };
+        }
+        if (error instanceof ConflictError && error.code === "usedByRegisters") {
+          return { kind: "usedByRegisters", names: error.names ?? [] };
         }
         if (error instanceof ApiError && error.status === 503) {
           return { kind: "unavailable" };
@@ -208,7 +212,11 @@ export function usePrintersAdmin() {
 
 /** Outcome of `DELETE /api/printers/{id}`. */
 export type DeleteResult =
-  { kind: "deleted" } | { kind: "defaultRefused" } | { kind: "unavailable" } | WriteFailure;
+  | { kind: "deleted" }
+  | { kind: "defaultRefused" }
+  | { kind: "usedByRegisters"; names: string[] }
+  | { kind: "unavailable" }
+  | WriteFailure;
 
 function mapWriteError(error: unknown): WriteFailure {
   if (error instanceof ValidationError) {

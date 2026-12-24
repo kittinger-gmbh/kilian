@@ -1,0 +1,59 @@
+{
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a2",
+  "ftQueueItemID": "aa21e9e2-66ba-46c5-a6d1-a9b1189c3173",
+  "ftQueueRow": 25,
+  "ftCashBoxIdentification": "fiskaltrust2",
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "7b6869b8-5460-47a2-bc7a-1b0435e324eb",
+  "ftReceiptIdentification": "ft18#20",
+  "ftReceiptMoment": "2026-12-09T22:23:35.56067Z",
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Zero-Receipt",
+      "Data": "Sign: True Counter:True"
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Counter Add",
+      "Data": "0"
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "S A N D B O X",
+      "Data": "00000000-0000-0000-0000-0000000000a2"
+    },
+    {
+      "ftSignatureFormat": 3,
+      "ftSignatureType": 4707422694881099777,
+      "Caption": "www.fiskaltrust.at",
+      "Data": "_R1-AT100_fiskaltrust2_ft18#20_2026-12-09T23:23:35_0,00_0,00_0,00_0,00_0,00_xhzWEdM=_6f202b252965c9e2c91adf04b468f7d94a8c2d80_HOlcIJSj5Zw=_jtcoXQRJQ/7bo+FjRCyqeY6stjleDDA+1TBbsNBOXW64RQ3DSEcaG26j8H3gojEIAwfSf/jSLx0RrenjUnxpaQ=="
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099778,
+      "Caption": "Jahresbeleg",
+      "Data": "66.40"
+    },
+    {
+      "ftSignatureFormat": 8,
+      "ftSignatureType": 4707422694881099779,
+      "Caption": "Prüfen der Signatur eyJhbGciOiJFUzI1NiJ9.X1IxLUFUMTAwX2Zpc2thbHRydXN0Ml9mdDE4IzIwXzIwMjYtMTItMDlUMjM6MjM6MzVfMCwwMF8wLDAwXzAsMDBfMCwwMF8wLDAwX3hoeldFZE09XzZmMjAyYjI1Mjk2NWM5ZTJjOTFhZGYwNGI0NjhmN2Q5NGE4YzJkODBfSE9sY0lKU2o1Wnc9.jtcoXQRJQ_7bo-FjRCyqeY6stjleDDA-1TBbsNBOXW64RQ3DSEcaG26j8H3gojEIAwfSf_jSLx0RrenjUnxpaQ mittels FON.",
+      "Data": "{\"ActionJournalId\":\"7c9be986-e8a1-4ff3-8685-c8c307b25b27\",\"Type\":\"0x4154000000000003-FonVerifySignature\",\"Data\":{\"CashBoxId\":\"00000000-0000-0000-0000-000000000000\",\"QueueId\":\"00000000-0000-0000-0000-0000000000a2\",\"DEPValue\":\"eyJhbGciOiJFUzI1NiJ9.X1IxLUFUMTAwX2Zpc2thbHRydXN0Ml9mdDE4IzIwXzIwMjYtMTItMDlUMjM6MjM6MzVfMCwwMF8wLDAwXzAsMDBfMCwwMF8wLDAwX3hoeldFZE09XzZmMjAyYjI1Mjk2NWM5ZTJjOTFhZGYwNGI0NjhmN2Q5NGE4YzJkODBfSE9sY0lKU2o1Wnc9.jtcoXQRJQ_7bo-FjRCyqeY6stjleDDA-1TBbsNBOXW64RQ3DSEcaG26j8H3gojEIAwfSf_jSLx0RrenjUnxpaQ\",\"SCUId\":\"00000000-0000-0000-0000-0000000000b1\",\"CashBoxIdentification\":\"fiskaltrust2\"}}"
+    }
+  ],
+  "ftState": 4707422694881099776,
+  "ftStateData": {
+    "AT": {
+      "Number": -1,
+      "Exception": "",
+      "Signing": true,
+      "Counting": true,
+      "ZeroReceipt": true
+    }
+  }
+}

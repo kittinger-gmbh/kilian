@@ -124,6 +124,12 @@ public sealed class CardPayment
     /// <summary>SumUp <c>transaction_code</c>, shown in the sale details.</summary>
     public string? TransactionCode { get; set; }
 
+    /// <summary>The card scheme reported by SumUp (for example <c>VISA</c>); at most 20 characters; printed on the receipt.</summary>
+    public string? CardType { get; set; }
+
+    /// <summary>The last four digits of the card, exactly four digits when set; printed on the receipt.</summary>
+    public string? CardLast4 { get; set; }
+
     /// <summary>KILIAN failure code (<c>declined</c>, <c>aborted</c>, <c>timedOut</c>, ...).</summary>
     public string? FailureCode { get; set; }
 

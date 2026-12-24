@@ -10,6 +10,9 @@ import { t } from "../../../src/i18n/de";
 import TaxRatesPage from "../../../src/sections/admin/taxRates/TaxRatesPage";
 import { SessionContext, type CurrentUser } from "../../../src/session/sessionContext";
 import { allPermissions, setViewport } from "../shellTestUtils";
+import { chooseOption, optionTextsOf } from "../selectHelpers";
+
+const rksvLabelOf = (letter: "A" | "B" | "C" | "D" | "E") => t(`taxRates.rksv.${letter}`);
 
 // Assumed contract (implemented by T041-T044), see contracts/ui-routes.md "Steuersätze":
 //   - `TaxRatesPage` is the default export of sections/admin/taxRates/TaxRatesPage.tsx, rendered inside
@@ -32,12 +35,15 @@ interface Rate {
   isActive: boolean;
   proceedsAccountCount: number;
   etag: string;
+  rksvCategory?: string | null;
 }
 
 const NBSP = "\u00a0";
 const fetchMock = vi.fn();
 let rates: Rate[];
 let version: number;
+/** Feature 012: once a register is in operation the server requires an RKSV category on create. */
+let inOperation: boolean;
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
@@ -65,13 +71,21 @@ function serve() {
     const method = init?.method ?? "GET";
     if (url === "/api/tax-rates" && method === "GET") return Promise.resolve(json(200, rates));
     if (url === "/api/tax-rates" && method === "POST") {
-      const { percentage } = JSON.parse(init!.body as string) as { percentage: number };
+      const { percentage, rksvCategory } = JSON.parse(init!.body as string) as {
+        percentage: number;
+        rksvCategory: string | null;
+      };
+      if (inOperation && !rksvCategory) {
+        return Promise.resolve(
+          json(400, { status: 400, traceId: "t", errors: { rksvCategory: ["required"] } }),
+        );
+      }
       if (rates.some((r) => r.percentage === percentage)) {
         return Promise.resolve(
           json(409, { status: 409, traceId: "t", errors: { percentage: ["duplicate"] } }),
         );
       }
-      const created = rate(`new-${rates.length}`, percentage);
+      const created = { ...rate(`new-${rates.length}`, percentage), rksvCategory };
       rates.push(created);
       return Promise.resolve(json(201, created, { ETag: created.etag }));
     }
@@ -153,7 +167,13 @@ describe("TaxRatesPage (US1)", () => {
     setViewport(false);
     document.body.innerHTML = "";
     version = 1;
-    rates = [rate("a", 20, true, 3), rate("b", 10, true, 1), rate("c", 7.5), rate("d", 13, false)];
+    inOperation = false;
+    rates = [
+      { ...rate("a", 20, true, 3), rksvCategory: "normal" },
+      { ...rate("b", 10, true, 1), rksvCategory: "reduced1" },
+      rate("c", 7.5),
+      rate("d", 13, false),
+    ];
     vi.stubGlobal("fetch", fetchMock);
     serve();
   });
@@ -175,6 +195,7 @@ describe("TaxRatesPage (US1)", () => {
     await screen.findByRole("table");
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       t("taxRates.column.rate"),
+      t("taxRates.column.rksv"),
       t("taxRates.column.accounts"),
       t("common.column.actions"),
     ]);
@@ -182,12 +203,21 @@ describe("TaxRatesPage (US1)", () => {
     const link = within(r20).getByRole("link");
     expect(link.textContent).toBe(pct("20"));
     expect(link.getAttribute("href")).toBe("/admin/steuersaetze/a");
-    const count = within(r20).getAllByRole("cell")[0]!;
+    const count = within(r20).getAllByRole("cell")[1]!;
     expect(count.textContent).toBe("3");
     expect(count.className).toMatch(/numeric/);
     expect(within(row("7,5")).getByRole("link").textContent).toBe(pct("7,5"));
     expect(screen.queryByText(pct("13"))).toBeNull();
     expect(screen.queryByRole("button", { name: /bearbeiten/i })).toBeNull();
+  });
+
+  it("shows the RKSV letter of each rate, a dash while none is assigned", async () => {
+    renderPage();
+    await screen.findByRole("table");
+    const letterOf = (value: string) => within(row(value)).getAllByRole("cell")[0]!.textContent;
+    expect(letterOf("20")).toBe("A");
+    expect(letterOf("10")).toBe("B");
+    expect(letterOf("7,5")).toBe("–");
   });
 
   it("filters by the formatted text and shows no results", async () => {
@@ -270,6 +300,7 @@ describe("TaxRatesPage (US1)", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(JSON.parse((calls("POST")[0]![1] as RequestInit).body as string)).toEqual({
         percentage: 5.5,
+        rksvCategory: null,
       });
       expect(normalise(screen.getByRole("status").textContent)).toContain(
         normalise(t("taxRates.created", { name: pct("5,5") })),
@@ -290,6 +321,84 @@ describe("TaxRatesPage (US1)", () => {
       );
       expect(field().getAttribute("aria-invalid")).toBe("true");
       expect((field() as HTMLInputElement).value).toBe("20");
+    });
+
+    const rksvSelect = () =>
+      within(addDialog()).getByRole("combobox", {
+        name: new RegExp(`^${t("taxRates.form.rksvCategory")}`),
+      });
+
+    it("offers the five RKSV categories with their letters and hints at the optional field", async () => {
+      renderPage();
+      await userEvent.click(await addButton());
+      expect(await optionTextsOf(rksvSelect())).toEqual(
+        (["A", "B", "C", "D", "E"] as const).map(rksvLabelOf),
+      );
+      expect(description(rksvSelect())).toContain(t("taxRates.form.rksvCategoryHint"));
+    });
+
+    it("sends the chosen RKSV category", async () => {
+      renderPage();
+      await userEvent.click(await addButton());
+      await userEvent.type(field(), "12");
+      await chooseOption(rksvSelect(), rksvLabelOf("C"));
+      await userEvent.click(
+        within(addDialog()).getByRole("button", { name: t("taxRates.form.save") }),
+      );
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(JSON.parse((calls("POST")[0]![1] as RequestInit).body as string)).toEqual({
+        percentage: 12,
+        rksvCategory: "reduced2",
+      });
+    });
+
+    it("shows the server's required error at the RKSV select once a register is in operation", async () => {
+      inOperation = true;
+      renderPage();
+      await userEvent.click(await addButton());
+      await userEvent.type(field(), "12");
+      await userEvent.click(
+        within(addDialog()).getByRole("button", { name: t("taxRates.form.save") }),
+      );
+
+      await waitFor(() =>
+        expect(description(rksvSelect())).toContain(t("taxRates.error.rksvCategory.required")),
+      );
+      expect(rksvSelect().getAttribute("aria-invalid")).toBe("true");
+      expect(addDialog()).toBeTruthy();
+      expect(document.activeElement).toBe(rksvSelect());
+      expect(normalise((field() as HTMLInputElement).value)).toBe("12");
+    });
+
+    it("clears the RKSV error when a category is chosen and saves", async () => {
+      inOperation = true;
+      renderPage();
+      await userEvent.click(await addButton());
+      await userEvent.type(field(), "12");
+      await userEvent.click(
+        within(addDialog()).getByRole("button", { name: t("taxRates.form.save") }),
+      );
+      await waitFor(() => expect(rksvSelect().getAttribute("aria-invalid")).toBe("true"));
+
+      await chooseOption(rksvSelect(), rksvLabelOf("A"));
+      expect(rksvSelect().getAttribute("aria-invalid")).toBeNull();
+      await userEvent.click(
+        within(addDialog()).getByRole("button", { name: t("taxRates.form.save") }),
+      );
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      // The first POST was refused (required); the saved one is the last.
+      expect(JSON.parse((calls("POST").at(-1)![1] as RequestInit).body as string)).toEqual({
+        percentage: 12,
+        rksvCategory: "normal",
+      });
+    });
+
+    it("has no axe violations with the dialog open", async () => {
+      renderPage();
+      await userEvent.click(await addButton());
+      expect((await axe(addDialog())).violations).toEqual([]);
     });
   });
 

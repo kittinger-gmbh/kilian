@@ -1,0 +1,61 @@
+{
+  "synthetic": true,
+  "description": "Sale with a return line (count -2) and a negative total of -64,80 paid out.",
+  "logo": null,
+  "model": {
+    "kind": "Sale",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": "1043",
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [
+      {
+        "name": "T-Shirt Basic",
+        "quantity": 1,
+        "unitPrice": 15.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Rückgabe Jeans",
+        "quantity": -2,
+        "unitPrice": 39.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      }
+    ],
+    "transactionDiscount": 0.0,
+    "total": -64.8,
+    "given": null,
+    "signature": {
+      "qrData": "_R1-AT1_KILIAN-TEST-1_1043_2026-11-27T10:15:30_-64,80_0,00_0,00_0,00_0,00_HIcSLtD2WkU=_5A3C1F_b4du6NAdQvo=_oHgb42zkScAB2QaYE16EdMdHetuDm+XvoUXyrcaxuADlp+0/0pR/WCChNeHu9FSdU849CLXFitIaVDj85WX1Uw==",
+      "caption": "www.fiskaltrust.at",
+      "textLines": []
+    }
+  },
+  "expectText": [
+    "Rechnung",
+    "Auszahlung",
+    "-64,80",
+    "Rückgabe Jeans"
+  ],
+  "expectNoText": [
+    "Gegeben"
+  ]
+}

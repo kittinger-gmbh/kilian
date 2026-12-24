@@ -20,6 +20,11 @@ export interface SelectOption {
   isActive?: boolean;
   /** Shown muted with `aria-disabled`; found by search, but skipped by the keyboard and not choosable. */
   disabled?: boolean;
+  /**
+   * A detail shown after the label, e.g. a status ("Bereit"): the option is named by its label and the detail is its
+   * description, so screen readers read both (feature 012, the Bondrucker field).
+   */
+  detail?: string;
 }
 
 export interface SelectGroup {
@@ -57,6 +62,7 @@ interface Entry {
   value: string;
   text: string;
   disabled?: boolean;
+  detail?: string;
 }
 
 interface Placement {
@@ -161,6 +167,7 @@ export function SearchableSelect({
               value: option.value,
               text: labelOf(option),
               disabled: option.disabled,
+              detail: option.detail,
             }))
             .filter((entry) => needle === "" || foldForSearch(entry.text).includes(needle)),
         }))
@@ -191,6 +198,7 @@ export function SearchableSelect({
             value: option.value,
             text: labelOf(option),
             disabled: option.disabled,
+            detail: option.detail,
           })),
         ),
       ];
@@ -352,6 +360,8 @@ export function SearchableSelect({
     index += 1;
     const position = index;
     const selected = entry.value === value;
+    const optionLabelId = `${optionId(position)}-label`;
+    const optionDetailId = `${optionId(position)}-detail`;
     return (
       <div
         key={`${entry.value}-${position}`}
@@ -359,6 +369,8 @@ export function SearchableSelect({
         role="option"
         aria-selected={selected}
         aria-disabled={entry.disabled ? true : undefined}
+        aria-labelledby={entry.detail ? optionLabelId : undefined}
+        aria-describedby={entry.detail ? optionDetailId : undefined}
         className={`${styles.option} ${position === current ? styles.active : ""} ${entry.disabled ? styles.optionDisabled : ""}`}
         onMouseDown={(event) => event.preventDefault()}
         onMouseMove={() => {
@@ -371,7 +383,15 @@ export function SearchableSelect({
           if (event.key === "Enter") choose(entry);
         }}
       >
-        {entry.text}
+        {entry.detail ? (
+          <>
+            <span id={optionLabelId}>{entry.text}</span>
+            {" – "}
+            <span id={optionDetailId}>{entry.detail}</span>
+          </>
+        ) : (
+          entry.text
+        )}
       </div>
     );
   };

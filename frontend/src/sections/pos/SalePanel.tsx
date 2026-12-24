@@ -22,6 +22,10 @@ interface SalePanelProps {
   onDiscard: () => void;
   onDiscount: () => void;
   onCash: (kind: "deposit" | "withdrawal") => void;
+  /** "Nullbeleg" (feature 012). */
+  onNullReceipt: () => void;
+  /** The hint under the cash buttons while `guarded`; linked to them by `aria-describedby`. */
+  blockedHintId: string;
 }
 
 /** The totals and the action buttons next to (or below) the basket. */
@@ -40,6 +44,8 @@ export function SalePanel({
   onDiscard,
   onDiscount,
   onCash,
+  onNullReceipt,
+  blockedHintId,
 }: SalePanelProps) {
   const discountLabel =
     discount?.kind === "percent"
@@ -128,6 +134,7 @@ export function SalePanel({
           tabIndex={0}
           className={styles.secondary}
           disabled={!registerActive || guarded}
+          aria-describedby={guarded ? blockedHintId : undefined}
           onClick={() => onCash("deposit")}
         >
           {t("pos.action.deposit")}
@@ -137,11 +144,27 @@ export function SalePanel({
           tabIndex={0}
           className={styles.secondary}
           disabled={!registerActive || guarded}
+          aria-describedby={guarded ? blockedHintId : undefined}
           onClick={() => onCash("withdrawal")}
         >
           {t("pos.action.withdrawal")}
         </button>
+        <button
+          type="button"
+          tabIndex={0}
+          className={styles.secondary}
+          disabled={!registerActive || guarded}
+          aria-describedby={guarded ? blockedHintId : undefined}
+          onClick={onNullReceipt}
+        >
+          {t("pos.action.nullReceipt")}
+        </button>
       </div>
+      {guarded && (
+        <p id={blockedHintId} className={styles.hint}>
+          {t("pos.action.blockedHint")}
+        </p>
+      )}
     </section>
   );
 }

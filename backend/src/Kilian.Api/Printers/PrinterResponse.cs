@@ -8,6 +8,10 @@ public static class PrinterResponseValues
 {
     public const string Label = "label";
 
+    public const string Receipt = "receipt";
+
+    public static string TypeName(PrinterType type) => type == PrinterType.Receipt ? Receipt : Label;
+
     /// <summary>The contract's <c>PrinterStatus</c> string of an effective status.</summary>
     public static string StatusName(EffectivePrinterStatus status) => status switch
     {
@@ -39,8 +43,15 @@ public sealed record PrinterResponse(
     bool Available,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CertificateNotAfter);
 
-/// <summary>One entry of a printer's queue (contract <c>QueueEntry</c>): a job KILIAN handed to the printer.</summary>
-public sealed record PrinterQueueEntry(DateTimeOffset HandedOverAt, int LabelCount, string State);
+/// <summary>
+/// One entry of a printer's queue (contract <c>PrinterQueueEntry</c>): a job KILIAN handed to the printer. Exactly one of
+/// <see cref="LabelCount"/> (a label job) and <see cref="Receipt"/> (a receipt job) is set; the other is left out of the JSON.
+/// </summary>
+public sealed record PrinterQueueEntry(
+    DateTimeOffset HandedOverAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? LabelCount,
+    string State,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Receipt = null);
 
 /// <summary>The setup data of a printer, only for <c>printers.manage</c> (research R9). No secret.</summary>
 public sealed record PrinterSetup(
@@ -73,7 +84,11 @@ public sealed record PrinterDetailsResponse(
     int QueueMore,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrinterSetup? Setup,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrinterCertificateResponse? Certificate,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RefusedAttemptAt);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RefusedAttemptAt,
+    IReadOnlyList<PrinterUsage> UsedBy);
+
+/// <summary>A register that chose the printer as its "Bondrucker" (<c>usedBy</c> of the printer details).</summary>
+public sealed record PrinterUsage(Guid Id, string Name);
 
 /// <summary>The JSON of <c>PrinterStates.Queue</c>: camelCase entries, at most 50, read tolerantly (a broken value is an empty queue).</summary>
 public static class PrinterQueueJson

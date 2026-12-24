@@ -1,0 +1,79 @@
+{
+  "synthetic": true,
+  "description": "Day report counted by denomination: 1.083,70 counted in 8 denominations, one card sale, a cancellation, a deposit and two withdrawals.",
+  "logo": null,
+  "model": {
+    "kind": "DayReport",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": []
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "",
+    "receiptNumber": null,
+    "moment": "2026-12-04T18:05:12+01:00",
+    "lines": [],
+    "transactionDiscount": 0.0,
+    "total": 0.0,
+    "dayReport": {
+      "date": "2026-12-04",
+      "closedAt": "2026-12-04T18:05:12+01:00",
+      "closedBy": "Maria Beispiel",
+      "openingBalance": 200.0,
+      "salesCount": 23,
+      "grossTurnover": 1015.7,
+      "cashTurnover": 903.7,
+      "cardTurnover": 112.0,
+      "returnsTotal": -19.9,
+      "cancellationsCount": 1,
+      "cancellationsTotal": -29.9,
+      "discountsTotal": 12.5,
+      "depositsCount": 1,
+      "deposits": 50.0,
+      "withdrawalsCount": 2,
+      "withdrawals": -70.0,
+      "taxTotals": [
+        { "rate": 10.0, "gross": 85.2 },
+        { "rate": 20.0, "gross": 930.5 }
+      ],
+      "expected": 1083.7,
+      "counted": 1083.7,
+      "denominations": [
+        { "value": 200.0, "count": 2 },
+        { "value": 100.0, "count": 4 },
+        { "value": 50.0, "count": 5 },
+        { "value": 20.0, "count": 1 },
+        { "value": 5.0, "count": 2 },
+        { "value": 2.0, "count": 1 },
+        { "value": 0.5, "count": 3 },
+        { "value": 0.2, "count": 1 }
+      ]
+    }
+  },
+  "expectText": [
+    "Beispiel Kleiderstube GmbH",
+    "Tagesbericht 04.12.2026",
+    "Kassa 1",
+    "Abgeschlossen 18:05 von Maria Beispiel",
+    "Kein Beleg – nur zur Kontrolle",
+    "Anfangsbestand",
+    "200,00",
+    "1.015,70",
+    "Stornos (1)",
+    "Einlagen (1)",
+    "Entnahmen (2)",
+    "Umsatz je Steuersatz",
+    "20 %",
+    "Soll-Bestand",
+    "Gezählt",
+    "Differenz",
+    "Stückelung",
+    "Summe gezählt"
+  ],
+  "expectNoText": [
+    "Beleg-Nr.",
+    "Rechnung",
+    "BELEGKOPIE"
+  ]
+}

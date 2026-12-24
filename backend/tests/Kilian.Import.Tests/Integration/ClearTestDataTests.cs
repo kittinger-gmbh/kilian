@@ -83,11 +83,12 @@ public sealed class ClearTestDataTests
             LastChangedById = "t",
             LastChangedByName = "Test",
         });
-        context.LabelPrintJobs.Add(new LabelPrintJob
+        context.PrintJobs.Add(new PrintJob
         {
             Id = Guid.CreateVersion7(),
             CreatedAt = now,
             ActorId = "t",
+            Items = "[]",
             ItemsHash = SHA256.HashData([1]),
             ArticleCount = 1,
             LabelCount = 1,
@@ -146,7 +147,7 @@ public sealed class ClearTestDataTests
         Assert.False(await context.MovementReasons.AnyAsync(reason => reason.Name == "Eigener Testgrund"));
         Assert.Empty(await context.InventoryRuns.ToListAsync());
         Assert.Empty(await context.InventoryEntries.ToListAsync());
-        Assert.Empty(await context.LabelPrintJobs.ToListAsync());
+        Assert.Empty(await context.PrintJobs.ToListAsync());
 
         // The fixed reasons stay (the import itself adds the custom reason of the old system), and so does the migration history.
         Assert.Equal(fixedReasons, await RowCountsFixedAsync(target));

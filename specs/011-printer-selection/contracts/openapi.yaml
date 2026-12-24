@@ -124,7 +124,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409":
-          description: "`defaultPrinter`"
+          description: "`defaultPrinter`, or `usedByRegisters` (with `names`, feature 012)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/PrinterRefusal" }
@@ -161,6 +161,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "409":
+          description: "`notLabelPrinter`: a receipt printer cannot be the default (feature 012)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/PrinterRefusal" }
         "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /api/printers/{id}/certificate:
@@ -426,11 +431,11 @@ components:
     # ------------------------------------------------------------------ new
     PrinterModel:
       type: string
-      enum: [LW450]
+      enum: [LW450, TSP143]
     PrinterType:
       type: string
-      enum: [label]
-      description: Derived from the model (`LW450` → `label`)
+      enum: [label, receipt]
+      description: Derived from the model (`LW450` → `label`, `TSP143` → `receipt`; feature 012)
     PrinterStatus:
       type: string
       enum: [notSetUp, notConnected, switchedOff, ready, paused, noLabels, error]
@@ -454,17 +459,23 @@ components:
           description: Only for `printers.manage`; drives the expiry warning from 30 days before
     PrinterQueueEntry:
       type: object
-      required: [handedOverAt, labelCount, state]
+      description: Exactly one of labelCount and receipt is set; the other is left out.
+      required: [handedOverAt, state]
       properties:
         handedOverAt: { type: string, format: date-time }
         labelCount: { type: integer, minimum: 1 }
+        receipt: { type: string, minLength: 1, maxLength: 120, description: "Receipt text, e.g. Beleg ft1A3#42 – Kassa 1" }
         state: { type: string, enum: [waiting, printing, error] }
     PrinterDetailsResponse:
       allOf:
         - $ref: "#/components/schemas/PrinterResponse"
         - type: object
-          required: [queue, queueMore]
+          required: [queue, queueMore, usedBy]
           properties:
+            usedBy:
+              type: array
+              description: The registers that chose this printer as their receipt printer (feature 012), by name
+              items: { $ref: "#/components/schemas/PrinterUsage" }
             queue:
               type: array
               maxItems: 50
@@ -481,6 +492,12 @@ components:
               type: [string, "null"]
               format: date-time
               description: Only for `printers.manage`; last connector refused for this printer (FR-011)
+    PrinterUsage:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
     PrinterSetup:
       type: object
       description: Only for `printers.manage`. No secret (research R9).
@@ -526,7 +543,8 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [defaultPrinter, printerUnavailable, identityProviderUnavailable, printerAssertionInvalid] }
+            code: { type: string, enum: [defaultPrinter, printerUnavailable, identityProviderUnavailable, printerAssertionInvalid, notLabelPrinter, usedByRegisters] }
+            names: { type: array, items: { type: string }, description: "With `usedByRegisters`: the registers that chose the printer" }
             printerStatus: { $ref: "#/components/schemas/PrinterStatus", description: "With `printerUnavailable`; `status` stays the HTTP status of ProblemDetails" }
     ConnectorStateReport:
       type: object

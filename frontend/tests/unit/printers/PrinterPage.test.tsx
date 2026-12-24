@@ -116,3 +116,61 @@ describe("Drucker page (Users and Admins)", () => {
     expect(results.violations).toEqual([]);
   });
 });
+
+// Contract: ui-routes.md "Drucker (feature 011, changed)" (feature 012): a Bondrucker shows its type, the status "Kein Papier"
+// and no "Standarddrucker"; its queue entries read "Beleg {Belegnummer} – {Kassa}" instead of "{n} Etiketten".
+describe("Bondrucker page (Users, feature 012)", () => {
+  const receiptPrinter = {
+    id: "p3",
+    name: "Bondrucker Theke",
+    model: "TSP143",
+    type: "receipt",
+    isDefault: false,
+    status: "noLabels",
+    statusMessage: null,
+    statusReportedAt: today(11, 15, 30),
+    available: true,
+    certificateNotAfter: null,
+    queue: [
+      { handedOverAt: today(10, 15, 2), receipt: "Beleg ft1A3#42 – Kassa 1", state: "waiting" },
+      { handedOverAt: today(10, 16, 0), receipt: "Beleg ft1A3#43 – Kassa 2", state: "printing" },
+    ],
+    queueMore: 0,
+  };
+
+  beforeEach(() => {
+    setViewport(false);
+    vi.stubGlobal("fetch", fetchMock);
+    serve((method, path) =>
+      method === "GET" && path === "/api/printers/p3"
+        ? json(200, receiptPrinter, { ETag: '"1"' })
+        : new Response(null, { status: 404 }),
+    );
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows Kein Papier, the type Bondrucker and no Standarddrucker mark", async () => {
+    renderAt("/drucker/p3", user);
+
+    expect(await screen.findByRole("heading", { level: 1, name: /Bondrucker Theke/ })).toBeTruthy();
+    expect(text(document.body)).toContain("Kein Papier");
+    expect(text(document.body)).toContain("Bondrucker");
+    expect(screen.queryByText("Standarddrucker")).toBeNull();
+  });
+
+  it("names the queue entries as receipts with their Kassa", async () => {
+    renderAt("/drucker/p3", user);
+
+    const queue = await screen.findByRole("table", { name: "Warteschlange" });
+    const rows = within(queue).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    expect(text(rows[0]!)).toContain("Beleg ft1A3#42 – Kassa 1");
+    expect(text(rows[0]!)).toContain("Wartet");
+    expect(text(rows[1]!)).toContain("Beleg ft1A3#43 – Kassa 2");
+    expect(text(rows[1]!)).toContain("Druckt");
+    expect(text(queue)).not.toMatch(/\d+ Etiketten/);
+  });
+});

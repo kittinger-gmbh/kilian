@@ -135,6 +135,26 @@ public sealed class PrintRoutingTests : IDisposable
         await AssertUnavailable(response, "switchedOff");
     }
 
+    /// <summary>
+    /// A receipt printer (TSP143) that is connected and ready is still refused by the type check first: label prints never reach a
+    /// "Bondrucker" (feature 012 FR-042, T032). Regression guard for feature 011's <c>CheckPrinterAsync</c>.
+    /// </summary>
+    [Fact]
+    public async Task ReceiptPrinter_Returns409NotLabelPrinter_EvenWhenConnectedAndReady_AndNoRow()
+    {
+        var printer = await _printers.SeedPrinter("Bondrucker", model: PrinterModel.TSP143);
+        _printers.SetConnected(printer.Id, true);
+        await _printers.ReportState(printer, PrinterReportedStatus.Ready);
+        var article = await Article();
+        var jobId = Guid.NewGuid();
+
+        using var response = await AwaitRefusal(LabelApi.PrintFor(Admin(), printer.Id, jobId, (article.Id, 1)));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("notLabelPrinter", (await LabelApi.ReadJson(response)).GetProperty("code").GetString());
+        Assert.Equal(0, await _labels.JobRowCount(jobId));
+    }
+
     // ------------------------------------------------------------------ accepted statuses
 
     [Theory]

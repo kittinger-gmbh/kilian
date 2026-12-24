@@ -38,6 +38,8 @@ public sealed class JobWorker : IJobDoorbell
     private readonly IKilianJobClient _client;
     private readonly IRawPrinter _printer;
     private readonly Lw450Encoder _encoder;
+    private readonly IReceiptEncoder _receiptEncoder;
+    private readonly string _model;
     private readonly TimeProvider _time;
     private readonly ILogger<JobWorker> _logger;
     private readonly IStateReporter? _state;
@@ -55,13 +57,16 @@ public sealed class JobWorker : IJobDoorbell
         TimeProvider time,
         ILogger<JobWorker> logger,
         IStateReporter? state = null,
-        string? serviceAccount = null)
+        string? serviceAccount = null,
+        IReceiptEncoder? receiptEncoder = null)
     {
         _state = state;
         _serviceAccount = serviceAccount ?? KilianJobs.ServiceAccount();
         _client = client;
         _printer = printer;
         _encoder = new Lw450Encoder(profile);
+        _receiptEncoder = receiptEncoder ?? new UnimplementedReceiptEncoder();
+        _model = profile.Model;
         _time = time;
         _logger = logger;
     }
@@ -234,9 +239,19 @@ public sealed class JobWorker : IJobDoorbell
             return;
         }
 
+        // The model check: labels need the LW450, receipts the TSP143. A mismatch writes nothing.
+        var expectedModel = document.Kind == JobKind.Receipt ? PrinterProfile.Tsp143 : PrinterProfile.Lw450;
+        if (_model != expectedModel)
+        {
+            _logger.LogError("Job {JobId} refused: a {Kind} job needs a {Expected} printer, this installation serves a {Model}.", jobId, document.Kind, expectedModel, _model);
+            await ReportAsync(jobId, JobOutcome.Failed, JobFailureReason.PrinterError, cancellationToken);
+            return;
+        }
+
+        string documentName;
         try
         {
-            _encoder.Validate(document);
+            documentName = document.Kind == JobKind.Receipt ? ValidateReceipt(document) : ValidateLabels(document, jobId);
         }
         catch (Exception exception) when (exception is LabelFormatMismatchException or InvalidDataException)
         {
@@ -249,9 +264,17 @@ public sealed class JobWorker : IJobDoorbell
         var documentStarted = false;
         try
         {
-            _printer.StartDocument($"KILIAN {jobId} {document.Labels.Sum(label => label.Copies)}");
+            _printer.StartDocument(documentName);
             documentStarted = true;
-            _encoder.Encode(document, stream);
+            if (document.Kind == JobKind.Receipt)
+            {
+                _receiptEncoder.Encode(document.Pages!, stream);
+            }
+            else
+            {
+                _encoder.Encode(document, stream);
+            }
+
             _printer.EndDocument();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -274,6 +297,29 @@ public sealed class JobWorker : IJobDoorbell
             JobOutcome.Sent,
             _time.GetElapsedTime(started).TotalMilliseconds);
         await ReportAsync(jobId, JobOutcome.Sent, null, cancellationToken);
+    }
+
+    /// <summary>Checks a labels document against the printer profile and returns its spooler document name, <c>KILIAN &lt;jobId&gt; &lt;labelCount&gt;</c>.</summary>
+    private string ValidateLabels(LabelJobDocument document, Guid jobId)
+    {
+        _encoder.Validate(document);
+        return $"KILIAN {jobId} {document.Labels.Sum(label => label.Copies)}";
+    }
+
+    /// <summary>Checks a receipt document and returns its spooler document name, the job's <c>documentName</c>.</summary>
+    private static string ValidateReceipt(LabelJobDocument document)
+    {
+        if (document.Pages is not { Count: > 0 })
+        {
+            throw new InvalidDataException("The receipt has no pages.");
+        }
+
+        if (string.IsNullOrWhiteSpace(document.DocumentName) || !document.DocumentName.StartsWith(KilianJobs.DocumentPrefix, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("The receipt has no document name that starts with 'KILIAN '.");
+        }
+
+        return document.DocumentName;
     }
 
     /// <summary>The certificate is not (or no longer) the printer's: log the Event Log error and make no calls for five minutes.</summary>

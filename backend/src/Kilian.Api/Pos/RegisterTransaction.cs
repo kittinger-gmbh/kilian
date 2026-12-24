@@ -7,6 +7,21 @@ public enum TransactionKind : byte
     Cancellation = 2,
     Deposit = 3,
     Withdrawal = 4,
+
+    /// <summary>Startbeleg (feature 012): no business day, amount 0.</summary>
+    Start = 5,
+
+    /// <summary>Nullbeleg.</summary>
+    Null = 6,
+
+    /// <summary>Monatsbeleg.</summary>
+    Monthly = 7,
+
+    /// <summary>Jahresbeleg.</summary>
+    Yearly = 8,
+
+    /// <summary>Schlussbeleg.</summary>
+    Stop = 9,
 }
 
 /// <summary>How a transaction discount is entered. Stored as <c>tinyint</c>.</summary>
@@ -47,7 +62,8 @@ public sealed class RegisterTransaction
 
     public TransactionKind Kind { get; set; }
 
-    public Guid DayId { get; set; }
+    /// <summary>The business day; <c>null</c> exactly for the special receipts (kinds 5 to 9).</summary>
+    public Guid? DayId { get; set; }
 
     /// <summary>Server time of the recording.</summary>
     public DateTimeOffset RecordedAt { get; set; }

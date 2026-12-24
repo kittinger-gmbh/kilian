@@ -1,5 +1,7 @@
 using Kilian.Api.Data;
+using Kilian.Api.Fiscal;
 using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.Receipts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Pos;
@@ -69,8 +71,8 @@ public sealed record TaxTotalResponse(decimal TaxRate, decimal Gross, decimal Ne
 /// <summary>The transaction discount: how it was entered and the euros it resulted in.</summary>
 public sealed record TransactionDiscountResponse(string Kind, decimal Value, decimal Amount);
 
-/// <summary>The <c>CardPart</c> schema (feature 013): the card part of a sale or cancellation (negative on a cancellation) with the terminal and SumUp's receipt code.</summary>
-public sealed record CardPartResponse(decimal Amount, string TerminalName, string? TransactionCode, DateTimeOffset PaidAt);
+/// <summary>The <c>CardPart</c> schema (feature 013): the card part of a sale or cancellation (negative on a cancellation) with the terminal, SumUp's receipt code and, since feature 012, the card brand and last four digits SumUp reported (<c>null</c> when it reported none).</summary>
+public sealed record CardPartResponse(decimal Amount, string TerminalName, string? TransactionCode, DateTimeOffset PaidAt, string? CardType = null, string? CardLast4 = null);
 
 /// <summary>
 /// The <c>RegisterTransactionDetails</c> schema of the API contract (a <c>RegisterTransaction</c> plus the register, the business day and, for
@@ -101,7 +103,11 @@ public sealed record RegisterTransactionDetails(
     decimal? CardAmount,
     CardPartResponse? Card,
     decimal? TurnoverAfter,
-    Guid? StockMovementId)
+    Guid? StockMovementId,
+    TransactionFiscal? Fiscal,
+    ReceiptPrintRef? ReceiptPrint,
+    ReceiptPrintSummary Prints,
+    ReceiptPrintSummary Print)
 {
     /// <summary>Sales and cancellations: the line totals of the return lines (as in the transaction list); <c>null</c> for cash movements.</summary>
     public decimal? ReturnsTotal { get; init; }
@@ -142,8 +148,9 @@ public sealed record RegisterTransactionDetails(
     {
         var row = await db.RegisterTransactions.AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == transactionId && t.RegisterId == registerId, cancellationToken);
-        if (row is null)
+        if (row is null || row.DayId is null)
         {
+            // The special receipts (kinds 5 to 9) have no business day and are listed in the Fiskalisierung tab only (research R25).
             return null;
         }
 
@@ -168,9 +175,13 @@ public sealed record RegisterTransactionDetails(
         if (row.CardPaymentId is { } cardPaymentId && row.CardAmount is { } cardAmount)
         {
             card = await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId)
-                .Select(p => new CardPartResponse(cardAmount, p.TerminalName, p.TransactionCode, p.EndedAt ?? row.RecordedAt))
+                .Select(p => new CardPartResponse(cardAmount, p.TerminalName, p.TransactionCode, p.EndedAt ?? row.RecordedAt, p.CardType, p.CardLast4))
                 .FirstOrDefaultAsync(cancellationToken);
         }
+
+        var fiscalReceipt = await db.FiscalReceipts.AsNoTracking().FirstOrDefaultAsync(f => f.TransactionId == row.Id, cancellationToken);
+        var prints = await db.ReceiptPrints.AsNoTracking().Where(p => p.TransactionId == row.Id).ToListAsync(cancellationToken);
+        var automaticPrint = prints.Where(p => p.Automatic).OrderBy(p => p.RequestedAt).ThenBy(p => p.Id).FirstOrDefault();
 
         var isSaleKind = row.Kind is TransactionKind.Sale or TransactionKind.Cancellation;
         SaleCustomerResponse? customer = null;
@@ -218,7 +229,11 @@ public sealed record RegisterTransactionDetails(
             row.CardAmount,
             card,
             row.TurnoverAfter,
-            row.StockMovementId)
+            row.StockMovementId,
+            fiscalReceipt is null ? null : TransactionFiscal.From(fiscalReceipt),
+            automaticPrint is null ? null : ReceiptPrintRef.From(automaticPrint),
+            ReceiptPrintSummary.From(prints),
+            ReceiptPrintSummary.From(prints))
         {
             ReturnsTotal = isSaleKind ? lines.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,
             DiscountsTotal = isSaleKind ? DayFigures.Sign(row.Kind) * ((row.DiscountAmount ?? 0m) + lines.Sum(l => l.LineDiscount)) : null,
@@ -243,7 +258,8 @@ public sealed record RegisterTransactionSummary(
     int? LineCount,
     TransactionRef? CancelledBy,
     TransactionRef? Cancels,
-    string? PaymentMethod)
+    string? PaymentMethod,
+    ReceiptPrintSummary Print)
 {
     /// <summary>Sales and cancellations: the total, cash part plus card part (negative on a cancellation); <c>null</c> for cash movements.</summary>
     public decimal? Total { get; init; }
@@ -287,6 +303,11 @@ public sealed record RegisterTransactionSummary(
             .Select(t => new TransactionRef(t.Id, t.Number))
             .ToDictionaryAsync(t => t.Id, cancellationToken);
 
+        // Feature 012 (research R25): every row carries its print status, so the review offers "Beleg drucken" or "Belegkopie drucken".
+        var prints = (await db.ReceiptPrints.AsNoTracking().Where(p => ids.Contains(p.TransactionId)).ToListAsync(cancellationToken))
+            .GroupBy(p => p.TransactionId)
+            .ToDictionary(g => g.Key, g => ReceiptPrintSummary.From(g.ToList()));
+
         return rows.Select(row =>
         {
             var isSaleKind = row.Kind is TransactionKind.Sale or TransactionKind.Cancellation;
@@ -303,7 +324,8 @@ public sealed record RegisterTransactionSummary(
             isSaleKind ? own.Count : null,
             cancelledBy.GetValueOrDefault(row.Id),
             row.CancelsTransactionId is { } target ? cancels.GetValueOrDefault(target) : null,
-            RegisterTransactionDetails.PaymentMethodName(row.PaymentMethod))
+            RegisterTransactionDetails.PaymentMethodName(row.PaymentMethod),
+            prints.GetValueOrDefault(row.Id) ?? ReceiptPrintSummary.From([]))
             {
                 Total = isSaleKind ? row.Total ?? row.Amount : null,
                 ReturnsTotal = isSaleKind ? own.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,

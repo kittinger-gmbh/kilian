@@ -42,8 +42,10 @@ public static class WindowsHost
         services.AddSingleton<IStateReporter>(provider => provider.GetRequiredService<StateReporter>());
         services.AddSingleton<IKilianJobClient>(provider => provider.GetRequiredService<KilianClient>());
         services.AddSingleton<IRawPrinter>(provider => new WinspoolRawPrinter(provider.GetRequiredService<IOptions<ConnectorOptions>>().Value.PrinterName));
+        services.AddSingleton<IReceiptEncoder, UnimplementedReceiptEncoder>();
         services.AddSingleton<JobWorker>();
         services.AddSingleton<IJobDoorbell>(provider => provider.GetRequiredService<JobWorker>());
+        services.AddSingleton<INegotiator>(provider => provider.GetRequiredService<KilianClient>());
         services.AddSingleton<IDoorbellTransport, WebSocketDoorbellTransport>();
         services.AddSingleton<DoorbellListener>();
         services.AddHostedService<JobWorkerService>();

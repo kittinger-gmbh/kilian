@@ -33,7 +33,7 @@ internal sealed class SaleApi(KilianFactory factory)
     {
         var location = await PosTestData.SeedLocationAsync(factory, UniqueName("Lager"));
         var asset = await PosTestData.SeedAssetAccountAsync(factory, (short)Interlocked.Increment(ref _assetNumber));
-        var register = await PosTestData.SeedRegisterAsync(factory, location, asset, UniqueName("Kasse"));
+        var register = await PosTestData.SeedFiscalizedRegisterAsync(factory, location, asset, UniqueName("Kasse"));
         return new PosSetup(register, location, asset);
     }
 

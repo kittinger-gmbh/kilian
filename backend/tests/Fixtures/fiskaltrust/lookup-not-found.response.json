@@ -1,0 +1,6 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110",
+  "title": "Error",
+  "status": 400,
+  "detail": "\" Empty response from Middleware.\""
+}

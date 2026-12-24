@@ -377,7 +377,7 @@ components:
   schemas:
     Permission:
       type: string
-      description: 001–011 values plus the three of research R12 (feature 013).
+      description: 001–011 values plus the three of research R12 (feature 013) and the two of feature 012 (`companyProfile.manage`, `fiscal.manage`).
       enum:
         - sections.start.view
         - sections.articles.view
@@ -414,6 +414,8 @@ components:
         - cardTerminals.view
         - cardTerminals.manage
         - cardTerminals.pin.view
+        - companyProfile.manage
+        - fiscal.manage
     PaymentMethod:
       type: string
       enum: [cash, card, cashAndCard]
@@ -527,6 +529,10 @@ components:
             - { $ref: "#/components/schemas/RegisterTransactionDetails" }
             - { $ref: "#/components/schemas/SaleInput" }
         resolvable: { type: boolean, description: "unclear for ≥ 5 min; shown to Admins" }
+        transactionId: { type: [string, "null"], format: uuid, description: "Feature 012: the id of the recorded sale once `status = succeeded` (the same as `saleId`); null before" }
+        receiptPrint:
+          description: "Feature 012 (research R22, R23): the automatic print of the recorded sale, to follow with `getReceiptPrint`; null before success and for a sale settled from `unclear` (spec FR-038, it counts as not printed)"
+          oneOf: [{ $ref: "#/components/schemas/ReceiptPrintRef" }, { type: "null" }]
     CardPart:
       description: Added to RegisterTransactionDetails as `card` (010 file amended).
       type: object
@@ -536,6 +542,8 @@ components:
         terminalName: { type: string }
         transactionCode: { type: [string, "null"] }
         paidAt: { type: string, format: date-time }
+        cardType: { type: [string, "null"], maxLength: 20, description: "Feature 012: the card brand as SumUp reports it (`VISA`, `MASTERCARD` ...); null when it reported none. Printed on the receipt." }
+        cardLast4: { type: [string, "null"], pattern: "^[0-9]{4}$", description: "Feature 012: the last four digits of the card; null when SumUp reported none. Never more of the number is stored." }
     DayCardPayment:
       description: One row of `DayFigures.cardPayments`.
       type: object
@@ -558,7 +566,10 @@ components:
     PosRefusal:
       type: object
       required: [code]
-      description: 010 codes plus the card codes of data-model "Refusal codes".
+      description: >-
+        010 codes plus the card codes of data-model "Refusal codes". Feature 012 adds the fiscal codes `notFiscalized`, `startReceiptMissing`,
+        `registerStopped`, `noReceiptPrinter` (every recording operation, and `startCardPayment` before the amount is sent), and
+        `missingRksvCategory` (with `names`, the tax rates without RKSV category) and `companyProfileIncomplete` (no company data to print).
       properties:
         code:
           type: string
@@ -593,6 +604,12 @@ components:
             - abortNotPossible
             - notUnclear
             - cardRefundFailed
+            - notFiscalized
+            - startReceiptMissing
+            - registerStopped
+            - noReceiptPrinter
+            - missingRksvCategory
+            - companyProfileIncomplete
         detail: { type: object, properties: { code: { type: string, enum: [refundNotAllowed, notRefundable, serviceUnavailable] } } }
         date: { type: string, format: date }
         article: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } }

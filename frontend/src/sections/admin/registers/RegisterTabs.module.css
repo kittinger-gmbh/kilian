@@ -1,0 +1,29 @@
+/* The tabs of the register pages as links (guidelines 3l): a rule below, the current one underlined and bold. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tab {
+  display: inline-block;
+  padding: var(--space-2) 0.125rem;
+  border-bottom: 3px solid transparent;
+  color: var(--color-brand);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.tab:hover {
+  text-decoration: underline;
+}
+
+.tab[aria-current="page"] {
+  border-bottom-color: var(--color-brand);
+  color: var(--color-text);
+}

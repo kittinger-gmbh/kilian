@@ -1,0 +1,842 @@
+{
+  "synthetic": true,
+  "description": "A sale with 100 lines (20 % and 10 %).",
+  "logo": null,
+  "model": {
+    "kind": "Sale",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": "1054",
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [
+      {
+        "name": "Artikel 001",
+        "quantity": 1,
+        "unitPrice": 1.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 002",
+        "quantity": 1,
+        "unitPrice": 1.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 003",
+        "quantity": 1,
+        "unitPrice": 1.3,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 004",
+        "quantity": 1,
+        "unitPrice": 1.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 005",
+        "quantity": 1,
+        "unitPrice": 1.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 006",
+        "quantity": 1,
+        "unitPrice": 1.6,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 007",
+        "quantity": 1,
+        "unitPrice": 1.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 008",
+        "quantity": 1,
+        "unitPrice": 1.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 009",
+        "quantity": 1,
+        "unitPrice": 1.9,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 010",
+        "quantity": 1,
+        "unitPrice": 2.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 011",
+        "quantity": 1,
+        "unitPrice": 2.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 012",
+        "quantity": 1,
+        "unitPrice": 2.2,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 013",
+        "quantity": 1,
+        "unitPrice": 2.3,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 014",
+        "quantity": 1,
+        "unitPrice": 2.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 015",
+        "quantity": 1,
+        "unitPrice": 2.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 016",
+        "quantity": 1,
+        "unitPrice": 2.6,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 017",
+        "quantity": 1,
+        "unitPrice": 2.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 018",
+        "quantity": 1,
+        "unitPrice": 2.8,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 019",
+        "quantity": 1,
+        "unitPrice": 2.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 020",
+        "quantity": 1,
+        "unitPrice": 3.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 021",
+        "quantity": 1,
+        "unitPrice": 3.1,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 022",
+        "quantity": 1,
+        "unitPrice": 3.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 023",
+        "quantity": 1,
+        "unitPrice": 3.3,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 024",
+        "quantity": 1,
+        "unitPrice": 3.4,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 025",
+        "quantity": 1,
+        "unitPrice": 3.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 026",
+        "quantity": 1,
+        "unitPrice": 3.6,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 027",
+        "quantity": 1,
+        "unitPrice": 3.7,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 028",
+        "quantity": 1,
+        "unitPrice": 3.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 029",
+        "quantity": 1,
+        "unitPrice": 3.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 030",
+        "quantity": 1,
+        "unitPrice": 4.0,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 031",
+        "quantity": 1,
+        "unitPrice": 4.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 032",
+        "quantity": 1,
+        "unitPrice": 4.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 033",
+        "quantity": 1,
+        "unitPrice": 4.3,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 034",
+        "quantity": 1,
+        "unitPrice": 4.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 035",
+        "quantity": 1,
+        "unitPrice": 4.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 036",
+        "quantity": 1,
+        "unitPrice": 4.6,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 037",
+        "quantity": 1,
+        "unitPrice": 4.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 038",
+        "quantity": 1,
+        "unitPrice": 4.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 039",
+        "quantity": 1,
+        "unitPrice": 4.9,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 040",
+        "quantity": 1,
+        "unitPrice": 5.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 041",
+        "quantity": 1,
+        "unitPrice": 5.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 042",
+        "quantity": 1,
+        "unitPrice": 5.2,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 043",
+        "quantity": 1,
+        "unitPrice": 5.3,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 044",
+        "quantity": 1,
+        "unitPrice": 5.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 045",
+        "quantity": 1,
+        "unitPrice": 5.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 046",
+        "quantity": 1,
+        "unitPrice": 5.6,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 047",
+        "quantity": 1,
+        "unitPrice": 5.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 048",
+        "quantity": 1,
+        "unitPrice": 5.8,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 049",
+        "quantity": 1,
+        "unitPrice": 5.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 050",
+        "quantity": 1,
+        "unitPrice": 6.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 051",
+        "quantity": 1,
+        "unitPrice": 6.1,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 052",
+        "quantity": 1,
+        "unitPrice": 6.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 053",
+        "quantity": 1,
+        "unitPrice": 6.3,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 054",
+        "quantity": 1,
+        "unitPrice": 6.4,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 055",
+        "quantity": 1,
+        "unitPrice": 6.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 056",
+        "quantity": 1,
+        "unitPrice": 6.6,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 057",
+        "quantity": 1,
+        "unitPrice": 6.7,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 058",
+        "quantity": 1,
+        "unitPrice": 6.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 059",
+        "quantity": 1,
+        "unitPrice": 6.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 060",
+        "quantity": 1,
+        "unitPrice": 7.0,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 061",
+        "quantity": 1,
+        "unitPrice": 7.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 062",
+        "quantity": 1,
+        "unitPrice": 7.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 063",
+        "quantity": 1,
+        "unitPrice": 7.3,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 064",
+        "quantity": 1,
+        "unitPrice": 7.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 065",
+        "quantity": 1,
+        "unitPrice": 7.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 066",
+        "quantity": 1,
+        "unitPrice": 7.6,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 067",
+        "quantity": 1,
+        "unitPrice": 7.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 068",
+        "quantity": 1,
+        "unitPrice": 7.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 069",
+        "quantity": 1,
+        "unitPrice": 7.9,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 070",
+        "quantity": 1,
+        "unitPrice": 8.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 071",
+        "quantity": 1,
+        "unitPrice": 8.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 072",
+        "quantity": 1,
+        "unitPrice": 8.2,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 073",
+        "quantity": 1,
+        "unitPrice": 8.3,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 074",
+        "quantity": 1,
+        "unitPrice": 8.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 075",
+        "quantity": 1,
+        "unitPrice": 8.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 076",
+        "quantity": 1,
+        "unitPrice": 8.6,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 077",
+        "quantity": 1,
+        "unitPrice": 8.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 078",
+        "quantity": 1,
+        "unitPrice": 8.8,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 079",
+        "quantity": 1,
+        "unitPrice": 8.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 080",
+        "quantity": 1,
+        "unitPrice": 9.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 081",
+        "quantity": 1,
+        "unitPrice": 9.1,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 082",
+        "quantity": 1,
+        "unitPrice": 9.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 083",
+        "quantity": 1,
+        "unitPrice": 9.3,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 084",
+        "quantity": 1,
+        "unitPrice": 9.4,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 085",
+        "quantity": 1,
+        "unitPrice": 9.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 086",
+        "quantity": 1,
+        "unitPrice": 9.6,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 087",
+        "quantity": 1,
+        "unitPrice": 9.7,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 088",
+        "quantity": 1,
+        "unitPrice": 9.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 089",
+        "quantity": 1,
+        "unitPrice": 9.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 090",
+        "quantity": 1,
+        "unitPrice": 10.0,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 091",
+        "quantity": 1,
+        "unitPrice": 10.1,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 092",
+        "quantity": 1,
+        "unitPrice": 10.2,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 093",
+        "quantity": 1,
+        "unitPrice": 10.3,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 094",
+        "quantity": 1,
+        "unitPrice": 10.4,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 095",
+        "quantity": 1,
+        "unitPrice": 10.5,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 096",
+        "quantity": 1,
+        "unitPrice": 10.6,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 097",
+        "quantity": 1,
+        "unitPrice": 10.7,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 098",
+        "quantity": 1,
+        "unitPrice": 10.8,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Artikel 099",
+        "quantity": 1,
+        "unitPrice": 10.9,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Artikel 100",
+        "quantity": 1,
+        "unitPrice": 11.0,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      }
+    ],
+    "transactionDiscount": 0.0,
+    "total": 605.0,
+    "given": 1000.0,
+    "signature": {
+      "qrData": "_R1-AT1_KILIAN-TEST-1_1054_2026-11-27T10:15:30_403,70_201,30_0,00_0,00_0,00_opNCJSwgr8U=_5A3C1F_l/6KN0kGmTE=_5k7QKoXWuVeJQ/XA+sjaJg6KeLR4BEGz9NzGVksMImzBskkKNRPCEkBKDtlD6/qen1QSxae/8VBBw7AVjauTmA==",
+      "caption": "www.fiskaltrust.at",
+      "textLines": []
+    }
+  },
+  "expectText": [
+    "Artikel 001",
+    "Artikel 100",
+    "605,00"
+  ],
+  "expectNoText": []
+}

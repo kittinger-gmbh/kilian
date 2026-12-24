@@ -1,17 +1,29 @@
-import { useEffect, useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ApiError, ConflictError, NetworkError, SessionExpiredError } from "../../api/client";
 import { Badge } from "../../components/Badge";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { NumberPad } from "../../components/NumberPad";
 import { SegmentedControl } from "../../components/SegmentedControl";
+import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../../lib/formatEuro";
 import { DayCalculation } from "./DayCalculation";
 import { DenominationDialog } from "./DenominationDialog";
-import { totalCents, type DenominationCounts } from "./denominations";
-import { germanDate } from "./posFormat";
+import { DENOMINATIONS, totalCents, type DenominationCounts } from "./denominations";
+import { germanDate, germanMonthYear } from "./posFormat";
+import { dayReportOutcome } from "./dayReportOutcome";
+import { dayReportStatusMessage, receiptStatusMessage } from "./ReceiptOutcome";
+import { useReceiptPrint } from "./useReceiptPrint";
 import type { DayClosing, RegisterOverview, RegisterTransaction } from "./types";
 import { useClosingsApi } from "./useClosingsApi";
 import { usePosApi } from "./usePosApi";
@@ -112,6 +124,8 @@ function DayScreen({
   const navigate = useNavigate();
   const headingId = useId();
   const coarse = useCoarsePointer();
+  // The link "Belege nicht gedruckt: {n}" of the sales screen and the tiles opens the section "Belege" (feature 012).
+  const { hash } = useLocation();
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [step, setStep] = useState<Step>("review");
@@ -125,6 +139,61 @@ function DayScreen({
   const [failed, setFailed] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [reopening, setReopening] = useState(false);
+  // The monthly or yearly receipt of a closing is printed before the page leaves: `pendingDay` is the closing's text
+  // until the print settled, then the selection page shows it with the print's outcome.
+  // The register's Bondrucker names itself in the print error texts; a print that ended refreshes the rows' print state.
+  const printerName =
+    answer?.status === "ready" ? (answer.overview.register.receiptPrinter?.name ?? null) : null;
+  const receipt = useReceiptPrint(id, printerName, () => setAttempt((current) => current + 1));
+  const [pendingDay, setPendingDay] = useState<string | null>(null);
+  // "Tagesbericht drucken" (spec FR-029): the checkbox of the count step (off on every visit) and the outcome of the report.
+  const reportHintId = useId();
+  const [printReport, setPrintReport] = useState(false);
+  const [reportNotice, setReportNotice] = useState<{
+    outcome: ReturnType<typeof dayReportOutcome>;
+    lead?: string;
+  } | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+  const { reprint } = receipt;
+  const receiptNode = useMemo(
+    () => receiptStatusMessage(receipt.state, (txId) => void reprint(txId)),
+    [receipt.state, reprint],
+  );
+  const { clear: clearReceipt } = receipt;
+  const dayDate = answer?.status === "ready" ? (answer.overview.day?.date ?? null) : null;
+  /** "Tagesbericht drucken" of a closed day: prints the stored report and shows its outcome. */
+  const printDay = useCallback(async () => {
+    if (dayDate === null) return;
+    clearReceipt();
+    setReportBusy(true);
+    try {
+      const outcome = await api.printDayReport(id, dayDate);
+      setReportNotice({ outcome: dayReportOutcome(outcome) });
+    } catch (error) {
+      if (error instanceof SessionExpiredError) return;
+      const outcome =
+        error instanceof ConflictError && error.code === "noReceiptPrinter"
+          ? dayReportOutcome({ outcome: "failed", reason: "noReceiptPrinter" })
+          : dayReportOutcome({ outcome: "unknown" });
+      setReportNotice({ outcome });
+    } finally {
+      setReportBusy(false);
+    }
+  }, [api, id, dayDate, clearReceipt]);
+  const reportNode = useMemo<StatusMessage | null>(
+    () =>
+      reportNotice
+        ? dayReportStatusMessage(reportNotice.outcome, () => void printDay(), reportNotice.lead)
+        : null,
+    [reportNotice, printDay],
+  );
+  useEffect(() => {
+    const state = receipt.state;
+    if (pendingDay === null || state === null || state.phase !== "done") return;
+    void navigate("/kassa", {
+      state: { statusMessage: { tone: state.tone, text: `${pendingDay} ${state.text}` } },
+    });
+  }, [pendingDay, receipt.state, navigate]);
   // The request of this page and attempt; an answer for another request is not shown as the current one.
   const requestKey = `${page}|${attempt}`;
 
@@ -195,6 +264,7 @@ function DayScreen({
   const { overview, movements, closing } = answer;
   const day = overview.day;
   const figures = day?.figures ?? null;
+  const hasPrinter = overview.register.receiptPrinter != null;
   const isOpen = day?.status === "open";
   const targetCents = figures ? Math.round(figures.expectedBalance * 100) : 0;
   const countedCents = mode === "total" ? parseAmountCents(totalText) : totalCents(counts);
@@ -212,17 +282,49 @@ function DayScreen({
     setBusy(true);
     setFailed(false);
     try {
-      await api.closeDay(id, {
+      // The counted denominations go along when they were counted (the report lists them, spec FR-029).
+      const denominations =
+        mode === "denominations"
+          ? DENOMINATIONS.map((item) => ({
+              value: item.cents / 100,
+              count: counts[item.id] ?? 0,
+            })).filter((item) => item.count > 0)
+          : [];
+      const result = await api.closeDay(id, {
         counted: countedCents / 100,
         expectedLastNumber: figures.lastNumber,
+        ...(printReport && hasPrinter ? { printReport: true } : {}),
+        ...(denominations.length > 0 ? { denominations } : {}),
       });
+      const closedText = t("pos.closing.done", { date: germanDate(day.date) });
+      const report = printReport && result.dayReport ? dayReportOutcome(result.dayReport) : null;
+      // A printed report is part of the closing's text; one that failed keeps the person on the closed day with its retry.
+      const dayText = report?.tone === "success" ? `${closedText} ${report.text}` : closedText;
+      const reportFailed = report !== null && report.tone === "error";
+      const period = result.periodReceipt;
+      if (period?.receiptPrint) {
+        // The page stays (busy) until the print settled; the effect above leaves with its outcome.
+        setPendingDay(reportFailed ? `${dayText} ${report.text}` : dayText);
+        receipt.follow({
+          transactionId: period.transactionId,
+          printId: period.receiptPrint.id,
+          lead: dayText,
+          successText:
+            period.kind === "monthly"
+              ? t("pos.closing.monthReceipt", { month: germanMonthYear(period.month) })
+              : t("pos.closing.yearReceipt", { year: period.month.slice(0, 4) }),
+        });
+        return;
+      }
+      if (reportFailed) {
+        setReportNotice({ outcome: report, lead: closedText });
+        setStep("review");
+        setBusy(false);
+        setAttempt((current) => current + 1);
+        return;
+      }
       void navigate("/kassa", {
-        state: {
-          statusMessage: {
-            tone: "success",
-            text: t("pos.closing.done", { date: germanDate(day.date) }),
-          },
-        },
+        state: { statusMessage: { tone: "success", text: dayText } },
       });
     } catch (error) {
       if (error instanceof SessionExpiredError) return;
@@ -257,6 +359,8 @@ function DayScreen({
 
   // Starting the count opens the denomination dialog at once when that is the mode (the default), so counting begins faster.
   const startCount = () => {
+    // The report is asked for again on every visit of the count step.
+    setPrintReport(false);
     setStep("count");
     setCountOpen(mode === "denominations");
   };
@@ -281,6 +385,11 @@ function DayScreen({
     return false;
   };
 
+  // The row's print button: the outcome is in the status bar.
+  const printRow = (transactionId: string) => {
+    setReportNotice(null);
+    void reprint(transactionId);
+  };
   const deposits = movements.filter((movement) => movement.kind === "deposit");
   const withdrawals = movements.filter((movement) => movement.kind === "withdrawal");
   const pageCount = Math.max(1, Math.ceil(overview.totalCount / PAGE_SIZE));
@@ -411,6 +520,21 @@ function DayScreen({
               {t("error.network.body")}
             </p>
           )}
+          <div className={styles.reportOption}>
+            <label className={styles.reportLabel}>
+              <input
+                type="checkbox"
+                checked={printReport && hasPrinter}
+                disabled={!hasPrinter || busy}
+                aria-describedby={reportHintId}
+                onChange={(event) => setPrintReport(event.target.checked)}
+              />
+              {t("pos.closing.printReport")}
+            </label>
+            <p id={reportHintId} className={styles.hint}>
+              {hasPrinter ? t("pos.closing.printReport.hint") : t("pos.refusal.noReceiptPrinter")}
+            </p>
+          </div>
           <button
             type="button"
             tabIndex={0}
@@ -487,6 +611,20 @@ function DayScreen({
           </button>
         </div>
       )}
+      {day?.status === "closed" && (
+        <div className={styles.reviewActions}>
+          <button
+            type="button"
+            tabIndex={0}
+            className={styles.countButton}
+            data-touch="primary"
+            disabled={reportBusy}
+            onClick={() => void printDay()}
+          >
+            {t("pos.closing.printReport")}
+          </button>
+        </div>
+      )}
       {closing && (
         <p className={styles.record}>
           {t("pos.closing.record", {
@@ -507,6 +645,8 @@ function DayScreen({
         figures={figures}
         pageCount={pageCount}
         onPageChange={onPageChange}
+        onPrint={printRow}
+        defaultOpen={hash === "#belege"}
       />
       {figures !== null && (
         <>
@@ -515,11 +655,13 @@ function DayScreen({
             registerId={id}
             title={t("pos.overview.deposits")}
             items={deposits}
+            onPrint={printRow}
           />
           <MovementCollapsible
             registerId={id}
             title={t("pos.overview.withdrawals")}
             items={withdrawals}
+            onPrint={printRow}
           />
         </>
       )}
@@ -534,6 +676,13 @@ function DayScreen({
         onConfirm={confirmReopen}
       />
       {refusalDialog}
+      <StatusBar
+        message={receiptNode ?? reportNode}
+        onDismiss={() => {
+          receipt.dismiss();
+          setReportNotice(null);
+        }}
+      />
     </section>
   );
 }

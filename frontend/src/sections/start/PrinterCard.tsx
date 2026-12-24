@@ -4,6 +4,7 @@ import { ViewState } from "../../components/ViewState";
 import { t } from "../../i18n/de";
 import { useSession } from "../../session/sessionContext";
 import { DefaultPrinterBadge, PrinterStatusBadge } from "../printers/PrinterStatusBadge";
+import { printerTypeText, showsDefaultMark } from "../printers/printerTexts";
 import type { PrinterStatus } from "../printers/types";
 import { usePrinters } from "../printers/usePrinters";
 import styles from "./PrinterCard.module.css";
@@ -39,10 +40,12 @@ export function PrinterCard() {
             <li key={printer.id}>
               <Link className={styles.row} to={`/drucker/${encodeURIComponent(printer.id)}`}>
                 <span className={styles.name}>{printer.name}</span>
-                {printer.isDefault && <DefaultPrinterBadge />}
+                <span className={styles.type}>{printerTypeText(printer.type)}</span>
+                {showsDefaultMark(printer) && <DefaultPrinterBadge />}
                 <PrinterStatusBadge
                   status={printer.status as PrinterStatus}
                   statusMessage={printer.statusMessage}
+                  type={printer.type}
                 />
               </Link>
             </li>

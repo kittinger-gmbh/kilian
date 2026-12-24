@@ -103,6 +103,7 @@ async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: st
     etag: string;
     location: { id: string };
     account: { id: string };
+    receiptPrinter: { id: string } | null;
   };
   const updated = await request.put(`/api/registers/${seed.registerId}`, {
     headers: { ...seed.headers, "If-Match": register.etag },
@@ -110,6 +111,7 @@ async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: st
       name: register.name,
       locationId: register.location.id,
       accountId: register.account.id,
+      receiptPrinterId: register.receiptPrinter?.id ?? null,
       cardTerminalId: terminal.id,
     },
   });

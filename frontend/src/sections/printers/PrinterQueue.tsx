@@ -67,7 +67,13 @@ export function PrinterQueue({ printer, canClear, onMessage, onChanged }: Printe
             <thead>
               <tr>
                 <th scope="col">{t("printers.queue.column.time")}</th>
-                <th scope="col">{t("printers.queue.column.labels")}</th>
+                <th scope="col">
+                  {t(
+                    printer.type === "receipt"
+                      ? "printers.queue.column.receipt"
+                      : "printers.queue.column.labels",
+                  )}
+                </th>
                 <th scope="col">{t("printers.queue.column.state")}</th>
               </tr>
             </thead>
@@ -77,7 +83,15 @@ export function PrinterQueue({ printer, canClear, onMessage, onChanged }: Printe
                   <td data-label={t("printers.queue.column.time")}>
                     {formatQueueTime(entry.handedOverAt)}
                   </td>
-                  <td data-label={t("printers.queue.column.labels")}>{Number(entry.labelCount)}</td>
+                  <td
+                    data-label={t(
+                      printer.type === "receipt"
+                        ? "printers.queue.column.receipt"
+                        : "printers.queue.column.labels",
+                    )}
+                  >
+                    {entry.receipt ? entry.receipt : Number(entry.labelCount)}
+                  </td>
                   <td data-label={t("printers.queue.column.state")}>{stateText(entry.state)}</td>
                 </tr>
               ))}

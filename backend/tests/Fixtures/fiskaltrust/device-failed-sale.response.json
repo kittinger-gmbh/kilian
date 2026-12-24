@@ -1,0 +1,58 @@
+{
+  "ftCashBoxID": "00000000-0000-0000-0000-00000000cb01",
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a1",
+  "ftQueueItemID": "00000000-0000-0000-0000-00000000100e",
+  "ftQueueRow": 14,
+  "ftCashBoxIdentification": "KILIAN-TEST-1",
+  "ftReceiptIdentification": "ftE#14",
+  "ftReceiptMoment": "2026-12-01T11:00:00.100Z",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "00000000-0000-0000-0000-00000000700e",
+  "ftState": 4707422694881099778,
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 3,
+      "ftSignatureType": 4707422694881099777,
+      "Caption": "Sicherheitseinrichtung ausgefallen",
+      "Data": "_R1-AT1_KILIAN-TEST-1_ftE#14_2026-12-01T12:00:00_7,00_5,40_0,00_0,00_0,00_Zch4zkv5KQX7_5F1A2B3C4D_sR6aGl4LjlM=_U2ljaGVyaGVpdHNlaW5yaWNodHVuZyBhdXNnZWZhbGxlbg=="
+    }
+  ],
+  "ftChargeItems": [
+    {
+      "Quantity": 2,
+      "Description": "Kugelschreiber blau",
+      "Amount": 7.0,
+      "VATRate": 20,
+      "ProductNumber": "4711",
+      "ftChargeItemCase": 4707422694881099795,
+      "Position": 1,
+      "Moment": "2026-12-01T11:00:00.100Z",
+      "VATAmount": 1.17
+    },
+    {
+      "Quantity": 3,
+      "Description": "Apfelsaft 1 l",
+      "Amount": 5.4,
+      "VATRate": 10,
+      "ProductNumber": "4712",
+      "ftChargeItemCase": 4707422694881099793,
+      "Position": 2,
+      "Moment": "2026-12-01T11:00:00.100Z",
+      "VATAmount": 0.49
+    }
+  ],
+  "ftPayItems": [
+    {
+      "Description": "Bar",
+      "Amount": 20.0,
+      "ftPayItemCase": 4707422694881099777,
+      "Moment": "2026-12-01T11:00:00.100Z"
+    },
+    {
+      "Description": "Rückgeld",
+      "Amount": -7.6,
+      "ftPayItemCase": 4707422694883196929,
+      "Moment": "2026-12-01T11:00:00.100Z"
+    }
+  ]
+}

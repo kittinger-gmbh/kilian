@@ -204,7 +204,20 @@ describe("DayClosingPage", () => {
 
     await user.click(submit());
     await waitFor(() => expect(router.state.location.pathname).toBe("/kassa"));
-    expect(closeRequests(fetchMock)).toEqual([{ counted: 165.6, expectedLastNumber: 4 }]);
+    // The counted denominations go along (feature 012: the day report lists them).
+    expect(closeRequests(fetchMock)).toEqual([
+      {
+        counted: 165.6,
+        expectedLastNumber: 4,
+        denominations: [
+          { value: 100, count: 1 },
+          { value: 50, count: 1 },
+          { value: 5, count: 3 },
+          { value: 0.5, count: 1 },
+          { value: 0.1, count: 1 },
+        ],
+      },
+    ]);
   });
 
   it("lastNumberChanged: the dialog says so, the figures refresh, and the next closing uses the new number", async () => {

@@ -33,7 +33,9 @@ public sealed record CardPaymentResponse(
     bool AbortRequested,
     string? FailureCode,
     object? Sale,
-    bool Resolvable)
+    bool Resolvable,
+    Guid? TransactionId,
+    Receipts.ReceiptPrintRef? ReceiptPrint)
 {
     /// <summary>How long a payment stays <c>unclear</c> before an Admin may resolve it.</summary>
     public static readonly TimeSpan ResolvableAfter = TimeSpan.FromMinutes(5);
@@ -52,9 +54,12 @@ public sealed record CardPaymentResponse(
     {
         var stored = CardPaymentRequest.Read(payment.SaleRequest);
         object? sale = null;
+        RegisterTransactionDetails? recorded = null;
         if (payment.Status == CardPaymentStatus.Succeeded)
         {
-            sale = await RegisterTransactionDetails.LoadAsync(db, payment.RegisterId, payment.SaleId, cancellationToken);
+            // Feature 012 (research R22, R23): once succeeded, the id of the recorded sale and its automatic print (null for a sale settled from unclear, FR-038).
+            recorded = await RegisterTransactionDetails.LoadAsync(db, payment.RegisterId, payment.SaleId, cancellationToken);
+            sale = recorded;
         }
 
         sale ??= stored.Sale with { PaymentMethod = "cash", Given = null };
@@ -75,7 +80,9 @@ public sealed record CardPaymentResponse(
             payment.AbortRequestedAt is not null,
             payment.FailureCode,
             sale,
-            payment.Status == CardPaymentStatus.Unclear && now - payment.StartedAt >= ResolvableAfter);
+            payment.Status == CardPaymentStatus.Unclear && now - payment.StartedAt >= ResolvableAfter,
+            recorded?.Id,
+            recorded?.ReceiptPrint);
     }
 }
 

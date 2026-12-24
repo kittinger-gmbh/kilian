@@ -219,6 +219,55 @@ public sealed class PrinterConnectorStateTests : IDisposable
     }
 
     [Fact]
+    public async Task State_ReceiptEntry_IsStored_AndShownWithoutLabelCount()
+    {
+        var printer = await _api.SeedPrinter("Kasse");
+        _api.SetConnected(printer.Id, true);
+        using var client = _api.ConnectorClient(printer);
+        var handedOver = _factory.Time.GetUtcNow().AddMinutes(-1);
+        var body = $"{{\"status\":\"ready\",\"queue\":[{{\"handedOverAt\":\"{handedOver:O}\",\"receipt\":\"Beleg ft1A3#42 – Kassa 1\",\"state\":\"waiting\"}}]}}";
+
+        using var put = await client.PutAsync(State, Json(body));
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+
+        using var user = _factory.CreateClientAs(Caller.User);
+        using var details = await user.GetAsync($"{Printers}/{printer.Id:D}");
+        var entry = (await ReadJson(details)).GetProperty("queue").EnumerateArray().Single();
+        Assert.Equal("Beleg ft1A3#42 – Kassa 1", entry.GetProperty("receipt").GetString());
+        Assert.Equal("waiting", entry.GetProperty("state").GetString());
+        Assert.False(entry.TryGetProperty("labelCount", out _), "a receipt entry has no label count");
+    }
+
+    [Theory]
+    [InlineData(",\"labelCount\":2,\"receipt\":\"Beleg ft1A3#42 – Kassa 1\"")]
+    [InlineData("")]
+    public async Task State_EntryWithBothOrNeitherLabelCountAndReceipt_IsInvalid(string fields)
+    {
+        var printer = await _api.SeedPrinter("Laden");
+        using var client = _api.ConnectorClient(printer);
+        var body = $"{{\"status\":\"ready\",\"queue\":[{{\"handedOverAt\":\"2026-11-27T10:00:00Z\",\"state\":\"waiting\"{fields}}}]}}";
+
+        using var response = await client.PutAsync(State, Json(body));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["invalidValue"], Errors(await ReadJson(response), "queue"));
+    }
+
+    [Fact]
+    public async Task State_ReceiptLongerThan120_IsInvalid()
+    {
+        var printer = await _api.SeedPrinter("Kasse");
+        using var client = _api.ConnectorClient(printer);
+        var receipt = new string('r', 121);
+        var body = $"{{\"status\":\"ready\",\"queue\":[{{\"handedOverAt\":\"2026-11-27T10:00:00Z\",\"receipt\":\"{receipt}\",\"state\":\"waiting\"}}]}}";
+
+        using var response = await client.PutAsync(State, Json(body));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["invalidValue"], Errors(await ReadJson(response), "queue"));
+    }
+
+    [Fact]
     public async Task State_BodyLargerThan16Kb_Is413()
     {
         var printer = await _api.SeedPrinter("Laden");

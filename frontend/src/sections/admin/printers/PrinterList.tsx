@@ -4,11 +4,12 @@ import { t } from "../../../i18n/de";
 import { formatDate } from "../../../components/formatStamp";
 import styles from "../../../components/ListTable.module.css";
 import { DefaultPrinterBadge, PrinterStatusBadge } from "../../printers/PrinterStatusBadge";
+import { printerTypeText, showsDefaultMark } from "../../printers/printerTexts";
 import type { Printer, PrinterStatus } from "../../printers/types";
 
-/** The printer model as shown in the list ("LW450"). */
+/** The printer model as shown in the list ("LW450", "TSP143"). */
 export function printerModelText(model: string): string {
-  return model === "LW450" ? t("printers.model.LW450") : model;
+  return model === "LW450" || model === "TSP143" ? t(`printers.model.${model}`) : model;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,11 +59,12 @@ export function PrinterList({ printers }: { printers: readonly Printer[] }) {
               </span>
             </th>
             <td data-label={t("printers.list.column.model")}>{printerModelText(printer.model)}</td>
-            <td data-label={t("printers.list.column.type")}>{t("printers.type.label")}</td>
+            <td data-label={t("printers.list.column.type")}>{printerTypeText(printer.type)}</td>
             <td data-label={t("printers.list.column.status")}>
               <PrinterStatusBadge
                 status={printer.status as PrinterStatus}
                 statusMessage={printer.statusMessage}
+                type={printer.type}
               />
               {certificateWarning(printer.certificateNotAfter, now) && (
                 <p className={styles.warning}>
@@ -71,7 +73,7 @@ export function PrinterList({ printers }: { printers: readonly Printer[] }) {
               )}
             </td>
             <td data-label={t("printers.list.column.default")}>
-              {printer.isDefault && <DefaultPrinterBadge />}
+              {showsDefaultMark(printer) && <DefaultPrinterBadge />}
             </td>
           </tr>
         ))}

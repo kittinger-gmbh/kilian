@@ -33,6 +33,12 @@ describe("printerStatusText", () => {
     );
   });
 
+  it("names noLabels of a Bondrucker Kein Papier instead of Keine Etiketten (feature 012)", () => {
+    expect(printerStatusText({ status: "noLabels", type: "receipt" })).toBe("Kein Papier");
+    expect(printerStatusText({ status: "noLabels", type: "label" })).toBe("Keine Etiketten");
+    expect(printerStatusTone("noLabels")).toBe("warning");
+  });
+
   it("names a bare error when there is no message", () => {
     expect(printerStatusText({ status: "error", statusMessage: null })).toBe("Fehler");
   });

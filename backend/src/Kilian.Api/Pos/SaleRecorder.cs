@@ -3,6 +3,7 @@ using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.Customers;
 using Kilian.Api.Data;
+using Kilian.Api.Fiscal;
 using Kilian.Api.Hosting;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
@@ -13,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kilian.Api.Pos;
 
 /// <summary>The result of <see cref="SaleRecorder.RecordAsync"/>: a refusal, or the id of the stored sale and whether this call created it.</summary>
-internal sealed record SaleOutcome(DomainRefusal? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null);
+internal sealed record SaleOutcome(DomainRefusal? Refusal, Guid? TransactionId, bool Created, int Number = 0, int LineCount = 0, PendingRefund? Refund = null, FiscalNotice? Notice = null);
 
 /// <summary>A card refund that SumUp still has to be asked for (feature 013 R7): the row, the SumUp transaction, and whether the row is a resume (ask for the transaction first).</summary>
 internal sealed record PendingRefund(Guid RefundId, string SumUpTransactionId, string? ClientTransactionId, bool Resume);
@@ -35,7 +36,7 @@ internal enum RecordMode
 }
 
 /// <summary>What <see cref="RecordMode.CardSettled"/> needs: the payment to settle, its day, and the SumUp identifiers to store on it.</summary>
-internal sealed record CardSettlement(Guid CardPaymentId, Guid? DayId, string? SumUpTransactionId, string? TransactionCode);
+internal sealed record CardSettlement(Guid CardPaymentId, Guid? DayId, string? SumUpTransactionId, string? TransactionCode, string? CardType = null, string? CardLast4 = null);
 
 /// <summary>
 /// The read-only result of <see cref="SaleRecorder.CheckAsync"/>: a refusal, or the total of the basket and the day the sale would be
@@ -63,6 +64,7 @@ internal static partial class SaleRecorder
         ShopClock clock,
         TimeProvider time,
         ILogger logger,
+        FiscalNotifier fiscal,
         CancellationToken cancellationToken,
         CardPart? card = null,
         RecordMode mode = RecordMode.Normal,
@@ -91,9 +93,22 @@ internal static partial class SaleRecorder
 
             var now = time.GetUtcNow();
             DayOutcome day;
+            GateEntry gate;
+            var settledFromUnclear = false;
             if (mode == RecordMode.CardSettled)
             {
-                // Lock order register, state, card payment: the first writer settles, a loser records nothing (the payment is final then).
+                // Lock order register, state, fiscal state, card payment (feature 012, research R22): the money is taken, so the gate never refuses here.
+                gate = (await FiscalGate.EnterAsync(db, register, state, now, clock, refuse: false, cancellationToken)).Entry;
+
+                // The first writer settles, a loser records nothing (the payment is final then). A payment that was unclear is signed but not printed (FR-038).
+                var payment = await db.LockAsync<CardPayment>(settlement!.CardPaymentId, cancellationToken);
+                if (payment is null || !CardPaymentStateMachine.ActiveStatuses.Contains(payment.Status))
+                {
+                    return new SaleOutcome(null, null, false);
+                }
+
+                settledFromUnclear = payment.Status == CardPaymentStatus.Unclear;
+                db.Entry(payment).State = EntityState.Detached;
                 var settled = await db.CardPayments
                     .Where(p => p.Id == settlement!.CardPaymentId && CardPaymentStateMachine.ActiveStatuses.Contains(p.Status))
                     .ExecuteUpdateAsync(
@@ -103,6 +118,8 @@ internal static partial class SaleRecorder
                             .SetProperty(p => p.FailureCode, (string?)null)
                             .SetProperty(p => p.SumUpTransactionId, settlement!.SumUpTransactionId)
                             .SetProperty(p => p.TransactionCode, settlement!.TransactionCode)
+                            .SetProperty(p => p.CardType, settlement!.CardType)
+                            .SetProperty(p => p.CardLast4, settlement!.CardLast4)
                             .SetProperty(p => p.EndedAt, now),
                         cancellationToken);
                 if (settled == 0)
@@ -136,9 +153,16 @@ internal static partial class SaleRecorder
             {
                 if (!register.IsActive)
                 {
-                    return new SaleOutcome(PosRefusal.Refuse(PosRefusal.RegisterInactive), null, false);
+                    return new SaleOutcome(await FiscalGate.InactiveRefusalAsync(db, registerId, cancellationToken), null, false);
                 }
 
+                var (normalGate, gateRefusal) = await FiscalGate.EnterAsync(db, register, state, now, clock, refuse: true, cancellationToken);
+                if (gateRefusal is not null)
+                {
+                    return new SaleOutcome(gateRefusal, null, false);
+                }
+
+                gate = normalGate;
                 day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
                 if (day.Refusal is { } dayRefusal)
                 {
@@ -326,6 +350,12 @@ internal static partial class SaleRecorder
                 })
                 .ToList();
 
+            var fiscalRecord = await FiscalGate.RecordAsync(db, gate, register, transactionRow, saleLines, autoPrint: !settledFromUnclear, logger, cancellationToken);
+            if (fiscalRecord.Refusal is { } fiscalRefusal)
+            {
+                return new SaleOutcome(fiscalRefusal, null, false);
+            }
+
             db.StockMovements.Add(movement);
             db.StockEntries.AddRange(MovementLedger.ForSale(movement));
             db.RegisterTransactions.Add(transactionRow);
@@ -340,7 +370,7 @@ internal static partial class SaleRecorder
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return new SaleOutcome(null, transactionRow.Id, true, booking.Number, saleLines.Count);
+            return new SaleOutcome(null, transactionRow.Id, true, booking.Number, saleLines.Count, Notice: fiscalRecord.Notice);
         }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
@@ -360,6 +390,8 @@ internal static partial class SaleRecorder
                 // Only a customer sale: the 010 sale keeps its single log line.
                 PosLog.SaleRecorded(logger, registerId, outcome.Number, customerLinked: true);
             }
+
+            await fiscal.NotifyAsync(outcome.Notice, cancellationToken);
         }
 
         return outcome;

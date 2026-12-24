@@ -53,6 +53,9 @@ Row actions per kind:
 - Columns: **Steuersatz** (the link "20 %", "7,5 %"), **Erlöskonten** (count, right-aligned), **Aktionen**.
 - Search placeholder "Steuersatz suchen"; matches the formatted value as text ("7,5" finds "7,5 %").
 - Empty: "Es gibt noch keine Steuersätze."
+- Feature 012: a row action "RKSV-Kategorie von Steuersatz {name} ändern" opens the dialog "RKSV-Kategorie für {name}" (the select
+  "RKSV-Kategorie", Speichern / Abbrechen; `setTaxRateRksvCategory`, If-Match). The percentage still never changes, and the details page
+  has no such action.
 - Add dialog "Steuersatz hinzufügen": one field "Steuersatz in %" (`inputmode="decimal"`, hint
   "z. B. 20 oder 7,5"). Messages: required "Bitte einen Steuersatz eingeben.", format "Bitte eine Zahl
   eingeben, z. B. 20 oder 7,5.", outOfRange "Der Steuersatz muss zwischen 0 und 100 % liegen.",

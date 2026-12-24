@@ -52,6 +52,12 @@ const printerStateFiles = [
   "printers-us4-maintain",
   "labels-us1-details",
   "labels-us3-delivery",
+  // Feature 012: the outage tests switch the fake fiskaltrust cloud (one state per app instance), the status tests of US2
+  // switch it too, and the offline receipt test switches the shared receipt printer.
+  "fiscal-us6-outage",
+  "fiscal-us2-setup",
+  "fiscal-us1-receipt",
+  "fiscal-us8-reprint",
 ];
 const printerStateProjects: Project[] = [];
 let previous = ["phone", "desktop"];

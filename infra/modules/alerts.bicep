@@ -198,3 +198,47 @@ union failed, succeeded
     actions: { actionGroups: [actionGroup.id] }
   }
 }
+
+// Fiscal outages (012, research R6): an outage opened more than 4 h ago without a matching end event. The app logs
+// `FiscalOutage opened` and `FiscalOutage ended` with the properties RegisterId and OutageId; as for the card payment
+// alert, the template is matched in `message` or in customDimensions["{OriginalFormat}"] (OpenTelemetry exporter). The lookback is the
+// maximum window of a log alert (2 days); an outage open longer is reported by the 48 h warning in the app.
+resource fiscalOutageOpen 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-kilian-${environmentName}-fiscal-outage'
+  location: location
+  kind: 'LogAlert'
+  properties: {
+    displayName: 'kilian ${environmentName}: fiscal outage without end'
+    description: 'A fiscal outage opened more than 4 hours ago has no matching end event.'
+    severity: 2
+    enabled: true
+    scopes: [appInsightsId]
+    evaluationFrequency: 'PT1H'
+    windowSize: 'P2D'
+    criteria: {
+      allOf: [
+        {
+          query: '''
+let opened = traces
+| where timestamp > ago(2d) and timestamp < ago(4h)
+| where message startswith "FiscalOutage opened" or tostring(customDimensions["{OriginalFormat}"]) startswith "FiscalOutage opened"
+| extend RegisterId = tostring(customDimensions.RegisterId), OutageId = tostring(customDimensions.OutageId)
+| project timestamp, RegisterId, OutageId;
+let ended = traces
+| where timestamp > ago(2d)
+| where message startswith "FiscalOutage ended" or tostring(customDimensions["{OriginalFormat}"]) startswith "FiscalOutage ended"
+| extend OutageId = tostring(customDimensions.OutageId)
+| distinct OutageId;
+opened
+| join kind=leftanti ended on OutageId
+'''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [actionGroup.id] }
+  }
+}

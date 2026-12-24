@@ -7,6 +7,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="ZXing.Net" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Kilian.Api/Kilian.Api.csproj" />
@@ -14,6 +15,14 @@
   <ItemGroup>
     <Content Include="..\Fixtures\pos-math.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="SumUp\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Receipts\Inputs\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Receipts\Golden\*.pbm" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- fiskaltrust fixtures (feature 012, recorded by spike S1; the README lists the provisional cases). -->
+    <Content Include="..\Fixtures\fiskaltrust\*.json" Link="Fixtures\fiskaltrust\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

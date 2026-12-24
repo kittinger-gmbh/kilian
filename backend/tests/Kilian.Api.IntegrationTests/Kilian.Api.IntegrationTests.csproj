@@ -20,4 +20,7 @@
   <ItemGroup>
     <Compile Include="..\Kilian.Api.UnitTests\Support\TestCertificates.cs" Link="Support\TestCertificates.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\Fixtures\fiskaltrust\*.json" Link="Fixtures\fiskaltrust\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

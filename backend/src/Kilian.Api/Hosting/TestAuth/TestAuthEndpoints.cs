@@ -5,9 +5,11 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
+using Kilian.Api.Fiscal;
 using Kilian.Api.Labels;
 using Kilian.Api.Printers;
 using Kilian.Api.SumUp;
+using Kilian.Api.Receipts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -80,6 +82,18 @@ public sealed class TestTokenIssuer(TestAuthSigningKey signingKey)
 
 public static class TestAuthExtensions
 {
+    private static object FiscalCloudState(FakeFiscalCloud cloud) => new
+    {
+        mode = cloud.Mode switch
+        {
+            FakeFiscalCloudMode.Ok => "ok",
+            FakeFiscalCloudMode.DeviceFailed => "deviceFailed",
+            FakeFiscalCloudMode.Unreachable => "unreachable",
+            FakeFiscalCloudMode.CredentialsRejected => "credentialsRejected",
+            _ => "rateLimited",
+        },
+    };
+
     /// <summary>Registers the test key and trusts it in the JWT bearer handler. No-op unless the fence is fully open.</summary>
     /// <returns><c>true</c> when test auth is enabled.</returns>
     public static bool AddTestAuth(IServiceCollection services, IConfiguration configuration, string environmentName)
@@ -160,6 +174,49 @@ public static class TestAuthExtensions
             })
             .AllowAnonymous();
 
+        // The receipts a receipt printer's fake recorded (feature 012, T019), newest first, the pages as PNG data URLs.
+        endpoints.MapGet("/api/test/printers/{id:guid}/prints", (Guid id, FakeLabelConnector connector) =>
+                Results.Ok(new
+                {
+                    prints = connector.ReceiptsOf(id).Select(receipt => new
+                    {
+                        jobId = receipt.JobId,
+                        documentName = receipt.DocumentName,
+                        time = receipt.Time,
+                        pages = receipt.Pages.Select(PbmPng.ToDataUrl).ToArray(),
+                    }),
+                }))
+            .AllowAnonymous();
+
+        // The fake fiskaltrust cloud cashbox (feature 012, T137): how it answers, readable and switchable. Switching drops the worker's back-off and signs what piled up.
+        endpoints.MapGet("/api/test/fiscal-cloud", (FakeFiscalCloud cloud) => Results.Ok(FiscalCloudState(cloud))).AllowAnonymous();
+        endpoints.MapPut("/api/test/fiscal-cloud", (FakeFiscalCloudRequest? request, FakeFiscalCloud cloud, FiscalSigningWorker worker) =>
+        {
+            if (request?.Mode is { } name)
+            {
+                switch (name)
+                {
+                    case "ok":
+                        cloud.Mode = FakeFiscalCloudMode.Ok;
+                        break;
+                    case "deviceFailed":
+                        cloud.Mode = FakeFiscalCloudMode.DeviceFailed;
+                        break;
+                    case "unreachable":
+                        cloud.Mode = FakeFiscalCloudMode.Unreachable;
+                        break;
+                    case "credentialsRejected":
+                        cloud.Mode = FakeFiscalCloudMode.CredentialsRejected;
+                        break;
+                    default:
+                        return Results.BadRequest(new { error = "Field 'mode' must be ok, deviceFailed, unreachable or credentialsRejected." });
+                }
+            }
+
+            worker.RetryNow();
+            return Results.Ok(FiscalCloudState(cloud));
+        }).AllowAnonymous();
+
         endpoints.MapPost("/api/test/printers/{id:guid}/fake", TestPrinterFakeEndpoints.SetPrinterFake).AllowAnonymous();
 
         // The certificate of a printer for the upload (feature 011, T048): the DER file; the private key stays with the fake connector.
@@ -187,6 +244,9 @@ public static class TestAuthExtensions
         return endpoints;
     }
 }
+
+/// <summary>The body of <c>PUT /api/test/fiscal-cloud</c>: <c>mode</c> is <c>ok</c>, <c>deviceFailed</c>, <c>unreachable</c> or <c>credentialsRejected</c>; a field left out keeps what the fake has.</summary>
+public sealed record FakeFiscalCloudRequest(string? Mode);
 
 /// <summary>The body of <c>POST /api/test/label-printer</c>.</summary>
 public sealed record FakeLabelPrinterRequest(string? State);

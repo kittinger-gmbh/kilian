@@ -14,7 +14,7 @@ public static partial class OpenApiExtensions
         if (body is not null)
         {
             var schema = await context.GetOrCreateSchemaAsync(body.BodyType, null, cancellationToken);
-            var name = body.BodyType.Name;
+            var name = FiscalSchemaName(body.BodyType) ?? body.BodyType.Name;
             context.Document!.AddComponent(name, schema);
             operation.RequestBody = new OpenApiRequestBody
             {

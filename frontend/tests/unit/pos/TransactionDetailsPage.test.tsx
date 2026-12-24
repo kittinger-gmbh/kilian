@@ -5,11 +5,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionDetailsPage } from "../../../src/sections/pos/TransactionDetailsPage";
 import type { RegisterTransactionDetails } from "../../../src/sections/pos/types";
 import { REGISTER_ID, cashier, eur, json, renderRoutes } from "./posTestUtils";
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SALE_ID = "0195f6a0-0000-7000-8000-0000000000e2";
 const CANCELLATION_ID = "0195f6a0-0000-7000-8000-0000000000e4";
 const DEPOSIT_ID = "0195f6a0-0000-7000-8000-0000000000e1";
@@ -90,6 +91,8 @@ function sale(patch: Partial<RegisterTransactionDetails> = {}): RegisterTransact
     change: 16.35,
     turnoverAfter: 1.5,
     stockMovementId: MOVEMENT_ID,
+    prints: { status: "printed", copies: 0 },
+    print: { status: "printed", copies: 0 },
     ...patch,
   };
 }
@@ -117,6 +120,8 @@ const cancellation = (): RegisterTransactionDetails => ({
   given: null,
   change: null,
   stockMovementId: null,
+  prints: { status: "printed", copies: 0 },
+  print: { status: "printed", copies: 0 },
 });
 
 const deposit = (): RegisterTransactionDetails => ({
@@ -133,6 +138,8 @@ const deposit = (): RegisterTransactionDetails => ({
   cancels: null,
   register: { id: REGISTER_ID, name: "Kasse 1" },
   businessDay: "2026-11-14",
+  prints: { status: "notPrinted", copies: 0 },
+  print: { status: "notPrinted", copies: 0 },
 });
 
 /** Serves `GET …/transactions/{id}` for the given transactions; other ids answer 404. */
@@ -174,6 +181,194 @@ const figure = (label: string) => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+/** Serves the transaction, its receipt image and the print endpoints; returns the mock for call checks. */
+function serveReceipt(
+  transaction: RegisterTransactionDetails,
+  extra: { printOutcome?: Record<string, unknown> } = {},
+) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const parsed = new URL(url, "http://localhost");
+    const path = parsed.pathname;
+    const method = init?.method ?? "GET";
+    if (method === "GET" && path.endsWith("/receipt")) {
+      return Promise.resolve(
+        new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        }),
+      );
+    }
+    if (method === "POST" && path.endsWith("/receipt-prints")) {
+      return Promise.resolve(json(200, { outcome: "queued", variant: "original", fiscal: {} }));
+    }
+    if (method === "GET" && path.includes("/receipt-prints/")) {
+      return Promise.resolve(
+        json(200, {
+          outcome: "sent",
+          variant: "copy",
+          fiscal: { status: "signed", receiptNumber: "KASSE1-7" },
+          ...extra.printOutcome,
+        }),
+      );
+    }
+    if (method === "GET" && path.endsWith(`/transactions/${transaction.id}`)) {
+      return Promise.resolve(json(200, transaction));
+    }
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const signed = {
+  status: "signed" as const,
+  receiptNumber: "KASSE1-7",
+  cashBoxIdentification: "KASSE1",
+};
+
+describe("block Beleg (feature 012)", () => {
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:receipt");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("shows receipt number, Kassen-ID, signature and print status with copies", async () => {
+    serveReceipt(sale({ fiscal: signed, prints: { status: "printed", copies: 2 } }));
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+
+    const block = (await screen.findByRole("heading", { level: 2, name: "Beleg" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(within(block).getByText("KASSE1-7")).toBeTruthy();
+    expect(within(block).getByText("KASSE1")).toBeTruthy();
+    expect(within(block).getByText("Signiert")).toBeTruthy();
+    expect(within(block).getByText(/Gedruckt/).textContent).toContain("2 Kopien");
+  });
+
+  it.each([
+    [
+      { status: "signedLate" as const, signedAt: new Date(2026, 10, 14, 10, 20).toISOString() },
+      /Nachsigniert am 14\.11\.2026 10:20/,
+    ],
+    [
+      { status: "deviceFailed" as const, outageReceipt: true },
+      /Sicherheitseinrichtung ausgefallen/,
+    ],
+    [{ status: "pending" as const }, /Signatur ausstehend/],
+  ])("shows the signature status %j", async (fiscal, expected) => {
+    serveReceipt(
+      sale({ fiscal: { ...signed, ...fiscal }, prints: { status: "notPrinted", copies: 0 } }),
+    );
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    const block = (await screen.findByRole("heading", { level: 2, name: "Beleg" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(block.textContent).toMatch(expected);
+  });
+
+  it("marks an outage receipt as printed as such", async () => {
+    serveReceipt(sale({ fiscal: { ...signed, status: "deviceFailed", outageReceipt: true } }));
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    expect(await screen.findByText("Als Ausfallbeleg gedruckt")).toBeTruthy();
+  });
+
+  it("offers 'Beleg drucken' as the primary action while nothing was printed, and prints it", async () => {
+    const user = userEvent.setup();
+    const fetchMock = serveReceipt(
+      sale({ fiscal: signed, prints: { status: "notPrinted", copies: 0 } }),
+      { printOutcome: { variant: "original" } },
+    );
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+
+    const button = await screen.findByRole("button", { name: "Beleg drucken" });
+    expect(screen.queryByRole("button", { name: "Belegkopie drucken" })).toBeNull();
+    expect(button.className).toContain("printAction");
+    expect(screen.getByText("Nicht gedruckt")).toBeTruthy();
+    await user.click(button);
+
+    // The first print is the original: its text names the receipt, a copy would say "Belegkopie gedruckt.".
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain("Beleg KASSE1-7 gedruckt."),
+    );
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(String(post?.[0])).toContain(`/transactions/${SALE_ID}/receipt-prints`);
+    expect(JSON.parse(String(post?.[1]?.body)).printId).toMatch(UUID_PATTERN);
+  });
+
+  it("offers an outline 'Belegkopie drucken' once an original was printed", async () => {
+    serveReceipt(sale({ fiscal: signed, prints: { status: "printed", copies: 0 } }));
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+
+    const button = await screen.findByRole("button", { name: "Belegkopie drucken" });
+    expect(button.className).toContain("copyAction");
+    expect(screen.queryByRole("button", { name: "Beleg drucken" })).toBeNull();
+  });
+
+  it("shows the receipt image with alt text in the collapsible 'Beleg anzeigen', loaded on first open", async () => {
+    const user = userEvent.setup();
+    const fetchMock = serveReceipt(sale({ fiscal: signed }));
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+
+    const toggle = await screen.findByRole("button", { name: "Beleg anzeigen" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/receipt"))).toBe(false);
+    await user.click(toggle);
+
+    const image = await screen.findByRole("img", { name: "Beleg KASSE1-7" });
+    expect(image.getAttribute("src")).toBe("blob:receipt");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows no block for a transaction without fiscal data", async () => {
+    serveReceipt(sale({ fiscal: null }));
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    await screen.findByRole("heading", { level: 1, name: "Verkauf 2" });
+    expect(screen.queryByRole("heading", { level: 2, name: "Beleg" })).toBeNull();
+  });
+
+  it("shows the card brand and last four digits in the card part, brand capitalised", async () => {
+    serveReceipt(
+      sale({
+        fiscal: signed,
+        paymentMethod: "card",
+        cardAmount: 33.65,
+        card: {
+          amount: 33.65,
+          terminalName: "Solo Theke",
+          transactionCode: "TAAAA1",
+          cardType: "VISA",
+          cardLast4: "4242",
+        },
+      }),
+    );
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    expect(await screen.findByText("Visa •••• 4242")).toBeTruthy();
+    expect(screen.getByText("Solo Theke")).toBeTruthy();
+    expect(screen.getByText("TAAAA1")).toBeTruthy();
+  });
+
+  it("leaves the card data line out without brand and last four", async () => {
+    serveReceipt(
+      sale({
+        fiscal: signed,
+        paymentMethod: "card",
+        cardAmount: 33.65,
+        card: { amount: 33.65, terminalName: "Solo Theke" },
+      }),
+    );
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    await screen.findByText("Solo Theke");
+    expect(screen.queryByText("Kartendaten")).toBeNull();
+  });
+
+  it("has no axe violations with the block", async () => {
+    serveReceipt(sale({ fiscal: signed, prints: { status: "notPrinted", copies: 0 } }));
+    renderRoutes(routes, `/kassa/${REGISTER_ID}/buchungen/${SALE_ID}`, cashier);
+    await screen.findByRole("heading", { level: 2, name: "Beleg" });
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
 });
 
 describe("TransactionDetailsPage", () => {

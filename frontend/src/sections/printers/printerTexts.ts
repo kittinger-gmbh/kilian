@@ -1,7 +1,7 @@
 import type { MessageKey } from "../../i18n/de";
 import { t } from "../../i18n/de";
 import type { BadgeTone } from "../../components/Badge";
-import type { PrinterStatus } from "./types";
+import type { PrinterStatus, PrinterType } from "./types";
 
 // Status texts and badge tones of specs/011-printer-selection/contracts/ui-routes.md, "Status texts and badges".
 // The text is always shown; the tone only repeats it.
@@ -36,22 +36,42 @@ const TONES: Record<PrinterStatus, BadgeTone> = {
   notSetUp: "neutral",
 };
 
-/** The status text, e.g. "Bereit" or "Fehler – {statusMessage}" (a bare "Fehler" without a message). */
+/**
+ * The status text, e.g. "Bereit" or "Fehler – {statusMessage}" (a bare "Fehler" without a message). A receipt printer
+ * without paper reads "Kein Papier" instead of "Keine Etiketten" (feature 012).
+ */
 export function printerStatusText(printer: {
   status: PrinterStatus;
   statusMessage?: string | null;
+  type?: PrinterType;
 }): string {
   if (printer.status === "error") {
     return printer.statusMessage
       ? t("printers.status.error", { statusMessage: printer.statusMessage })
       : t("printers.status.errorBare");
   }
+  if (printer.status === "noLabels" && printer.type === "receipt") {
+    return t("printers.status.noPaper");
+  }
   return t(STATUS_KEYS[printer.status]);
 }
 
 /** The lower-case form used inside sentences, e.g. "nicht verbunden" in "Standarddrucker „Laden“ nicht verbunden.". */
-export function printerStatusShortText(status: PrinterStatus): string {
+export function printerStatusShortText(status: PrinterStatus, type?: PrinterType): string {
+  if (status === "noLabels" && type === "receipt") {
+    return t("printers.statusShort.noPaper");
+  }
   return t(SHORT_KEYS[status]);
+}
+
+/** The type text of a printer: "Etikettendrucker" or "Bondrucker" (feature 012). */
+export function printerTypeText(type: PrinterType): string {
+  return t(type === "receipt" ? "printers.type.receipt" : "printers.type.label");
+}
+
+/** The default mark is only for label printers: a receipt printer is never the default (feature 012). */
+export function showsDefaultMark(printer: { isDefault: boolean; type: PrinterType }): boolean {
+  return printer.isDefault && printer.type !== "receipt";
 }
 
 /** The badge tone of a status (ui-routes.md "Badge meaning"). */

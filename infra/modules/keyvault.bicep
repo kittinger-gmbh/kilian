@@ -1,5 +1,5 @@
 // Key Vault for the secrets the app reads at runtime (feature 013, research R2 and R3): the SumUp API key and
-// affiliate key, and the card-terminal menu PINs. Bicep creates no secrets: the operator adds the SumUp keys
+// affiliate key, the fiskaltrust cashbox id and access token (feature 012), and the card-terminal menu PINs. Bicep creates no secrets: the operator adds the SumUp keys
 // (quickstart "Azure setup"), the app writes the PINs itself. Access is RBAC only; the role assignment for the app's
 // identity ("Key Vault Secrets Officer") is in main.bicep. Purge protection stays on: once set it cannot be turned off.
 param environmentName string

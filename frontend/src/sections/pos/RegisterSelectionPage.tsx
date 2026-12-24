@@ -14,6 +14,7 @@ import { readLastRegister, writeLastRegister } from "./lastRegister";
 import { usePosApi } from "./usePosApi";
 import type { Register } from "./types";
 import styles from "./RegisterSelectionPage.module.css";
+import receiptStyles from "./ReceiptOutcome.module.css";
 import { ViewState } from "../../components/ViewState";
 
 /** `yyyy-MM-dd` as `dd.MM.yyyy`, read from the string so no time zone shifts the day. */
@@ -78,6 +79,27 @@ function StatusLine({ register }: { register: Register }) {
         </span>
       );
   }
+}
+
+/** The fiscal status lines of a tile (feature 012), the most important first: text with a warning icon, never colour alone. */
+function FiscalLines({ register }: { register: Register }) {
+  const { fiscal } = register;
+  const lines: string[] = [];
+  if (fiscal.status === "notFiscalized" || fiscal.status === "connected") {
+    lines.push(t("pos.select.status.notFiscalized"));
+  }
+  if (fiscal.outageSince) {
+    lines.push(t("pos.select.status.outage", { time: formatTime(fiscal.outageSince) }));
+  }
+  if (fiscal.status === "inOperation" && !fiscal.printerReady) {
+    lines.push(t("pos.select.status.printerNotReady"));
+  }
+  return lines.map((line) => (
+    <span key={line} className={`${styles.status} ${styles.warning}`}>
+      <AlertTriangleIcon size={20} />
+      {line}
+    </span>
+  ));
 }
 
 /** The answer of one load attempt; the attempt number tells whether it answers the current request. */
@@ -202,36 +224,49 @@ export function RegisterSelectionPage() {
         <div role="group" aria-labelledby={headingId} className={styles.grid}>
           {active.map((register) => {
             const isSelected = register.id === selectedId;
+            const notPrinted = Number(register.fiscal.receiptsNotPrinted);
             return (
-              <button
-                key={register.id}
-                type="button"
-                tabIndex={0}
-                ref={(element) => {
-                  if (element) tiles.current.set(register.id, element);
-                  else tiles.current.delete(register.id);
-                }}
-                aria-pressed={isSelected}
-                className={isSelected ? `${styles.tile} ${styles.selected}` : styles.tile}
-                onClick={() => setChosen(register.id)}
-                onDoubleClick={() => open(register)}
-              >
-                <span className={styles.name}>{register.name}</span>
-                <span className={styles.location}>{register.location.name}</span>
-                <span className={styles.balance}>
-                  {t("pos.select.balance", { amount: formatEuro(register.balance) })}
-                </span>
-                {register.cardTerminal && (
-                  <span className={styles.card}>
-                    {register.cardTerminal.status === "offline" && <AlertTriangleIcon size={20} />}
-                    {t("pos.card.tile", {
-                      name: register.cardTerminal.name,
-                      status: cardTerminalStatusText(register.cardTerminal.status),
-                    })}
+              <div key={register.id} className={styles.cell}>
+                <button
+                  type="button"
+                  tabIndex={0}
+                  ref={(element) => {
+                    if (element) tiles.current.set(register.id, element);
+                    else tiles.current.delete(register.id);
+                  }}
+                  aria-pressed={isSelected}
+                  className={isSelected ? `${styles.tile} ${styles.selected}` : styles.tile}
+                  onClick={() => setChosen(register.id)}
+                  onDoubleClick={() => open(register)}
+                >
+                  <span className={styles.name}>{register.name}</span>
+                  <span className={styles.location}>{register.location.name}</span>
+                  <span className={styles.balance}>
+                    {t("pos.select.balance", { amount: formatEuro(register.balance) })}
                   </span>
+                  {register.cardTerminal && (
+                    <span className={styles.card}>
+                      {register.cardTerminal.status === "offline" && (
+                        <AlertTriangleIcon size={20} />
+                      )}
+                      {t("pos.card.tile", {
+                        name: register.cardTerminal.name,
+                        status: cardTerminalStatusText(register.cardTerminal.status),
+                      })}
+                    </span>
+                  )}
+                  <StatusLine register={register} />
+                  <FiscalLines register={register} />
+                </button>
+                {notPrinted > 0 && (
+                  <p className={receiptStyles.notPrinted}>
+                    <AlertTriangleIcon size={20} />
+                    <Link to={`/kassa/${encodeURIComponent(register.id)}/tagesabschluss#belege`}>
+                      {t("pos.receipts.notPrinted", { count: notPrinted })}
+                    </Link>
+                  </p>
                 )}
-                <StatusLine register={register} />
-              </button>
+              </div>
             );
           })}
         </div>

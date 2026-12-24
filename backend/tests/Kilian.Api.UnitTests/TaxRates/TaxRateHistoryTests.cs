@@ -6,7 +6,7 @@ namespace Kilian.Api.UnitTests.TaxRates;
 // Assumed API (implemented by T037), all on HistoryChange from Kilian.Api.History:
 //   public static class TaxRateHistory
 //   {
-//       IReadOnlyList<HistoryChange> Created(TaxRate rate)                          // percentage, isActive; old = null
+//       IReadOnlyList<HistoryChange> Created(TaxRate rate)                          // percentage, isActive, rksvCategory (feature 012); old = null
 //       IReadOnlyList<HistoryChange> Deactivated(TaxRate before, TaxRate after)     // isActive only
 //       IReadOnlyList<HistoryChange> Reactivated(TaxRate before, TaxRate after)     // isActive only
 //       IReadOnlyList<HistoryChange> Deleted(TaxRate rate)                          // percentage, isActive; new = null
@@ -25,7 +25,7 @@ public sealed class TaxRateHistoryTests
     {
         var changes = Wire(TaxRateHistory.Created(Rate(7.5m, true))).EnumerateArray().ToArray();
 
-        Assert.Equal(["percentage", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["percentage", "isActive", "rksvCategory"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.All(changes, c => Assert.Equal(JsonValueKind.Null, c.GetProperty("old").ValueKind));
         Assert.Equal(JsonValueKind.Number, changes[0].GetProperty("new").ValueKind);
         Assert.Equal(7.5m, changes[0].GetProperty("new").GetDecimal());
@@ -59,7 +59,7 @@ public sealed class TaxRateHistoryTests
     {
         var changes = Wire(TaxRateHistory.Deleted(Rate(13m, false))).EnumerateArray().ToArray();
 
-        Assert.Equal(["percentage", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["percentage", "isActive", "rksvCategory"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.All(changes, c => Assert.Equal(JsonValueKind.Null, c.GetProperty("new").ValueKind));
         Assert.Equal(13m, changes[0].GetProperty("old").GetDecimal());
         Assert.Equal(JsonValueKind.False, changes[1].GetProperty("old").ValueKind);

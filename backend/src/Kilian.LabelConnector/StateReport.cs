@@ -12,8 +12,11 @@ public enum ReportedStatus
     SwitchedOff,
 }
 
-/// <summary>One KILIAN job in the local queue (contract <c>ConnectorQueueEntry</c>). Filled by the queue part of the reporter.</summary>
-public sealed record QueueEntry(DateTimeOffset HandedOverAt, int LabelCount, string State);
+/// <summary>
+/// One KILIAN job in the local queue (contract <c>ConnectorQueueEntry</c>). Filled by the queue part of the reporter. Exactly one of
+/// <paramref name="LabelCount"/> (labels) and <paramref name="Receipt"/> (<c>Beleg &lt;Belegnummer&gt; – &lt;Kassa&gt;</c>) is set.
+/// </summary>
+public sealed record QueueEntry(DateTimeOffset HandedOverAt, int? LabelCount, string State, string? Receipt = null);
 
 /// <summary>
 /// The body of <c>PUT /api/printer-connector/state</c>. Equality compares the queue entry by entry, so the reporter sends only on change.

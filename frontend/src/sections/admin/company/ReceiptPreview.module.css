@@ -1,0 +1,45 @@
+/* Sticky beside the form from 1024 px (guideline 3e, Firmendaten); below that it follows the form. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+/* The receipt is 576 dots wide: half of the column on phones, the full column from 1024 px. */
+.image {
+  display: block;
+  width: 50%;
+  height: auto;
+  max-width: 100%;
+  background: #fff;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 1024px) {
+  .preview {
+    position: sticky;
+    top: var(--space-4);
+  }
+
+  .image {
+    width: 100%;
+  }
+}

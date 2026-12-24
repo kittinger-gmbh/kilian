@@ -135,6 +135,39 @@
   width: 8rem;
 }
 
+/* The print button of a review row: one 44 px column at the end (the header text is visually hidden). */
+.colAction {
+  width: 4rem;
+}
+
+.page th.actionHead,
+.page td.actionCell {
+  width: 4rem;
+  text-align: right;
+}
+
+/* "Tagesbericht drucken" of the count step: the checkbox with its label and the hint below, above "Tag abschließen". */
+.reportOption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.reportLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+}
+
+/* 44 px like every other Kassa touch target (design-guidelines 3p). */
+.reportLabel input {
+  width: var(--control-md);
+  height: var(--control-md);
+  margin: 0;
+  accent-color: var(--color-brand);
+}
+
 .submit {
   composes: button primary from "../../components/Button.module.css";
   min-width: var(--control-height);

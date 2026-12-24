@@ -55,7 +55,7 @@ interface HarnessProps {
   cardTerminal: CardTerminalSummary | null;
   checked?: boolean;
   resume?: { saleId: string; payment: CardPayment; etag: string | null };
-  onSold: (message: string) => void;
+  onSold: (message: string, change?: number, receipt?: unknown) => void;
   onCardActiveChange: (active: boolean) => void;
 }
 
@@ -94,7 +94,7 @@ function renderStep(
     resume?: HarnessProps["resume"];
   } = {},
 ) {
-  const onSold = vi.fn<(message: string) => void>();
+  const onSold = vi.fn<(message: string, change?: number, receipt?: unknown) => void>();
   const onCardActiveChange = vi.fn<(active: boolean) => void>();
   const view = renderWithAuth(
     <Harness
@@ -286,6 +286,78 @@ describe("starting a card payment", () => {
     await tick(1_000);
     expect(text()).toContain("Das Ergebnis der Kartenzahlung ist noch unklar.");
     expect(text()).toContain("Es wird weiter bei SumUp nachgefragt.");
+  });
+
+  it("on success hands the transaction and the automatic print to onSold (feature 012)", async () => {
+    const { server } = serveCard();
+    const { onSold } = renderStep();
+    await startPayment(user());
+
+    server.current = cardPayment({
+      status: "succeeded",
+      active: false,
+      progress: null,
+      sale: settledSale(7),
+      transactionId: CARD_SALE_ID,
+      receiptPrint: { id: "0195f6a0-0000-7000-8000-0000000000bb", outcome: "queued" },
+    });
+    await tick(1_000);
+
+    expect(onSold).toHaveBeenCalledTimes(1);
+    expect(onSold).toHaveBeenCalledWith(
+      `Verkauf 7 über ${eur(9.9)} abgeschlossen (Karte).`,
+      undefined,
+      { transactionId: CARD_SALE_ID, printId: "0195f6a0-0000-7000-8000-0000000000bb" },
+    );
+  });
+
+  it("a payment that was unclear and then succeeded is not printed: late confirmation with 'Beleg nicht gedruckt.'", async () => {
+    const { server } = serveCard();
+    const { onSold } = renderStep();
+    await startPayment(user());
+
+    server.current = cardPayment({ status: "unclear", progress: null });
+    await tick(1_000);
+    server.current = cardPayment({
+      status: "succeeded",
+      active: false,
+      progress: null,
+      sale: settledSale(7),
+      transactionId: CARD_SALE_ID,
+      receiptPrint: null,
+    });
+    await tick(1_000);
+
+    expect(onSold).toHaveBeenCalledWith(
+      `Kartenzahlung nachträglich bestätigt. Verkauf 7 über ${eur(9.9)} abgeschlossen. Beleg nicht gedruckt.`,
+      undefined,
+      { transactionId: CARD_SALE_ID, printId: null },
+    );
+    expect(basketCount()).toBe("0");
+  });
+
+  it("warns about a Bondrucker that is not ready above 'Kartenzahlung starten', which stays enabled", async () => {
+    serveCard();
+    const view = renderWithAuth(
+      <PaymentStep
+        registerId={REGISTER_ID}
+        state={basket()}
+        dispatch={() => {}}
+        onBack={() => {}}
+        onSold={() => {}}
+        cardTerminal={terminal()}
+        printerReady={false}
+      />,
+    );
+    await user().click(card());
+    const warning = screen.getByText(
+      "Bondrucker nicht bereit – der Beleg kann nicht gedruckt werden.",
+    );
+    expect(
+      warning.compareDocumentPosition(startButton()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(startButton().hasAttribute("disabled")).toBe(false);
+    view.unmount();
   });
 
   it("on success reports the sale with (Karte), empties the basket and unlocks", async () => {

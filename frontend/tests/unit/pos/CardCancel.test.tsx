@@ -42,6 +42,8 @@ const cardSale = (): RegisterTransactionDetails => ({
   given: null,
   change: null,
   stockMovementId: null,
+  prints: { status: "printed", copies: 0 },
+  print: { status: "printed", copies: 0 },
 });
 
 /** A split sale: 5,00 € cash and 15,00 € by card. */
@@ -81,6 +83,8 @@ const cardCancellation = (): RegisterTransactionDetails => ({
   given: null,
   change: null,
   stockMovementId: null,
+  prints: { status: "printed", copies: 0 },
+  print: { status: "printed", copies: 0 },
 });
 
 const routes = [

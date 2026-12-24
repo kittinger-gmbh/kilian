@@ -13,7 +13,7 @@ namespace Kilian.LabelConnector;
 /// KILIAN's label-connector API: the client-credentials token (certificate), the Web PubSub negotiation, the job fetch and the
 /// result. The token is cached until five minutes before it expires.
 /// </summary>
-public sealed class KilianClient : IKilianJobClient, IKilianStateClient
+public sealed class KilianClient : IKilianJobClient, IKilianStateClient, INegotiator
 {
     /// <summary>The header that carries the printer assertion on every call (research R2).</summary>
     public const string PrinterAssertionHeader = "Kilian-Printer-Assertion";

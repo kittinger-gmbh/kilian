@@ -13,7 +13,7 @@ namespace Kilian.Api.IntegrationTests.Labels;
 
 /// <summary>
 /// Privacy of the label printing (feature 006, T071, principles III and IV): the actor's <c>oid</c> is stored only in
-/// <c>LabelPrintJobs.ActorId</c> (purged after 24 h) and in the logs, never in a response body (print result, refusal, negotiate, job
+/// <c>PrintJobs.ActorId</c> (purged after 24 h) and in the logs, never in a response body (print result, refusal, negotiate, job
 /// document); the job document and the doorbell carry no user data; the log lines of the print service carry article ids but no article
 /// names and no EANs.
 /// </summary>
@@ -91,7 +91,7 @@ public sealed class LabelPrivacyTests
         await api.WaitForStatus(jobId, LabelPrintStatus.Pending, print);
 
         // The actor is stored in the job row, and nowhere else in the database as a response.
-        Assert.Equal(ActorOid, await api.Articles.Scalar<string>("SELECT ActorId FROM LabelPrintJobs WHERE Id = @id", ("@id", jobId)));
+        Assert.Equal(ActorOid, await api.Articles.Scalar<string>("SELECT ActorId FROM PrintJobs WHERE Id = @id", ("@id", jobId)));
 
         using (var negotiate = await connector.GetAsync(LabelApi.NegotiateUrl))
         {
@@ -165,7 +165,7 @@ public sealed class LabelPrivacyTests
         var raw = document.GetRawText();
 
         // The document is the format block and the labels; each label is its copies and its image, nothing else.
-        Assert.Equal(new[] { "format", "labels" }, document.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "format", "kind", "labels" }, document.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(new[] { "dpi", "heightMm", "widthMm" }, document.GetProperty("format").EnumerateObject().Select(p => p.Name).Order());
         foreach (var label in document.GetProperty("labels").EnumerateArray())
         {
@@ -204,7 +204,7 @@ public sealed class LabelPrivacyTests
         var oldJob = Guid.NewGuid();
         var firstPrint = LabelApi.Print(admin, oldJob, (article.Id, 1));
         await api.WaitForStatus(oldJob, LabelPrintStatus.Pending, firstPrint);
-        Assert.Equal(1, await api.Articles.Scalar<int>("SELECT COUNT(*) FROM LabelPrintJobs WHERE ActorId = @oid", ("@oid", ActorOid)));
+        Assert.Equal(1, await api.Articles.Scalar<int>("SELECT COUNT(*) FROM PrintJobs WHERE ActorId = @oid", ("@oid", ActorOid)));
 
         // Older than 24 h: the next insert purges the row, and with it the actor's id.
         factory.Time.Advance(TimeSpan.FromSeconds(6));
@@ -219,8 +219,8 @@ public sealed class LabelPrivacyTests
         await api.WaitForStatus(freshJob, LabelPrintStatus.Pending, secondPrint);
 
         Assert.Equal(0, await api.JobRowCount(oldJob));
-        Assert.Equal(0, await api.Articles.Scalar<int>("SELECT COUNT(*) FROM LabelPrintJobs WHERE Id = @id", ("@id", oldJob)));
-        Assert.Equal(1, await api.Articles.Scalar<int>("SELECT COUNT(*) FROM LabelPrintJobs WHERE ActorId = @oid AND Id = @id", ("@oid", ActorOid), ("@id", freshJob)));
+        Assert.Equal(0, await api.Articles.Scalar<int>("SELECT COUNT(*) FROM PrintJobs WHERE Id = @id", ("@id", oldJob)));
+        Assert.Equal(1, await api.Articles.Scalar<int>("SELECT COUNT(*) FROM PrintJobs WHERE ActorId = @oid AND Id = @id", ("@oid", ActorOid), ("@id", freshJob)));
 
         using (var fetch = await LabelApi.Fetch(connector, freshJob))
         {

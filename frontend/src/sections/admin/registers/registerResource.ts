@@ -10,7 +10,8 @@ import type {
   EditableRegister,
   LocationOption,
 } from "./RegisterFormDialog";
-import type { RegisterDetailsDto, RegisterDto } from "./types";
+import type { Printer } from "../../printers/types";
+import type { ReceiptPrinterRef, RegisterDetailsDto, RegisterDto } from "./types";
 
 /**
  * Outcome of a save: `refused` carries the 409 `code` (`dayOpen`, `hasRegisterTransactions`, `accountLocked`),
@@ -47,7 +48,7 @@ export const registerResource: AdminResourceConfig<
   toItem: (register) => ({ ...register, balance: Number(register.balance) }),
 };
 
-/** What the register form dialog loads: the locations, the asset accounts, the card terminals and the register to edit. */
+/** What the register form dialog loads: the locations, the asset accounts, the card terminals, the receipt printers and the register to edit. */
 export function useRegisterFormLoaders(
   api: ApiClient,
   get: (id: string) => Promise<RegisterDetailsDto>,
@@ -79,6 +80,20 @@ export function useRegisterFormLoaders(
   /** The active card terminals a register can take (feature 013). */
   const loadCardTerminals: () => Promise<CardTerminalOption[]> = useActiveCardTerminals();
 
+  /** The Bondrucker to choose from: the receipt printers of the printer list, each with its status (feature 012). */
+  const loadReceiptPrinters = useCallback(
+    async (): Promise<ReceiptPrinterRef[]> =>
+      (await api.getJson<Printer[]>("/api/printers"))
+        .filter((printer) => printer.type === "receipt")
+        .map((printer) => ({
+          id: printer.id,
+          name: printer.name,
+          status: printer.status,
+          statusMessage: printer.statusMessage,
+        })),
+    [api],
+  );
+
   const loadRegister = useCallback(
     async (id: string): Promise<EditableRegister> => {
       const dto = await get(id);
@@ -88,11 +103,12 @@ export function useRegisterFormLoaders(
         account: { ...dto.account, accountNumber: Number(dto.account.accountNumber) },
         hasTransactions: dto.hasTransactions,
         cardTerminal: dto.cardTerminal ?? null,
+        receiptPrinter: dto.receiptPrinter ?? null,
         etag: dto.etag,
       };
     },
     [get],
   );
 
-  return { loadLocations, loadAccounts, loadCardTerminals, loadRegister };
+  return { loadLocations, loadAccounts, loadCardTerminals, loadReceiptPrinters, loadRegister };
 }

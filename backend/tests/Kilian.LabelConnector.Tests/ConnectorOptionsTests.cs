@@ -67,12 +67,34 @@ public sealed class ConnectorOptionsTests
     }
 
     [Fact]
-    public void Only_the_LW450_profile_is_accepted_and_the_message_names_the_key()
+    public void An_unknown_model_is_refused_and_the_message_names_the_key()
     {
         var result = new PrinterProfileValidator().Validate(null, new PrinterProfile { Model = "LW400" });
 
         Assert.True(result.Failed);
         Assert.Contains(result.Failures!, failure => failure.Contains("Printer:Model", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_TSP143_profile_is_accepted()
+    {
+        var result = new PrinterProfileValidator().Validate(null, new PrinterProfile { Model = "TSP143" });
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void The_LW450_placement_values_are_not_checked_for_the_TSP143()
+    {
+        var result = new PrinterProfileValidator().Validate(null, new PrinterProfile { Model = "TSP143", Dpi = 203, LabelLines = 0 });
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void The_printer_model_defaults_to_LW450()
+    {
+        Assert.Equal("LW450", new PrinterProfile().Model);
     }
 
     [Fact]

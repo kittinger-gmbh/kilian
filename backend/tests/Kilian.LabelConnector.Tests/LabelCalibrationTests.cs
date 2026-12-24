@@ -16,7 +16,7 @@ public sealed class LabelCalibrationTests
         var document = JsonSerializer.Deserialize<LabelJobDocument>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
         Assert.NotNull(document);
-        Assert.Equal(300, document.Format.Dpi);
+        Assert.Equal(300, document.Format!.Dpi);
         Assert.Equal(4, document.Labels.Count);
         Assert.All(document.Labels, label => Assert.Equal(1, label.Copies));
         Assert.All(document.Labels, label => Assert.Equal(Golden.Read(Golden.Ean13).Length, label.Image.Length));

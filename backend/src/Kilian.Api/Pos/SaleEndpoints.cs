@@ -61,6 +61,7 @@ public static partial class SaleEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(MaxCancelBodyBytes))
             .RequireAuthorization(Permissions.PosSell);
 
+        Receipts.ReceiptEndpoints.Map(group);
         CashMovementEndpoints.Map(group);
         OverviewEndpoints.Map(group);
         DayClosingEndpoints.Map(group);
@@ -75,6 +76,7 @@ public static partial class SaleEndpoints
         ShopClock clock,
         TimeProvider time,
         ILoggerFactory loggers,
+        Fiscal.FiscalNotifier fiscal,
         CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -112,7 +114,7 @@ public static partial class SaleEndpoints
 
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await SaleRecorder.RecordAsync(id, input, actor, db, clock, time, logger, cancellationToken);
+        var outcome = await SaleRecorder.RecordAsync(id, input, actor, db, clock, time, logger, fiscal, cancellationToken);
         if (outcome.Refusal is { } refusal)
         {
             return refusal.ToResult();
@@ -133,6 +135,7 @@ public static partial class SaleEndpoints
         TimeProvider time,
         ILoggerFactory loggers,
         Kilian.Api.SumUp.ISumUpClient sumUp,
+        Fiscal.FiscalNotifier fiscal,
         CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -153,7 +156,7 @@ public static partial class SaleEndpoints
 
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
-        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, cancellationToken, sumUp);
+        var outcome = await SaleRecorder.CancelAsync(id, transactionId, cancellationId, actor, db, clock, time, logger, fiscal, cancellationToken, sumUp);
         if (outcome.Refusal is { } refusal)
         {
             return refusal.ToResult();

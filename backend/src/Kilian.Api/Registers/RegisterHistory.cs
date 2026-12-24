@@ -7,7 +7,7 @@ namespace Kilian.Api.Registers;
 /// The tracked attributes of a register at one moment, with names instead of ids so that the history reads without a lookup
 /// (feature 010, <c>HistoryEntityType.Register</c>). <see cref="AccountLabel"/> is the account number and name, for example "2700 – Kasse".
 /// </summary>
-public sealed record RegisterSnapshot(string Name, string LocationName, string AccountLabel, bool IsActive, string? CardTerminalName)
+public sealed record RegisterSnapshot(string Name, string LocationName, string AccountLabel, bool IsActive, string? CardTerminalName = null, string? ReceiptPrinterName = null)
 {
     public static string AccountLabelOf(int accountNumber, string accountName) => $"{accountNumber} – {accountName}";
 }
@@ -42,6 +42,7 @@ public static class RegisterHistory
         ("name", JsonValue.Create(register.Name)),
         ("location", JsonValue.Create(register.LocationName)),
         ("account", JsonValue.Create(register.AccountLabel)),
+        ("receiptPrinter", JsonValue.Create(register.ReceiptPrinterName)),
         ("isActive", JsonValue.Create(register.IsActive)),
         ("cardTerminal", JsonValue.Create(register.CardTerminalName)),
     ];

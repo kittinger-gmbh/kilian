@@ -296,4 +296,29 @@ public sealed class PrinterCrudTests : IDisposable
         Assert.Equal(created.ETag, response.Headers.ETag!.Tag);
         Assert.Single(await HistoryOf(created.Id));
     }
+
+    [Fact]
+    public async Task CreateTsp143_IsAReceiptPrinter_AndNeverTheDefault_EvenAsTheFirstPrinter()
+    {
+        using var client = Admin();
+        var receipt = await Create(client, "Bondrucker", "TSP143");
+
+        Assert.Equal("TSP143", receipt.Body.GetProperty("model").GetString());
+        Assert.Equal("receipt", receipt.Body.GetProperty("type").GetString());
+        Assert.False(receipt.Body.GetProperty("isDefault").GetBoolean());
+        using var details = await client.GetAsync($"{Url}/{receipt.Id:D}");
+        Assert.False((await ReadJson(details)).GetProperty("isDefault").GetBoolean());
+    }
+
+    [Fact]
+    public async Task FirstLw450_AfterATsp143_BecomesTheDefault()
+    {
+        using var client = Admin();
+        await Create(client, "Bondrucker", "TSP143");
+        var label = await Create(client, "Laden");
+        var second = await Create(client, "Lager Keller");
+
+        Assert.True(label.Body.GetProperty("isDefault").GetBoolean());
+        Assert.False(second.Body.GetProperty("isDefault").GetBoolean());
+    }
 }

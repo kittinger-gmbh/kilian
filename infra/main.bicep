@@ -67,6 +67,13 @@ param sumUpEnabled bool = false
 @description('SumUp merchant code (plain app setting, not a secret).')
 param sumUpMerchantCode string = ''
 
+@description('Fiscalization (012): set to true only after the Key Vault secrets fiskaltrust-cashbox-id and fiskaltrust-access-token exist. Container Apps fails to start a revision that references a missing Key Vault secret.')
+param fiscalEnabled bool = false
+@description('fiskaltrust POS system id (plain app setting, not a secret).')
+param fiscalPosSystemId string = ''
+@description('fiskaltrust PosSystem API v2 base URL (sandbox or production, https, host under fiskaltrust.eu).')
+param fiscalBaseUrl string = ''
+
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName
   scope: resourceGroup(sharedResourceGroupName)
@@ -176,6 +183,10 @@ module app 'modules/containerapp.bicep' = {
     keyVaultUri: keyVault.outputs.keyVaultUri
     sumUpEnabled: sumUpEnabled
     sumUpMerchantCode: sumUpMerchantCode
+    // fiskaltrust (012): cashbox id and access token come from Key Vault through the same identity; enabled only when the secrets exist.
+    fiscalEnabled: fiscalEnabled
+    fiscalPosSystemId: fiscalPosSystemId
+    fiscalBaseUrl: fiscalBaseUrl
   }
 }
 

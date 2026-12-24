@@ -12,6 +12,9 @@ info:
     `taxRate` nullable), `ProceedsAccountInput` (`taxRateId` optional), `StockMovement` (+ `registerTransaction:
     RegisterTransactionLink | null`), `MovementRefusal` (+ `notRevertable`), `MasterDataRefusal` (+ `usedByRegisters`,
     `hasRegisterTransactions`, `dayOpen`, `accountLocked`), `HistoryEntityType` (+ `register`), `LookupArticle` (+ `sellingPrice`, 005 and 006).
+    Feature 012 amendments (in this file): `Register` (+ `receiptPrinter`, `ReceiptPrinterRef` of 012's contract, + `fiscal`: `RegisterFiscalSummary`), `RegisterInput`
+    (+ `receiptPrinterId`), `RegisterTransactionDetails` (+ `fiscal`: `TransactionFiscal`, `receiptPrint`: `ReceiptPrintRef`, `prints`: `ReceiptPrintSummary`; `getRegisterTransaction`
+    answers 404 for a special receipt, which has no business day).
     Feature 013 amendments (in this file, shapes as in 013): `Register` (+ `cardTerminal`), `RegisterInput` (+ `cardTerminalId`),
     `RegisterTransaction` (+ `paymentMethod`), `RegisterTransactionDetails` (+ `cardAmount`, `card`, `paymentMethod` from
     `PaymentMethod`), `DayFigures` (+ `cashTurnover`, `cardTurnover`, `cardCount`, `paymentMethods`, `cardPayments`;
@@ -71,7 +74,7 @@ paths:
     post:
       operationId: createRegister
       summary: Add an active register with balance 0,00
-      description: Permission `registers.manage`.
+      description: "Permission `registers.manage`. Feature 012 answers 404 `printerNotFound` for an unknown `receiptPrinterId`."
       requestBody:
         required: true
         content:
@@ -89,6 +92,7 @@ paths:
         "400": { $ref: "#/components/responses/PosValidationProblem" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
         "409": { $ref: "#/components/responses/PosValidationProblem" }
   /api/registers/{id}:
     parameters: [{ $ref: "#/components/parameters/ItemId" }]
@@ -340,8 +344,10 @@ paths:
       summary: Close the register's open business day (today's or an earlier one)
       description: |
         Permission `pos.sell`. Refusals: no open day → `noOpenDay`; `lastNumberChanged` (a transaction was recorded since
-        `expectedLastNumber`; body carries the current overview); `countMismatch`. Counting by denomination is a client-side
-        helper; only `counted` is sent and stored.
+        `expectedLastNumber`; body carries the current overview); `countMismatch`. Feature 012 (research R25): the optional
+        `denominations` (counted by denomination, sum = `counted`, else 400 `denominations: sumMismatch`; unknown value → `invalidValue`;
+        count outside 0 to 9999 → `invalidCount`; malformed or repeated value → `invalid`) are stored with the closing, and `printReport`
+        prints the unsigned day report after the commit (the answer's `dayReport`).
       requestBody:
         required: true
         content:
@@ -460,7 +466,7 @@ components:
         day is closed; `closingMissing` – an earlier day is open (blocks all transactions).
     Register:
       type: object
-      required: [id, name, location, account, isActive, balance, dayStatus, etag]
+      required: [id, name, location, account, receiptPrinter, isActive, balance, dayStatus, etag, fiscal]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, maxLength: 100 }
@@ -475,6 +481,12 @@ components:
         cardTerminal:
           description: The assigned card terminal (feature 013); null when none
           oneOf: [{ $ref: "#/components/schemas/CardTerminalSummary" }, { type: "null" }]
+        receiptPrinter:
+          description: The register's receipt printer ("Bondrucker", feature 012); null while none is chosen
+          oneOf: [{ $ref: "#/components/schemas/ReceiptPrinterRef" }, { type: "null" }]
+        fiscal:
+          description: "Feature 012: the fiscal state of the register for its tile and the sales screen (status, start receipt checked, open outage, printer ready, receipts not printed today)"
+          $ref: "#/components/schemas/RegisterFiscalSummary"
     RegisterDetails:
       allOf:
         - { $ref: "#/components/schemas/Register" }
@@ -492,6 +504,10 @@ components:
         locationId: { type: string, format: uuid }
         accountId: { type: string, format: uuid }
         cardTerminalId: { type: [string, "null"], format: uuid, description: "Feature 013: an active terminal; null clears it; left out keeps the current one on update" }
+        receiptPrinterId:
+          type: [string, "null"]
+          format: uuid
+          description: "Feature 012: a printer of type `receipt`, in any status; missing or null clears it. 400 `notReceiptPrinter`, 404 `printerNotFound`."
     SaleLineInput:
       type: object
       required: [articleId, count, unitPrice]
@@ -546,7 +562,7 @@ components:
       enum: [sale, cancellation, deposit, withdrawal]
     RegisterTransaction:
       type: object
-      required: [id, number, kind, recordedAt, recordedBy, amount, balanceAfter]
+      required: [id, number, kind, recordedAt, recordedBy, amount, balanceAfter, print]
       properties:
         id: { type: string, format: uuid }
         number: { type: integer, minimum: 1 }
@@ -564,6 +580,7 @@ components:
         returnsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: the line totals of the return lines (negative on a sale, positive on a cancellation); null for cash movements" }
         discountsTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Sales and cancellations: transaction discount plus line discounts (positive on a sale, negative on a cancellation); null for cash movements" }
         customer: { oneOf: [{ $ref: "#/components/schemas/CustomerLinkResponse" }, { type: "null" }], description: "Feature 015: the linked customer of a sale or cancellation; null otherwise" }
+        print: { $ref: "#/components/schemas/ReceiptPrintSummary", description: "Feature 012 (research R25): the print status of the row's receipt, so the review offers Beleg drucken or Belegkopie drucken" }
     TransactionRef:
       type: object
       required: [id, number]
@@ -600,8 +617,9 @@ components:
       allOf:
         - { $ref: "#/components/schemas/RegisterTransaction" }
         - type: object
-          required: [register, businessDay]
+          required: [register, businessDay, prints]
           properties:
+            prints: { $ref: "#/components/schemas/ReceiptPrintSummary", description: "Feature 012: the print status of the transaction (notPrinted when nothing was printed yet); `print` (inherited from the journal row) carries the same value" }
             register: { type: object, required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
             businessDay: { type: string, format: date }
             lines: { type: array, items: { $ref: "#/components/schemas/SaleLine" } }
@@ -625,6 +643,8 @@ components:
             turnoverAfter: { type: [number, "null"] }
             stockMovementId: { type: [string, "null"], format: uuid }
             customer: { oneOf: [{ $ref: "#/components/schemas/SaleCustomerResponse" }, { type: "null" }], description: "Feature 015: the customer with the discount snapshot and its Kundenrabatt sum; null without a customer" }
+            fiscal: { oneOf: [{ $ref: "#/components/schemas/TransactionFiscal" }, { type: "null" }], description: "Feature 012: the signing state; null for a transaction recorded before the register was fiscalized" }
+            receiptPrint: { oneOf: [{ $ref: "#/components/schemas/ReceiptPrintRef" }, { type: "null" }], description: "Feature 012 (research R23): the automatic print of this transaction, to follow with getReceiptPrint; null for deposits and withdrawals (research R25), a card sale settled from unclear (FR-038) and transactions without one" }
     DayFigures:
       type: object
       description: >-
@@ -687,6 +707,27 @@ components:
       properties:
         counted: { $ref: "#/components/schemas/Money" }
         expectedLastNumber: { type: integer, minimum: 0 }
+        printReport: { type: boolean, description: "Feature 012 (spec FR-029): print the day report after closing; default false" }
+        denominations:
+          type: array
+          items: { $ref: "#/components/schemas/Denomination" }
+          description: "Feature 012 (research R25): the counted denominations; only when counted by denomination"
+    Denomination:
+      type: object
+      description: One counted denomination of the day closing (feature 012, research R25)
+      required: [value, count]
+      properties:
+        value: { type: number, description: "Euro value from the denomination list (500 to 0.01)" }
+        count: { type: integer, minimum: 0, maximum: 9999 }
+    ClosingPeriodReceipt:
+      type: object
+      description: "Feature 012 (spec FR-037): the monthly or yearly receipt that the closing recorded (only in the answer of `closeDay`)"
+      required: [kind, month, transactionId, receiptPrint]
+      properties:
+        kind: { type: string, enum: [monthly, yearly] }
+        month: { type: string, format: date, description: "First day of the month the receipt is for" }
+        transactionId: { type: string, format: uuid }
+        receiptPrint: { oneOf: [{ $ref: "#/components/schemas/ReceiptPrintRef" }, { type: "null" }], description: "Its automatic print to follow with `getReceiptPrint`; null without a receipt printer" }
     DayClosing:
       type: object
       required: [id, date, counted, expected, lastNumber, figures, closedAt, closedBy, canReopen]
@@ -704,6 +745,25 @@ components:
         canReopen:
           type: boolean
           description: "True only for the latest, not yet reopened closing of a day whose date is today (server date, not the client clock). Decides whether Tag wieder öffnen is offered."
+        nullReceipt:
+          oneOf: [{ $ref: "#/components/schemas/ClosingNullReceipt" }, { type: "null" }]
+          description: "Feature 012 (spec FR-019): only in the answer of `closeDay`, and only when the register had an open outage of kind `deviceFailed`: the null receipt the closing tried before it closed the day. The closing goes on whatever its outcome."
+        dayReport:
+          oneOf: [{ $ref: "#/components/schemas/PrintOutcome" }, { type: "null" }]
+          description: "Feature 012 (spec FR-029): only in the answer of `closeDay`: the outcome of the day report, null when `printReport` was not set. A failed print never undoes the closing."
+        periodReceipt:
+          oneOf: [{ $ref: "#/components/schemas/ClosingPeriodReceipt" }, { type: "null" }]
+          description: "Feature 012 (spec FR-037): only in the answer of `closeDay`: the monthly or yearly receipt recorded with the closing, null when none"
+    ClosingNullReceipt:
+      type: object
+      required: [transactionId, outcome]
+      properties:
+        transactionId: { type: [string, "null"], format: uuid }
+        outcome:
+          type: string
+          enum: [ended, failed, pending, refused]
+          description: "`ended` signed, the outage is over; `failed` still answered with the device failure, the outage stays open; `pending` not answered within 3 s, signed later; `refused` not recorded (`reason`)"
+        reason: { type: [string, "null"], description: "The refusal code for `refused` (for example `registerStopped`)" }
     DayClosingPage:
       type: object
       required: [items, page, totalCount]

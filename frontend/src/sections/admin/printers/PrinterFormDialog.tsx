@@ -4,16 +4,30 @@ import { SearchableSelect } from "../../../components/SearchableSelect";
 import styles from "../../../components/FormDialog.module.css";
 import { useFormState } from "../../../components/useFormState";
 import type { PrinterInput, PrinterWriteResult } from "./usePrintersAdmin";
+import type { PrinterModel, PrinterType } from "../../printers/types";
 
-/** The only model of this release (LW450, Dymo LabelWriter 450). */
-export const PRINTER_MODEL = "LW450";
+/** The default model of a new printer (LW450, Dymo LabelWriter 450). */
+export const PRINTER_MODEL: PrinterModel = "LW450";
 const MAX_NAME_LENGTH = 60;
+
+/** The models offered on create: the label printer LW450 and the receipt printer TSP143 (feature 012). */
+const MODEL_OPTIONS: readonly { value: PrinterModel; label: MessageKey }[] = [
+  { value: "LW450", label: "printers.field.model.option" },
+  { value: "TSP143", label: "printers.field.model.tsp" },
+];
+
+/** The type a model belongs to: the TSP143 is a receipt printer (Bondrucker), the LW450 a label printer. */
+export function printerTypeOfModel(model: PrinterModel): PrinterType {
+  return model === "TSP143" ? "receipt" : "label";
+}
 
 export interface PrinterFormDialogProps {
   open: boolean;
   mode: "add" | "rename";
   /** Rename: the current name of the printer. */
   name?: string;
+  /** Rename: the model of the printer, which cannot change (feature 012: "TSP143" is a receipt printer). */
+  model?: PrinterModel;
   onCancel: () => void;
   /** Sends the write; the dialog stays open on `invalid` and `failed` only. */
   onSubmit: (input: PrinterInput) => Promise<PrinterWriteResult>;
@@ -32,6 +46,7 @@ export function PrinterFormDialog({
   open,
   mode,
   name,
+  model,
   onCancel,
   onSubmit,
   onDone,
@@ -68,6 +83,7 @@ export function PrinterFormDialog({
         <PrinterForm
           mode={mode}
           name={name}
+          model={model}
           titleId={titleId}
           onCancel={onCancel}
           onSubmit={onSubmit}
@@ -81,11 +97,12 @@ export function PrinterFormDialog({
 function PrinterForm({
   mode,
   name: initialName,
+  model: initialModel,
   titleId,
   onCancel,
   onSubmit,
   onDone,
-}: Pick<PrinterFormDialogProps, "mode" | "name" | "onCancel" | "onSubmit" | "onDone"> & {
+}: Pick<PrinterFormDialogProps, "mode" | "name" | "model" | "onCancel" | "onSubmit" | "onDone"> & {
   titleId: string;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
@@ -94,13 +111,13 @@ function PrinterForm({
   const modelLabelId = useId();
   const modelHintId = useId();
   const { values, setValue, errors, failed, saving, handleSubmit } = useFormState<
-    { name: string },
+    { name: string; model: PrinterModel },
     PrinterInput,
     "name",
     MessageKey
   >({
-    initial: { name: initialName ?? "" },
-    validate: ({ name }) => {
+    initial: { name: initialName ?? "", model: initialModel ?? PRINTER_MODEL },
+    validate: ({ name, model }) => {
       const trimmed = name.trim();
       if (trimmed === "") {
         return { errors: { name: "printers.error.name.required" } };
@@ -108,7 +125,7 @@ function PrinterForm({
       if (trimmed.length > MAX_NAME_LENGTH) {
         return { errors: { name: "printers.error.name.tooLong" } };
       }
-      return { errors: {}, input: { name: trimmed, model: PRINTER_MODEL } };
+      return { errors: {}, input: { name: trimmed, model } };
     },
     mapServerErrors: (serverErrors) => {
       const code = (serverErrors.name ?? []).find((c) => `name:${c}` in SERVER_ERRORS);
@@ -164,9 +181,9 @@ function PrinterForm({
           label={t("printers.field.model")}
           labelledBy={modelLabelId}
           describedBy={mode === "rename" ? modelHintId : undefined}
-          value={PRINTER_MODEL}
-          onChange={() => undefined}
-          options={[{ value: PRINTER_MODEL, label: t("printers.field.model.option") }]}
+          value={values.model}
+          onChange={(value) => setValue("model", value as PrinterModel)}
+          options={MODEL_OPTIONS.map((option) => ({ value: option.value, label: t(option.label) }))}
           disabled={mode === "rename"}
         />
         {mode === "rename" && (
@@ -175,7 +192,13 @@ function PrinterForm({
           </p>
         )}
       </div>
-      <p className={styles.hint}>{t("printers.field.typeLine")}</p>
+      <p className={styles.hint}>
+        {t(
+          printerTypeOfModel(values.model) === "receipt"
+            ? "printers.field.typeLine.receipt"
+            : "printers.field.typeLine",
+        )}
+      </p>
       {failed && (
         <p role="alert" className={styles.error}>
           {t("printers.saveFailed")}

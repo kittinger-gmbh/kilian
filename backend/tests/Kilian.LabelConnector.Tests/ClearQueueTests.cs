@@ -63,6 +63,22 @@ public sealed class ClearQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task Receipt_documents_are_deleted_and_counted_as_jobs_but_not_as_labels()
+    {
+        _spooler.Jobs.Add(Job(1, $"KILIAN {Guid.NewGuid()} B 2026-0000042 Kassa 1"));
+        _spooler.Jobs.Add(Job(2, $"KILIAN {Guid.NewGuid()} B 2026-0000043 Kassa 1", minute: 1));
+        _spooler.Jobs.Add(Job(3, $"KILIAN {Guid.NewGuid()} B 2026-0000044 Kassa 1", user: "someone", minute: 2));
+        var commandId = Guid.NewGuid();
+        Start();
+
+        var posted = await RunCommandAsync(commandId);
+
+        Assert.Equal(new PostedCommand(commandId, CommandResult.Done(2, 0)), posted);
+        Assert.Equal([1, 2], _spooler.DeletedJobIds.OrderBy(id => id));
+        Assert.Equal([3], _spooler.Jobs.Select(job => job.Id));
+    }
+
+    [Fact]
     public async Task An_empty_queue_reports_done_with_zero()
     {
         Start();

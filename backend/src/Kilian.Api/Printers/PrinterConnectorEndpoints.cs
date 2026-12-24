@@ -288,6 +288,9 @@ public sealed record ConnectorStateReport(string? StatusText, string? Message, I
     /// <summary>The most entries a report carries (the rest is counted in <see cref="QueueMore"/>).</summary>
     public const int MaxQueue = 50;
 
+    /// <summary>The longest receipt text of a queue entry.</summary>
+    public const int MaxReceiptLength = 120;
+
     /// <summary>The reported status, or <c>null</c> when the text is missing or unknown.</summary>
     public PrinterReportedStatus? Status => StatusText switch
     {
@@ -373,14 +376,23 @@ public sealed record ConnectorStateReport(string? StatusText, string? Message, I
 
         var handedOver = JsonBody.GetString(item, "handedOverAt");
         var count = JsonBody.GetDecimal(item, "labelCount");
+        var receipt = JsonBody.GetString(item, "receipt");
         var state = JsonBody.GetString(item, "state");
+        // Exactly one of labelCount and receipt: both or neither is refused.
         if (!DateTimeOffset.TryParse(handedOver, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
-            || count is null || count < 1 || decimal.Truncate(count.Value) != count.Value
-            || state is not ("waiting" or "printing" or "error"))
+            || state is not ("waiting" or "printing" or "error")
+            || (count is null) == (receipt is null)
+            || receipt is { Length: 0 or > MaxReceiptLength })
         {
             return null;
         }
 
-        return new PrinterQueueEntry(at.ToUniversalTime(), (int)Math.Min(count.Value, int.MaxValue), state);
+        if (count is { } given && (given < 1 || decimal.Truncate(given) != given))
+        {
+            return null;
+        }
+
+        var labels = count is { } value ? (int?)Math.Min(value, int.MaxValue) : null;
+        return new PrinterQueueEntry(at.ToUniversalTime(), labels, state, receipt);
     }
 }

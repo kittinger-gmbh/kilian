@@ -4,6 +4,7 @@ import { axe } from "vitest-axe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setViewport } from "../../shellTestUtils";
 import { json, renderAt, text } from "../../detailsTestUtils";
+import { chooseOption, optionTextsOf } from "../../selectHelpers";
 
 // Contract: specs/011-printer-selection/contracts/ui-routes.md "Printer list", "Create / rename dialog".
 //   - /admin/drucker (printers.manage) lists every printer by name: Name (link), Modell, Typ, Status (badge and text),
@@ -145,5 +146,90 @@ describe("Drucker list (admin)", () => {
     await screen.findByRole("link", { name: "Laden" });
     const results = await axe(document.body);
     expect(results.violations).toEqual([]);
+  });
+});
+
+// Contract: ui-routes.md "Admin: Drucker" (feature 012, changed): the model list offers "LW450" and "TSP143"; "TSP143" shows
+// the type "Bondrucker" read-only; a Bondrucker shows no "Standarddrucker" mark and its status reads "Kein Papier".
+describe("Bondrucker in the printer list and create dialog (feature 012)", () => {
+  const receipt = {
+    id: "p3",
+    name: "Bondrucker Theke",
+    model: "TSP143",
+    type: "receipt",
+    isDefault: false,
+    status: "noLabels",
+    statusMessage: null,
+    statusReportedAt: null,
+    available: true,
+    certificateNotAfter: null,
+  };
+
+  beforeEach(() => {
+    setViewport(false);
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers the models LW450 and TSP143 and shows TSP143 as the read-only type Bondrucker", async () => {
+    serve((method, path) =>
+      path === "/api/printers" ? json(200, [laden]) : new Response(null, { status: 404 }),
+    );
+    renderAt("/admin/drucker");
+    await userEvent.click(await screen.findByRole("button", { name: "Drucker anlegen" }));
+    const dialog = await screen.findByRole("dialog", { name: "Drucker anlegen" });
+
+    const model = within(dialog).getByRole("combobox", { name: /Modell/ });
+    expect(await optionTextsOf(model)).toEqual(["LW450 (Dymo LabelWriter 450)", "TSP143 (Star)"]);
+    await chooseOption(model, "TSP143 (Star)");
+
+    expect(within(dialog).getByText("Typ: Bondrucker")).toBeTruthy();
+    expect(within(dialog).queryByText("Typ: Etikettendrucker")).toBeNull();
+    expect(within(dialog).queryByRole("combobox", { name: /Typ/ })).toBeNull();
+  });
+
+  it("creates a Bondrucker with the model TSP143", async () => {
+    let created = false;
+    serve((method, path) => {
+      if (method === "GET" && path === "/api/printers") return json(200, created ? [receipt] : []);
+      if (method === "POST" && path === "/api/printers") {
+        created = true;
+        return json(201, receipt, { ETag: '"1"' });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const router = renderAt("/admin/drucker");
+    await screen.findByText("Noch keine Drucker eingerichtet.");
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Drucker anlegen" })[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Drucker anlegen" });
+    await chooseOption(within(dialog).getByRole("combobox", { name: /Modell/ }), "TSP143 (Star)");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Bondrucker Theke");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/drucker/p3"));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post![1]!.body))).toEqual({
+      name: "Bondrucker Theke",
+      model: "TSP143",
+    });
+  });
+
+  it("lists a Bondrucker as Bondrucker with Kein Papier and no default mark", async () => {
+    serve((method, path) =>
+      path === "/api/printers" ? json(200, [laden, receipt]) : new Response(null, { status: 404 }),
+    );
+    renderAt("/admin/drucker");
+
+    const link = await screen.findByRole("link", { name: "Bondrucker Theke" });
+    const row = text(link.closest("tr")!);
+    expect(row).toContain("TSP143");
+    expect(row).toContain("Bondrucker");
+    expect(row).toContain("Kein Papier");
+    expect(row).not.toContain("Standarddrucker");
+    expect(row).not.toContain("Keine Etiketten");
   });
 });

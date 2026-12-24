@@ -75,6 +75,7 @@ async function assignTerminal(
     etag: string;
     location: { id: string };
     account: { id: string };
+    receiptPrinter: { id: string } | null;
   };
   const updated = await request.put(`/api/registers/${seed.registerId}`, {
     headers: { ...seed.headers, "If-Match": register.etag },
@@ -82,6 +83,7 @@ async function assignTerminal(
       name: register.name,
       locationId: register.location.id,
       accountId: register.account.id,
+      receiptPrinterId: register.receiptPrinter?.id ?? null,
       cardTerminalId: terminal.id,
     },
   });

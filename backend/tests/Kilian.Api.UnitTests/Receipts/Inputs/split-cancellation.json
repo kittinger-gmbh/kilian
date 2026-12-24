@@ -1,0 +1,80 @@
+{
+  "synthetic": true,
+  "description": "Cancellation of the split sale 1051: cash paid out 20,00 and Karte -27,30 (Erstattung).",
+  "logo": null,
+  "model": {
+    "kind": "Cancellation",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": "1053",
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [
+      {
+        "name": "Jeans Slim Fit",
+        "quantity": -1,
+        "unitPrice": 39.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Zeitschrift",
+        "quantity": -1,
+        "unitPrice": 5.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Kerze",
+        "quantity": -1,
+        "unitPrice": 1.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      }
+    ],
+    "transactionDiscount": 0.0,
+    "total": -47.3,
+    "given": null,
+    "signature": {
+      "qrData": "_R1-AT1_KILIAN-TEST-1_1053_2026-11-27T10:15:30_-47,30_0,00_0,00_0,00_0,00_CmiYAnF3He4=_5A3C1F_I3TZF5S3n08=_c7VAuOZXV395jpyQoTHaz8uwPbTcFOHdrvFjOAjDw7q6u9csmt0ZfILLq+Vx+lckHMgRusidrcUwmjR9WuzfLQ==",
+      "caption": "www.fiskaltrust.at",
+      "textLines": []
+    },
+    "cashPart": -20.0,
+    "cardAmount": -27.3,
+    "cardCode": "TEAENC3J",
+    "cardBrand": "MASTERCARD",
+    "cardLast4": "0004",
+    "isRefund": true,
+    "cancelsReceiptNumber": "1051"
+  },
+  "expectText": [
+    "Storno zu Beleg 1051",
+    "Auszahlung",
+    "20,00",
+    "Karte (Erstattung)",
+    "-27,30",
+    "SumUp TEAENC3J",
+    "Mastercard •••• 0004"
+  ],
+  "expectNoText": [
+    "Gegeben",
+    "Rückgeld"
+  ]
+}

@@ -15,7 +15,7 @@ export interface CashMovementDialogProps {
   kind: "deposit" | "withdrawal";
   onClose: () => void;
   /** The success text for the status bar, for example "Einlage 1 über 100,00 € gespeichert.". */
-  onSaved: (message: string) => void;
+  onSaved: (message: string, transactionId?: string) => void;
 }
 
 /** The fields' validation messages (ui-routes.md "Deposit / withdrawal dialog"; the amount is positive, the reason 1 to 200). */
@@ -144,7 +144,7 @@ interface CashMovementFormProps {
   registerId: string;
   kind: "deposit" | "withdrawal";
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, transactionId?: string) => void;
 }
 
 function CashMovementForm({ titleId, registerId, kind, onClose, onSaved }: CashMovementFormProps) {
@@ -209,11 +209,16 @@ function CashMovementForm({ titleId, registerId, kind, onClose, onSaved }: CashM
       }
       setSaving(false);
       const amount = formatEuro(Math.abs(Number(saved.amount)));
-      onSaved(
+      const message =
         kind === "deposit"
           ? t("pos.cash.depositSaved", { number: saved.number, amount })
-          : t("pos.cash.withdrawalSaved", { number: saved.number, amount }),
-      );
+          : t("pos.cash.withdrawalSaved", { number: saved.number, amount });
+      // A signed movement (fiscal receipt) can be printed with "Beleg drucken"; nothing is printed on its own.
+      if (saved.fiscal) {
+        onSaved(message, saved.id);
+      } else {
+        onSaved(message);
+      }
       onClose();
     } catch (error) {
       if (!mounted.current) {

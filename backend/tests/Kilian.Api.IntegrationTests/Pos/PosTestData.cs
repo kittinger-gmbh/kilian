@@ -52,6 +52,17 @@ public static class PosTestData
         return register.Id;
     }
 
+    /// <summary>
+    /// A register as <see cref="SeedRegisterAsync"/> makes it, put in operation (feature 012, T058): a receipt printer, a fiscal queue and a fiscal state "in operation"
+    /// (<see cref="Fiscal.FiscalTestData.FiscalizeAsync"/>). The point-of-sale suites sell on such registers; the gate refuses an unfiscalized one.
+    /// </summary>
+    public static async Task<Guid> SeedFiscalizedRegisterAsync(KilianFactory factory, Guid locationId, Guid accountId, string name = "Kasse 1")
+    {
+        var registerId = await SeedRegisterAsync(factory, locationId, accountId, name);
+        await Fiscal.FiscalTestData.FiscalizeAsync(factory, registerId);
+        return registerId;
+    }
+
     /// <summary>An asset account (2000 to 2999, no tax rate), inserted with SQL so the test sees the database's own rules.</summary>
     public static Task<Guid> SeedAssetAccountAsync(KilianFactory factory, short number) =>
         ExecuteInsertAsync(
@@ -81,10 +92,12 @@ public static class PosTestData
             }
         }
 
+        // Feature 012: a tax rate that sells needs its RKSV category (20 normal, 10 reduced 1, 13 reduced 2, 0 zero, else special), like the migration maps them.
+        var category = percentage switch { 20m => 1, 10m => 2, 13m => 3, 0m => 4, _ => 5 };
         return await ExecuteInsertAsync(
             factory,
-            "INSERT INTO TaxRates (Id, Percentage, IsActive) VALUES (@id, @p, 1)",
-            ("@id", Guid.NewGuid()), ("@p", percentage));
+            "INSERT INTO TaxRates (Id, Percentage, IsActive, RksvCategory) VALUES (@id, @p, 1, @c)",
+            ("@id", Guid.NewGuid()), ("@p", percentage), ("@c", category));
     }
 
     /// <summary>A vendor, category on the given proceeds account, and an active article priced 9,90 euros.</summary>

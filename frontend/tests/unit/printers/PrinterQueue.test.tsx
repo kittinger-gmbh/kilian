@@ -89,6 +89,34 @@ describe("PrinterQueue", () => {
     expect(screen.getByText(new RegExp(`${day} 09:00:00`))).toBeTruthy();
   });
 
+  it("names a receipt entry as Beleg and its Kassa instead of a label count (feature 012)", () => {
+    render(
+      <PrinterQueue
+        printer={withQueue({
+          model: "TSP143",
+          type: "receipt",
+          queue: [
+            {
+              handedOverAt: today(10, 15, 2),
+              receipt: "Beleg ft1A3#42 – Kassa 1",
+              state: "waiting",
+            },
+          ],
+        })}
+        canClear={false}
+        onMessage={() => {}}
+        onChanged={() => {}}
+      />,
+      { wrapper: AuthWrapper },
+    );
+
+    const table = screen.getByRole("table", { name: "Warteschlange" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(text(rows[0]!)).toContain("Beleg ft1A3#42 – Kassa 1");
+    expect(text(rows[0]!)).toContain("Wartet");
+    expect(text(rows[0]!)).not.toMatch(/\d+ Etiketten/);
+  });
+
   it("names the entries beyond the listed ones", () => {
     render(
       <PrinterQueue

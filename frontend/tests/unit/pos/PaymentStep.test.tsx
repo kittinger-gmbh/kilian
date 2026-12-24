@@ -44,10 +44,12 @@ function Harness({
   start,
   onBack,
   onSold,
+  printerReady,
 }: {
   start: BasketState;
   onBack: () => void;
-  onSold: (message: string) => void;
+  onSold: (message: string, change?: number, receipt?: unknown) => void;
+  printerReady?: boolean;
 }) {
   const [state, dispatch] = useReducer(basketReducer, start);
   return (
@@ -59,15 +61,18 @@ function Harness({
         dispatch={dispatch}
         onBack={onBack}
         onSold={onSold}
+        printerReady={printerReady}
       />
     </main>
   );
 }
 
-function renderStep(start: BasketState = basket()) {
+function renderStep(start: BasketState = basket(), printerReady?: boolean) {
   const onBack = vi.fn();
-  const onSold = vi.fn<(message: string) => void>();
-  renderWithAuth(<Harness start={start} onBack={onBack} onSold={onSold} />);
+  const onSold = vi.fn<(message: string, change?: number, receipt?: unknown) => void>();
+  renderWithAuth(
+    <Harness start={start} onBack={onBack} onSold={onSold} printerReady={printerReady} />,
+  );
   return { onBack, onSold };
 }
 
@@ -219,7 +224,70 @@ describe("payment step: finalize", () => {
   });
 });
 
+describe("receipt print (feature 012)", () => {
+  const PRINT_ID = "0195f6a0-0000-7000-8000-0000000000bb";
+
+  it("hands the transaction and the automatic print to onSold and starts no print itself", async () => {
+    const user = userEvent.setup();
+    const fetchMock = servePos({
+      sale: (body) =>
+        json(201, { ...saleAnswer(body), receiptPrint: { id: PRINT_ID, outcome: "queued" } }),
+    });
+    const { onSold } = renderStep();
+
+    await user.click(finalize());
+
+    await waitFor(() => expect(onSold).toHaveBeenCalledTimes(1));
+    const [message, change, receipt] = onSold.mock.calls[0]!;
+    expect(message).toBe(`Verkauf 2 über ${eur(9.9)} abgeschlossen.`);
+    expect(change).toBeUndefined();
+    expect(receipt).toEqual({ transactionId: saleRequests(fetchMock)[0]!.id, printId: PRINT_ID });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("receipt-prints"))).toBe(
+      false,
+    );
+    expect(basketCount()).toBe("0");
+  });
+
+  it("keeps the change next to the receipt", async () => {
+    const user = userEvent.setup();
+    servePos({
+      sale: (body) =>
+        json(201, { ...saleAnswer(body), receiptPrint: { id: PRINT_ID, outcome: "queued" } }),
+    });
+    const { onSold } = renderStep();
+
+    await user.click(screen.getByRole("button", { name: "50 €" }));
+    await user.click(finalize());
+
+    await waitFor(() => expect(onSold).toHaveBeenCalledTimes(1));
+    expect(onSold.mock.calls[0]![1]).toBeCloseTo(40.1 * 100, 0);
+  });
+
+  it("warns above 'Verkauf abschließen' when the Bondrucker is not ready, both stay enabled (FR-022a)", () => {
+    renderStep(basket(), false);
+
+    const warning = screen.getByText(
+      "Bondrucker nicht bereit – der Beleg kann nicht gedruckt werden.",
+    );
+    expect(warning.closest("p")?.querySelector("svg")).not.toBeNull();
+    expect(
+      warning.compareDocumentPosition(finalize()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(finalize().hasAttribute("disabled")).toBe(false);
+  });
+
+  it("shows no warning while the printer is ready", () => {
+    renderStep(basket(), true);
+    expect(text()).not.toContain("Bondrucker nicht bereit");
+  });
+});
+
 describe("accessibility", () => {
+  it("has no axe violations with the printer warning", async () => {
+    renderStep(basket(), false);
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
+
   it("has no axe violations", async () => {
     renderStep();
     expect((await axe(document.body)).violations).toEqual([]);

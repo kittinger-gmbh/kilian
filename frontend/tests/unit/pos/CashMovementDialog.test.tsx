@@ -106,6 +106,33 @@ describe("CashMovementDialog", () => {
     expect(postedBodies(fetchMock)).toHaveLength(0);
   });
 
+  it("hands the id of a signed deposit to onSaved, so the page can offer 'Beleg drucken' (feature 012)", async () => {
+    const user = userEvent.setup();
+    serveCash((body) =>
+      json(201, {
+        id: body.id,
+        number: 1,
+        kind: "deposit",
+        amount: 100,
+        balanceAfter: 100,
+        reason: "Wechselgeld",
+        register: { id: REGISTER_ID, name: "Kasse 1" },
+        businessDay: "2026-11-14",
+        fiscal: { status: "signed", receiptNumber: "KASSE1-3" },
+      }),
+    );
+    const { onSaved } = renderDialog("deposit");
+    await typeAmount(user, ["1", "0", "0"]);
+    await user.click(screen.getByRole("button", { name: "Wechselgeld" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(onSaved).toHaveBeenCalledWith(
+      `Einlage 1 über ${eur(100)} gespeichert.`,
+      expect.stringMatching(UUID),
+    );
+  });
+
   it("saves a deposit with a client id and reports Einlage {Nr} über {Betrag} gespeichert.", async () => {
     const user = userEvent.setup();
     const fetchMock = serveCash((body) =>

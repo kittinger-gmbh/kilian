@@ -1,10 +1,12 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.CardTerminals;
+using Kilian.Api.Company;
 using Kilian.Api.Categories;
 using Kilian.Api.Customers;
 using Kilian.Api.Data;
 using Kilian.Api.DiscountLevels;
+using Kilian.Api.Fiscal;
 using Kilian.Api.Hosting;
 using Kilian.Api.Hosting.TestAuth;
 using Kilian.Api.Inventory;
@@ -46,6 +48,7 @@ builder.Services.AddLabelPrintingOptions(testAuthEnabled);
 builder.Services.AddLabelPrinting();
 builder.Services.AddPrinters(testAuthEnabled);
 builder.Services.AddCardPayments(testAuthEnabled);
+builder.Services.AddFiscal(fakeCloud: testAuthEnabled);
 
 var app = builder.Build();
 
@@ -76,6 +79,7 @@ app.MapMe();
 app.MapVendors();
 app.MapDiscountLevels();
 app.MapCustomers();
+app.MapCompanyProfile();
 app.MapTaxRates();
 app.MapProceedsAccounts();
 app.MapCategories();
@@ -89,6 +93,7 @@ app.MapLabelPrinting();
 app.MapPrinters();
 app.MapCardTerminals();
 app.MapPrinterConnector();
+app.MapFiscal();
 app.MapInventoryRuns();
 app.MapInventoryEntries();
 app.MapClientErrors();

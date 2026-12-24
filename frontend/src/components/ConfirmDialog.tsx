@@ -14,6 +14,8 @@ export interface ConfirmDialogProps {
   /** The label of the second button; "Abbrechen" when omitted. Esc does the same. */
   cancelLabel?: string;
   tone: ConfirmTone;
+  /** The confirm button stays disabled while true (a typed name that does not match yet). */
+  confirmDisabled?: boolean;
   /** Cancel or Esc. */
   onCancel: () => void;
   /** Resolves `true` when the request failed and the dialog should stay open (retry possible). */
@@ -29,6 +31,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   tone,
+  confirmDisabled = false,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -158,7 +161,7 @@ export function ConfirmDialog({
               type="button"
               tabIndex={0}
               className={tone === "neutral" ? styles.cancel : styles[tone]}
-              disabled={busy}
+              disabled={busy || confirmDisabled}
               onClick={() => void confirm()}
             >
               {confirmLabel}

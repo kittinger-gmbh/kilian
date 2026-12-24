@@ -9,7 +9,7 @@ public sealed class PrinterConfiguration : IEntityTypeConfiguration<Printer>
     public void Configure(EntityTypeBuilder<Printer> printer)
     {
         // Selectable printers (feature 011, data-model.md). No foreign key from the operational tables to Printers.
-        printer.ToTable("Printers");
+        printer.ToTable("Printers", table => table.HasCheckConstraint("CK_Printers_DefaultIsLabel", "[IsDefault] = 0 OR [Model] = 0"));
         printer.HasKey(p => p.Id);
         printer.Property(p => p.Id).ValueGeneratedNever();
         printer.Property(p => p.Name).HasMaxLength(Printer.NameMaxLength).UseCollation(KilianDbContext.NameCollation).IsRequired();

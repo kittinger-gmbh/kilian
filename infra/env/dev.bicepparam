@@ -29,5 +29,10 @@ param deployLabelRelay = true
 // sumup-affiliate-key exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
 param sumUpEnabled = true
 param sumUpMerchantCode = 'M35NRZA7' // SumUp sandbox merchant (Virtual Solo tests)
+// fiskaltrust cloud cashbox (feature 012). Set fiscalPosSystemId and fiscalEnabled (true) only after the Key Vault secrets
+// fiskaltrust-cashbox-id and fiskaltrust-access-token exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
+param fiscalEnabled = false
+param fiscalPosSystemId = ''
+param fiscalBaseUrl = 'https://possystem-api-sandbox.fiskaltrust.eu/v2' // sandbox: signatures are not fiscally valid
 param deployAlerts = false
 param customDomain = readEnvironmentVariable('CUSTOM_DOMAIN', '')

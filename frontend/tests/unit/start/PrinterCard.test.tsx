@@ -77,6 +77,32 @@ describe("Drucker card on the start page", () => {
     expect(text(keller)).toContain("Nicht verbunden");
   });
 
+  it("shows a Bondrucker with Kein Papier and without the default mark (feature 012)", async () => {
+    serve([
+      {
+        id: "p3",
+        name: "Bondrucker Theke",
+        model: "TSP143",
+        type: "receipt",
+        isDefault: false,
+        status: "noLabels",
+        statusMessage: null,
+        statusReportedAt: null,
+        available: true,
+        certificateNotAfter: null,
+      },
+    ]);
+    renderAt("/start", viewer);
+
+    const card = (await screen.findByRole("heading", { level: 2, name: "Drucker" })).closest(
+      "section",
+    );
+    const row = await within(card as HTMLElement).findByRole("link", { name: /Bondrucker Theke/ });
+    expect(row.getAttribute("href")).toBe("/drucker/p3");
+    expect(text(row)).toContain("Kein Papier");
+    expect(text(row)).not.toContain("Standarddrucker");
+  });
+
   it("says that no printer is set up, with a link for Admins", async () => {
     serve([]);
     renderAt("/start", {

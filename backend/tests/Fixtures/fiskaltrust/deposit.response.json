@@ -1,0 +1,29 @@
+{
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a2",
+  "ftQueueItemID": "ed6d3cd6-0d61-4c46-b629-660187efd3ce",
+  "ftQueueRow": 18,
+  "ftCashBoxIdentification": "fiskaltrust2",
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "6234e781-6e6a-4c5f-b14b-25dd76219dc6",
+  "ftReceiptIdentification": "ft11#",
+  "ftReceiptMoment": "2026-12-09T22:23:30.8751066Z",
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Decision 3",
+      "Data": "Sign: False Counter:False"
+    }
+  ],
+  "ftState": 4707422694881099784,
+  "ftStateData": {
+    "AT": {
+      "Number": 3,
+      "Exception": "",
+      "Signing": false,
+      "Counting": false,
+      "ZeroReceipt": false
+    }
+  }
+}

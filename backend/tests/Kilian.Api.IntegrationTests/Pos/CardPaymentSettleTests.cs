@@ -75,6 +75,9 @@ public sealed class CardPaymentSettleTests : IDisposable
         Assert.Equal(47.00m, card.GetProperty("amount").GetDecimal());
         Assert.False(string.IsNullOrEmpty(card.GetProperty("terminalName").GetString()));
         Assert.StartsWith("FAKE", card.GetProperty("transactionCode").GetString());
+        // Feature 012, T075: the brand and the last four digits SumUp reports (the fake reports VISA and 4242).
+        Assert.Equal("VISA", card.GetProperty("cardType").GetString());
+        Assert.Equal("4242", card.GetProperty("cardLast4").GetString());
 
         Assert.Equal((0m, 1, 47.00m), await PosTestData.StateAsync(_factory, setup.RegisterId));
         Assert.Equal(-1m, await PosTestData.StockOfAsync(_factory, setup.ArticleId, setup.LocationId));
@@ -82,6 +85,8 @@ public sealed class CardPaymentSettleTests : IDisposable
         Assert.Equal(paymentId, await _api.Scalar<Guid>("SELECT CardPaymentId FROM RegisterTransactions WHERE RegisterId = @r", ("@r", setup.RegisterId)));
         Assert.StartsWith("txn_fake_", await _api.Scalar<string>("SELECT SumUpTransactionId FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
         Assert.StartsWith("FAKE", await _api.Scalar<string>("SELECT TransactionCode FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
+        Assert.Equal("VISA", await _api.Scalar<string>("SELECT CardType FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
+        Assert.Equal("4242", await _api.Scalar<string>("SELECT CardLast4 FROM CardPayments WHERE Id = @id", ("@id", paymentId)));
         Assert.Equal(1, await PosTestData.CountSaleMovementsAsync(_factory, setup.LocationId));
     }
 

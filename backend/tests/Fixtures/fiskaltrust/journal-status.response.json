@@ -1,0 +1,46 @@
+{
+  "QueueATList": [
+    {
+      "ftQueueATId": "00000000-0000-0000-0000-0000000000a2",
+      "CashBoxIdentification": "fiskaltrust2",
+      "EncryptionKeyBase64": "<REDACTED-ENCRYPTION-KEY>",
+      "SignAll": false,
+      "ClosedSystemKind": null,
+      "ClosedSystemValue": null,
+      "ClosedSystemNote": null,
+      "LastSettlementMonth": 1,
+      "LastSettlementMoment": "2026-12-09T22:23:35Z",
+      "LastSettlementQueueItemId": null,
+      "SSCDFailCount": 0,
+      "SSCDFailMoment": null,
+      "SSCDFailQueueItemId": null,
+      "SSCDFailMessageSent": null,
+      "UsedFailedCount": 1,
+      "UsedFailedMomentMin": "2026-12-09T22:13:37Z",
+      "UsedFailedMomentMax": "2026-12-09T22:13:37Z",
+      "UsedFailedQueueItemId": "cbcb4ebe-4cff-4c84-a2f1-a4a5d114ef70",
+      "UsedMobileCount": 0,
+      "UsedMobileMoment": null,
+      "UsedMobileQueueItemId": null,
+      "MessageCount": 0,
+      "MessageMoment": null,
+      "LastSignatureHash": "qUKJ4vho3yY=",
+      "LastSignatureZDA": "AT100",
+      "LastSignatureCertificateSerialNumber": "6f202b252965c9e2c91adf04b468f7d94a8c2d80",
+      "ftCashNumerator": 21,
+      "ftCashTotalizer": 78.8,
+      "TimeStamp": 639324518175554513
+    }
+  ],
+  "SignaturCreationUnitATList": [
+    {
+      "ftSignaturCreationUnitATId": "00000000-0000-0000-0000-0000000000b1",
+      "Url": "https://signing-sandbox.fiskaltrust.at/sandbox",
+      "ZDA": null,
+      "SN": null,
+      "CertificateBase64": null,
+      "Mode": 1280,
+      "TimeStamp": 639324515743764217
+    }
+  ]
+}

@@ -6,6 +6,8 @@ namespace Kilian.Api.Pos;
 /// </summary>
 public sealed class RegisterDayClosing
 {
+    public const int DenominationsMaxLength = 1000;
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public Guid DayId { get; set; }
@@ -23,6 +25,9 @@ public sealed class RegisterDayClosing
 
     /// <summary>JSON snapshot of the day figures (<c>nvarchar(max)</c>).</summary>
     public string Figures { get; set; } = "";
+
+    /// <summary>JSON of the counted denominations (<c>nvarchar(1000)</c>); <c>null</c> when only the total was entered.</summary>
+    public string? Denominations { get; set; }
 
     public DateTimeOffset ClosedAt { get; set; }
 

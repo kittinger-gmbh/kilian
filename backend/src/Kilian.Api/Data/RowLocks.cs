@@ -102,7 +102,19 @@ public static class RowLocks
     /// <paramref name="timeout"/> (default 30 s).
     /// </summary>
     /// <exception cref="InvalidOperationException">No transaction is active, or the lock was not granted in time.</exception>
-    public static async Task LockPrintersAsync(this KilianDbContext db, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    public static Task LockPrintersAsync(this KilianDbContext db, CancellationToken cancellationToken, TimeSpan? timeout = null) =>
+        db.GetPrintersLockAsync("Exclusive", cancellationToken, timeout);
+
+    /// <summary>
+    /// Takes the application lock <c>printers</c> in <c>Shared</c> mode: a register that chooses a receipt printer holds it while it checks the
+    /// printer, so a printer delete (exclusive) cannot slip in between the check and the commit (feature 012, research R12). Shared holders do
+    /// not block each other.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is active, or the lock was not granted in time.</exception>
+    public static Task LockPrintersSharedAsync(this KilianDbContext db, CancellationToken cancellationToken, TimeSpan? timeout = null) =>
+        db.GetPrintersLockAsync("Shared", cancellationToken, timeout);
+
+    private static async Task GetPrintersLockAsync(this KilianDbContext db, string mode, CancellationToken cancellationToken, TimeSpan? timeout)
     {
         if (db.Database.CurrentTransaction is null)
         {
@@ -112,8 +124,8 @@ public static class RowLocks
         var milliseconds = (int)(timeout ?? TimeSpan.FromSeconds(30)).TotalMilliseconds;
         var result = new Microsoft.Data.SqlClient.SqlParameter("@result", System.Data.SqlDbType.Int) { Direction = System.Data.ParameterDirection.Output };
         await db.Database.ExecuteSqlRawAsync(
-            "EXEC @result = sp_getapplock @Resource = 'printers', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = @timeout",
-            [result, new Microsoft.Data.SqlClient.SqlParameter("@timeout", milliseconds)],
+            "EXEC @result = sp_getapplock @Resource = 'printers', @LockMode = @mode, @LockOwner = 'Transaction', @LockTimeout = @timeout",
+            [result, new Microsoft.Data.SqlClient.SqlParameter("@mode", mode), new Microsoft.Data.SqlClient.SqlParameter("@timeout", milliseconds)],
             cancellationToken);
 
         if (result.Value is not int code || code < 0)

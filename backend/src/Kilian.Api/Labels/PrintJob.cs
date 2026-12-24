@@ -1,11 +1,27 @@
 namespace Kilian.Api.Labels;
 
-/// <summary>
-/// One label print request (table <c>LabelPrintJobs</c>). Operational data, not business data: rows are deleted 24 h after
-/// <see cref="CreatedAt"/>, and no screen reads them. <see cref="Id"/> is the client's <c>jobId</c> (idempotency key).
-/// </summary>
-public sealed class LabelPrintJob
+/// <summary>The kind of a print job. Stored as <c>tinyint</c>.</summary>
+public enum PrintJobKind : byte
 {
+    /// <summary>Labels (features 006, 011).</summary>
+    Labels = 0,
+
+    /// <summary>A receipt (feature 012); carries a <see cref="PrintJob.Document"/>.</summary>
+    Receipt = 1,
+}
+
+/// <summary>
+/// One print request (table <c>PrintJobs</c>, formerly <c>LabelPrintJobs</c>). Operational data, not business data: rows are deleted 24 h
+/// after <see cref="CreatedAt"/>, and no screen reads them. <see cref="Id"/> is the client's <c>jobId</c> (idempotency key).
+/// </summary>
+public sealed class PrintJob
+{
+    /// <summary>Labels (default, existing rows) or a receipt.</summary>
+    public PrintJobKind Kind { get; set; } = PrintJobKind.Labels;
+
+    /// <summary>Receipts: the gzip job document (PBM pages, <c>documentName</c>). <c>null</c> for labels.</summary>
+    public byte[]? Document { get; set; }
+
     public Guid Id { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -13,16 +29,16 @@ public sealed class LabelPrintJob
     /// <summary>Entra <c>oid</c> of the requester. Personal data, retained at most 24 h, never exposed.</summary>
     public string ActorId { get; set; } = "";
 
-    /// <summary>JSON array of the snapshot, in request order: <c>[{ articleId, ean, price, count }]</c>, at most 500 entries.</summary>
-    public string Items { get; set; } = "[]";
+    /// <summary>Labels only (<c>null</c> for receipts): JSON array of the snapshot, in request order: <c>[{ articleId, ean, price, count }]</c>, at most 500 entries.</summary>
+    public string? Items { get; set; }
 
     /// <summary>SHA-256 of the canonical request items (<c>articleId</c>, <c>count</c>, in order); detects a reused <c>jobId</c> with other items.</summary>
-    public byte[] ItemsHash { get; set; } = [];
+    public byte[]? ItemsHash { get; set; }
 
-    /// <summary>Number of entries, 1–500.</summary>
+    /// <summary>Labels: number of entries, 1–500; 0 for receipts.</summary>
     public int ArticleCount { get; set; }
 
-    /// <summary>Sum of the counts, 1–25.000.</summary>
+    /// <summary>Labels: sum of the counts, 1–25.000; 0 for receipts.</summary>
     public int LabelCount { get; set; }
 
     /// <summary>The printer the job is for (feature 011); no foreign key. <c>null</c> only for rows written by the 006 image, purged within 24 h.</summary>

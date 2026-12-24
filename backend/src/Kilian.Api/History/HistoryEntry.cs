@@ -17,6 +17,7 @@ public enum HistoryEntityType : byte
     CardTerminal = 11,
     Customer = 12,
     DiscountLevel = 13,
+    CompanyProfile = 14,
 }
 
 /// <summary>The <c>HistoryEvent</c> schema.</summary>

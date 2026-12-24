@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { t } from "../../../i18n/de";
 import styles from "../../../components/ListTable.module.css";
 import { formatPercentage } from "./formatPercentage";
+import { rksvLetter, type RksvCategory } from "./rksv";
 import { Badge } from "../../../components/Badge";
 
 /** Minimal tax rate shape the list needs (compatible with the generated API type). */
@@ -12,6 +13,8 @@ export interface TaxRateListItem {
   isActive: boolean;
   proceedsAccountCount: number;
   etag: string;
+  /** The RKSV category (feature 012); absent or `null` until assigned. */
+  rksvCategory?: RksvCategory | null;
 }
 
 interface TaxRateListProps {
@@ -27,6 +30,7 @@ export function TaxRateList({ rates, renderActions }: TaxRateListProps) {
       <thead>
         <tr>
           <th scope="col">{t("taxRates.column.rate")}</th>
+          <th scope="col">{t("taxRates.column.rksv")}</th>
           <th scope="col" className={styles.numeric}>
             {t("taxRates.column.accounts")}
           </th>
@@ -46,6 +50,7 @@ export function TaxRateList({ rates, renderActions }: TaxRateListProps) {
               </span>
               {!rate.isActive && <Badge>{t("common.status.inactive")}</Badge>}
             </th>
+            <td data-label={t("taxRates.column.rksv")}>{rksvLetter(rate.rksvCategory) ?? "–"}</td>
             <td className={styles.numeric} data-label={t("taxRates.column.accounts")}>
               {rate.proceedsAccountCount}
             </td>

@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import styles from "../../../components/FormDialog.module.css";
 import { SearchableSelect } from "../../../components/SearchableSelect";
 import { useRegisterOptions } from "./useRegisterOptions";
@@ -9,13 +10,16 @@ import { ViewState } from "../../../components/ViewState";
 import { useDialogShell, useEditLoader } from "../../../components/useDialogShell";
 import { useFormState } from "../../../components/useFormState";
 import type { CardTerminalStatus } from "../cardTerminals/cardTerminalStatus";
+import { printerStatusText } from "../../printers/printerTexts";
+import type { ReceiptPrinterRef } from "./types";
 
-/** The values the form submits (names trimmed by the form). `cardTerminalId` is null for "Kein Kartenterminal". */
+/** The values the form submits (names trimmed by the form). `cardTerminalId` is null for "Kein Kartenterminal"; `receiptPrinterId` is null when no Bondrucker is chosen. */
 export interface RegisterFormValues {
   name: string;
   locationId: string;
   accountId: string;
   cardTerminalId: string | null;
+  receiptPrinterId: string | null;
 }
 
 /** A card terminal a register can take (feature 013): active terminals, with the status of the terminal. */
@@ -53,6 +57,8 @@ export interface EditableRegister {
   hasTransactions: boolean;
   /** The card terminal the register takes card payments on, if any. */
   cardTerminal?: CardTerminalOption | null;
+  /** The chosen Bondrucker, or none (feature 012). */
+  receiptPrinter?: ReceiptPrinterRef | null;
   etag: string;
 }
 
@@ -75,13 +81,15 @@ export interface RegisterFormDialogProps {
   loadAccounts: () => Promise<AccountOption[]>;
   /** The active card terminals to choose from (a failed load leaves only "Kein Kartenterminal"). */
   loadCardTerminals: () => Promise<CardTerminalOption[]>;
+  /** The receipt printers (Bondrucker, feature 012) to choose from, each with its status. */
+  loadReceiptPrinters: () => Promise<ReceiptPrinterRef[]>;
   /** Edit mode: reads the register; rejects with NotFoundError when it is gone. */
   loadRegister?: (id: string) => Promise<EditableRegister>;
   /** Edit mode: the register does not exist any more (called before `onClose`). */
   onGone?: () => void;
 }
 
-type FieldKey = "name" | "location" | "account" | "cardTerminal";
+type FieldKey = "name" | "location" | "account" | "cardTerminal" | "receiptPrinter";
 
 /** The form state before validation; `cardTerminalId` is "" for "Kein Kartenterminal". */
 interface Draft {
@@ -89,6 +97,8 @@ interface Draft {
   locationId: string;
   accountId: string;
   cardTerminalId: string;
+  /** "" for no Bondrucker. */
+  receiptPrinterId: string;
 }
 type FieldErrors = Partial<Record<FieldKey, MessageKey>>;
 
@@ -120,6 +130,7 @@ function validate(values: Draft): {
           locationId: values.locationId,
           accountId: values.accountId,
           cardTerminalId: values.cardTerminalId === "" ? null : values.cardTerminalId,
+          receiptPrinterId: values.receiptPrinterId === "" ? null : values.receiptPrinterId,
         },
       };
 }
@@ -147,6 +158,9 @@ function mapServerErrors(serverErrors: Record<string, string[]>): FieldErrors | 
   if (serverErrors.cardTerminalId?.some((c) => c === "notFound" || c === "inactive")) {
     errors.cardTerminal = "registers.error.cardTerminal.inactive";
   }
+  if (serverErrors.receiptPrinterId?.includes("notReceiptPrinter")) {
+    errors.receiptPrinter = "registers.refusal.notReceiptPrinter";
+  }
   return Object.keys(errors).length > 0 ? errors : null;
 }
 
@@ -160,6 +174,7 @@ export function RegisterFormDialog({
   loadLocations,
   loadAccounts,
   loadCardTerminals,
+  loadReceiptPrinters,
   loadRegister,
   onGone,
 }: RegisterFormDialogProps) {
@@ -177,6 +192,7 @@ export function RegisterFormDialog({
             loadLocations={loadLocations}
             loadAccounts={loadAccounts}
             loadCardTerminals={loadCardTerminals}
+            loadReceiptPrinters={loadReceiptPrinters}
             loadRegister={loadRegister}
             onGone={onGone}
           />
@@ -190,6 +206,7 @@ export function RegisterFormDialog({
             loadLocations={loadLocations}
             loadAccounts={loadAccounts}
             loadCardTerminals={loadCardTerminals}
+            loadReceiptPrinters={loadReceiptPrinters}
           />
         ))}
     </dialog>
@@ -204,6 +221,7 @@ interface EditRegisterProps {
   loadLocations: () => Promise<LocationOption[]>;
   loadAccounts: () => Promise<AccountOption[]>;
   loadCardTerminals: () => Promise<CardTerminalOption[]>;
+  loadReceiptPrinters: () => Promise<ReceiptPrinterRef[]>;
   loadRegister: (id: string) => Promise<EditableRegister>;
   onGone?: () => void;
 }
@@ -217,6 +235,7 @@ function EditRegister({
   loadLocations,
   loadAccounts,
   loadCardTerminals,
+  loadReceiptPrinters,
   loadRegister,
   onGone,
 }: EditRegisterProps) {
@@ -263,6 +282,7 @@ function EditRegister({
       loadLocations={loadLocations}
       loadAccounts={loadAccounts}
       loadCardTerminals={loadCardTerminals}
+      loadReceiptPrinters={loadReceiptPrinters}
       initial={register}
       initialConflict={conflict}
     />
@@ -278,6 +298,7 @@ interface RegisterFormProps {
   loadLocations: () => Promise<LocationOption[]>;
   loadAccounts: () => Promise<AccountOption[]>;
   loadCardTerminals: () => Promise<CardTerminalOption[]>;
+  loadReceiptPrinters: () => Promise<ReceiptPrinterRef[]>;
   /** Edit mode: the register the values start from. */
   initial?: EditableRegister;
   /** Edit mode: shows `registers.form.conflict` above the fields until the next save. */
@@ -294,6 +315,7 @@ function RegisterForm({
   loadLocations,
   loadAccounts,
   loadCardTerminals,
+  loadReceiptPrinters,
   initial,
   initialConflict = false,
 }: RegisterFormProps) {
@@ -304,6 +326,8 @@ function RegisterForm({
   const accountErrorId = useId();
   const accountHintId = useId();
   const cardTerminalErrorId = useId();
+  const receiptErrorId = useId();
+  const receiptHintId = useId();
   const { values, setValue, errors, failed, conflict, saving, handleSubmit } = useFormState<
     Draft,
     RegisterFormValues,
@@ -315,6 +339,7 @@ function RegisterForm({
       locationId: initial?.location.id ?? "",
       accountId: initial?.account.id ?? "",
       cardTerminalId: initial?.cardTerminal?.id ?? "",
+      receiptPrinterId: initial?.receiptPrinter?.id ?? "",
     },
     initialConflict,
     validate,
@@ -338,10 +363,16 @@ function RegisterForm({
       target?.focus();
     },
   });
-  const { name, locationId, accountId, cardTerminalId } = values;
+  const { name, locationId, accountId, cardTerminalId, receiptPrinterId } = values;
 
-  const { locations, accounts, locationOptions, accountOptions, terminalOptions } =
-    useRegisterOptions({ initial, loadLocations, loadAccounts, loadCardTerminals });
+  const { locations, accounts, locationOptions, accountOptions, terminalOptions, receiptPrinters } =
+    useRegisterOptions({
+      initial,
+      loadLocations,
+      loadAccounts,
+      loadCardTerminals,
+      loadReceiptPrinters,
+    });
   const accountLocked = mode === "edit" && initial?.hasTransactions === true;
 
   return (
@@ -425,6 +456,52 @@ function RegisterForm({
         {errors.account && (
           <p id={accountErrorId} className={styles.error}>
             {t(errors.account)}
+          </p>
+        )}
+      </div>
+      <div className={styles.field}>
+        {receiptPrinters.length === 0 ? (
+          <p id={receiptHintId} className={styles.hint}>
+            {t("registers.form.noReceiptPrinters")}{" "}
+            <Link to="/admin/drucker">{t("registers.form.noReceiptPrintersLink")}</Link>
+          </p>
+        ) : (
+          <>
+            <label id={`${titleId}-receipt-label`} htmlFor={`${titleId}-receipt`}>
+              {t("registers.form.receiptPrinter")}
+            </label>
+            <SearchableSelect
+              id={`${titleId}-receipt`}
+              label={t("registers.form.receiptPrinter")}
+              labelledBy={`${titleId}-receipt-label`}
+              placeholder={t("registers.form.choose")}
+              allLabel={mode === "edit" ? t("registers.form.noReceiptPrinterOption") : undefined}
+              value={receiptPrinterId}
+              invalid={!!errors.receiptPrinter}
+              describedBy={
+                [errors.receiptPrinter ? receiptErrorId : "", receiptHintId]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              options={receiptPrinters.map((printer) => ({
+                value: printer.id,
+                label: printer.name,
+                detail: printerStatusText({
+                  status: printer.status,
+                  statusMessage: printer.statusMessage,
+                  type: "receipt",
+                }),
+              }))}
+              onChange={(id) => setValue("receiptPrinterId", id)}
+            />
+            <p id={receiptHintId} className={styles.hint}>
+              {t("registers.form.receiptPrinterHint")}
+            </p>
+          </>
+        )}
+        {errors.receiptPrinter && (
+          <p id={receiptErrorId} className={styles.error}>
+            {t(errors.receiptPrinter)}
           </p>
         )}
       </div>

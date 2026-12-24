@@ -98,7 +98,7 @@ public sealed class Lw450Encoder
 
     private List<PbmImage> Prepare(LabelJobDocument document)
     {
-        var format = document.Format;
+        var format = document.Format ?? throw new InvalidDataException("The labels document has no format.");
         if (Profile.Model != "LW450")
         {
             throw new LabelFormatMismatchException($"Printer model {Profile.Model} is not supported.");

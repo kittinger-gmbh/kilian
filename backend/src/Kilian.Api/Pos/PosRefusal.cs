@@ -98,6 +98,24 @@ public static class PosRefusal
     /// <summary>The card refund failed; <c>detail.code</c> is <c>refundNotAllowed</c>, <c>notRefundable</c> or <c>serviceUnavailable</c>.</summary>
     public const string CardRefundFailed = "cardRefundFailed";
 
+    /// <summary>The register is not connected to a fiscal queue (feature 012, FR-010).</summary>
+    public const string NotFiscalized = "notFiscalized";
+
+    /// <summary>The register is connected, but its start receipt does not exist yet.</summary>
+    public const string StartReceiptMissing = "startReceiptMissing";
+
+    /// <summary>The register's stop receipt exists: every transaction is refused.</summary>
+    public const string RegisterStopped = "registerStopped";
+
+    /// <summary>The register has no receipt printer chosen (FR-026).</summary>
+    public const string NoReceiptPrinter = "noReceiptPrinter";
+
+    /// <summary>A tax rate of a sale line has no RKSV category; <c>names</c> lists the tax rates.</summary>
+    public const string MissingRksvCategory = "missingRksvCategory";
+
+    /// <summary>No company data exists to snapshot on the receipt.</summary>
+    public const string CompanyProfileIncomplete = "companyProfileIncomplete";
+
     /// <summary>The refusal of a failed card refund, with the reason in <c>detail.code</c>.</summary>
     public static DomainRefusal CardRefundFailedRefusal(string reason) =>
         Refuse(CardRefundFailed, new Dictionary<string, object?> { ["detail"] = new Dictionary<string, object?> { ["code"] = reason } });

@@ -1,12 +1,37 @@
+using System.Text.Json.Serialization;
+
 namespace Kilian.LabelConnector;
+
+/// <summary>What a job prints (contracts/connector.md, "Printer installations: changes for the TSP143"): serialized as <c>labels</c> or <c>receipt</c>.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<JobKind>))]
+public enum JobKind
+{
+    /// <summary>Article labels for the LW450. A document without <c>kind</c> is a labels job.</summary>
+    [JsonStringEnumMemberName("labels")]
+    Labels,
+
+    /// <summary>A receipt for the TSP143.</summary>
+    [JsonStringEnumMemberName("receipt")]
+    Receipt,
+}
 
 /// <summary>The job document KILIAN returns for a fetched job (contracts/connector.md, schema <c>LabelJobDocument</c>).</summary>
 public sealed class LabelJobDocument
 {
-    public required LabelFormat Format { get; init; }
+    /// <summary>A missing <c>kind</c> means <see cref="JobKind.Labels"/> (compatibility with feature 011).</summary>
+    public JobKind Kind { get; init; } = JobKind.Labels;
 
-    /// <summary>One entry per article, printed in this order.</summary>
-    public required IReadOnlyList<LabelJobEntry> Labels { get; init; }
+    /// <summary>Labels jobs only.</summary>
+    public LabelFormat? Format { get; init; }
+
+    /// <summary>Labels jobs only: one entry per article, printed in this order.</summary>
+    public IReadOnlyList<LabelJobEntry> Labels { get; init; } = [];
+
+    /// <summary>Receipt jobs only: binary PBM (P4) pages, 576 px wide, printed in order with a cut after each. Base64 in the JSON.</summary>
+    public IReadOnlyList<byte[]>? Pages { get; init; }
+
+    /// <summary>Receipt jobs only: the spooler document name, <c>KILIAN &lt;jobId&gt; B &lt;Belegnummer&gt; &lt;Kassa&gt;</c>.</summary>
+    public string? DocumentName { get; init; }
 }
 
 /// <summary>The label format (S0929120): exact size in millimetres and resolution in dots per inch.</summary>
