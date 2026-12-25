@@ -311,7 +311,7 @@ components:
         isCustom: { type: boolean }
     Article:
       type: object
-      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, customerDiscountEligible, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -321,6 +321,7 @@ components:
         buyingPrice: { type: number }
         sellingPrice: { type: number }
         isActive: { type: boolean }
+        customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
         etag: { type: string, description: Send as `If-Match` for actions from the list }
     ArticleDetails:
       allOf:

@@ -209,7 +209,7 @@ public static class ArticleLookup
             a.SellingPrice,
             totals.GetValueOrDefault(a.Id),
             // Feature 015 (FR-027a, research R11): the category or its parent may be marked "Kein Kundenrabatt".
-            !(a.Category!.NoCustomerDiscount || a.Category.Parent?.NoCustomerDiscount == true),
+            CustomerDiscountRule.IsEligible(a.Category!),
             atLocation is null ? null : atLocation.GetValueOrDefault(a.Id)))
             .ToList();
     }

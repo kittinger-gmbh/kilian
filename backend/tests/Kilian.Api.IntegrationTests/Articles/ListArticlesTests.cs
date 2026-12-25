@@ -564,4 +564,45 @@ public sealed class ListArticlesTests : IClassFixture<KilianFactory>
         var problem = await ReadJson(response);
         Assert.Equal(new[] { code }, Errors(problem, field));
     }
+
+    /// <summary>
+    /// <c>customerDiscountEligible</c> of the list and of the advanced search (research R11): false when the article's category or its
+    /// parent is marked "kein Kundenrabatt", true otherwise. The search picks an article through the same answer, so it needs the field too.
+    /// </summary>
+    [Fact]
+    public async Task ListAndSearch_CarryCustomerDiscountEligible_FalseOnlyForMarkedCategoryOrParent()
+    {
+        var seed = await Master();
+        var categories = new CategoryApi(_factory);
+        using var admin = _api.Admin();
+
+        var markedLeaf = await categories.CreateCategory(admin, seed.AccountId, seed.ParentId);
+        await categories.Execute("UPDATE Categories SET NoCustomerDiscount = 1 WHERE Id = @id", ("@id", markedLeaf.Id));
+        var markedParent = await categories.CreateCategory(admin, seed.AccountId);
+        await categories.Execute("UPDATE Categories SET NoCustomerDiscount = 1 WHERE Id = @id", ("@id", markedParent.Id));
+        var leafOfMarkedParent = await categories.CreateCategory(admin, seed.AccountId, markedParent.Id);
+
+        var eligible = (await Insert(seed.VendorId, seed.CategoryId, [new Row("Eligible Kerze")]))[0];
+        var excludedLeaf = (await Insert(seed.VendorId, markedLeaf.Id, [new Row("Excluded Leaf Kerze")]))[0];
+        var excludedChild = (await Insert(seed.VendorId, leafOfMarkedParent.Id, [new Row("Excluded Child Kerze")]))[0];
+
+        var expected = new Dictionary<Guid, bool> { [eligible] = true, [excludedLeaf] = false, [excludedChild] = false };
+        var list = await List(admin, VendorQuery(seed.VendorId));
+        foreach (var item in Items(list))
+        {
+            var id = item.GetProperty("id").GetGuid();
+            if (expected.TryGetValue(id, out var want))
+            {
+                Assert.Equal(want, item.GetProperty("customerDiscountEligible").GetBoolean());
+            }
+        }
+        Assert.Equal(3, Items(list).Count(item => expected.ContainsKey(item.GetProperty("id").GetGuid())));
+
+        foreach (var (name, id) in new[] { ("Eligible Kerze", eligible), ("Excluded Leaf Kerze", excludedLeaf), ("Excluded Child Kerze", excludedChild) })
+        {
+            var search = await List(admin, VendorQuery(seed.VendorId, ("q", name)));
+            var hit = Items(search).Single(item => item.GetProperty("id").GetGuid() == id);
+            Assert.Equal(expected[id], hit.GetProperty("customerDiscountEligible").GetBoolean());
+        }
+    }
 }

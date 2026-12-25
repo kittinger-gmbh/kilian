@@ -430,6 +430,38 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expectNoAxeViolations(page);
     });
 
+    test("journey 2: an excluded article picked in the advanced search gets no customer default", async ({
+      page,
+      request,
+    }) => {
+      test.setTimeout(120_000);
+      const till = await seedTill(request, Math.random().toString(36).slice(2, 8));
+      const { excluded, anna } = till;
+
+      await openRegister(page, till.seed);
+      await scan(page, anna.cardNumber!);
+      await expect(page.getByRole("region", { name: t("pos.customer.bar") })).toContainText(
+        anna.displayName,
+      );
+
+      // The search answer carries the eligibility of the article: the till must not add the 10 % default to the pick.
+      await page.getByRole("button", { name: t("pos.search.advanced"), exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: t("articles.search.dialog.title") });
+      await dialog.getByRole("textbox", { name: t("articles.search.name") }).fill(excluded.name);
+      await dialog.getByRole("button", { name: t("articles.search.submit"), exact: true }).click();
+      const row = dialog.getByRole("row", { name: new RegExp(excluded.name) });
+      await expect(row).toBeVisible();
+      await row
+        .getByRole("button", { name: t("articles.search.dialog.pick"), exact: true })
+        .click();
+
+      await expect(line(page, excluded)).toContainText(t("pos.line.noCustomerDiscount"));
+      await expect(line(page, excluded)).not.toContainText(
+        t("pos.line.customerDiscount", { percent: "10" }),
+      );
+      await expectTotal(page, 50);
+    });
+
     test("journey 2: a 1 % line discount on 0,10 € is stored as 0,00 € with its percent", async ({
       page,
       request,

@@ -959,7 +959,7 @@ components:
           description: Assign the next custom EAN (2100000…) in addition; refused if `eans` already holds a custom EAN.
     Article:
       type: object
-      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, customerDiscountEligible, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -971,6 +971,7 @@ components:
         isActive: { type: boolean }
         stockTotal: { $ref: "#/components/schemas/Quantity", description: Sum over all locations }
         stockAtLocation: { $ref: "#/components/schemas/Quantity", description: "Only with `stockLocationId`" }
+        customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
         etag: { type: string, description: Send as `If-Match` for actions from the list }
     ArticleDetails:
       allOf:

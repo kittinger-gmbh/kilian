@@ -12,6 +12,7 @@ import {
   CARD_UNKNOWN,
   ERIKA,
   MAX,
+  SEARCH_ELIGIBILITY_PAGE,
   postsTo,
   problem,
   serveTill,
@@ -203,6 +204,51 @@ describe("line discounts of the linked customer", () => {
     expect(body.lines[0]).toEqual(
       expect.objectContaining({ lineDiscountSource: "customer", lineDiscountPercent: 10 }),
     );
+  });
+});
+
+describe("articles picked in the advanced search with a linked customer", () => {
+  /** Opens Erweiterte Suche, searches and picks the article of the given name. */
+  async function pickFromAdvancedSearch(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(screen.getByRole("button", { name: "Erweiterte Suche" }));
+    const dialog = await screen.findByRole("dialog", { name: "Artikel suchen" });
+    await user.click(within(dialog).getByRole("button", { name: "Suchen" }));
+    await within(dialog).findByText("2 Artikel gefunden");
+    const row = within(dialog).getByRole("row", { name: new RegExp(name) });
+    await user.click(within(row).getByRole("button", { name: "Auswählen" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Artikel suchen" })).toBeNull(),
+    );
+  }
+
+  it("gives an article of a category marked kein Kundenrabatt no customer discount", async () => {
+    const user = userEvent.setup();
+    openTill({
+      card: () => json(200, ERIKA),
+      articleSearch: () => json(200, SEARCH_ELIGIBILITY_PAGE),
+    });
+    await ready();
+    await linkErika(user);
+    await pickFromAdvancedSearch(user, "Duftkerze");
+
+    const line = (await screen.findAllByTestId("basket-line"))[0]!;
+    expect(within(line).getByText("kein Kundenrabatt")).toBeTruthy();
+    expect(within(line).queryByText(/% Kundenrabatt/)).toBeNull();
+  });
+
+  it("gives an eligible article picked in the advanced search the customer discount", async () => {
+    const user = userEvent.setup();
+    openTill({
+      card: () => json(200, ERIKA),
+      articleSearch: () => json(200, SEARCH_ELIGIBILITY_PAGE),
+    });
+    await ready();
+    await linkErika(user);
+    await pickFromAdvancedSearch(user, "Stumpenkerze rot");
+
+    const line = (await screen.findAllByTestId("basket-line"))[0]!;
+    expect(within(line).getByText("10 % Kundenrabatt")).toBeTruthy();
+    expect(within(line).queryByText("kein Kundenrabatt")).toBeNull();
   });
 });
 

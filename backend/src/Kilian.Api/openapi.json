@@ -13896,6 +13896,7 @@
           "sellingPrice",
           "isActive",
           "stockTotal",
+          "customerDiscountEligible",
           "etag"
         ],
         "type": "object",
@@ -13941,6 +13942,9 @@
           "stockTotal": {
             "$ref": "#/components/schemas/Quantity"
           },
+          "customerDiscountEligible": {
+            "type": "boolean"
+          },
           "etag": {
             "type": "string"
           },
@@ -13961,6 +13965,7 @@
           "valuation",
           "isActive",
           "stockTotal",
+          "customerDiscountEligible",
           "etag",
           "eans",
           "created",
@@ -14018,6 +14023,9 @@
           },
           "stockTotal": {
             "$ref": "#/components/schemas/Quantity"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
           },
           "etag": {
             "type": "string"
