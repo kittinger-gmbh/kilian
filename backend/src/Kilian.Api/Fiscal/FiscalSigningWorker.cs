@@ -1,6 +1,6 @@
+using Kilian.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Kilian.Api.Data;
 
 namespace Kilian.Api.Fiscal;
 

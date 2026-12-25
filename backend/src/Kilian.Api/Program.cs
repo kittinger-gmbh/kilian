@@ -1,8 +1,8 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.CardTerminals;
-using Kilian.Api.Company;
 using Kilian.Api.Categories;
+using Kilian.Api.Company;
 using Kilian.Api.Customers;
 using Kilian.Api.Data;
 using Kilian.Api.DiscountLevels;

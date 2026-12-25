@@ -251,7 +251,7 @@ public sealed class ReceiptPrintTests : IDisposable
         (await PostPrintAsync(setup.RegisterId, sale, Guid.CreateVersion7(), Caller.Admin)).Dispose();
 
         // The automatic row was recorded when the sale was (the automatic printer is off here: it is still queued, requested by nobody in particular).
-        Assert.Equal(1, await Scalar<int>("SELECT COUNT(*) FROM ReceiptPrints WHERE TransactionId = @t AND Automatic = 1 AND Outcome = 4",("@t", sale)));
+        Assert.Equal(1, await Scalar<int>("SELECT COUNT(*) FROM ReceiptPrints WHERE TransactionId = @t AND Automatic = 1 AND Outcome = 4", ("@t", sale)));
         Assert.Equal(2, await Scalar<int>("SELECT COUNT(*) FROM ReceiptPrints WHERE TransactionId = @t AND Automatic = 0 AND Outcome = 1 AND RequestedById IS NOT NULL AND LEN(RequestedByName) > 0", ("@t", sale)));
         // The clock of the host stands still, so the two rows share their RequestedAt: the order is checked by count (one original, one copy), not by sorting.
         Assert.Equal(1, await Scalar<int>("SELECT COUNT(*) FROM ReceiptPrints WHERE TransactionId = @t AND Automatic = 0 AND Variant = 1", ("@t", sale)));

@@ -137,7 +137,7 @@ public static class FiscalEndpoints
         DateOnly? toDate = null;
         if (fromText is not null)
         {
-            if (DateOnly.TryParseExact(fromText,"yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            if (DateOnly.TryParseExact(fromText, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
             {
                 fromDate = parsed;
             }
@@ -149,7 +149,7 @@ public static class FiscalEndpoints
 
         if (toText is not null)
         {
-            if (DateOnly.TryParseExact(toText,"yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
+            if (DateOnly.TryParseExact(toText, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed))
             {
                 toDate = parsed;
             }

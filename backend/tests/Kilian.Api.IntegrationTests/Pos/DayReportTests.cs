@@ -182,7 +182,7 @@ public sealed class DayReportTests : IDisposable
         Assert.Equal($"KILIAN {job.JobId:D} T {date} {setup.RegisterName}", job.DocumentName);
         Assert.Single(job.Pages);
         Assert.Empty(Connector().ReceiptsOf(other.Printer.Id));
-        Assert.Equal(1, await Scalar<int>("SELECT COUNT(*) FROM PrintJobs WHERE PrinterId = @p",("@p", setup.Printer.Id)));
+        Assert.Equal(1, await Scalar<int>("SELECT COUNT(*) FROM PrintJobs WHERE PrinterId = @p", ("@p", setup.Printer.Id)));
         Assert.Equal(0, await Scalar<int>("SELECT COUNT(*) FROM ReceiptPrints p JOIN RegisterTransactions t ON t.Id = p.TransactionId WHERE t.RegisterId = @r AND p.Outcome = 1 AND p.Automatic = 0", ("@r", setup.RegisterId)));
     }
 
