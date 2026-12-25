@@ -175,7 +175,7 @@ A customer buys a candle (20 %) and a card sold on a Verrechnungskonto. The rece
 #### Stock and Inventur
 
 - **FR-014**: Commission articles MUST NOT have a stock count. No function MUST change or calculate stock for them.
-- **FR-015**: Finalizing or cancelling a sale MUST record its movement (010 FR-027, FR-030c) with all lines, including commission lines and also when there are only commission lines. Commission lines MUST NOT change stock and MUST be marked "ohne Bestand" in text wherever the movement's lines are shown.
+- **FR-015**: Finalizing or cancelling a sale MUST record its movement (010 FR-027, FR-030c) with all its articles, including commission articles and also when there are only commission lines. Several lines of one commission article MUST appear there as one line with the summed count. Commission lines MUST NOT change stock and MUST be marked "ohne Bestand" in text wherever the movement's lines are shown.
 - **FR-016**: Deliveries, transfers and corrections MUST NOT offer or accept commission articles. Scanning one MUST give a German message naming the article and the reason.
 - **FR-017**: Inventory runs MUST NOT accept entries for commission articles in either mode or through the advanced search. A scan MUST give the error feedback of 007 FR-012 with the reason. Evaluation, value summary and booking MUST NOT contain them.
 - **FR-018**: The column "Bestand" MUST show "–" for commission articles, and the filters "Mit Bestand", "Ohne Bestand" and "Negativer Bestand" MUST exclude them.
@@ -198,7 +198,7 @@ A customer buys a candle (20 %) and a card sold on a Verrechnungskonto. The rece
 
 - **FR-027**: Adding a commission article without a stored selling price MUST always open a price dialog first, regardless of how it is added. The dialog MUST name the article and accept a price greater than 0 and at most 99.999,99 with at most two decimal places, with decimal comma or point.
 - **FR-028**: Cancelling the price dialog MUST leave the basket unchanged.
-- **FR-029**: Adding an article MUST raise an existing line by 1 only when article and unit price are both equal; otherwise it MUST create a new line. This amends 010 FR-014 for commission articles only.
+- **FR-029**: Adding an article MUST raise an existing line by 1 only when article and unit price are both equal; otherwise it MUST create a new line. A sale MAY therefore contain several lines of the same commission article; for all other articles it MUST still contain at most one. This amends 010 FR-014 for commission articles only.
 - **FR-030**: The unit price of a line with an entered price MUST be correctable in the basket through the same dialog until payment starts. Unit prices of all other lines stay unchangeable (amends 010 FR-016).
 - **FR-031**: Correcting a price MUST recalculate the line, its percentage discount and all totals. It MUST be refused when a discount in euros would exceed the new line amount.
 - **FR-032**: An entered price MUST apply only to that line. It MUST NOT be stored on the article or suggested for later sales.
@@ -218,7 +218,8 @@ A customer buys a candle (20 %) and a card sold on a Verrechnungskonto. The rece
 
 #### General
 
-- **FR-035**: Every rule above MUST be enforced by the data interface as well, not only by the screens.
+- **FR-035**: Every rule above MUST be enforced by the data interface as well, not only by the screens, with one exception: as today, the data interface takes the unit price of a sale line as sent and does not check whether it was stored or entered (cashiers are trusted, 015 FR-028).
+- **FR-045**: The legacy import (009) MUST treat a target that holds only the category "Kommissionsware" as empty, and clearing test data MUST keep that category.
 - **FR-036**: All screens MUST follow the design system and use German texts. The terms "Kommissionsware", "freier Preis" and "Verrechnungskonto" MUST be added to its glossary, and the two new dialogs to its pattern reference.
 
 ### Key Entities
@@ -245,7 +246,7 @@ A customer buys a candle (20 %) and a card sold on a Verrechnungskonto. The rece
 - The Admin chooses the account of each subcategory according to the agreement with its consignor; KILIAN does not check whether the tax treatment is right. Differential taxation (Differenzbesteuerung) is not covered.
 - Subcategories hold few enough articles to scroll through; the selection dialog has no search field, because the advanced search exists.
 - Today's permissions apply: Admins manage categories, both roles manage articles and sell.
-- There is no production data yet, so no existing category or article needs converting. The legacy import (009) stays unchanged and creates no commission articles.
+- There is no production data yet, so no existing category or article needs converting. The legacy import (009) creates no commission articles; its only change is that "Kommissionsware" does not count as existing data (FR-045).
 
 ## Out of Scope
 

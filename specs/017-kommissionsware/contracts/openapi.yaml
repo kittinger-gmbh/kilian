@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: kilian API – commission goods
+  version: 0.17.0
+  description: |
+    Endpoint added by feature 017. The contract test merges `paths` and `components` of all features in folder order. The file
+    `IMPLEMENTATION_PENDING` next to this one keeps it out of the test; the implementing PR removes it.
+
+    Amended in their own contract files in the implementing PR:
+    - 003/010 `AccountKind` + `clearing`; the account list filter `kind` accepts it.
+    - 003 `Category`, `CategoryDetails`: `proceedsAccount` nullable (null only for the built-in category), + `isBuiltIn: boolean`,
+      `isCommission: boolean` (true for the built-in category and its subcategories).
+    - 003 `CategoryUpdateInput.proceedsAccountId`: null is accepted for the built-in category only. Refusal 409 `builtInCategory`.
+    - 004 `Article`, `ArticleDetails`: `buyingPrice`, `sellingPrice`, `stockTotal` nullable, + `isCommission: boolean`,
+      `customerDiscountEligible: boolean`. `ArticleInput`: both prices may be null for commission articles.
+      Codes `categoryId: builtInCategory | commissionBoundary`, `valuation: notAllowed`.
+    - 005 `LookupArticle` + `isCommission: boolean`; `StockMovementLine` + `hasStock: boolean`;
+      `ArticleMovementRow` + `count: Quantity | null` (set for commission articles, whose `change` is 0).
+      Refusal 409 `commissionArticle` when saving and finalizing a movement.
+    - 007 scans and entries: refusal 409 `commissionArticle`.
+    - 010 `SaleLine.taxRate` nullable; `RegisterTransactionDetails` and `DayFigures` + `clearingTotal: Money | null` (null without
+      lines on a Verrechnungskonto); `SaleLineInput` + optional `priceEntered: boolean` (not recorded).
+      `lines: duplicateArticle` applies to articles outside "Kommissionsware" only.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  /api/pos/commission-articles:
+    get:
+      operationId: listCommissionArticles
+      summary: The subcategories and articles of the till's "Kommissionsware" dialog (FR-021 to FR-023)
+      description: |
+        Permission `pos.sell`. Active subcategories with at least one active article, sorted by name; their active articles sorted by name.
+      responses:
+        "200":
+          description: The groups; empty when nothing is set up
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CommissionGroup" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+components:
+  schemas:
+    CommissionGroup:
+      type: object
+      required: [id, name, articles]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        articles:
+          type: array
+          items: { $ref: "#/components/schemas/CommissionArticle" }
+    CommissionArticle:
+      type: object
+      required: [id, name, sellingPrice, customerDiscountEligible]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sellingPrice:
+          description: Gross euros; null when the cashier enters the price ("freier Preis")
+          type: ["null", number]
+        customerDiscountEligible: { type: boolean }
