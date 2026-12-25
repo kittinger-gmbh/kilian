@@ -29,7 +29,8 @@
         "unitPrice": 15.0,
         "discount": 0.0,
         "taxRate": 20,
-        "taxMarker": "A"
+        "taxMarker": "A",
+        "discountedTotal": 15.0
       },
       {
         "name": "Rückgabe Jeans",
@@ -37,7 +38,8 @@
         "unitPrice": 39.9,
         "discount": 0.0,
         "taxRate": 20,
-        "taxMarker": "A"
+        "taxMarker": "A",
+        "discountedTotal": -79.8
       }
     ],
     "transactionDiscount": 0.0,

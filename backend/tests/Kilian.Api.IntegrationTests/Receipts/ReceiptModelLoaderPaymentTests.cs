@@ -163,4 +163,69 @@ public sealed class ReceiptModelLoaderPaymentTests : IDisposable
         Assert.Equal(10.00m, model.Given);
         Assert.Equal(0.10m, model.Change);
     }
+
+    // ----- tax table (research R12 of feature 017): the stored amounts, not a second distribution of the discount -----
+
+    /// <summary>
+    /// 2,99 and 4,99 at 20 % and 5,90 at 10 % with 1,00 discount: the line by line distribution stores 7,40 and 5,48 gross, a
+    /// second distribution per rate would give 7,41 and 5,47.
+    /// </summary>
+    private async Task<(CardPaymentApi.Setup Setup, Guid SaleId)> SellMixedRatesWithDiscountAsync()
+    {
+        var setup = await _api.SeedAsync();
+        var second = await SaleApi.SeedArticleAsync(_factory, 20m);
+        var reduced = await SaleApi.SeedArticleAsync(_factory, 10m);
+        var id = Guid.CreateVersion7();
+        var sale = SaleApi.Sale(
+            id,
+            SaleApi.Line(setup.ArticleId, 1, 2.99m),
+            SaleApi.Line(second, 1, 4.99m),
+            SaleApi.Line(reduced, 1, 5.90m));
+        sale["discount"] = new JsonObject { ["kind"] = "amount", ["value"] = 1.00m };
+        using var client = _factory.CreateClientAs(Caller.User);
+        using var response = await SaleApi.RecordAsync(client, setup.RegisterId, sale);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (setup, id);
+    }
+
+    /// <summary>The receipt's tax table has, per rate, exactly the gross, net and tax of <c>RegisterSaleTaxTotals</c>.</summary>
+    private async Task AssertTaxTableIsTheStoredOneAsync(Guid transactionId)
+    {
+        var table = ReceiptRenderer.Describe(await LoadAsync(transactionId)).TaxTable;
+        var stored = await PosTestData.TaxTotalsAsync(_factory, transactionId);
+
+        Assert.Equal(
+            stored.Select(t => (t.TaxRate, t.Gross, t.Net, t.Tax)).OrderBy(t => t.TaxRate),
+            table.Select(r => (TaxRate: r.Rate, r.Gross, r.Net, r.Tax)).OrderBy(t => t.TaxRate));
+    }
+
+    [Fact]
+    public async Task ADiscountedSaleOfTwoRates_HasTheStoredAmountsInItsTaxTable()
+    {
+        var (_, saleId) = await SellMixedRatesWithDiscountAsync();
+
+        await AssertTaxTableIsTheStoredOneAsync(saleId);
+    }
+
+    [Fact]
+    public async Task ACancellationOfADiscountedSaleOfTwoRates_HasTheStoredAmountsInItsTaxTable()
+    {
+        var (setup, saleId) = await SellMixedRatesWithDiscountAsync();
+        var cancellation = await CancelAsync(setup, saleId);
+
+        await AssertTaxTableIsTheStoredOneAsync(cancellation);
+    }
+
+    /// <summary>9,99 at 20 % contains 1,665 tax: the sale stores 1,67 tax and 8,32 net (the tax is rounded, not the net).</summary>
+    [Fact]
+    public async Task ASaleWhoseTaxEndsOnHalfACent_HasTheStoredAmountsInItsTaxTable()
+    {
+        var setup = await _api.SeedAsync();
+        var id = Guid.CreateVersion7();
+        using var client = _factory.CreateClientAs(Caller.User);
+        using var response = await SaleApi.RecordAsync(client, setup.RegisterId, SaleApi.Sale(id, SaleApi.Line(setup.ArticleId, 1, 9.99m)));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        await AssertTaxTableIsTheStoredOneAsync(id);
+    }
 }

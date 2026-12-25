@@ -38,6 +38,7 @@ namespace Kilian.Api.UnitTests.Receipts;
 ///     decimal TaxRate;                      // percent, 20 or 10 or 13 or 0
 ///     string TaxMarker;                     // "A".."E" (research R16)
 ///     decimal Total =&gt; Quantity * UnitPrice - Discount;
+///     decimal DiscountedTotal;               // the stored line total, after the share of the transaction discount too
 /// }
 ///
 /// public sealed record ReceiptSignature     // what the middleware returned
@@ -88,7 +89,7 @@ namespace Kilian.Api.UnitTests.Receipts;
 /// <item>The company name is a <c>Bold</c> row; the total of sales and cancellations is a <c>DoubleHeight</c> row; bold means
 /// double-struck (every glyph drawn twice, one pixel apart). The "BELEGKOPIE" band is two <c>Band</c> rows, first and last.</item>
 /// <item>The QR code uses module size 4 dots, is centred, and lies in a <c>Qr</c> row that includes its quiet zone.</item>
-/// <item>The tax table is built from the lines (gross per marker, the transaction discount spread over the markers); only sales and
+/// <item>The tax table is built from the lines (gross per marker is the sum of the stored line totals); only sales and
 /// cancellations have one. Net plus tax equals gross in every row, and the gross amounts add up to <c>Total</c>.</item>
 /// <item>A copy is the original with a band row above and below and nothing else changed.</item>
 /// </list>
@@ -156,6 +157,7 @@ public sealed class ReceiptRendererTests
         if (model.Kind is ReceiptKind.Sale or ReceiptKind.Cancellation)
         {
             Assert.Equal(expected, model.Total);
+            Assert.Equal(model.Total, model.Lines.Sum(l => l.DiscountedTotal));
         }
 
         if (model.Given is { } given && model.Total > 0)
@@ -723,6 +725,42 @@ public sealed class ReceiptRendererTests
         Assert.Equal(["A", "B"], table.Select(r => r.Marker).Order().ToArray());
         Assert.Equal([20m, 10m], table.OrderBy(r => r.Marker).Select(r => r.Rate).ToArray());
         Assert.Equal(98.30m, table.Sum(r => r.Gross));
+    }
+
+    /// <summary>
+    /// The stored line totals of 2,99 and 4,99 at 20 % and 5,90 at 10 % with 1,00 discount. Spreading the 1,00 over the two
+    /// rates once more would give 7,41 and 5,47 instead of the stored 7,40 and 5,48.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void The_tax_table_sums_the_stored_line_totals_per_marker(int sign)
+    {
+        ReceiptLine Line(decimal price, decimal stored, decimal rate, string marker) => new()
+        {
+            Name = "Artikel",
+            Quantity = sign,
+            UnitPrice = price,
+            DiscountedTotal = sign * stored,
+            TaxRate = rate,
+            TaxMarker = marker,
+        };
+        var model = new ReceiptModel
+        {
+            Kind = sign > 0 ? ReceiptKind.Sale : ReceiptKind.Cancellation,
+            Lines = [Line(2.99m, 2.77m, 20m, "A"), Line(4.99m, 4.63m, 20m, "A"), Line(5.90m, 5.48m, 10m, "B")],
+            TransactionDiscount = sign * 1.00m,
+            Total = sign * 12.88m,
+        };
+
+        var table = ReceiptRenderer.Describe(model).TaxTable;
+
+        Assert.Equal(
+            [
+                new ReceiptTaxRow("A", 20m, sign * 6.17m, sign * 1.23m, sign * 7.40m),
+                new ReceiptTaxRow("B", 10m, sign * 4.98m, sign * 0.50m, sign * 5.48m),
+            ],
+            table);
     }
 
     // ----- QR code -----

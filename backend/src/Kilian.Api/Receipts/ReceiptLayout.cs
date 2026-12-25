@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Kilian.Api.Company;
+using Kilian.Api.Pos;
 
 namespace Kilian.Api.Receipts;
 
@@ -320,46 +321,22 @@ internal static class ReceiptLayout
     }
 
     /// <summary>
-    /// Gross per marker from the line totals; the transaction discount is spread over the markers in proportion to their gross
-    /// (cent rounding, the remainder goes to the largest). Net is rounded, tax is gross minus net, so net plus tax is gross.
+    /// Gross per marker is the sum of the stored line totals, which already hold each line's share of the transaction discount. Net and
+    /// tax come from <see cref="PosMath.TaxFromGross"/>, as for the stored tax totals of the transaction, so the receipt shows the same
+    /// amounts as the sale and the day closing.
     /// </summary>
-    private static List<ReceiptTaxRow> TaxTable(ReceiptModel model)
-    {
-        var groups = model.Lines
+    private static List<ReceiptTaxRow> TaxTable(ReceiptModel model) =>
+        model.Lines
             .GroupBy(l => l.TaxMarker, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => (Marker: g.Key, Rate: g.First().TaxRate, Gross: g.Sum(l => l.Total)))
-            .ToList();
-        if (groups.Count == 0)
-        {
-            return [];
-        }
-
-        var sum = groups.Sum(g => g.Gross);
-        var shares = groups
-            .Select(g => sum == 0 ? 0m : Math.Round(model.TransactionDiscount * g.Gross / sum, 2, MidpointRounding.AwayFromZero))
-            .ToList();
-        var largest = 0;
-        for (var i = 1; i < groups.Count; i++)
-        {
-            if (Math.Abs(groups[i].Gross) > Math.Abs(groups[largest].Gross))
+            .Select(g =>
             {
-                largest = i;
-            }
-        }
-
-        shares[largest] += model.TransactionDiscount - shares.Sum();
-
-        var table = new List<ReceiptTaxRow>();
-        for (var i = 0; i < groups.Count; i++)
-        {
-            var gross = Math.Round(groups[i].Gross - shares[i], 2, MidpointRounding.AwayFromZero);
-            var net = Math.Round(gross / (1 + groups[i].Rate / 100m), 2, MidpointRounding.AwayFromZero);
-            table.Add(new ReceiptTaxRow(groups[i].Marker, groups[i].Rate, net, gross - net, gross));
-        }
-
-        return table;
-    }
+                var rate = g.First().TaxRate;
+                var gross = g.Sum(l => l.DiscountedTotal);
+                var split = PosMath.TaxFromGross(gross, rate);
+                return new ReceiptTaxRow(g.Key, rate, split.Net, split.Tax, gross);
+            })
+            .ToList();
 
     private static void TaxTableRows(Builder builder, List<ReceiptTaxRow> table)
     {

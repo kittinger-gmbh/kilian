@@ -29,7 +29,8 @@
         "unitPrice": 4.5,
         "discount": 0.0,
         "taxRate": 10,
-        "taxMarker": "B"
+        "taxMarker": "B",
+        "discountedTotal": 4.5
       },
       {
         "name": "Kaffee ☕",
@@ -37,7 +38,8 @@
         "unitPrice": 3.2,
         "discount": 0.0,
         "taxRate": 10,
-        "taxMarker": "B"
+        "taxMarker": "B",
+        "discountedTotal": 6.4
       }
     ],
     "transactionDiscount": 0.0,

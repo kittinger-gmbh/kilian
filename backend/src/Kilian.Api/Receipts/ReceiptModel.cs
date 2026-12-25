@@ -81,6 +81,12 @@ public sealed record ReceiptLine
 
     /// <summary>The line total after the line discount.</summary>
     public decimal Total => Quantity * UnitPrice - Discount;
+
+    /// <summary>
+    /// The stored line total: after the line discount and the line's share of the transaction discount (<c>RegisterSaleLines.LineTotal</c>),
+    /// negative for a return line. The tax table sums it.
+    /// </summary>
+    public required decimal DiscountedTotal { get; init; }
 }
 
 /// <summary>What the fiskaltrust cloud cashbox returned for the receipt.</summary>
