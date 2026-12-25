@@ -87,11 +87,13 @@ export interface TillOptions {
   articleSearch?: () => Response;
 }
 
-/**
- * One row of the advanced article search as `GET /api/articles` answers it today: without `customerDiscountEligible`, which the
- * till needs to know whether a customer discount may apply (the defect of research R11).
- */
-const searchRow = (id: string, name: string, sellingPrice: number) => ({
+/** One row of the advanced article search (contract `Article`) with its `customerDiscountEligible` (research R11). */
+const searchRow = (
+  id: string,
+  name: string,
+  sellingPrice: number,
+  customerDiscountEligible: boolean,
+) => ({
   id,
   name,
   manufacturerNumber: null,
@@ -102,11 +104,15 @@ const searchRow = (id: string, name: string, sellingPrice: number) => ({
   isActive: true,
   stockTotal: 4,
   etag: '"a1"',
+  customerDiscountEligible,
 });
 
 /** The advanced search for "Kerze": the Stumpenkerze rot and the Duftkerze of a category marked "kein Kundenrabatt". */
 export const SEARCH_ELIGIBILITY_PAGE = {
-  items: [searchRow(KERZE.id, "Stumpenkerze rot", 9.9), searchRow(DUFT_EXCLUDED.id, DUFT_EXCLUDED.name, 5)],
+  items: [
+    searchRow(KERZE.id, "Stumpenkerze rot", 9.9, true),
+    searchRow(DUFT_EXCLUDED.id, DUFT_EXCLUDED.name, 5, false),
+  ],
   page: 1,
   pageSize: 50,
   pageCount: 1,

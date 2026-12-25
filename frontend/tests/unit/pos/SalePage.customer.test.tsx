@@ -216,7 +216,9 @@ describe("articles picked in the advanced search with a linked customer", () => 
     await within(dialog).findByText("2 Artikel gefunden");
     const row = within(dialog).getByRole("row", { name: new RegExp(name) });
     await user.click(within(row).getByRole("button", { name: "Auswählen" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Artikel suchen" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Artikel suchen" })).toBeNull(),
+    );
   }
 
   it("gives an article of a category marked kein Kundenrabatt no customer discount", async () => {

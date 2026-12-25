@@ -207,8 +207,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
         name: article.name,
         ean: article.mainEan ?? null,
         sellingPrice: article.sellingPrice === null ? null : Number(article.sellingPrice),
-        customerDiscountEligible: (article as { customerDiscountEligible?: boolean })
-          .customerDiscountEligible,
+        customerDiscountEligible: article.customerDiscountEligible,
       }),
     onSearch: (q) => setSearch({ q }),
     // Feature 012: no scan while a cash or null receipt dialog is open.
@@ -224,8 +223,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
       name: article.name,
       ean: null,
       sellingPrice: article.sellingPrice,
-      customerDiscountEligible: (article as { customerDiscountEligible?: boolean })
-        .customerDiscountEligible,
+      customerDiscountEligible: article.customerDiscountEligible,
     });
   };
 
