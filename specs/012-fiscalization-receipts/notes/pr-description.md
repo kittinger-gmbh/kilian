@@ -1,11 +1,12 @@
-# PR description: feature 012, fiscalization and receipts (draft, not opened)
+# PR description: feature 012, fiscalization and receipts
 
 **Proposed PR title** (Conventional Commits, becomes the squash subject):
-`feat(fiscal): fiscalization and receipts through the fiskaltrust cloud cashbox`
+`feat(fiscal): fiscalization and receipts with the fiskaltrust cloud cashbox`
 
-**Status of this PR: not ready to merge.** Spike S2 (Star TSP143, T008) is still open, so receipts cannot yet reach a real
-receipt printer; the Star raster encoder tasks T039 and T043 depend on it and are not done. The go-live checklist (below) is
-open for the maintainer. The branch is also three commits behind `origin/main` (see "Rebase").
+**Status of this PR.** The Star raster encoder (spike S2: T008, T039, T043) is **not part of this PR**; the maintainer decided to
+merge without it and to do it afterwards (see "Not in this PR"). Until it lands, receipts cannot be printed on a real TSP143. The
+go-live checklist (below) is open for the maintainer. The branch is rebased onto `origin/main` at `3a5f072` (#131) and squashed into
+one commit (see "Rebase").
 
 The repository has no pull request template file (no `.github/pull_request_template.md` on `main` or in this branch), so the
 headings below are the ones this description uses. Align them with the template if one is added.
@@ -78,9 +79,9 @@ stay as built. The feature is not live: the go-live checklist G1–G13 is for th
 ## Removed in Phase 12 (T128 to T139)
 
 - The middleware connection: its endpoints (`/api/fiscal/middleware-connection`, the connector endpoints `/api/fiscal-connector/*`),
-  the admin page, its link and its history entries. `HistoryEntityType` value 12 is retired (the number stays reserved).
-- The tables `MiddlewareConnections`, `MiddlewareConnectionStates` and `FiscalProbes` (migration `RemoveMiddlewareConnection`;
-  its `Down` re-creates them); the new table `FiscalConnectionStates` is added.
+  the admin page, its link and its history entries. `HistoryEntityType` value 12 of this branch's earlier history is gone; main now uses 12 and 13 for customers and discount levels.
+- The tables `MiddlewareConnections`, `MiddlewareConnectionStates` and `FiscalProbes`: they never reach main's schema, so the squashed
+  migration `Fiscalization` neither creates nor drops them; it adds `FiscalConnectionStates`.
 - The connector's middleware role: `backend/src/Kilian.LabelConnector/Fiscal/`, the `Connector:Role` switch, the `sign`, `probe`
   and `export` doorbells, the `ProtectedData` pin and the DPAPI fiscal secrets; `install.ps1` and `uninstall.ps1` lose `-Middleware`,
   `-MiddlewareId` and `-ConfigureFiscal`.
@@ -91,23 +92,31 @@ stay as built. The feature is not live: the go-live checklist G1–G13 is for th
 
 ## Rebase onto main (research R24)
 
-The branch was rebased onto `main` at `941c4c5` (#103); the migration `Fiscalization` was regenerated after feature 013's migrations.
-Conflict resolutions (main wins where it was not a 012 change):
+The 57 commits of the branch were squashed into one commit and rebased onto `origin/main` at `3a5f072` (#131, code-structure cleanup),
+which is past customers (#130, feature 015), #115, #116 and the license commit. Replaying the commits one by one gave 28 conflicts in
+the first; the repository squash-merges, so one conflict resolution is enough. A local branch `backup/012-pre-squash` keeps the
+57 commits (not pushed). Conflict resolutions (main wins where it was not a 012 change):
 
-- Migration: 013's `AddCardPayments` and `CardPaymentDayOptional` stay first; 012 is regenerated with a new timestamp, not merged by hand.
-  Both features replace `CK_RegisterTransactions_Amount` and `CK_RegisterTransactions_SaleColumns`; 012's versions build on 013's text.
-- History enum: `CardTerminal = 11` stays; `MiddlewareConnection = 12` (later retired) and `CompanyProfile = 13`.
-- Permissions: `fiscal.manage` and `companyProfile.manage` come after `cardTerminals.*`; the test permission lists are merged.
-- Registers: `ReceiptPrinterId` next to `CardTerminalId`; one register `PUT` with both fields; both references in the response.
-- Register transactions: special receipts (kinds 5 to 9) stay outside `DayFigures`, and their `PaymentMethod` stays NULL.
-- Connector: `-Model` on top of main's `install.ps1` (the middleware switch was removed later, see above).
-- .NET: stays on 10.x (constitution 1.4.0); no 11.x package.
-- Design: 012's additions take the next section letters and version after main's.
-- `alerts.bicep`, `TestAuthEndpoints`, `de.ts`, `routes.tsx` and `AdminPage`: 013's additions and 012's merged side by side.
-- Key Vault: R24 said 012 uses no Key Vault; Phase 12 changed that (the two fiskaltrust secrets above).
-
-**Rebase status**: `origin/main` has three commits this branch does not contain at the time of writing (`5ba5560` #115, `ef9d25b` #116
-and `a45e8ad` license). They must be brought in before the PR is opened.
+- **Migrations**: main's migrations and model snapshot are kept as they are, up to `20261211164436_AddCustomers`. The two migrations of
+  this branch (`Fiscalization` and `RemoveMiddlewareConnection`) are replaced by **one** new `Fiscalization` migration generated after
+  main's last one. The generator output was edited by hand for data safety: `LabelPrintJobs` is renamed to `PrintJobs` with its rows
+  (instead of drop and create), the RKSV categories of existing tax rates are filled, and every existing register gets a fiscal
+  state. `has-pending-model-changes` reports no pending changes.
+- **#131 moved files**: entity configurations are now `IEntityTypeConfiguration` classes (ours: `Fiscal*Configuration`, `Company*`,
+  `ReceiptPrintConfiguration`, `PrintJobConfiguration`, `FiscalModel`); the OpenAPI additions are in the new
+  `Hosting/OpenApi/OpenApiFiscalSchemas.cs`; domain code returns `DomainRefusal` (`FiscalGate` was converted); sales go through
+  `SaleRecorder`, `SaleCancellation` and `SaleValidation`; the register, tax rate and printer endpoints go through
+  `ResourceUpdatePipeline` and `PrinterService`. The frontend routes and admin tiles are entries of `app/appRoutes.tsx`
+  (`/admin/firmendaten`, `/admin/kassen/:id/fiskalisierung`); the German texts of this feature are in `i18n/de/fiscal.ts`.
+- **History enum**: main took `Customer = 12` and `DiscountLevel = 13`; `CompanyProfile` is now 14.
+- **Permissions**: `companyProfile.manage` and `fiscal.manage` come after `discountLevels.*`; they are added to the `Permission` enum of
+  feature 015's contract (merged after 013's), which the contract test checks.
+- **Design documents**: "Firmendaten" is section 3u (main's 3s is "Kunde in der Kassa"); versions follow main's.
+- **Generated files** were regenerated, not merged: `openapi.json`, `schema.d.ts` and the `packages.lock.json` files (the connector's
+  lock is main's, with its `win-x64` entries).
+- **Tests**: the e2e specs of 012 were adapted to main's UI (line discount dialog, article path `/artikel/:id`, `lib/formatEuro`,
+  `components/Pagination`); main's customers journey 2 keeps the register's receipt printer when it assigns the card terminal.
+- `alerts.bicep`: both alerts (maintenance job and the open fiscal outage) are kept.
 
 ## Not in this PR
 
@@ -167,25 +176,32 @@ Spike S2 needs the shop's TSP143 and the maintainer (T008 is open). Its tasks de
 - Not verified on hardware: full width, the cut, the QR code read by the BMF app, umlauts and `€`, the spooler status flags
   and the "Generic / Text Only" fallback. The golden `calibration.star` does not exist yet.
 
-**What this means for the PR**: the signing, storage and the rest of the server side are built and tested without a printer, but
+**What this means for the PR** (the encoder is a follow-up task, decided by the maintainer): the signing, storage and the rest of the server side are built and tested without a printer, but
 receipts on a real receipt printer are not complete. The receipt printers (G3, G6, G8 in the checklist) cannot be checked until S2
 and T043 are done.
 
 ## Verification
 
-Run on 2026-12-05 in Podman as `CLAUDE.md` requires (counts as reported for that run; no log file is committed):
+Run on 2026-12-25 in Podman on the rebased branch, as `CLAUDE.md` requires (counts as reported; no log file is committed):
 
-- Backend: connector 184 passed (1 skipped in the T134 run); unit 1 700 passed; import 301 passed; integration 2 458 passed;
-  6 skipped (Key Vault, which needs Azure).
-- Migrations: `dotnet ef migrations has-pending-model-changes` reports no pending changes (also after T128).
-- Infrastructure: `az bicep build` (and lint, build-params) passes in Podman for `infra/`.
-- Frontend: vitest 2 413 passed; `tsc --noEmit` and lint (eslint, prettier) clean.
-- Image e2e (`kilian:ci` built with `podman build`, CI environment of `.github/actions/e2e-setup`, Playwright 1.64.1): all fiscal specs
-  pass. 118 fiscal, pos and card specs passed; printer-state projects 10 passed. Known failures on `main` as well and not
-  caused by this branch: `us2-shell` ("all visible text is from the German list") and the `master-data` category dialog
-  (`master-data-us4`, `us5`: "Kategorie hinzufügen" does not close).
-- One single failure in `card-us5` on the touch1024 viewport in one of four runs; not reproduced in five reruns. It is not explained.
-- Local e2e runs used `azure-sql-edge` on Apple silicon, as `CLAUDE.md` prescribes. CI keeps SQL Server 2022; the CI run is for the
+- Backend (`dotnet test backend`, SQL via `azure-sql-edge`): connector 184 passed (1 skipped); unit 1 878 passed; import 301 passed;
+  integration 2 817 passed, 6 skipped (Key Vault, which needs Azure). In the full run `OpenApiContractTests.Schemas_MatchTheContract`
+  failed (the new permissions were missing in feature 015's contract; fixed, passes) and `CustomerEraseRaceTests` (two tests of feature 015)
+  failed under load; both pass when run alone, and are not changed by this branch.
+- Migrations: `dotnet ef migrations has-pending-model-changes` reports no pending changes.
+- Infrastructure: `az bicep lint`, `build` and `build-params` pass in Podman for `infra/`.
+- Frontend: vitest 2 740 passed; `tsc -b`, eslint and prettier clean (one eslint warning in `ProceedsAccountFormDialog.tsx`, which is main's).
+  `npm run api:check` is up to date.
+- Image e2e (`kilian:ci` built with `podman build`, Playwright 1.64.1, phone, desktop and camera projects): 394 passed and 5 skipped in
+  the first full run. The 10 failures were fixed: 9 were 012 specs or main's customers journey that needed the merge adaptations above,
+  and one is the known `us2-shell` text test. After the fixes the affected specs pass (repeated twice); the printer-state projects
+  pass (22). The retention project's journey 5 passes on a fresh database; journey 7 (the maintenance job) needs the container CLI of CI's
+  runner and could not run in this setup. Failing on `main` as well
+  and not caused by this branch: `us2-shell` ("all visible text is from the German list": the line "Version local" of a local image
+  build, which CI builds with the commit sha).
+- `NuGetAudit` was switched off for the local runs (`-p:NuGetAudit=false`): `YamlDotNet` 18.1.0 has a new high severity advisory
+  (GHSA-r5w3-c3gf-w53h, NU1903), which fails the restore with warnings as errors, on `main` as well. It is not changed in this PR.
+- Local runs used `azure-sql-edge` on Apple silicon, as `CLAUDE.md` prescribes. CI keeps SQL Server 2022; the CI run is for the
   maintainer.
 
 ### List and register performance (T113, Podman, `Category=Performance`)
