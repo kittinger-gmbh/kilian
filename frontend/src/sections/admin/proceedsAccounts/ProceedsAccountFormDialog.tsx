@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import styles from "../../../components/FormDialog.module.css";
 import { t, type MessageKey } from "../../../i18n/de";
@@ -352,8 +352,11 @@ function AccountForm({
   // Four digits outside both ranges are refused at once, before any submit.
   const liveRange = mode === "add" && isOutOfRange(numberText);
 
+  // The latest setter, so that `reloadOptions` can stay stable (the form state hook creates a new setter per render).
+  const setValueRef = useRef(setValue);
   useEffect(() => {
     loadRef.current = loadTaxRates;
+    setValueRef.current = setValue;
   });
 
   useEffect(() => {
@@ -364,24 +367,25 @@ function AccountForm({
   }, []);
 
   /** Reads the active tax rates; a failure leaves the list as it is (saving then reports it). */
-  const reloadOptions = async () => {
+  const reloadOptions = useCallback(async () => {
     try {
       const rates = await loadRef.current();
       if (mounted.current) {
         setOptions(rates);
-        setValue("taxRateId", (current) => (rates.some((r) => r.id === current) ? current : ""));
+        setValueRef.current("taxRateId", (current) =>
+          rates.some((r) => r.id === current) ? current : "",
+        );
       }
     } catch {
       // Keep the options shown so far.
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (mode === "add") {
       void reloadOptions();
     }
-    // Only when the form opens.
-  }, [mode]);
+  }, [mode, reloadOptions]);
 
   // Edit mode mounts after the dialog has opened (and remembered its opener); add mode is focused
   // by the dialog itself.

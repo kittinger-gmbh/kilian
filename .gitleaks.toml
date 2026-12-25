@@ -1,0 +1,11 @@
+# Extends the default gitleaks rules; the action reads this file from the repository root.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "FakeFiscalCloud is the test double of the fiskaltrust cloud cashbox; its AES key is a made-up value (base64 of a sentence), not a secret."
+condition = "AND"
+paths = ['''backend/src/Kilian\.Api/Fiscal/FakeFiscalCloud\.cs''']
+regexTarget = "match"
+regexes = ['''EncryptionKeyBase64''']
+targetRules = ["generic-api-key"]
