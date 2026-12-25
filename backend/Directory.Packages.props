@@ -28,6 +28,6 @@
     <!-- Feature 011, tests only: decodes rendered receipt QR codes (research R18). -->
     <PackageVersion Include="ZXing.Net" Version="0.16.11" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 </Project>
