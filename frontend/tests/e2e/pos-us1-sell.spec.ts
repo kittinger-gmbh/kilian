@@ -10,6 +10,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart scenarios 3, 5 and 7 (specs/010-pos-checkout/quickstart.md), US1: select a register, scan and search
 // articles into the basket, pay in cash, leave guard. Runs at 360 px (phone, touch), 1024 px (touch tablet) and 1280 px
@@ -83,10 +84,9 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       const total = candle.sellingPrice * 2 + scented.sellingPrice;
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+      const status = await watchStatusBar(page);
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(total)} abgeschlossen\\.`)),
-      ).toBeVisible();
+      await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(total)} abgeschlossen\\.`));
       await expect(basketLines(page)).toHaveCount(0);
 
       // Scenario 7: a basket with lines is protected; discarding asks first, an empty basket leaves without a warning.

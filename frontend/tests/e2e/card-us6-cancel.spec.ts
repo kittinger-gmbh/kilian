@@ -12,6 +12,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 013 (card payments with SumUp Solo), US6 (specs/013-card-payments-sumup/tasks.md T070; quickstart.md scenario 11).
 // Runs at 360 px and 1280 px with axe, overflow and touch-target checks. The fake SumUp refunds every card payment except
@@ -184,10 +185,12 @@ for (const [viewportName, config] of Object.entries(cancelViewports)) {
       await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
         timeout: PROMPT_MS,
       });
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(47)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(47)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       const afterSale = await overview(request, seed);
       expect(afterSale.balance - before.balance).toBeCloseTo(0, 2);
 
@@ -236,12 +239,12 @@ for (const [viewportName, config] of Object.entries(cancelViewports)) {
       await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
         timeout: PROMPT_MS,
       });
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(
-          new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
-        ),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       const afterSale = await overview(request, seed);
       expect(afterSale.balance - before.balance).toBeCloseTo(20, 2);
 
@@ -286,10 +289,12 @@ for (const [viewportName, config] of Object.entries(cancelViewports)) {
       await expect(page.getByText(t("pos.card.progress.waitingForCard"))).toBeVisible({
         timeout: PROMPT_MS,
       });
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(13)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(13)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       const afterSale = await overview(request, seed);
 
       // Storno: the refund is refused; the dialog names the failure and the SumUp setting.

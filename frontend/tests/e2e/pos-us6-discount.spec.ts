@@ -10,6 +10,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart scenario 6 (specs/010-pos-checkout/quickstart.md), US6: a 10 % discount on the whole sale is distributed
 // over the lines (largest remainder) for the details and the tax totals; with a return line in the basket the discount
@@ -71,10 +72,9 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // Payment: exact, the sale is recorded with the discount.
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+      const status = await watchStatusBar(page);
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(22.31)} abgeschlossen\\.`)),
-      ).toBeVisible();
+      await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(22.31)} abgeschlossen\\.`));
 
       // Details: the distributed shares per line and the tax totals of the discounted gross (20 %: 3,74 / 0,75 net and tax
       // of 4,49 €; 10 %: 16,20 / 1,62 of 17,82 €).

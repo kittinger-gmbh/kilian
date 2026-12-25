@@ -12,6 +12,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 013 (card payments with SumUp Solo), US1 (specs/013-card-payments-sumup/tasks.md T040; contracts/ui-routes.md
 // "Payment step"). Runs at 360 px, 1024 px (touch) and 1280 px with axe, overflow and touch-target checks.
@@ -197,10 +198,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
 
       // SC-002: the confirmation is visible within 5 s of the terminal's result.
       const completed = Date.now();
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       expect(Date.now() - completed).toBeLessThan(WITHIN_MS);
       await expect(basketLines(page)).toHaveCount(0);
       await expect(scanField(page)).toBeFocused();
@@ -244,10 +247,9 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // The same sale goes through in cash.
       await cashSegment(page).click();
       await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+      const status = await watchStatusBar(page);
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(11)} abgeschlossen\\.`)),
-      ).toBeVisible();
+      await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(11)} abgeschlossen\\.`));
       await expect(basketLines(page)).toHaveCount(0);
     });
 
@@ -274,10 +276,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(scanField(page)).toHaveCount(0);
       await expectNoAxeViolations(page);
 
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       await expect(basketLines(page)).toHaveCount(0);
     });
 

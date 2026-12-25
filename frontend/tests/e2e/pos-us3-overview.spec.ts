@@ -10,6 +10,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart scenario 9 (specs/010-pos-checkout/quickstart.md), US3: the overview of a register's day and a transaction's
 // details. The register is seeded fresh for every run, so its figures are exact: one sale of one article. Runs at 360 px
@@ -43,8 +44,9 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await scanField(page).press("Enter");
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+      const status = await watchStatusBar(page);
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-      await expect(page.getByText(/Verkauf \d+ über .* abgeschlossen\./)).toBeVisible();
+      await status.expectMessage(/Verkauf \d+ über .* abgeschlossen\./);
 
       // The day screen of the register.
       await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);

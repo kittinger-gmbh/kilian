@@ -16,6 +16,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart journeys 5 (US5, deactivate, anonymise, delete, card replacement) and 7 (retention), specs/015-customer-management, and
 // T106. Runs at 1280 px, 1024 px (touch) and 360 px, with axe checks. Each test seeds its own customers under a random tag.
@@ -67,10 +68,9 @@ async function sellOne(
   await scan(page, seed.articles[article]!.ean);
   await page.getByRole("button", { name: t("pos.action.pay") }).click();
   await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-  await expect(
-    page.getByText(new RegExp(`Verkauf \\d+ über ${money(amount)} abgeschlossen\\.`)),
-  ).toBeVisible();
+  await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(amount)} abgeschlossen\\.`));
 }
 
 /** The confirmation of a customer action (an alert dialog) with the button of the given label. */

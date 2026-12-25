@@ -9,6 +9,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 012 (fiscalization and receipts), US7: the DEP export and the end of operation (specs/012-fiscalization-receipts/
 // tasks.md T103; contracts/ui-routes.md "Admin: Kassa › Fiskalisierung" "DEP-Export" and "Außer Betrieb nehmen").
@@ -123,8 +124,9 @@ test.describe("US7 DEP export and end of operation (feature 012)", () => {
     await page.getByRole("textbox", { name: t("pos.scan.label") }).press("Enter");
     await page.getByRole("button", { name: t("pos.action.pay") }).click();
     await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+    const status = await watchStatusBar(page);
     await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-    await expect(page.getByText(/^Verkauf \d+ über .+ abgeschlossen/)).toBeVisible();
+    await status.expectMessage(/^Verkauf \d+ über .+ abgeschlossen/);
     await signInAs(page, `/kassa/${registerId}/tagesabschluss`, "user");
     await page.getByRole("button", { name: t("pos.closing.submit"), exact: true }).click();
     await expect(page.getByRole("heading", { name: /Tagesabschluss/ })).toBeVisible();

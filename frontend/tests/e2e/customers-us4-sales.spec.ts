@@ -9,6 +9,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart journey 4 (US4, sales and revenue), specs/015-customer-management, and T089.
 // Runs against the container of CI job `image-e2e` (E2E mode, test-auth adapter) at 1280 px, 1024 px (touch) and 360 px, with axe
@@ -44,10 +45,9 @@ async function scan(page: Page, input: string) {
 async function finalizeCash(page: Page, amount: number) {
   await page.getByRole("button", { name: t("pos.action.pay") }).click();
   await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-  await expect(
-    page.getByText(new RegExp(`Verkauf \\d+ über ${money(amount)} abgeschlossen\\.`)),
-  ).toBeVisible();
+  await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(amount)} abgeschlossen\\.`));
 }
 
 /** The receipt of the newest sale of the register, opened from the day's list. */
