@@ -121,7 +121,16 @@ test.describe("US1 signed receipts of cash sales (feature 012)", () => {
     await page
       .getByRole("button", { name: t("pos.line.discountLabel", { name: candle.name }) })
       .click();
-    await typeOnPad(page, t("pos.line.discountTitle"), ["0", ",", "5", "0"]);
+    // The line discount dialog (feature 010): amount mode, the value on the number pad, then "Übernehmen".
+    const discountDialog = page.getByRole("dialog", { name: t("pos.line.discountDialog") });
+    await expect(discountDialog).toBeVisible();
+    await discountDialog.getByRole("radio", { name: "€", exact: true }).click();
+    await discountDialog.getByRole("button", { name: /^(€|%) / }).click();
+    for (const key of ["0", ",", "5", "0"]) {
+      await page.getByRole("button", { name: key, exact: true }).click();
+    }
+    await page.getByRole("button", { name: t("numberPad.ok"), exact: true }).click();
+    await discountDialog.getByRole("button", { name: t("pos.discount.apply") }).click();
     await page.getByRole("button", { name: t("pos.action.pay") }).click();
     await page.getByRole("button", { name: /^Gegeben/ }).click();
     await typeOnPad(page, t("pos.pay.given"), ["2", "0"]);

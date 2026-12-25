@@ -176,7 +176,7 @@ test.describe("US3 receipt printers (feature 012)", () => {
     await expectNoAxeViolations(page);
 
     // 5. The label print dialog of an article with an EAN does not offer the receipt printer (SC-009).
-    await signInAs(page, `/artikelverwaltung/artikel/${article.id}`, "user");
+    await signInAs(page, `/artikel/${article.id}`, "user");
     await page
       .getByRole("button", { name: t("labels.details.action", { name: article.name }) })
       .focus();
