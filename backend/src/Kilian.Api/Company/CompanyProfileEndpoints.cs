@@ -244,7 +244,7 @@ public static class CompanyProfileEndpoints
             Moment = moment,
             Lines =
             [
-                new ReceiptLine { Name = "Beispielartikel", Quantity = 1, UnitPrice = 12.00m, TaxRate = 20, TaxMarker = "A" },
+                new ReceiptLine { Name = "Beispielartikel", Quantity = 1, UnitPrice = 12.00m, DiscountedTotal = 12.00m, TaxRate = 20, TaxMarker = "A" },
             ],
             Total = 12.00m,
             Given = 20.00m,

@@ -61,6 +61,7 @@ internal static class ReceiptModelLoader
                     Quantity = line.Count,
                     UnitPrice = line.UnitPrice,
                     Discount = Math.Sign(line.Count) * line.LineDiscount,
+                    DiscountedTotal = line.LineTotal,
                     TaxRate = line.TaxRate,
                     TaxMarker = Marker(categories.GetValueOrDefault(line.TaxRateId), line.TaxRate),
                 });

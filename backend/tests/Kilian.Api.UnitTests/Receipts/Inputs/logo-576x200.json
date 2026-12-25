@@ -32,7 +32,8 @@
         "unitPrice": 5.5,
         "discount": 0.0,
         "taxRate": 10,
-        "taxMarker": "B"
+        "taxMarker": "B",
+        "discountedTotal": 5.5
       }
     ],
     "transactionDiscount": 0.0,

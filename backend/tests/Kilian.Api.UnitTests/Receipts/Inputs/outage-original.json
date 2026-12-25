@@ -29,7 +29,8 @@
         "unitPrice": 39.9,
         "discount": 0.0,
         "taxRate": 20,
-        "taxMarker": "A"
+        "taxMarker": "A",
+        "discountedTotal": 39.9
       },
       {
         "name": "Zeitschrift",
@@ -37,7 +38,8 @@
         "unitPrice": 5.5,
         "discount": 0.0,
         "taxRate": 10,
-        "taxMarker": "B"
+        "taxMarker": "B",
+        "discountedTotal": 5.5
       }
     ],
     "transactionDiscount": 0.0,
