@@ -4,7 +4,8 @@ export interface CategoryListItem {
   name: string;
   displayName: string;
   parentId: string | null;
-  proceedsAccount: { id: string; accountNumber: number; name: string; isActive: boolean };
+  /** `null` only for the built-in category "Kommissionsware" (feature 017). */
+  proceedsAccount: { id: string; accountNumber: number; name: string; isActive: boolean } | null;
   isActive: boolean;
   isLeaf: boolean;
   subcategoryCount: number;

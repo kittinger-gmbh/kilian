@@ -413,7 +413,8 @@ export function TransactionDetailsPage() {
                     {formatEuro(line.lineTotal)}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.line.col.rate")}>
-                    {formatRate(Number(line.taxRate))}
+                    {/* No rate (Verrechnungskonto, feature 017) is not 0 %. */}
+                    {line.taxRate === null ? "–" : formatRate(Number(line.taxRate))}
                   </td>
                   <td className={tableStyles.labelled} data-label={t("pos.line.col.account")}>
                     {`${line.account.accountNumber} ${line.account.name}`}

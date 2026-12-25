@@ -7,6 +7,12 @@ public sealed class Category
 {
     public const int NameMaxLength = 100;
 
+    /// <summary>Feature 017: the built-in category "Kommissionsware", seeded by the migration (research R1); see <see cref="CommissionCategory"/>.</summary>
+    public static readonly Guid CommissionId = new("00000000-0000-7000-8000-000000000101");
+
+    /// <summary>The name of the built-in category.</summary>
+    public const string CommissionName = "Kommissionsware";
+
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public string Name { get; set; } = "";
@@ -18,7 +24,8 @@ public sealed class Category
 
     public List<Category> Subcategories { get; set; } = [];
 
-    public Guid ProceedsAccountId { get; set; }
+    /// <summary><c>null</c> only for the built-in category <see cref="CommissionId"/> (database <c>CHECK</c>).</summary>
+    public Guid? ProceedsAccountId { get; set; }
 
     public ProceedsAccount? ProceedsAccount { get; set; }
 

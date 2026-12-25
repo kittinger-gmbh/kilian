@@ -244,11 +244,13 @@ export function LabelPrintDialog({
               ) : (
                 <p className={styles.hintText}>{t("labels.dialog.noEan")}</p>
               )}
-              <p className={styles.price}>
-                {t("labels.dialog.price", {
-                  price: formatLabelPrice(Number(article.sellingPrice)),
-                })}
-              </p>
+              {article.sellingPrice !== null && (
+                <p className={styles.price}>
+                  {t("labels.dialog.price", {
+                    price: formatLabelPrice(Number(article.sellingPrice)),
+                  })}
+                </p>
+              )}
             </>
           )}
           {hint && (

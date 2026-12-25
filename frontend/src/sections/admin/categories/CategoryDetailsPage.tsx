@@ -142,12 +142,16 @@ export default function CategoryDetailsPage() {
         const extra: (readonly [string, ReactNode])[] = [
           [
             t("categories.details.account"),
-            <>
-              <Link to={`/admin/konten/${account.id}`}>
-                {formatAccountLabel(Number(account.accountNumber), account.name)}
-              </Link>
-              {!account.isActive && badge}
-            </>,
+            account ? (
+              <>
+                <Link to={`/admin/konten/${account.id}`}>
+                  {formatAccountLabel(Number(account.accountNumber), account.name)}
+                </Link>
+                {!account.isActive && badge}
+              </>
+            ) : (
+              "–"
+            ),
           ],
         ];
         if (category.parent) {

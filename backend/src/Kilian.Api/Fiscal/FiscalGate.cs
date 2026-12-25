@@ -229,14 +229,15 @@ internal static class FiscalGate
             return (requestLines, missing);
         }
 
-        var ids = lines.Select(l => l.TaxRateId).Distinct().ToList();
+        var ids = lines.Select(l => l.RequireTaxRate().Id).Distinct().ToList();
         var categories = await db.TaxRates.AsNoTracking().Where(r => ids.Contains(r.Id)).Select(r => new { r.Id, r.RksvCategory }).ToDictionaryAsync(r => r.Id, r => r.RksvCategory, cancellationToken);
         foreach (var line in lines.OrderBy(l => l.Position))
         {
-            var stored = categories.GetValueOrDefault(line.TaxRateId);
+            var (rateId, rate) = line.RequireTaxRate();
+            var stored = categories.GetValueOrDefault(rateId);
             if (stored is null)
             {
-                var name = PercentName(line.TaxRate);
+                var name = PercentName(rate);
                 if (!missing.Contains(name))
                 {
                     missing.Add(name);
@@ -248,8 +249,8 @@ internal static class FiscalGate
                 line.Ean?.Trim() is { Length: > 0 } ean ? ean : line.ArticleId.ToString("D", CultureInfo.InvariantCulture),
                 line.Count,
                 line.LineTotal,
-                line.TaxRate,
-                stored ?? CategoryByPercentage(line.TaxRate)));
+                rate,
+                stored ?? CategoryByPercentage(rate)));
         }
 
         return (requestLines, missing);

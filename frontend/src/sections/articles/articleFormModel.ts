@@ -185,7 +185,9 @@ export function mapEanConflict(error: ConflictError): EanFieldError | null {
 
 /** The form values of a stored article (the selling price is kept, never recalculated). */
 export function valuesOf(article: ArticleDetails): FormValues {
-  const centsText = (price: number | string) => decimalText(Math.round(Number(price) * 100));
+  // A missing price (commission article, feature 017) is an empty field, never "0,00".
+  const centsText = (price: number | string | null) =>
+    price === null ? "" : decimalText(Math.round(Number(price) * 100));
   return {
     vendorId: article.vendor.id,
     categoryId: article.category.id,

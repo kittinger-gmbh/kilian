@@ -166,7 +166,10 @@ internal static class CategoryService
                 return new UpdateOutcome(null, null, new Answer(DomainRefusal.PreconditionFailed()), false);
             }
 
-            var oldAccount = await db.ProceedsAccounts.AsNoTracking().FirstAsync(a => a.Id == category.ProceedsAccountId, cancellationToken);
+            // The built-in category has no account (feature 017).
+            var oldAccount = category.ProceedsAccountId is { } oldAccountId
+                ? await db.ProceedsAccounts.AsNoTracking().FirstAsync(a => a.Id == oldAccountId, cancellationToken)
+                : null;
             var before = Copy(category, parent, oldAccount);
             var conflicts = new Dictionary<string, string[]>();
             if (accountChanges)
@@ -194,7 +197,7 @@ internal static class CategoryService
             var account = accountChanges ? newAccount! : oldAccount;
             category.Name = name;
             category.NoCustomerDiscount = input.NoCustomerDiscount;
-            category.ProceedsAccountId = account.Id;
+            category.ProceedsAccountId = account?.Id;
             if (accountChanges)
             {
                 category.ProceedsAccount = newAccount;
@@ -243,12 +246,17 @@ internal static class CategoryService
         {
             // Lock order: own account, parent's account (both only to reactivate, so they stay active until the end), parent, then
             // the category itself and its subcategories. Every writer of the family takes the parent first, so they queue up.
+            // The built-in category has no account to lock (feature 017).
             if (isActive)
             {
-                await db.LockAsync<ProceedsAccount>(ownAccountId, cancellationToken);
+                if (ownAccountId is { } own)
+                {
+                    await db.LockAsync<ProceedsAccount>(own, cancellationToken);
+                }
+
                 if (parentId is { } pid)
                 {
-                    var parentAccountId = await db.Categories.AsNoTracking().Where(c => c.Id == pid).Select(c => (Guid?)c.ProceedsAccountId).FirstOrDefaultAsync(cancellationToken);
+                    var parentAccountId = await db.Categories.AsNoTracking().Where(c => c.Id == pid).Select(c => c.ProceedsAccountId).FirstOrDefaultAsync(cancellationToken);
                     if (parentAccountId is { } accountId && accountId != ownAccountId)
                     {
                         await db.LockAsync<ProceedsAccount>(accountId, cancellationToken);
@@ -278,7 +286,7 @@ internal static class CategoryService
                     "SELECT * FROM [Categories] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {0} OR [ParentId] = {0}", topLevelId)
                 .AsTracking()
                 .ToListAsync(cancellationToken);
-            var accountIds = family.Select(c => c.ProceedsAccountId).Distinct().ToList();
+            var accountIds = family.Select(c => c.ProceedsAccountId).OfType<Guid>().Distinct().ToList();
             var accounts = await db.ProceedsAccounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, cancellationToken);
 
             // Detached views (the tracked rows are never linked to accounts or parents, so EF cannot try to insert them) feed the
@@ -292,7 +300,7 @@ internal static class CategoryService
                 ParentId = category.ParentId,
                 Parent = category.ParentId is null ? null : topView,
                 ProceedsAccountId = category.ProceedsAccountId,
-                ProceedsAccount = accounts[category.ProceedsAccountId],
+                ProceedsAccount = category.ProceedsAccountId is { } accountId ? accounts[accountId] : null,
                 IsActive = active,
                 RowVersion = category.RowVersion,
             };
@@ -345,13 +353,13 @@ internal static class CategoryService
         await db.Categories.AsNoTracking().AnyAsync(c => c.Id == id, cancellationToken) ? DomainRefusal.PreconditionFailed() : DomainRefusal.NotFound();
 
     /// <summary>A detached view for the history diff; the tracked entity is not linked to the snapshots.</summary>
-    private static Category Copy(Category category, Category? parent, ProceedsAccount account) => new()
+    private static Category Copy(Category category, Category? parent, ProceedsAccount? account) => new()
     {
         Id = category.Id,
         Name = category.Name,
         ParentId = category.ParentId,
         Parent = parent,
-        ProceedsAccountId = account.Id,
+        ProceedsAccountId = account?.Id,
         ProceedsAccount = account,
         IsActive = category.IsActive,
         NoCustomerDiscount = category.NoCustomerDiscount,

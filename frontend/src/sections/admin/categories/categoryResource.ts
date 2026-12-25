@@ -18,15 +18,19 @@ export interface CategoryCreateInput {
   noCustomerDiscount: boolean;
 }
 
+/** The account with its number as a number; the built-in category has none (feature 017). */
+function toAccount(
+  account: CategoryDetailsDto["proceedsAccount"] | CategoryListItem["proceedsAccount"],
+): CategoryListItem["proceedsAccount"] {
+  return account && { ...account, accountNumber: Number(account.accountNumber) };
+}
+
 function toItem(category: CategoryListItem): CategoryListItem {
   return {
     ...category,
     subcategoryCount: Number(category.subcategoryCount),
     activeArticleCount: Number(category.activeArticleCount),
-    proceedsAccount: {
-      ...category.proceedsAccount,
-      accountNumber: Number(category.proceedsAccount.accountNumber),
-    },
+    proceedsAccount: toAccount(category.proceedsAccount),
   };
 }
 
@@ -67,10 +71,7 @@ export const toListItem = (dto: CategoryDetailsDto): CategoryListItem => ({
   name: dto.name,
   displayName: dto.displayName,
   parentId: dto.parentId,
-  proceedsAccount: {
-    ...dto.proceedsAccount,
-    accountNumber: Number(dto.proceedsAccount.accountNumber),
-  },
+  proceedsAccount: toAccount(dto.proceedsAccount),
   isActive: dto.isActive,
   isLeaf: dto.isLeaf,
   subcategoryCount: Number(dto.subcategoryCount),

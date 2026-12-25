@@ -13801,6 +13801,7 @@
       "AccountKind": {
         "enum": [
           "asset",
+          "clearing",
           "proceeds"
         ],
         "type": "string"
@@ -13923,6 +13924,7 @@
           "buyingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -13931,6 +13933,7 @@
           "sellingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -13996,6 +13999,7 @@
           "buyingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -14004,6 +14008,7 @@
           "sellingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -15040,7 +15045,14 @@
             "format": "uuid"
           },
           "proceedsAccount": {
-            "$ref": "#/components/schemas/AccountRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -15110,7 +15122,14 @@
             "format": "uuid"
           },
           "proceedsAccount": {
-            "$ref": "#/components/schemas/AccountRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -21274,6 +21293,7 @@
           "taxRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],

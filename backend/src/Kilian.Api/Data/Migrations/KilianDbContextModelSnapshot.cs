@@ -48,7 +48,7 @@ namespace Kilian.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ArticleNumber"));
 
-                    b.Property<decimal>("BuyingPrice")
+                    b.Property<decimal?>("BuyingPrice")
                         .HasPrecision(7, 2)
                         .HasColumnType("decimal(7,2)");
 
@@ -75,7 +75,7 @@ namespace Kilian.Api.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.Property<decimal>("SellingPrice")
+                    b.Property<decimal?>("SellingPrice")
                         .HasPrecision(7, 2)
                         .HasColumnType("decimal(7,2)");
 
@@ -257,7 +257,7 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("ProceedsAccountId")
+                    b.Property<Guid?>("ProceedsAccountId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<byte[]>("RowVersion")
@@ -273,7 +273,19 @@ namespace Kilian.Api.Data.Migrations
                     b.HasIndex("ParentId", "Name")
                         .IsUnique();
 
-                    b.ToTable("Categories", (string)null);
+                    b.ToTable("Categories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_Account", "([Id] = '00000000-0000-7000-8000-000000000101' AND [ProceedsAccountId] IS NULL) OR ([Id] <> '00000000-0000-7000-8000-000000000101' AND [ProceedsAccountId] IS NOT NULL)");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-000000000101"),
+                            IsActive = true,
+                            Name = "Kommissionsware",
+                            NoCustomerDiscount = false
+                        });
                 });
 
             modelBuilder.Entity("Kilian.Api.Company.CompanyProfile", b =>
@@ -1733,11 +1745,11 @@ namespace Kilian.Api.Data.Migrations
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
 
-                    b.Property<decimal>("TaxRate")
+                    b.Property<decimal?>("TaxRate")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<Guid>("TaxRateId")
+                    b.Property<Guid?>("TaxRateId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("UnitPrice")
@@ -1761,6 +1773,8 @@ namespace Kilian.Api.Data.Migrations
                             t.HasCheckConstraint("CK_RegisterSaleLines_DiscountSource", "[LineDiscountSource] BETWEEN 0 AND 2");
 
                             t.HasCheckConstraint("CK_RegisterSaleLines_NoDiscount", "[LineDiscountSource] <> 0 OR ([LineDiscount] = 0 AND [LineDiscountPercent] IS NULL)");
+
+                            t.HasCheckConstraint("CK_RegisterSaleLines_TaxRate", "([TaxRate] IS NULL AND [TaxRateId] IS NULL) OR ([TaxRate] IS NOT NULL AND [TaxRateId] IS NOT NULL)");
                         });
                 });
 
@@ -2179,7 +2193,7 @@ namespace Kilian.Api.Data.Migrations
 
                     b.ToTable("ProceedsAccounts", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ProceedsAccounts_AccountNumber", "([AccountNumber] BETWEEN 2000 AND 2999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 4000 AND 4999 AND [TaxRateId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_ProceedsAccounts_AccountNumber", "([AccountNumber] BETWEEN 2000 AND 2999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 3000 AND 3999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 4000 AND 4999 AND [TaxRateId] IS NOT NULL)");
                         });
                 });
 
@@ -2729,8 +2743,7 @@ namespace Kilian.Api.Data.Migrations
                     b.HasOne("Kilian.Api.ProceedsAccounts.ProceedsAccount", "ProceedsAccount")
                         .WithMany()
                         .HasForeignKey("ProceedsAccountId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Parent");
 
@@ -2942,8 +2955,7 @@ namespace Kilian.Api.Data.Migrations
                     b.HasOne("Kilian.Api.TaxRates.TaxRate", null)
                         .WithMany()
                         .HasForeignKey("TaxRateId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Kilian.Api.Pos.RegisterTransaction", null)
                         .WithMany()

@@ -447,8 +447,8 @@ components:
       description: Not 0; negative = return line.
     AccountKind:
       type: string
-      enum: [asset, proceeds]
-      description: Derived from the number (2000–2999 asset, 4000–4999 proceeds).
+      enum: [asset, clearing, proceeds]
+      description: Derived from the number (2000–2999 asset, 3000–3999 clearing (017), 4000–4999 proceeds).
     AccountRef:
       type: object
       required: [id, accountNumber, name, kind, isActive]

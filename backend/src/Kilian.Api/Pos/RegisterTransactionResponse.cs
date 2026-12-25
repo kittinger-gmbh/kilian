@@ -27,7 +27,7 @@ public sealed record SaleLineResponse(
     decimal LineDiscount,
     decimal DistributedDiscount,
     decimal LineTotal,
-    decimal TaxRate,
+    decimal? TaxRate,
     ProceedsAccountRef Account,
     decimal? LineDiscountPercent,
     string LineDiscountSource,

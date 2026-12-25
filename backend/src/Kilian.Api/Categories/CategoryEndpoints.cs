@@ -326,7 +326,10 @@ public static class CategoryEndpoints
                 }
 
                 category.Parent = parent;
-                category.ProceedsAccount = await db.ProceedsAccounts.FirstAsync(a => a.Id == category.ProceedsAccountId, ct);
+                // The built-in category has no account (feature 017).
+                category.ProceedsAccount = category.ProceedsAccountId is { } accountId
+                    ? await db.ProceedsAccounts.FirstAsync(a => a.Id == accountId, ct)
+                    : null;
                 return null;
             },
             Deleted = CategoryHistory.Deleted,

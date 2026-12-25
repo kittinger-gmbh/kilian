@@ -611,8 +611,8 @@ components:
 
     AccountKind:
       type: string
-      enum: [asset, proceeds]
-      description: Derived from the number (2000–2999 asset, 4000–4999 proceeds).
+      enum: [asset, clearing, proceeds]
+      description: Derived from the number (2000–2999 asset, 3000–3999 clearing (017), 4000–4999 proceeds).
     AccountRef:
       type: object
       required: [id, accountNumber, name, kind, isActive]
@@ -697,7 +697,7 @@ components:
           description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
           example: "Weihnachten | Kerzen"
         parentId: { type: [string, "null"], format: uuid }
-        proceedsAccount: { $ref: "#/components/schemas/AccountRef" }
+        proceedsAccount: { oneOf: [{ $ref: "#/components/schemas/AccountRef" }, { type: "null" }], description: "null only for the built-in category \"Kommissionsware\" (017)" }
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
         subcategoryCount: { type: integer }

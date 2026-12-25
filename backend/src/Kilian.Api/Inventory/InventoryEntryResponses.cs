@@ -29,7 +29,8 @@ public sealed record InventoryEntryResponse(
         entry.Id,
         new InventoryEntryArticle(article.Id, article.Name, article.IsActive, ArticleEanResponse.InOrder(article.Eans).Select(e => e.Ean).ToList()),
         VendorRef.From(article.Vendor!),
-        article.BuyingPrice,
+        // Commission articles, the only ones without prices (feature 017), are never counted.
+        article.BuyingPrice ?? throw new InvalidOperationException($"Article {article.Id} has no buying price."),
         entry.Valuation,
         entry.IsValuationAdjusted,
         entry.Quantity,
@@ -115,8 +116,9 @@ public sealed record InventoryArticleResponse(
             article.ManufacturerNumber,
             new InventoryArticleVendor(article.Vendor!.Id, article.Vendor.Name, article.Vendor.CalculationFactor),
             Categories.CategoryDisplayName.Of(article.Category!.Name, article.Category.Parent?.Name),
-            article.BuyingPrice,
-            article.SellingPrice,
+            // Commission articles, the only ones without prices (feature 017), are never counted.
+            article.BuyingPrice ?? throw new InvalidOperationException($"Article {article.Id} has no buying price."),
+            article.SellingPrice ?? throw new InvalidOperationException($"Article {article.Id} has no selling price."),
             article.Valuation,
             value,
             InventoryEvaluationResponse.BasisName(basis),

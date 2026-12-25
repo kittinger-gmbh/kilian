@@ -78,6 +78,113 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
         return id;
     }
 
+    private const string CommissionCategoryId = "00000000-0000-7000-8000-000000000101";
+
+    private void InsertAccountWithoutTaxRate(int number, string name) => Run(
+        "INSERT INTO ProceedsAccounts (Id, AccountNumber, Name, TaxRateId, IsActive) VALUES (@id, @n, @name, NULL, 1)",
+        ("@id", Guid.NewGuid()), ("@n", number), ("@name", name));
+
+    [Fact]
+    public void MigrationSeedsTheBuiltInCommissionCategory_WithoutAccount()
+    {
+        Assert.Equal(
+            1,
+            Scalar<int>(
+                "SELECT COUNT(*) FROM Categories WHERE Id = @id AND Name = N'Kommissionsware' AND ParentId IS NULL AND ProceedsAccountId IS NULL AND IsActive = 1 AND NoCustomerDiscount = 0",
+                ("@id", Guid.Parse(CommissionCategoryId))));
+    }
+
+    [Fact]
+    public void MigrationSeedsTheCreatedHistoryOfTheCommissionCategory()
+    {
+        var changes = Scalar<string>(
+            "SELECT MAX(Changes) FROM HistoryEntries WHERE EntityType = 3 AND EntityId = @id AND Event = 0 AND ActorId = 'system' AND ActorName = 'System' HAVING COUNT(*) = 1",
+            ("@id", Guid.Parse(CommissionCategoryId)));
+
+        Assert.Equal(
+            """[{"field":"name","old":null,"new":"Kommissionsware"},{"field":"noCustomerDiscount","old":null,"new":false},{"field":"isActive","old":null,"new":true}]""",
+            changes);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(CommissionCategoryId)]
+    public void CategoryAccount_IsRequired_ForEveryOtherCategory(string? parentId)
+    {
+        var exception = Fails(() => Run(
+            "INSERT INTO Categories (Id, Name, ParentId, ProceedsAccountId, IsActive) VALUES (@id, @name, @p, NULL, 1)",
+            ("@id", Guid.NewGuid()), ("@name", "Ohne Konto " + Guid.NewGuid().ToString("N")), ("@p", parentId is null ? DBNull.Value : Guid.Parse(parentId))));
+
+        Assert.Equal(CheckViolation, exception.Number);
+        Assert.Contains("CK_Categories_Account", exception.Message);
+    }
+
+    [Fact]
+    public void CommissionCategory_CannotHaveAnAccount()
+    {
+        var account = InsertAccount(4711, "Konto für Kommissionsware", InsertTaxRate("41.5"));
+
+        var exception = Fails(() => Run(
+            "UPDATE Categories SET ProceedsAccountId = @a WHERE Id = @id", ("@a", account), ("@id", Guid.Parse(CommissionCategoryId))));
+
+        Assert.Equal(CheckViolation, exception.Number);
+        Assert.Contains("CK_Categories_Account", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(3000)]
+    [InlineData(3999)]
+    public void ClearingAccountNumber_WithoutTaxRate_IsAccepted(int number)
+    {
+        InsertAccountWithoutTaxRate(number, "Verrechnung " + number);
+
+        // Removed again: the numbers are unique, and the tests that migrate this database down cannot keep a Verrechnungskonto.
+        Run("DELETE FROM ProceedsAccounts WHERE AccountNumber = @n", ("@n", number));
+    }
+
+    [Theory]
+    [InlineData(3000, "42.5")]
+    [InlineData(3500, "43.5")]
+    public void ClearingAccountNumber_WithTaxRate_IsRefused(int number, string percentage)
+    {
+        var rate = InsertTaxRate(percentage);
+
+        var exception = Fails(() => InsertAccount(number, "Verrechnung mit Steuersatz " + number, rate));
+
+        Assert.Equal(CheckViolation, exception.Number);
+        Assert.Contains("CK_ProceedsAccounts_AccountNumber", exception.Message);
+    }
+
+    /// <summary>Inserts one sale line with the foreign keys switched off, so that only the CHECK constraints decide; rolled back.</summary>
+    private void InsertSaleLine(object taxRate, object taxRateId) => Run(
+        """
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+        DECLARE @off nvarchar(max) = (SELECT STRING_AGG(CAST('ALTER TABLE RegisterSaleLines NOCHECK CONSTRAINT ' + QUOTENAME(name) AS nvarchar(max)), ';') FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID('RegisterSaleLines'));
+        EXEC (@off);
+        INSERT INTO RegisterSaleLines (TransactionId, Position, ArticleId, ArticleName, [Count], UnitPrice, LineDiscount, DistributedDiscount, LineTotal, TaxRate, TaxRateId, AccountId)
+        VALUES (NEWID(), 0, NEWID(), N'Zeile', 1, 1, 0, 0, 1, @rate, @rateId, NEWID());
+        ROLLBACK TRANSACTION;
+        """,
+        ("@rate", taxRate), ("@rateId", taxRateId));
+
+    [Fact]
+    public void SaleLine_WithoutBothTaxRateColumns_IsAccepted() => InsertSaleLine(DBNull.Value, DBNull.Value);
+
+    [Fact]
+    public void SaleLine_WithBothTaxRateColumns_IsAccepted() => InsertSaleLine(20m, Guid.NewGuid());
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SaleLine_WithOnlyOneTaxRateColumn_IsRefused(bool rateSet)
+    {
+        var exception = Fails(() => InsertSaleLine(rateSet ? 20m : DBNull.Value, rateSet ? DBNull.Value : Guid.NewGuid()));
+
+        Assert.Equal(CheckViolation, exception.Number);
+        Assert.Contains("CK_RegisterSaleLines_TaxRate", exception.Message);
+    }
+
     [Fact]
     public void TaxRatePercentage_IsUnique_20And20_00Collide()
     {

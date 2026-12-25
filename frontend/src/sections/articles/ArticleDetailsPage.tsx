@@ -35,7 +35,7 @@ import { articleHistoryFormat } from "./articleHistory";
 import { formatForDisplay } from "../../lib/ean";
 import { formatQuantity } from "../../lib/formatQuantity";
 import type { ArticleDetails } from "./types";
-import { formatEuro } from "../../lib/formatEuro";
+import { formatEuro, formatOptionalEuro } from "../../lib/formatEuro";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
@@ -209,8 +209,8 @@ export function ArticleDetailsPage() {
         <Group title={t("articles.details.group.prices")}>
           <Terms
             items={[
-              [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
-              [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
+              [t("articles.form.buyingPrice"), formatOptionalEuro(article.buyingPrice)],
+              [t("articles.form.sellingPrice"), formatOptionalEuro(article.sellingPrice)],
               [
                 t("articles.form.valuation"),
                 article.valuation === null || article.valuation === undefined

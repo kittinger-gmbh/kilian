@@ -2127,7 +2127,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        AccountKind: "asset" | "proceeds";
+        AccountKind: "asset" | "clearing" | "proceeds";
         AccountRef: {
             /** Format: uuid */
             id: string;
@@ -2158,9 +2158,9 @@ export interface components {
             vendor: components["schemas"]["VendorRef"];
             category: components["schemas"]["CategoryRef"];
             /** Format: double */
-            buyingPrice: number | string;
+            buyingPrice: null | number | string;
             /** Format: double */
-            sellingPrice: number | string;
+            sellingPrice: null | number | string;
             isActive: boolean;
             stockTotal: components["schemas"]["Quantity"];
             customerDiscountEligible: boolean;
@@ -2175,9 +2175,9 @@ export interface components {
             vendor: components["schemas"]["VendorRef"];
             category: components["schemas"]["CategoryRef"];
             /** Format: double */
-            buyingPrice: number | string;
+            buyingPrice: null | number | string;
             /** Format: double */
-            sellingPrice: number | string;
+            sellingPrice: null | number | string;
             /** Format: double */
             valuation: null | number | string;
             isActive: boolean;
@@ -2417,7 +2417,7 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             parentId: null | string;
-            proceedsAccount: components["schemas"]["AccountRef"];
+            proceedsAccount: null | components["schemas"]["AccountRef"];
             isActive: boolean;
             isLeaf: boolean;
             /** Format: int32 */
@@ -2434,7 +2434,7 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             parentId: null | string;
-            proceedsAccount: components["schemas"]["AccountRef"];
+            proceedsAccount: null | components["schemas"]["AccountRef"];
             isActive: boolean;
             isLeaf: boolean;
             /** Format: int32 */
@@ -3868,7 +3868,7 @@ export interface components {
             distributedDiscount: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
             /** Format: double */
-            taxRate: number | string;
+            taxRate: null | number | string;
             account: components["schemas"]["AccountRef"];
             /** Format: double */
             lineDiscountPercent?: null | number | string;

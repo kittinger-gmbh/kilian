@@ -51,10 +51,11 @@ internal static class ReceiptModelLoader
         if (transaction.Kind is TransactionKind.Sale or TransactionKind.Cancellation)
         {
             var stored = await db.RegisterSaleLines.AsNoTracking().Where(l => l.TransactionId == transactionId).OrderBy(l => l.Position).ToListAsync(cancellationToken);
-            var rateIds = stored.Select(l => l.TaxRateId).Distinct().ToList();
+            var rateIds = stored.Select(l => l.RequireTaxRate().Id).Distinct().ToList();
             var categories = await db.TaxRates.AsNoTracking().Where(r => rateIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.RksvCategory, cancellationToken);
             foreach (var line in stored)
             {
+                var (rateId, rate) = line.RequireTaxRate();
                 lines.Add(new ReceiptLine
                 {
                     Name = line.ArticleName,
@@ -62,8 +63,8 @@ internal static class ReceiptModelLoader
                     UnitPrice = line.UnitPrice,
                     Discount = Math.Sign(line.Count) * line.LineDiscount,
                     DiscountedTotal = line.LineTotal,
-                    TaxRate = line.TaxRate,
-                    TaxMarker = Marker(categories.GetValueOrDefault(line.TaxRateId), line.TaxRate),
+                    TaxRate = rate,
+                    TaxMarker = Marker(categories.GetValueOrDefault(rateId), rate),
                 });
             }
         }

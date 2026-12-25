@@ -33,12 +33,13 @@ public sealed class RegisterSaleLine
     /// <summary>Line amount minus the line discount minus the distributed discount, sign-aware.</summary>
     public decimal LineTotal { get; set; }
 
-    /// <summary>Copy of the tax rate's value at finalize.</summary>
-    public decimal TaxRate { get; set; }
+    /// <summary>Copy of the tax rate's value at finalize. <c>null</c> exactly when <see cref="TaxRateId"/> is (database <c>CHECK</c>).</summary>
+    public decimal? TaxRate { get; set; }
 
-    public Guid TaxRateId { get; set; }
+    /// <summary><c>null</c> for a line on a Verrechnungskonto (feature 017, research R5), which is not the same as a rate of 0 %.</summary>
+    public Guid? TaxRateId { get; set; }
 
-    /// <summary>The proceeds account of the article's category at finalize.</summary>
+    /// <summary>The account of the article's category at finalize: a proceeds account, or a Verrechnungskonto (feature 017).</summary>
     public Guid AccountId { get; set; }
 
     /// <summary>Percent of the line discount when it was entered or defaulted as a percentage (feature 015).</summary>
@@ -49,6 +50,15 @@ public sealed class RegisterSaleLine
 
     /// <summary>The eligibility of the article for the customer default, recorded when the line was added (feature 015).</summary>
     public bool CustomerDiscountEligible { get; set; } = true;
+
+    /// <summary>
+    /// The tax rate of a line, for the code that cannot handle a line without one yet (receipt, signature). No such line is recorded so
+    /// far (feature 017): sales on a Verrechnungskonto and their layout come later in that feature, and this fails loudly until then.
+    /// </summary>
+    public (Guid Id, decimal Percentage) RequireTaxRate() =>
+        TaxRateId is { } id && TaxRate is { } percentage
+            ? (id, percentage)
+            : throw new InvalidOperationException($"Line {Position} of transaction {TransactionId} has no tax rate.");
 }
 
 /// <summary>Where a line discount came from. Stored as <c>tinyint</c>; append only.</summary>

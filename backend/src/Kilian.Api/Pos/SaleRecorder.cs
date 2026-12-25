@@ -53,7 +53,7 @@ internal sealed record SaleCheck(DomainRefusal? Refusal, decimal Total, Guid? Da
 /// </summary>
 internal static partial class SaleRecorder
 {
-    private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, Guid AccountId, Guid TaxRateId, decimal TaxPercentage);
+    private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, Guid? AccountId, Guid? TaxRateId, decimal? TaxPercentage);
 
     /// <summary>Records the sale; the request passed validation (<see cref="SaleDocument.Validate"/>, <see cref="ValidateDiscount"/>).</summary>
     public static async Task<SaleOutcome> RecordAsync(
@@ -214,8 +214,8 @@ internal static partial class SaleRecorder
                     a.Name,
                     a.IsActive,
                     a.Category!.ProceedsAccountId,
-                    a.Category!.ProceedsAccount!.TaxRateId!.Value,
-                    a.Category!.ProceedsAccount!.TaxRate!.Percentage))
+                    a.Category!.ProceedsAccount!.TaxRateId,
+                    (decimal?)a.Category!.ProceedsAccount!.TaxRate!.Percentage))
                 .ToDictionaryAsync(a => a.Id, cancellationToken);
             var inactive = lines.Select(l => facts[l.ArticleId]).FirstOrDefault(a => !a.IsActive);
             if (inactive is not null && mode == RecordMode.Normal)
@@ -269,6 +269,13 @@ internal static partial class SaleRecorder
                 var line = lines[index];
                 var article = facts[line.ArticleId];
                 var count = line.Count!.Value;
+                // The built-in category has no account, and a Verrechnungskonto has no tax rate (feature 017). Neither is sold yet: the
+                // whole transaction rolls back.
+                if (article is not { AccountId: { } accountId, TaxRateId: { } taxRateId, TaxPercentage: { } taxPercentage })
+                {
+                    throw new InvalidOperationException($"Article {article.Id}: its category has no proceeds account with a tax rate.");
+                }
+
                 saleLines.Add(new RegisterSaleLine
                 {
                     Position = (short)index,
@@ -283,9 +290,9 @@ internal static partial class SaleRecorder
                     CustomerDiscountEligible = line.CustomerDiscountEligible,
                     DistributedDiscount = shares[index],
                     LineTotal = lineTotals[index] - Math.Sign(count) * shares[index],
-                    TaxRate = article.TaxPercentage,
-                    TaxRateId = article.TaxRateId,
-                    AccountId = article.AccountId,
+                    TaxRate = taxPercentage,
+                    TaxRateId = taxRateId,
+                    AccountId = accountId,
                 });
                 movement.Lines.Add(new StockMovementLine
                 {
@@ -333,16 +340,16 @@ internal static partial class SaleRecorder
             }
 
             var taxTotals = saleLines
-                .GroupBy(l => (l.TaxRateId, l.TaxRate))
+                .GroupBy(l => l.RequireTaxRate())
                 .Select(group =>
                 {
                     var gross = group.Sum(l => l.LineTotal);
-                    var split = PosMath.TaxFromGross(gross, group.Key.TaxRate);
+                    var split = PosMath.TaxFromGross(gross, group.Key.Percentage);
                     return new RegisterSaleTaxTotal
                     {
                         TransactionId = transactionRow.Id,
-                        TaxRateId = group.Key.TaxRateId,
-                        TaxRate = group.Key.TaxRate,
+                        TaxRateId = group.Key.Id,
+                        TaxRate = group.Key.Percentage,
                         Gross = gross,
                         Net = split.Net,
                         Tax = split.Tax,

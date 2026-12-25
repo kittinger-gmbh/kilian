@@ -102,8 +102,8 @@ internal static partial class ArticleService
                 Vendor = vendor,
                 CategoryId = categoryId,
                 Category = category,
-                BuyingPrice = input.BuyingPrice!.Value,
-                SellingPrice = input.SellingPrice!.Value,
+                BuyingPrice = input.BuyingPrice,
+                SellingPrice = input.SellingPrice,
                 Valuation = input.Valuation,
             };
 
@@ -282,8 +282,8 @@ internal static partial class ArticleService
 
             article.Name = input.TrimmedName!;
             article.ManufacturerNumber = input.TrimmedManufacturerNumber;
-            article.BuyingPrice = input.BuyingPrice!.Value;
-            article.SellingPrice = input.SellingPrice!.Value;
+            article.BuyingPrice = input.BuyingPrice;
+            article.SellingPrice = input.SellingPrice;
             article.Valuation = input.Valuation;
             if (await ReplaceEansAsync(transaction, db, article, eans, input.GenerateCustomEan, mainEan, logger, HistoryEvent.Changed, cancellationToken) is { } eanRefusal)
             {
@@ -306,7 +306,8 @@ internal static partial class ArticleService
                 await db.SaveChangesAsync(cancellationToken);
 
                 // A changed default valuation reaches the open inventory runs in the same transaction (inventory research R6).
-                if (Valuation.DefaultChanged(before, article))
+                // Without a "Bewertung" and a buying price (commission article, feature 017) there is no default and nothing counted.
+                if (Valuation.DefaultChanged(before, article) && (article.Valuation ?? article.BuyingPrice) is not null)
                 {
                     await Valuation.RevalueOpenRunsAsync(db, id, Valuation.DefaultFor(article).Value, cancellationToken);
                 }

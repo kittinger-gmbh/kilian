@@ -18,12 +18,13 @@ interface CategoryTreeProps {
 export const rowId = (id: string) => `category-row-${id}`;
 
 function AccountCell({ category }: { category: CategoryListItem }) {
+  const account = category.proceedsAccount;
   return (
     <td className={styles.labelled} data-label={t("categories.column.account")}>
       <span className={styles.nameText}>
-        {formatAccountLabel(category.proceedsAccount.accountNumber, category.proceedsAccount.name)}
+        {account ? formatAccountLabel(account.accountNumber, account.name) : "–"}
       </span>
-      {!category.proceedsAccount.isActive && <Badge>{t("common.status.inactive")}</Badge>}
+      {account && !account.isActive && <Badge>{t("common.status.inactive")}</Badge>}
     </td>
   );
 }

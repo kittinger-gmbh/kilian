@@ -1,14 +1,23 @@
 import type { components } from "../../../api/schema";
 import { t } from "../../../i18n/de";
 
-/** The two account kinds (research R2): asset accounts 2000 to 2999, proceeds accounts 4000 to 4999. */
+/**
+ * The account kinds (research R2): asset accounts 2000 to 2999, clearing accounts 3000 to 3999 (Verrechnungskonto, feature 017) and
+ * proceeds accounts 4000 to 4999.
+ */
 export type AccountKind = components["schemas"]["AccountKind"];
 
 const PATTERN = /^\d{4}$/;
 
-/** The type text of an account kind ("Aktivkonto" / "Erlöskonto"). */
+const KIND_LABELS = {
+  asset: "accounts.type.asset",
+  clearing: "accounts.type.clearing",
+  proceeds: "accounts.type.proceeds",
+} as const satisfies Record<AccountKind, string>;
+
+/** The type text of an account kind ("Aktivkonto" / "Verrechnungskonto" / "Erlöskonto"). */
 export function kindLabel(kind: AccountKind): string {
-  return t(kind === "asset" ? "accounts.type.asset" : "accounts.type.proceeds");
+  return t(KIND_LABELS[kind]);
 }
 
 /** The kind of an account number, or `null` outside both ranges. */

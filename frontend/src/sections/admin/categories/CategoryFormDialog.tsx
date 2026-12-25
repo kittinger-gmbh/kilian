@@ -28,7 +28,8 @@ export interface AccountOption {
 /** The category as the edit dialog needs it (read from the server when the dialog opens). */
 export interface EditableCategory {
   name: string;
-  proceedsAccount: { id: string; accountNumber: number; name: string; isActive: boolean };
+  /** `null` only for the built-in category (feature 017). */
+  proceedsAccount: { id: string; accountNumber: number; name: string; isActive: boolean } | null;
   parent: { id: string; displayName: string } | null;
   noCustomerDiscount: boolean;
   etag: string;
@@ -38,7 +39,7 @@ export interface EditableCategory {
 export interface ParentCategory {
   id: string;
   name: string;
-  proceedsAccount: { id: string; isActive: boolean };
+  proceedsAccount: { id: string; isActive: boolean } | null;
 }
 
 /**

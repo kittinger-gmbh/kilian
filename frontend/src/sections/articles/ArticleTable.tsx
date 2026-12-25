@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { t } from "../../i18n/de";
 import tableStyles from "../../components/ListTable.module.css";
 import { formatQuantity } from "../../lib/formatQuantity";
-import { formatEuro } from "../../lib/formatEuro";
+import { formatOptionalEuro } from "../../lib/formatEuro";
 import { ariaSortOf as ariaSort, type SortState } from "../../components/sortState";
 import type { ArticleSortKey } from "./articleQuery";
 import type { Article } from "./types";
@@ -190,11 +190,11 @@ export function ArticleTable({
             </td>
             {!list && !compact && (
               <td className={tableStyles.numeric} data-label={t("articles.column.buyingPrice")}>
-                {formatEuro(article.buyingPrice)}
+                {formatOptionalEuro(article.buyingPrice)}
               </td>
             )}
             <td className={tableStyles.numeric} data-label={t("articles.column.sellingPrice")}>
-              {formatEuro(article.sellingPrice)}
+              {formatOptionalEuro(article.sellingPrice)}
             </td>
             <td className={tableStyles.numeric} data-label={t("articles.column.stock")}>
               {formatQuantity(article.stockTotal)}

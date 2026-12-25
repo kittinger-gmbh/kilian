@@ -21,7 +21,7 @@ public sealed record CategoryResponse(
     string Name,
     string DisplayName,
     Guid? ParentId,
-    ProceedsAccountRef ProceedsAccount,
+    ProceedsAccountRef? ProceedsAccount,
     bool IsActive,
     bool IsLeaf,
     int SubcategoryCount,
@@ -29,14 +29,14 @@ public sealed record CategoryResponse(
     bool NoCustomerDiscount,
     string Etag)
 {
-    /// <summary><paramref name="category"/> must have its <see cref="Category.ProceedsAccount"/> loaded; <paramref name="parentName"/> is <c>null</c> for top-level categories.</summary>
+    /// <summary><paramref name="category"/> must have its <see cref="Category.ProceedsAccount"/> loaded when it has one (all but the built-in category); <paramref name="parentName"/> is <c>null</c> for top-level categories.</summary>
     public static CategoryResponse From(Category category, string? parentName, int subcategoryCount, int activeArticleCount) =>
         new(
             category.Id,
             category.Name,
             CategoryDisplayName.Of(category.Name, parentName),
             category.ParentId,
-            ProceedsAccountRef.From(category.ProceedsAccount!),
+            category.ProceedsAccount is { } account ? ProceedsAccountRef.From(account) : null,
             category.IsActive,
             subcategoryCount == 0,
             subcategoryCount,
@@ -54,7 +54,7 @@ public sealed record CategoryDetails(
     string Name,
     string DisplayName,
     Guid? ParentId,
-    ProceedsAccountRef ProceedsAccount,
+    ProceedsAccountRef? ProceedsAccount,
     bool IsActive,
     bool IsLeaf,
     int SubcategoryCount,

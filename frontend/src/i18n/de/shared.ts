@@ -117,6 +117,7 @@ export const sharedTexts = {
   "accounts.col.type": "Typ",
   "accounts.type.asset": "Aktivkonto",
   "accounts.type.proceeds": "Erlöskonto",
+  "accounts.type.clearing": "Verrechnungskonto",
   "accounts.filter.all": "Alle",
   "accounts.filter.asset": "Aktivkonten",
   "accounts.filter.proceeds": "Erlöskonten",
