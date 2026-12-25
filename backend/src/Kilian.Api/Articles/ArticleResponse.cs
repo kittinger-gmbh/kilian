@@ -7,6 +7,7 @@ namespace Kilian.Api.Articles;
 /// <summary>
 /// The <c>Article</c> schema of the API contract; <see cref="Etag"/> is what <c>If-Match</c> expects for actions from the list.
 /// <see cref="StockTotal"/> is the stock over all locations; <see cref="StockAtLocation"/> is present only with <c>stockLocationId</c>.
+/// <see cref="CustomerDiscountEligible"/> is <c>false</c> when its category or the parent category is marked "kein Kundenrabatt" (R11).
 /// </summary>
 public sealed record ArticleResponse(
     Guid Id,
@@ -18,6 +19,7 @@ public sealed record ArticleResponse(
     decimal SellingPrice,
     bool IsActive,
     decimal StockTotal,
+    bool CustomerDiscountEligible,
     string Etag,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation = null)
 {
@@ -33,6 +35,7 @@ public sealed record ArticleResponse(
             article.SellingPrice,
             article.IsActive,
             stockTotal,
+            CustomerDiscountRule.IsEligible(article.Category!),
             Hosting.ETags.Format(article.RowVersion),
             stockAtLocation);
 }

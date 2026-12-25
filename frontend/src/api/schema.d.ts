@@ -2163,6 +2163,7 @@ export interface components {
             sellingPrice: number | string;
             isActive: boolean;
             stockTotal: components["schemas"]["Quantity"];
+            customerDiscountEligible: boolean;
             etag: string;
             stockAtLocation?: components["schemas"]["Quantity"];
         };
@@ -2181,6 +2182,7 @@ export interface components {
             valuation: null | number | string;
             isActive: boolean;
             stockTotal: components["schemas"]["Quantity"];
+            customerDiscountEligible: boolean;
             etag: string;
             eans: components["schemas"]["ArticleEan"][];
             created: components["schemas"]["ChangeStamp"];
