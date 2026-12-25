@@ -130,6 +130,77 @@ async function assetAccount(
   throw new Error("no free asset account number");
 }
 
+/** The fixed id of the built-in category "Kommissionsware" (feature 017). */
+export const commissionCategoryId = "00000000-0000-7000-8000-000000000101";
+
+// The three commission helpers below go through the API like the rest of the set-up. The app accepts these requests from
+// the later phases of feature 017 on (Verrechnungskonto: T027, subcategory: T028, article without prices: US1).
+
+/** A Verrechnungskonto 3000–3999 (no tax rate); a clash draws again. */
+export async function clearingAccount(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  name: string,
+): Promise<string> {
+  const taken = new Set(
+    (
+      (await (await request.get("/api/proceeds-accounts", { headers })).json()) as {
+        accountNumber: number;
+      }[]
+    ).map((account) => account.accountNumber),
+  );
+  const free: number[] = [];
+  for (let number = 3000; number <= 3999; number++) if (!taken.has(number)) free.push(number);
+  for (let attempt = 0; attempt < 20 && free.length > 0; attempt++) {
+    const [accountNumber] = free.splice(Math.floor(Math.random() * free.length), 1);
+    const response = await request.post("/api/proceeds-accounts", {
+      headers,
+      data: { accountNumber, name },
+    });
+    if (response.status() === 201) return ((await response.json()) as { id: string }).id;
+    expect(response.status(), "/api/proceeds-accounts (clearing)").toBe(409);
+  }
+  throw new Error("no free clearing account number");
+}
+
+/** A subcategory of "Kommissionsware" on a proceeds account or Verrechnungskonto; returns its id. */
+export async function commissionCategory(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  proceedsAccountId: string,
+  name: string,
+): Promise<string> {
+  const category = await create<{ id: string }>(request, headers, "/api/categories", {
+    name,
+    proceedsAccountId,
+    parentId: commissionCategoryId,
+  });
+  return category.id;
+}
+
+/** A commission article; a price of `null` stays empty ("freier Preis" for the selling price). */
+export async function commissionArticle(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  article: {
+    name: string;
+    vendorId: string;
+    categoryId: string;
+    sellingPrice: number | null;
+    buyingPrice?: number | null;
+    ean?: string;
+  },
+): Promise<string> {
+  const { ean, buyingPrice = null, ...data } = article;
+  const created = await create<{ id: string }>(request, headers, "/api/articles", {
+    ...data,
+    buyingPrice,
+    eans: ean ? [ean] : [],
+    generateCustomEan: false,
+  });
+  return created.id;
+}
+
 /**
  * Seeds what a sales scenario needs: a 20 % and a 10 % tax rate, a proceeds account and a category, an asset account,
  * an active stock location, a register on it, a vendor and two active articles with EANs.

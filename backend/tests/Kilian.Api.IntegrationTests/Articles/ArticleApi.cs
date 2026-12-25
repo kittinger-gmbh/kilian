@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kilian.Api.Categories;
 using Kilian.Api.IntegrationTests.Categories;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 
@@ -102,6 +104,28 @@ internal sealed class ArticleApi(KilianFactory factory)
 
         return new Seed(vendorId, vendor.Headers.ETag!.Tag, account.Id, parent.Id, leaf.Id, leaf.ETag);
     }
+
+    /// <summary>
+    /// Seeds master data for commission articles (feature 017): a vendor through the API, a Verrechnungskonto and a commission subcategory
+    /// directly in the database. <see cref="Seed.ParentId"/> is the built-in category.
+    /// </summary>
+    public async Task<Seed> SeedCommissionMasterData(HttpClient admin, short clearingNumber = 3000)
+    {
+        var vendor = await admin.PostAsJsonAsync("/api/vendors", new { name = UniqueName("Kommittent"), calculationFactor = 2.5 });
+        Assert.Equal(HttpStatusCode.Created, vendor.StatusCode);
+        var vendorId = (await ReadJson(vendor)).GetProperty("id").GetGuid();
+
+        var accountId = await PosTestData.SeedClearingAccountAsync(factory, clearingNumber);
+        var categoryId = await PosTestData.SeedCommissionCategoryAsync(factory, accountId);
+        var category = await admin.GetAsync($"/api/categories/{categoryId}");
+        Assert.Equal(HttpStatusCode.OK, category.StatusCode);
+
+        return new Seed(vendorId, vendor.Headers.ETag!.Tag, accountId, Category.CommissionId, categoryId, category.Headers.ETag!.Tag);
+    }
+
+    /// <summary><see cref="Body"/> for a commission article: without prices unless given.</summary>
+    public static JsonObject CommissionBody(Seed seed, string? name = null, decimal? buyingPrice = null, decimal? sellingPrice = null) =>
+        Body(seed, name, new JsonObject { ["buyingPrice"] = buyingPrice, ["sellingPrice"] = sellingPrice });
 
     /// <summary>Creates an article as Admin through the API and returns its id and ETag.</summary>
     public async Task<(Guid Id, string ETag)> CreateArticle(HttpClient admin, Seed seed, string? name = null)

@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.IntegrationTests.Stock;
@@ -122,6 +123,41 @@ public static class PosTestData
             "INSERT INTO Articles (Id, Name, VendorId, CategoryId, BuyingPrice, SellingPrice, IsActive) " +
             "VALUES (@id, @name, @v, @c, 5.00, 9.90, 1)",
             ("@id", Guid.NewGuid()), ("@name", name), ("@v", vendorId), ("@c", categoryId));
+    }
+
+    /// <summary>A Verrechnungskonto (3000 to 3999, no tax rate; feature 017).</summary>
+    public static Task<Guid> SeedClearingAccountAsync(KilianFactory factory, short number) =>
+        ExecuteInsertAsync(
+            factory,
+            "INSERT INTO ProceedsAccounts (Id, AccountNumber, Name, TaxRateId, IsActive) VALUES (@id, @n, @name, NULL, 1)",
+            ("@id", Guid.NewGuid()), ("@n", number), ("@name", $"Verrechnung {number}"));
+
+    /// <summary>A commission subcategory (beneath "Kommissionsware", feature 017) on a proceeds account or Verrechnungskonto.</summary>
+    public static Task<Guid> SeedCommissionCategoryAsync(KilianFactory factory, Guid accountId, string? name = null, bool noCustomerDiscount = false) =>
+        ExecuteInsertAsync(
+            factory,
+            "INSERT INTO Categories (Id, IsActive, Name, ParentId, ProceedsAccountId, NoCustomerDiscount) VALUES (@id, 1, @name, @p, @a, @d)",
+            ("@id", Guid.NewGuid()), ("@name", name ?? $"Kommission {Guid.NewGuid():N}"), ("@p", Category.CommissionId), ("@a", accountId),
+            ("@d", noCustomerDiscount));
+
+    /// <summary>A vendor and an active commission article in a commission subcategory; either price may be missing (feature 017).</summary>
+    public static async Task<Guid> SeedCommissionArticleAsync(
+        KilianFactory factory,
+        Guid categoryId,
+        string name = "Kommissionsartikel",
+        decimal? buyingPrice = null,
+        decimal? sellingPrice = null)
+    {
+        var vendorId = await ExecuteInsertAsync(
+            factory,
+            "INSERT INTO Vendors (Id, CalculationFactor, IsActive, Name) VALUES (@id, 1.00, 1, @name)",
+            ("@id", Guid.NewGuid()), ("@name", $"Lieferant {Guid.NewGuid():N}"));
+        return await ExecuteInsertAsync(
+            factory,
+            "INSERT INTO Articles (Id, Name, VendorId, CategoryId, BuyingPrice, SellingPrice, IsActive) " +
+            "VALUES (@id, @name, @v, @c, @buying, @selling, 1)",
+            ("@id", Guid.NewGuid()), ("@name", name), ("@v", vendorId), ("@c", categoryId),
+            ("@buying", (object?)buyingPrice ?? DBNull.Value), ("@selling", (object?)sellingPrice ?? DBNull.Value));
     }
 
     /// <summary>A business day of a register (SQL): open (status 1, the default) or closed (status 2).</summary>
