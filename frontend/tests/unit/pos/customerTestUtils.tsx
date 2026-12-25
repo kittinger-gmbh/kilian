@@ -6,7 +6,15 @@
 
 import { vi } from "vitest";
 import type { SaleInput } from "../../../src/sections/pos/types";
-import { EAN_KERZE, EAN_UNBEKANNT, KERZE, json, servePos } from "./posTestUtils";
+import {
+  CATEGORY_ID,
+  EAN_KERZE,
+  EAN_UNBEKANNT,
+  KERZE,
+  VENDOR_ID,
+  json,
+  servePos,
+} from "./posTestUtils";
 
 /** The till's view of a customer (`TillCustomer`): never email, phone or street. */
 export interface TillCustomerFixture {
@@ -75,7 +83,36 @@ export interface TillOptions {
   card?: (cardNumber: string) => Response;
   /** Answers `POST /api/customers/search` for a term; default: no matches. */
   search?: (term: string) => Response;
+  /** Answers `GET /api/articles` (the advanced article search); default: the 010 search page of `servePos`. */
+  articleSearch?: () => Response;
 }
+
+/**
+ * One row of the advanced article search as `GET /api/articles` answers it today: without `customerDiscountEligible`, which the
+ * till needs to know whether a customer discount may apply (the defect of research R11).
+ */
+const searchRow = (id: string, name: string, sellingPrice: number) => ({
+  id,
+  name,
+  manufacturerNumber: null,
+  vendor: { id: VENDOR_ID, name: "Dekowelt", isActive: true },
+  category: { id: CATEGORY_ID, displayName: "Kerzen", isActive: true },
+  buyingPrice: 2.5,
+  sellingPrice,
+  isActive: true,
+  stockTotal: 4,
+  etag: '"a1"',
+});
+
+/** The advanced search for "Kerze": the Stumpenkerze rot and the Duftkerze of a category marked "kein Kundenrabatt". */
+export const SEARCH_ELIGIBILITY_PAGE = {
+  items: [searchRow(KERZE.id, "Stumpenkerze rot", 9.9), searchRow(DUFT_EXCLUDED.id, DUFT_EXCLUDED.name, 5)],
+  page: 1,
+  pageSize: 50,
+  pageCount: 1,
+  matchCount: 2,
+  totalCount: 2,
+};
 
 /**
  * The 010 point-of-sale fake (`servePos`) plus the customer endpoints and two lookup answers: `EAN_KERZE` is the eligible
@@ -94,6 +131,8 @@ export function serveTill(options: TillOptions = {}) {
       if (input === EAN_UNBEKANNT)
         return Promise.resolve(json(200, { kind: "ean", match: DUFT_EXCLUDED }));
     }
+    if (method === "GET" && path === "/api/articles" && options.articleSearch)
+      return Promise.resolve(options.articleSearch());
     if (method === "POST" && path === "/api/customers/card-lookup") {
       const body = JSON.parse(String(init?.body)) as { cardNumber: string };
       return Promise.resolve(
