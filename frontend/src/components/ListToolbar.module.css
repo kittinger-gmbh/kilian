@@ -36,7 +36,10 @@
 /* Extra icon buttons (for example expand and collapse all) sit between the switch and the add button. */
 .extra {
   display: inline-flex;
-  flex: none;
+  /* May shrink to the toolbar's width, so wider content (the fiskaltrust status) wraps instead of overflowing at 360 px. */
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   gap: var(--space-2);
 }
 

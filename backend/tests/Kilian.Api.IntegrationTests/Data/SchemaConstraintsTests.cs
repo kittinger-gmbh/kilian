@@ -679,17 +679,17 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     [Theory]
     [InlineData("ArticleEans", "IsMain", "bit", false)]
     [InlineData("ArticleEans", "AddedOrder", "bigint", false)]
-    [InlineData("LabelPrintJobs", "Id", "uniqueidentifier", false)]
-    [InlineData("LabelPrintJobs", "CreatedAt", "datetimeoffset", false)]
-    [InlineData("LabelPrintJobs", "ActorId", "nvarchar", false)]
-    [InlineData("LabelPrintJobs", "Items", "nvarchar", false)]
-    [InlineData("LabelPrintJobs", "ItemsHash", "binary", false)]
-    [InlineData("LabelPrintJobs", "ArticleCount", "int", false)]
-    [InlineData("LabelPrintJobs", "LabelCount", "int", false)]
-    [InlineData("LabelPrintJobs", "Status", "tinyint", false)]
-    [InlineData("LabelPrintJobs", "Reason", "varchar", true)]
-    [InlineData("LabelPrintJobs", "FetchedAt", "datetimeoffset", true)]
-    [InlineData("LabelPrintJobs", "CompletedAt", "datetimeoffset", true)]
+    [InlineData("PrintJobs", "Id", "uniqueidentifier", false)]
+    [InlineData("PrintJobs", "CreatedAt", "datetimeoffset", false)]
+    [InlineData("PrintJobs", "ActorId", "nvarchar", false)]
+    [InlineData("PrintJobs", "Items", "nvarchar", true)]
+    [InlineData("PrintJobs", "ItemsHash", "binary", true)]
+    [InlineData("PrintJobs", "ArticleCount", "int", false)]
+    [InlineData("PrintJobs", "LabelCount", "int", false)]
+    [InlineData("PrintJobs", "Status", "tinyint", false)]
+    [InlineData("PrintJobs", "Reason", "varchar", true)]
+    [InlineData("PrintJobs", "FetchedAt", "datetimeoffset", true)]
+    [InlineData("PrintJobs", "CompletedAt", "datetimeoffset", true)]
     public void LabelPrintingColumns_HaveTheDocumentedTypeAndNullability(string table, string column, string type, bool nullable)
     {
         Assert.Equal((type, nullable), ColumnShape(table, column));
@@ -764,12 +764,12 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
 
     private void InsertPrintJob(int articleCount = 1, int labelCount = 1, byte status = 0) =>
         Run(
-            "INSERT INTO LabelPrintJobs (Id, CreatedAt, ActorId, Items, ItemsHash, ArticleCount, LabelCount, Status) " +
+            "INSERT INTO PrintJobs (Id, CreatedAt, ActorId, Items, ItemsHash, ArticleCount, LabelCount, Status) " +
             "VALUES (@id, SYSDATETIMEOFFSET(), 'actor-1', N'[]', @hash, @a, @l, @s)",
             ("@id", Guid.NewGuid()), ("@hash", new byte[32]), ("@a", articleCount), ("@l", labelCount), ("@s", status));
 
     [Fact]
-    public void LabelPrintJobs_CountBoundariesAndStatusRangeAreAccepted()
+    public void PrintJobs_CountBoundariesAndStatusRangeAreAccepted()
     {
         InsertPrintJob(articleCount: 1, labelCount: 1, status: 0);
         InsertPrintJob(articleCount: 500, labelCount: 25000, status: 4);
@@ -781,7 +781,7 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     [InlineData(1, 0, (byte)0)]
     [InlineData(1, 25001, (byte)0)]
     [InlineData(1, 1, (byte)5)]
-    public void LabelPrintJobs_OutsideTheChecks_IsRefused(int articleCount, int labelCount, byte status)
+    public void PrintJobs_OutsideTheChecks_IsRefused(int articleCount, int labelCount, byte status)
     {
         var exception = Fails(() => InsertPrintJob(articleCount, labelCount, status));
 
@@ -789,12 +789,12 @@ public sealed class SchemaConstraintsTests : IClassFixture<KilianFactory>
     }
 
     [Fact]
-    public void LabelPrintJobs_HasTheCreatedAtIndex()
+    public void PrintJobs_HasTheCreatedAtIndex()
     {
         Assert.Equal(1, Scalar<int>(
             "SELECT COUNT(*) FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id " +
             "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
-            "WHERE i.object_id = OBJECT_ID('LabelPrintJobs') AND i.name = 'IX_LabelPrintJobs_CreatedAt' AND c.name = 'CreatedAt'"));
+            "WHERE i.object_id = OBJECT_ID('PrintJobs') AND i.name = 'IX_PrintJobs_CreatedAt' AND c.name = 'CreatedAt'"));
     }
 
     // ---- Inventory (feature 007, data-model.md) ----

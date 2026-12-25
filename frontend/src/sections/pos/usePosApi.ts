@@ -10,8 +10,10 @@ import type {
   DayClosing,
   DayClosingInput,
   LookupResult,
+  PrintOutcome,
   Register,
   RegisterOverview,
+  ReceiptPrintResult,
   RegisterTransactionDetails,
   SaleInput,
   TillCustomer,
@@ -46,12 +48,24 @@ export interface PosApi {
   getArticleName(articleId: string): Promise<string>;
   /** The display name of a customer (`GET /api/customers/{id}`), for a restored card payment's basket. */
   getCustomerName(customerId: string): Promise<string>;
-  /** Closes the open day; refusals (`lastNumberChanged`, `noOpenDay`, `countMismatch`) are a `ConflictError`. */
-  closeDay(registerId: string, input: DayClosingInput): Promise<DayClosing>;
   /** The customer of a scanned card (`POST /api/customers/card-lookup`): 404 unknownCard and 409 customerInactive are answers, not errors. */
   lookupCustomerCard(cardNumber: string): Promise<CardLookupResult>;
   /** Till search over active customers (`POST /api/customers/search`, at most 20). */
   searchCustomers(term: string): Promise<TillCustomer[]>;
+  /** The state of one receipt print (the automatic one of a sale, or one started with `printReceipt`). */
+  getReceiptPrint(registerId: string, printId: string): Promise<ReceiptPrintResult>;
+  /** "Beleg drucken": prints the receipt of a transaction; `printId` is client-generated (idempotency). */
+  printReceipt(
+    registerId: string,
+    transactionId: string,
+    printId: string,
+  ): Promise<ReceiptPrintResult>;
+  /** The receipt as a PNG (576 px wide). */
+  getReceiptImage(registerId: string, transactionId: string): Promise<Blob>;
+  /** Closes the open day; refusals (`lastNumberChanged`, `noOpenDay`, `countMismatch`) are a `ConflictError`. */
+  closeDay(registerId: string, input: DayClosingInput): Promise<DayClosing>;
+  /** "Tagesbericht drucken": prints the report of a closed day (`date` as `yyyy-MM-dd`) and waits for the outcome. */
+  printDayReport(registerId: string, date: string): Promise<PrintOutcome>;
 }
 
 /** The point-of-sale API client, built from the signed-in session like `useResourceApi`. */
@@ -135,6 +149,23 @@ export function usePosApi(): PosApi {
       getArticleName: async (articleId) =>
         (await api.getJson<{ name: string }>(`/api/articles/${encodeURIComponent(articleId)}`))
           .name,
+      getReceiptPrint: (registerId, printId) =>
+        api.getJson<ReceiptPrintResult>(
+          `/api/pos/registers/${encodeURIComponent(registerId)}/receipt-prints/${encodeURIComponent(printId)}`,
+        ),
+      printReceipt: async (registerId, transactionId, printId) => {
+        const { data } = await api.send<ReceiptPrintResult>(
+          "POST",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/transactions/${encodeURIComponent(transactionId)}/receipt-prints`,
+          { body: { printId } },
+        );
+        return data as ReceiptPrintResult;
+      },
+      getReceiptImage: (registerId, transactionId) =>
+        api.sendForBlob(
+          "GET",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/transactions/${encodeURIComponent(transactionId)}/receipt`,
+        ),
       closeDay: async (registerId, input) => {
         const { data } = await api.send<DayClosing>(
           "POST",
@@ -164,6 +195,13 @@ export function usePosApi(): PosApi {
           body: { term },
         });
         return data as TillCustomer[];
+      },
+      printDayReport: async (registerId, date) => {
+        const { data } = await api.send<PrintOutcome>(
+          "POST",
+          `/api/pos/registers/${encodeURIComponent(registerId)}/closings/${encodeURIComponent(date)}/day-report-prints`,
+        );
+        return data as PrintOutcome;
       },
     }),
     [api],

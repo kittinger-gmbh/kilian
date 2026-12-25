@@ -10,6 +10,7 @@ public static class PrinterCertificateErrors
     public const string Invalid = "certificateInvalid";
     public const string Expired = "certificateExpired";
     public const string WrongPrinter = "certificateWrongPrinter";
+
     public const string TooLong = "certificateTooLong";
     public const string InUse = "certificateInUse";
 }
@@ -35,7 +36,10 @@ public static class PrinterCertificate
     /// Checks <paramref name="file"/> (DER, PEM, or bare Base64 of a DER certificate as written by connector 1.0.0 and 1.0.1;
     /// public part only). Never throws.
     /// </summary>
-    public static PrinterCertificateParse Parse(byte[] file, Guid printerId, DateTimeOffset now)
+    public static PrinterCertificateParse Parse(byte[] file, Guid printerId, DateTimeOffset now) =>
+        Parse(file, $"kilian-printer-{printerId:D}", PrinterCertificateErrors.WrongPrinter, now);
+
+    private static PrinterCertificateParse Parse(byte[] file, string expectedName, string wrongSubjectError, DateTimeOffset now)
     {
         if (file.Length == 0 || file.Length > MaxFileBytes)
         {
@@ -69,10 +73,9 @@ public static class PrinterCertificate
                 return Fail(PrinterCertificateErrors.Expired);
             }
 
-            var expectedName = $"kilian-printer-{printerId:D}";
             if (!string.Equals(certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false), expectedName, StringComparison.OrdinalIgnoreCase))
             {
-                return Fail(PrinterCertificateErrors.WrongPrinter);
+                return Fail(wrongSubjectError);
             }
 
             if (notAfter - notBefore > MaximumValidity)

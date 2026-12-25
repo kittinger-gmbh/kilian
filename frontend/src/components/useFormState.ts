@@ -74,6 +74,14 @@ export function useFormState<Values extends object, Input, Key extends string, E
         typeof value === "function" ? (value as (c: Values[K]) => Values[K])(current[key]) : value,
     }));
 
+  /** Removes the error of one field (an edit of that field answers it). */
+  const clearError = (key: Key) =>
+    setErrors((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+
   const focusFirstInvalid = (found: FieldErrors<Key, E>) => {
     // Wait for aria-invalid to render before moving focus.
     queueMicrotask(() => options.focusFirstInvalid(found));
@@ -121,5 +129,5 @@ export function useFormState<Values extends object, Input, Key extends string, E
     }
   };
 
-  return { values, setValue, errors, failed, conflict, saving, handleSubmit };
+  return { values, setValue, clearError, errors, failed, conflict, saving, handleSubmit };
 }

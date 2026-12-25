@@ -1,0 +1,253 @@
+{
+  "base_url": "https://possystem-api-sandbox.fiskaltrust.eu/v2",
+  "finished_utc": "2026-12-09T22:23:38Z",
+  "entries": [
+    {
+      "case": "echo",
+      "status": "sent",
+      "note": "connectivity and auth",
+      "http_status": 201,
+      "latency_ms": 805.2,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "start",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 927.2,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ftD#",
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "sale",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 525.3,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ftE#12",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "sale-return",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 816.0,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ftF#13",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "cancellation",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 790.5,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft10#14",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "deposit",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 1027.8,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft11#",
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "withdrawal",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 342.4,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft12#",
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "sale-card",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 679.8,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft13#15",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "sale-split",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 552.8,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft14#16",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "cancellation-card",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 1200.3,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft15#17",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "null",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 610.9,
+      "ft_state_hex": "0x4154200000000000",
+      "receipt_identification": "ft16#18",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "monthly",
+      "status": "sent",
+      "note": "",
+      "http_status": 201,
+      "latency_ms": 893.8,
+      "ft_state_hex": "0x4154200000000000",
+      "receipt_identification": "ft17#19",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "yearly",
+      "status": "sent",
+      "note": "queue 2",
+      "http_status": 201,
+      "latency_ms": 420.1,
+      "ft_state_hex": "0x4154200000000000",
+      "receipt_identification": "ft18#20",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "replay-200",
+      "status": "sent",
+      "note": "same x-operation-id, identical body, expect 2xx",
+      "http_status": 200,
+      "latency_ms": 134.1,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ftE#12",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "conflict-409",
+      "status": "sent",
+      "note": "same x-operation-id, changed body, expect 409 (unconfirmed)",
+      "http_status": 409,
+      "latency_ms": 122.8,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "lookup-found",
+      "status": "sent",
+      "note": "lookup flag 0x8000, existing sale",
+      "http_status": 201,
+      "latency_ms": 571.8,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ftE#12",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "lookup-not-found",
+      "status": "sent",
+      "note": "lookup flag 0x8000, unknown reference",
+      "http_status": 400,
+      "latency_ms": 716.7,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "late-sale",
+      "status": "sent",
+      "note": "late flag 0x0001, moment 10 min ago",
+      "http_status": 201,
+      "latency_ms": 713.0,
+      "ft_state_hex": "0x4154200000000008",
+      "receipt_identification": "ft19#21",
+      "qr_signature_present": true,
+      "error": null
+    },
+    {
+      "case": "journal-status",
+      "status": "sent",
+      "note": "status journal",
+      "http_status": 200,
+      "latency_ms": 129.5,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "journal-dep7",
+      "status": "sent",
+      "note": "DEP-7 export, today",
+      "http_status": 500,
+      "latency_ms": 107.5,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "journal-dep7-7days",
+      "status": "sent",
+      "note": "DEP-7 export, last 7 days",
+      "http_status": 500,
+      "latency_ms": 188.1,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "journal-dep7-queue2",
+      "status": "sent",
+      "note": "DEP-7 export, queue 2, last 7 days",
+      "http_status": 500,
+      "latency_ms": 104.4,
+      "ft_state_hex": null,
+      "receipt_identification": null,
+      "qr_signature_present": false,
+      "error": null
+    },
+    {
+      "case": "device-failure",
+      "status": "not testable",
+      "note": "not testable"
+    }
+  ]
+}

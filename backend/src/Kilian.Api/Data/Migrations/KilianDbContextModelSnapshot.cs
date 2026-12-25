@@ -276,6 +276,172 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("Categories", (string)null);
                 });
 
+            modelBuilder.Entity("Kilian.Api.Company.CompanyProfile", b =>
+                {
+                    b.Property<byte>("Id")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid>("CurrentVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FooterText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HeaderText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<short?>("LogoHeight")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte[]>("LogoPbm")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<short?>("LogoWidth")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Town")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("VatId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrentVersionId");
+
+                    b.ToTable("CompanyProfile", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CompanyProfile_Id", "[Id] = 1");
+
+                            t.HasCheckConstraint("CK_CompanyProfile_Logo", "([LogoPbm] IS NULL AND [LogoWidth] IS NULL AND [LogoHeight] IS NULL) OR ([LogoPbm] IS NOT NULL AND DATALENGTH([LogoPbm]) <= 16000 AND [LogoWidth] IS NOT NULL AND [LogoHeight] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Company.CompanyProfileVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FooterText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HeaderText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<short?>("LogoHeight")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte[]>("LogoPbm")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<short?>("LogoWidth")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Town")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("VatId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CompanyProfileVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CompanyProfileVersions_Logo", "([LogoPbm] IS NULL AND [LogoWidth] IS NULL AND [LogoHeight] IS NULL) OR ([LogoPbm] IS NOT NULL AND DATALENGTH([LogoPbm]) <= 16000 AND [LogoWidth] IS NOT NULL AND [LogoHeight] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Kilian.Api.Customers.Customer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -435,6 +601,357 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("DiscountLevels", null, t =>
                         {
                             t.HasCheckConstraint("CK_DiscountLevels_Percent", "[Percent] BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalConnectionState", b =>
+                {
+                    b.Property<byte>("Id")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("int");
+
+                    b.Property<short?>("HttpStatus")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("LastEchoAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte?>("Outcome")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FiscalConnectionStates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalConnectionStates_Id", "[Id] = 1");
+
+                            t.HasCheckConstraint("CK_FiscalConnectionStates_Outcome", "[Outcome] IS NULL OR [Outcome] BETWEEN 0 AND 2");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = (byte)1
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalExport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("Content")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<long?>("ContentLength")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("RequestedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateOnly>("To")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RegisterId", "To");
+
+                    b.ToTable("FiscalExports", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalExports_Range", "[From] <= [To] AND DATEDIFF(DAY, [From], [To]) < 400");
+
+                            t.HasCheckConstraint("CK_FiscalExports_Requested", "([RequestedAt] IS NULL AND [RequestedById] IS NULL AND [RequestedByName] IS NULL) OR ([RequestedAt] IS NOT NULL AND [RequestedById] IS NOT NULL AND [RequestedByName] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_FiscalExports_Status", "[Status] BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalOutage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AffectedCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Cause")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("EndedByTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ReportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReportedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReportedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndedByTransactionId");
+
+                    b.HasIndex("RegisterId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FiscalOutages_OpenPerRegister")
+                        .HasFilter("[EndedAt] IS NULL");
+
+                    b.ToTable("FiscalOutages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalOutages_Kind", "[Kind] BETWEEN 1 AND 2");
+
+                            t.HasCheckConstraint("CK_FiscalOutages_Reported", "([ReportedAt] IS NULL AND [ReportedById] IS NULL AND [ReportedByName] IS NULL) OR ([ReportedAt] IS NOT NULL AND [ReportedById] IS NOT NULL AND [ReportedByName] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalReceipt", b =>
+                {
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CashBoxIdentification")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CheckedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CheckedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("CompanyProfileVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("OutageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("OutageReceiptAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("QrData")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("QueueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ReceiptCase")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReceiptIdentification")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RegisterName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("ResponseMoment")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SignatureCaption")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("SignedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long?>("State")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("TextSignatures")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("CompanyProfileVersionId");
+
+                    b.HasIndex("OutageId");
+
+                    b.HasIndex("RegisterId", "Number");
+
+                    b.HasIndex("QueueId", "Status", "Number")
+                        .HasDatabaseName("IX_FiscalReceipts_Pending")
+                        .HasFilter("[Status] = 0");
+
+                    b.ToTable("FiscalReceipts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalReceipts_Checked", "([CheckedAt] IS NULL AND [CheckedById] IS NULL AND [CheckedByName] IS NULL) OR ([CheckedAt] IS NOT NULL AND [CheckedById] IS NOT NULL AND [CheckedByName] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_FiscalReceipts_Identification", "[Status] = 0 OR [ReceiptIdentification] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_FiscalReceipts_Status", "[Status] BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalRequest", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("BodyHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("HandedOutAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<short?>("HttpStatus")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte>("Mode")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("ResponseBody")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("TransactionId");
+
+                    b.ToTable("FiscalRequests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalRequests_Mode", "[Mode] BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalSettings", b =>
+                {
+                    b.Property<byte>("Id")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("ScuRegisteredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ScuRegisteredById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ScuRegisteredByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FiscalSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FiscalSettings_Id", "[Id] = 1");
+
+                            t.HasCheckConstraint("CK_FiscalSettings_ScuRegistered", "([ScuRegisteredAt] IS NULL AND [ScuRegisteredById] IS NULL AND [ScuRegisteredByName] IS NULL) OR ([ScuRegisteredAt] IS NOT NULL AND [ScuRegisteredById] IS NOT NULL AND [ScuRegisteredByName] IS NOT NULL)");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = (byte)1,
+                            RowVersion = new byte[0]
+                        });
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.RegisterFiscalState", b =>
+                {
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CertificateSerial")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly?>("LastPeriodReceiptMonth")
+                        .HasColumnType("date");
+
+                    b.Property<long?>("LastState")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("OpenOutageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PendingCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("RegisterId");
+
+                    b.HasIndex("OpenOutageId");
+
+                    b.ToTable("RegisterFiscalStates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RegisterFiscalStates_Status", "[Status] BETWEEN 0 AND 3");
                         });
                 });
 
@@ -737,7 +1254,7 @@ namespace Kilian.Api.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Kilian.Api.Labels.LabelPrintJob", b =>
+            modelBuilder.Entity("Kilian.Api.Labels.PrintJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
@@ -756,16 +1273,22 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<byte[]>("Document")
+                        .HasColumnType("varbinary(max)");
+
                     b.Property<DateTimeOffset?>("FetchedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Items")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<byte[]>("ItemsHash")
-                        .IsRequired()
                         .HasColumnType("binary(32)");
+
+                    b.Property<byte>("Kind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)0);
 
                     b.Property<int>("LabelCount")
                         .HasColumnType("int");
@@ -784,15 +1307,19 @@ namespace Kilian.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt")
-                        .HasDatabaseName("IX_LabelPrintJobs_CreatedAt");
+                        .HasDatabaseName("IX_PrintJobs_CreatedAt");
 
-                    b.ToTable("LabelPrintJobs", null, t =>
+                    b.ToTable("PrintJobs", null, t =>
                         {
-                            t.HasCheckConstraint("CK_LabelPrintJobs_ArticleCount", "[ArticleCount] BETWEEN 1 AND 500");
+                            t.HasCheckConstraint("CK_PrintJobs_ArticleCount", "([Kind] = 0 AND [ArticleCount] BETWEEN 1 AND 500) OR ([Kind] = 1 AND [ArticleCount] = 0)");
 
-                            t.HasCheckConstraint("CK_LabelPrintJobs_LabelCount", "[LabelCount] BETWEEN 1 AND 25000");
+                            t.HasCheckConstraint("CK_PrintJobs_Kind", "[Kind] BETWEEN 0 AND 1");
 
-                            t.HasCheckConstraint("CK_LabelPrintJobs_Status", "[Status] BETWEEN 0 AND 4");
+                            t.HasCheckConstraint("CK_PrintJobs_KindColumns", "([Kind] = 0 AND [Items] IS NOT NULL AND [ItemsHash] IS NOT NULL AND [Document] IS NULL) OR ([Kind] = 1 AND [Items] IS NULL AND [ItemsHash] IS NULL AND [Document] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PrintJobs_LabelCount", "([Kind] = 0 AND [LabelCount] BETWEEN 1 AND 25000) OR ([Kind] = 1 AND [LabelCount] = 0)");
+
+                            t.HasCheckConstraint("CK_PrintJobs_Status", "[Status] BETWEEN 0 AND 4");
                         });
                 });
 
@@ -889,6 +1416,13 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<decimal>("Amount")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
+
+                    b.Property<string>("CardLast4")
+                        .HasColumnType("char(4)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CardType")
+                        .HasColumnType("varchar(20)");
 
                     b.Property<decimal>("CashPart")
                         .HasPrecision(9, 2)
@@ -994,6 +1528,8 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("CardPayments", null, t =>
                         {
                             t.HasCheckConstraint("CK_CardPayments_Amounts", "[Total] > 0 AND [CashPart] >= 0 AND [CashPart] < [Total] AND [Amount] = [Total] - [CashPart] AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_CardPayments_CardLast4", "[CardLast4] IS NULL OR [CardLast4] NOT LIKE '%[^0-9]%'");
 
                             t.HasCheckConstraint("CK_CardPayments_Progress", "[Progress] IS NULL OR [Progress] BETWEEN 1 AND 4");
 
@@ -1106,6 +1642,10 @@ namespace Kilian.Api.Data.Migrations
 
                     b.Property<Guid>("DayId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Denominations")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<decimal>("Expected")
                         .HasPrecision(9, 2)
@@ -1329,7 +1869,7 @@ namespace Kilian.Api.Data.Migrations
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("DayId")
+                    b.Property<Guid?>("DayId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal?>("DiscountAmount")
@@ -1416,9 +1956,21 @@ namespace Kilian.Api.Data.Migrations
                     b.HasIndex("RegisterId", "Number")
                         .IsUnique();
 
+                    b.HasIndex("RegisterId", "RecordedAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("RegisterId", "RecordedAt"), new[] { "Kind", "Number" });
+
+                    b.HasIndex(new[] { "RegisterId" }, "UX_RegisterTransactions_StartReceipt")
+                        .IsUnique()
+                        .HasFilter("[Kind] = 5");
+
+                    b.HasIndex(new[] { "RegisterId" }, "UX_RegisterTransactions_StopReceipt")
+                        .IsUnique()
+                        .HasFilter("[Kind] = 9");
+
                     b.ToTable("RegisterTransactions", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND ([Total] = 0 OR [CardAmount] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_RegisterTransactions_Amount", "[Amount] <> 0 OR ([Kind] IN (1, 2) AND ([Total] = 0 OR [CardAmount] IS NOT NULL)) OR [Kind] BETWEEN 5 AND 9");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_AmountSign", "([Kind] <> 3 OR [Amount] > 0) AND ([Kind] <> 4 OR [Amount] < 0)");
 
@@ -1432,13 +1984,15 @@ namespace Kilian.Api.Data.Migrations
 
                             t.HasCheckConstraint("CK_RegisterTransactions_CustomerSnapshot", "([CustomerId] IS NULL AND [CustomerDiscountLevelName] IS NULL AND [CustomerDiscountPercent] IS NULL AND [CustomerDiscountAmount] IS NULL) OR ([CustomerId] IS NOT NULL AND [CustomerDiscountPercent] IS NOT NULL AND [CustomerDiscountAmount] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 4");
+                            t.HasCheckConstraint("CK_RegisterTransactions_Day", "([Kind] BETWEEN 1 AND 4 AND [DayId] IS NOT NULL) OR ([Kind] BETWEEN 5 AND 9 AND [DayId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_RegisterTransactions_Kind", "[Kind] BETWEEN 1 AND 9");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_PaymentMethodCard", "[PaymentMethod] IS NULL OR ([PaymentMethod] = 1 AND [CardAmount] IS NULL) OR ([PaymentMethod] IN (2, 3) AND [CardAmount] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_RegisterTransactions_PaymentOnlyOnSales", "[Kind] = 1 OR ([PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL)");
 
-                            t.HasCheckConstraint("CK_RegisterTransactions_SaleColumns", "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] + ISNULL([CardAmount], 0) AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL)");
+                            t.HasCheckConstraint("CK_RegisterTransactions_SaleColumns", "([Kind] IN (1, 2) AND [Subtotal] IS NOT NULL AND [Total] IS NOT NULL AND [Total] = [Amount] + ISNULL([CardAmount], 0) AND [TurnoverAfter] IS NOT NULL AND [Reason] IS NULL) OR ([Kind] IN (3, 4) AND [Reason] IS NOT NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL) OR ([Kind] BETWEEN 5 AND 9 AND [Reason] IS NULL AND [Subtotal] IS NULL AND [DiscountKind] IS NULL AND [DiscountValue] IS NULL AND [DiscountAmount] IS NULL AND [Total] IS NULL AND [PaymentMethod] IS NULL AND [Given] IS NULL AND [Change] IS NULL AND [TurnoverAfter] IS NULL AND [CancelsTransactionId] IS NULL AND [StockMovementId] IS NULL AND [CardAmount] IS NULL AND [CardPaymentId] IS NULL AND [CardRefundId] IS NULL)");
                         });
                 });
 
@@ -1500,7 +2054,10 @@ namespace Kilian.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Printers_NameKey");
 
-                    b.ToTable("Printers", (string)null);
+                    b.ToTable("Printers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Printers_DefaultIsLabel", "[IsDefault] = 0 OR [Model] = 0");
+                        });
                 });
 
             modelBuilder.Entity("Kilian.Api.Printers.PrinterCommand", b =>
@@ -1626,6 +2183,68 @@ namespace Kilian.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kilian.Api.Receipts.ReceiptPrint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Automatic")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Outcome")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("PrinterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PrinterName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTimeOffset?>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("RequestedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("TransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Variant")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("IX_ReceiptPrints_Queued")
+                        .HasFilter("[Outcome] = 4");
+
+                    b.HasIndex("TransactionId");
+
+                    b.ToTable("ReceiptPrints", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReceiptPrints_Outcome", "[Outcome] BETWEEN 0 AND 4");
+
+                            t.HasCheckConstraint("CK_ReceiptPrints_Requested", "([RequestedAt] IS NULL AND [RequestedById] IS NULL AND [RequestedByName] IS NULL) OR ([RequestedAt] IS NOT NULL AND [RequestedById] IS NOT NULL AND [RequestedByName] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ReceiptPrints_Variant", "[Variant] BETWEEN 1 AND 4");
+                        });
+                });
+
             modelBuilder.Entity("Kilian.Api.Registers.Register", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1636,6 +2255,33 @@ namespace Kilian.Api.Data.Migrations
 
                     b.Property<Guid?>("CardTerminalId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CashBoxIdentification")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("FiscalQueueId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("FonDeregisteredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("FonDeregisteredById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FonDeregisteredByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("FonRegisteredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("FonRegisteredById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FonRegisteredByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -1656,6 +2302,9 @@ namespace Kilian.Api.Data.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasComputedColumnSql("UPPER([Name])", true);
 
+                    b.Property<Guid?>("ReceiptPrinterId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1668,12 +2317,24 @@ namespace Kilian.Api.Data.Migrations
 
                     b.HasIndex("CardTerminalId");
 
+                    b.HasIndex("FiscalQueueId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Registers_FiscalQueueId")
+                        .HasFilter("[FiscalQueueId] IS NOT NULL");
+
                     b.HasIndex("LocationId");
 
                     b.HasIndex("NameKey")
                         .IsUnique();
 
-                    b.ToTable("Registers", (string)null);
+                    b.HasIndex("ReceiptPrinterId");
+
+                    b.ToTable("Registers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Registers_FonDeregistered", "([FonDeregisteredAt] IS NULL AND [FonDeregisteredById] IS NULL AND [FonDeregisteredByName] IS NULL) OR ([FonDeregisteredAt] IS NOT NULL AND [FonDeregisteredById] IS NOT NULL AND [FonDeregisteredByName] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Registers_FonRegistered", "([FonRegisteredAt] IS NULL AND [FonRegisteredById] IS NULL AND [FonRegisteredByName] IS NULL) OR ([FonRegisteredAt] IS NOT NULL AND [FonRegisteredById] IS NOT NULL AND [FonRegisteredByName] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Kilian.Api.Stock.ArticleLocationStock", b =>
@@ -1974,6 +2635,9 @@ namespace Kilian.Api.Data.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<byte?>("RksvCategory")
+                        .HasColumnType("tinyint");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1988,6 +2652,8 @@ namespace Kilian.Api.Data.Migrations
                     b.ToTable("TaxRates", null, t =>
                         {
                             t.HasCheckConstraint("CK_TaxRates_Percentage", "[Percentage] >= 0 AND [Percentage] <= 100");
+
+                            t.HasCheckConstraint("CK_TaxRates_RksvCategory", "[RksvCategory] IS NULL OR [RksvCategory] BETWEEN 1 AND 5");
                         });
                 });
 
@@ -2071,12 +2737,87 @@ namespace Kilian.Api.Data.Migrations
                     b.Navigation("ProceedsAccount");
                 });
 
+            modelBuilder.Entity("Kilian.Api.Company.CompanyProfile", b =>
+                {
+                    b.HasOne("Kilian.Api.Company.CompanyProfileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("CurrentVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kilian.Api.Customers.Customer", b =>
                 {
                     b.HasOne("Kilian.Api.DiscountLevels.DiscountLevel", null)
                         .WithMany()
                         .HasForeignKey("DiscountLevelId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalExport", b =>
+                {
+                    b.HasOne("Kilian.Api.Registers.Register", null)
+                        .WithMany()
+                        .HasForeignKey("RegisterId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalOutage", b =>
+                {
+                    b.HasOne("Kilian.Api.Pos.RegisterTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("EndedByTransactionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Registers.Register", null)
+                        .WithMany()
+                        .HasForeignKey("RegisterId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalReceipt", b =>
+                {
+                    b.HasOne("Kilian.Api.Company.CompanyProfileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyProfileVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Kilian.Api.Fiscal.FiscalOutage", null)
+                        .WithMany()
+                        .HasForeignKey("OutageId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Pos.RegisterTransaction", null)
+                        .WithOne()
+                        .HasForeignKey("Kilian.Api.Fiscal.FiscalReceipt", "TransactionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.FiscalRequest", b =>
+                {
+                    b.HasOne("Kilian.Api.Fiscal.FiscalReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kilian.Api.Fiscal.RegisterFiscalState", b =>
+                {
+                    b.HasOne("Kilian.Api.Fiscal.FiscalOutage", null)
+                        .WithMany()
+                        .HasForeignKey("OpenOutageId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kilian.Api.Registers.Register", null)
+                        .WithOne()
+                        .HasForeignKey("Kilian.Api.Fiscal.RegisterFiscalState", "RegisterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Kilian.Api.Inventory.InventoryBookingLine", b =>
@@ -2265,8 +3006,7 @@ namespace Kilian.Api.Data.Migrations
                     b.HasOne("Kilian.Api.Pos.RegisterDay", null)
                         .WithMany()
                         .HasForeignKey("DayId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Kilian.Api.Registers.Register", null)
                         .WithMany()
@@ -2299,6 +3039,15 @@ namespace Kilian.Api.Data.Migrations
                     b.Navigation("TaxRate");
                 });
 
+            modelBuilder.Entity("Kilian.Api.Receipts.ReceiptPrint", b =>
+                {
+                    b.HasOne("Kilian.Api.Pos.RegisterTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("TransactionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kilian.Api.Registers.Register", b =>
                 {
                     b.HasOne("Kilian.Api.ProceedsAccounts.ProceedsAccount", null)
@@ -2317,6 +3066,11 @@ namespace Kilian.Api.Data.Migrations
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Kilian.Api.Printers.Printer", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptPrinterId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Kilian.Api.Stock.StockEntry", b =>

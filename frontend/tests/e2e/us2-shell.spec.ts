@@ -113,7 +113,7 @@ async function expectOnlyGermanTexts(page: Page) {
       .forEach((data) => data.remove());
     // The register tiles of the Kassa selection show data of earlier specs: the name and the location (the first two lines).
     body
-      .querySelectorAll('[role="group"] > button > span:nth-child(-n+2)')
+      .querySelectorAll('[role="group"] > div > button > span:nth-child(-n+2)')
       .forEach((data) => data.remove());
     // The printer and card terminal cards of the start page name the devices (data that earlier specs created).
     body

@@ -171,6 +171,7 @@ public sealed class SumUpClient : ISumUpClient
         // "Retrieve a transaction" answers with the transaction object itself (developer.sumup.com/api/transactions/get).
         return Read<SumUpTransaction?>(SumUpOperation.FindTransaction, outcome.Body, item =>
         {
+            var card = item.TryGetProperty("card", out var cardElement) ? cardElement : default;
             return new SumUpTransaction(
                 item.GetProperty("id").GetString()!,
                 OptionalString(item, "transaction_code"),
@@ -178,9 +179,19 @@ public sealed class SumUpClient : ISumUpClient
                 MinorUnits.FromSumUp(item.GetProperty("amount").GetDecimal()),
                 item.TryGetProperty("timestamp", out var timestamp) && timestamp.ValueKind == JsonValueKind.String
                     ? DateTimeOffset.Parse(timestamp.GetString()!, System.Globalization.CultureInfo.InvariantCulture)
-                    : null);
+                    : null,
+                CardScheme(OptionalString(card, "type")),
+                CardDigits(OptionalString(card, "last_4_digits")));
         });
     }
+
+    /// <summary>The card scheme as reported (<c>VISA</c>); <c>null</c> when empty or longer than the 20 characters that are stored.</summary>
+    private static string? CardScheme(string? value) =>
+        value is { Length: > 0 and <= 20 } && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+    /// <summary>The last four digits; anything but exactly four digits is <c>null</c> (never more of a card number is kept).</summary>
+    private static string? CardDigits(string? value) =>
+        value is { Length: 4 } && value.All(char.IsAsciiDigit) ? value : null;
 
     public async Task<SumUpResult<bool>> RefundAsync(string transactionId, CancellationToken cancellationToken)
     {

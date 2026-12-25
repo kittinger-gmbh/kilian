@@ -248,6 +248,7 @@ async function assignTerminal(
     etag: string;
     location: { id: string };
     account: { id: string };
+    receiptPrinter: { id: string } | null;
   };
   const updated = await request.put(`/api/registers/${seed.registerId}`, {
     headers: { ...seed.headers, "If-Match": register.etag },
@@ -255,6 +256,7 @@ async function assignTerminal(
       name: register.name,
       locationId: register.location.id,
       accountId: register.account.id,
+      receiptPrinterId: register.receiptPrinter?.id ?? null,
       cardTerminalId: terminal.id,
     },
   });
@@ -507,8 +509,13 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
           { timeout: 30_000 },
         )
         .toBe(204);
+      // Feature 012: the sale's text is shown while its receipt prints; once the print is done the status bar says "Beleg … gedruckt".
       await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
+        page.getByText(
+          new RegExp(
+            `Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.|^Beleg \\S+ gedruckt\\.`,
+          ),
+        ),
       ).toBeVisible({ timeout: 30_000 });
 
       await openNewestReceipt(page, till.seed);

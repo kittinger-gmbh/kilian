@@ -34,6 +34,7 @@ function tx(patch: Partial<RegisterTransaction> & Pick<RegisterTransaction, "num
     cancelledBy: null,
     cancels: null,
     paymentMethod: null,
+    print: { status: "notPrinted", copies: 0 },
     ...patch,
   } as RegisterTransaction;
 }

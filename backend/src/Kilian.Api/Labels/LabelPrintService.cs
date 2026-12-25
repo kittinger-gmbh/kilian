@@ -22,7 +22,7 @@ public sealed record LabelPrintResult(
 public sealed record ConnectorJobResult(string? Outcome, string? Reason);
 
 /// <summary>
-/// One entry of the snapshot stored in <see cref="LabelPrintJob.Items"/>: what is printed, whatever happens to the article later (FR-010).
+/// One entry of the snapshot stored in <see cref="PrintJob.Items"/>: what is printed, whatever happens to the article later (FR-010).
 /// An article label has an <see cref="ArticleId"/> and a <see cref="Price"/>; a customer card label (feature 015, US6) has the
 /// <see cref="CustomerId"/> and no price, so its label carries the card number only.
 /// </summary>
@@ -35,18 +35,13 @@ public sealed record LabelSnapshotItem(Guid? ArticleId, string Ean, decimal? Pri
 /// </summary>
 public sealed class LabelPrintService(
     KilianDbContext db,
-    ILabelRelay relay,
-    PrinterPresence presence,
+    PrintJobService jobs,
     TimeProvider time,
-    IOptions<LabelPrintingOptions> options,
     ILoggerFactory loggers)
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
-    private static readonly TimeSpan Retention = TimeSpan.FromHours(24);
-    private static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions SnapshotJson = new(JsonSerializerDefaults.Web);
 
     private readonly ILogger _logger = loggers.CreateLogger("Kilian.Api.Labels");
-    private readonly LabelPrintingOptions _options = options.Value;
 
     /// <summary>A checked print, ready to be stored as a job: the snapshot, the canonical hash and the counts of the response.</summary>
     private sealed record PreparedPrint(
@@ -68,9 +63,9 @@ public sealed class LabelPrintService(
     public async Task<IResult> PrintAsync(LabelPrintRequest request, string actorId, CancellationToken cancellationToken)
     {
         var started = time.GetTimestamp();
-        if (await PrinterRefusalAsync(request.JobId, request.PrinterId, cancellationToken) is { } refusal)
+        if (await jobs.CheckPrinterAsync(request.PrinterId, PrinterType.Label, cancellationToken) is { } refusal)
         {
-            return refusal;
+            return Refused(request.JobId, refusal.StatusCode, refusal.Code, null, refusal.PrinterStatus);
         }
 
         var ids = request.Items.Select(item => item.ArticleId).ToList();
@@ -131,56 +126,16 @@ public sealed class LabelPrintService(
         CancellationToken cancellationToken)
     {
         var started = time.GetTimestamp();
-        if (await PrinterRefusalAsync(jobId, printerId, cancellationToken) is { } refusal)
+        if (await jobs.CheckPrinterAsync(printerId, PrinterType.Label, cancellationToken) is { } refusal)
         {
-            return refusal;
+            return Refused(jobId, refusal.StatusCode, refusal.Code, null, refusal.PrinterStatus);
         }
 
         var snapshot = new List<LabelSnapshotItem> { new(null, cardEan, null, count, customerId) };
         return await PrintPreparedAsync(
-            new PreparedPrint(
-                jobId,
-                printerId,
-                CardHash(customerId, count),
-                snapshot,
-                1,
-                count,
-                actorId,
-                "CustomerId=" + customerId.ToString("D")),
+            new PreparedPrint(jobId, printerId, CardHash(customerId, count), snapshot, 1, count, actorId, "CustomerId=" + customerId.ToString("D")),
             started,
             cancellationToken);
-    }
-
-    /// <summary>The printer checks (research R7): <c>printerNotFound</c>, <c>notLabelPrinter</c>, <c>printerUnavailable</c>; <c>null</c> when the printer can take a job.</summary>
-    private async Task<IResult?> PrinterRefusalAsync(Guid jobId, Guid printerId, CancellationToken cancellationToken)
-    {
-        var printer = await db.Printers.AsNoTracking()
-            .Where(p => p.Id == printerId)
-            .Select(p => new { p.Model, HasCertificate = p.CertificateDer != null })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (printer is null)
-        {
-            return Refused(jobId, StatusCodes.Status404NotFound, "printerNotFound", null);
-        }
-
-        if (PrinterModels.TypeOf(printer.Model) != PrinterType.Label)
-        {
-            return Refused(jobId, StatusCodes.Status409Conflict, "notLabelPrinter", null);
-        }
-
-        var reportedState = await db.PrinterStates.AsNoTracking()
-            .Where(state => state.PrinterId == printerId)
-            .Select(state => new { state.Status, state.ReportedAt })
-            .FirstOrDefaultAsync(cancellationToken);
-        var reported = reportedState?.ReportedAt is null ? null : reportedState.Status;
-        var connected = printer.HasCertificate && await presence.IsConnectedAsync(printerId, cancellationToken);
-        var effective = PrinterStatus.Effective(printer.HasCertificate, connected, reported);
-        if (!PrinterStatus.IsAvailable(effective))
-        {
-            return Refused(jobId, StatusCodes.Status409Conflict, "printerUnavailable", null, PrinterResponseValues.StatusName(effective));
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -189,54 +144,30 @@ public sealed class LabelPrintService(
     /// </summary>
     private async Task<IResult> PrintPreparedAsync(PreparedPrint print, long started, CancellationToken cancellationToken)
     {
-        var existing = await Existing(print.JobId, cancellationToken);
+        var existing = await jobs.ExistingAsync(print.JobId, cancellationToken);
         if (existing is null)
         {
-            var now = time.GetUtcNow();
-
-            // Operational data only: rows older than 24 h are removed before each insert (no background job).
-            await db.LabelPrintJobs.Where(job => job.CreatedAt < now - Retention).ExecuteDeleteAsync(cancellationToken);
-
-            db.LabelPrintJobs.Add(new LabelPrintJob
-            {
-                Id = print.JobId,
-                PrinterId = print.PrinterId,
-                CreatedAt = now,
-                ActorId = print.ActorId,
-                Items = JsonSerializer.Serialize(print.Snapshot, SnapshotJson),
-                ItemsHash = print.Hash,
-                ArticleCount = print.ArticleCount,
-                LabelCount = print.LabelCount,
-                Status = LabelPrintStatus.Pending,
-            });
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-            }
-            catch (DbUpdateException)
-            {
-                // A parallel request with the same jobId inserted first: wait on that job instead.
-                db.ChangeTracker.Clear();
-                existing = await Existing(print.JobId, cancellationToken);
-                if (existing is null)
+            var inserted = await jobs.StoreAsync(
+                new PrintJob
                 {
-                    throw;
-                }
-            }
-
-            if (existing is null)
-            {
-                await RingAsync(print.PrinterId, print.JobId, cancellationToken);
-            }
+                    Id = print.JobId,
+                    PrinterId = print.PrinterId,
+                    ActorId = print.ActorId,
+                    Items = JsonSerializer.Serialize(print.Snapshot, SnapshotJson),
+                    ItemsHash = print.Hash,
+                    ArticleCount = print.ArticleCount,
+                    LabelCount = print.LabelCount,
+                },
+                cancellationToken);
+            existing = inserted ? null : await jobs.ExistingAsync(print.JobId, cancellationToken);
         }
 
-        if (existing is not null && (!existing.ItemsHash.AsSpan().SequenceEqual(print.Hash) || existing.PrinterId != print.PrinterId))
+        if (existing is not null && (existing.Kind != PrintJobKind.Labels || !existing.ItemsHash.AsSpan().SequenceEqual(print.Hash) || existing.PrinterId != print.PrinterId))
         {
             return Refused(print.JobId, StatusCodes.Status409Conflict, "jobIdReused", null);
         }
 
-        var (outcome, reason) = await AwaitOutcomeAsync(print.JobId, cancellationToken);
+        var (outcome, reason) = await jobs.AwaitOutcomeAsync(print.JobId, cancellationToken);
         var result = new LabelPrintResult(outcome, reason, print.ArticleCount, print.LabelCount);
         _logger.LogInformation(
             "LabelPrint {JobId} PrinterId={PrinterId} {Outcome} {Reason} {ArticleCount} {LabelCount} {DurationMs} {Subject} UserOid={UserOid}",
@@ -260,86 +191,6 @@ public sealed class LabelPrintService(
     public static byte[] CardHash(Guid customerId, int count) =>
         SHA256.HashData(Encoding.UTF8.GetBytes($"customer:{customerId:D}:{count}"));
 
-    private Task<LabelPrintJob?> Existing(Guid jobId, CancellationToken cancellationToken) =>
-        db.LabelPrintJobs.AsNoTracking().Where(job => job.Id == jobId).FirstOrDefaultAsync(cancellationToken);
-
-    private async Task RingAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken)
-    {
-        bool online;
-        try
-        {
-            online = await relay.IsConnectedAsync(printerId, cancellationToken);
-            if (online)
-            {
-                await relay.RingJobAsync(printerId, jobId, cancellationToken);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "LabelPrint {JobId} relay failed", jobId);
-            online = false;
-        }
-
-        if (!online)
-        {
-            await db.LabelPrintJobs
-                .Where(job => job.Id == jobId && job.Status == LabelPrintStatus.Pending)
-                .ExecuteUpdateAsync(
-                    set => set
-                        .SetProperty(job => job.Status, LabelPrintStatus.Failed)
-                        .SetProperty(job => job.Reason, "printerOffline")
-                        .SetProperty(job => job.CompletedAt, time.GetUtcNow()),
-                    cancellationToken);
-        }
-    }
-
-    private async Task<(string Outcome, string? Reason)> AwaitOutcomeAsync(Guid jobId, CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            var row = await db.LabelPrintJobs.AsNoTracking()
-                .Where(job => job.Id == jobId)
-                .Select(job => new { job.Status, job.Reason, job.CreatedAt, job.FetchedAt })
-                .FirstOrDefaultAsync(cancellationToken);
-            if (row is null)
-            {
-                // Purged while waiting: nothing is known about it any more.
-                return ("failed", "notReached");
-            }
-
-            var now = time.GetUtcNow();
-            switch (row.Status)
-            {
-                case LabelPrintStatus.Sent:
-                    return ("sent", null);
-                case LabelPrintStatus.Failed:
-                    return ("failed", row.Reason ?? "printerError");
-                case LabelPrintStatus.Expired:
-                    return ("failed", "notReached");
-                case LabelPrintStatus.Pending when now >= row.CreatedAt + _options.FetchTimeout:
-                    var expired = await db.LabelPrintJobs
-                        .Where(job => job.Id == jobId && job.Status == LabelPrintStatus.Pending)
-                        .ExecuteUpdateAsync(
-                            set => set
-                                .SetProperty(job => job.Status, LabelPrintStatus.Expired)
-                                .SetProperty(job => job.Reason, "notReached")
-                                .SetProperty(job => job.CompletedAt, now),
-                            cancellationToken);
-                    if (expired == 1)
-                    {
-                        return ("failed", "notReached");
-                    }
-
-                    // The connector fetched in the meantime: read the row again and wait for its result.
-                    continue;
-                case LabelPrintStatus.Fetched when row.FetchedAt is { } fetchedAt && now >= fetchedAt + _options.ResultTimeout:
-                    return ("unknown", null);
-            }
-
-            await Task.Delay(PollInterval, cancellationToken);
-        }
-    }
-
     private IResult Refused(Guid jobId, int status, string code, Guid? articleId, string? printerStatus = null)
     {
         _logger.LogInformation("LabelPrintRefused {JobId} {Code}", jobId, code);
@@ -359,83 +210,13 @@ public sealed class LabelPrintService(
 
     // ------------------------------------------------------------------ connector
 
-    /// <summary>
-    /// <c>Pending → Fetched</c>: the job document (gzip), or <c>null</c> (410) when this fetch did not win the transition: already
-    /// fetched, expired, completed, purged, unknown, or a job of another printer than <paramref name="printerId"/> (not revealed).
-    /// </summary>
-    public async Task<byte[]?> FetchAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken)
-    {
-        var now = time.GetUtcNow();
-        var notBefore = now - _options.FetchTimeout;
-        var won = await db.LabelPrintJobs
-            .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Pending && job.CreatedAt > notBefore)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(job => job.Status, LabelPrintStatus.Fetched)
-                    .SetProperty(job => job.FetchedAt, now),
-                cancellationToken);
-        if (won != 1)
-        {
-            _logger.LogInformation("LabelPrintFetch {JobId} PrinterId={PrinterId} gone", jobId, printerId);
-            return null;
-        }
+    /// <summary>The job document of a job of <paramref name="printerId"/> (see <see cref="PrintJobService.FetchAsync"/>).</summary>
+    public Task<byte[]?> FetchAsync(Guid printerId, Guid jobId, CancellationToken cancellationToken) =>
+        jobs.FetchAsync(printerId, jobId, cancellationToken);
 
-        var items = await db.LabelPrintJobs.AsNoTracking().Where(job => job.Id == jobId).Select(job => job.Items).FirstAsync(cancellationToken);
-        var snapshot = JsonSerializer.Deserialize<List<LabelSnapshotItem>>(items, SnapshotJson) ?? [];
-        var entries = snapshot
-            .Select(item => new LabelJobEntry(item.Count, LabelRenderer.Render(item.Ean, item.Price).ToPbm()))
-            .ToList();
-        _logger.LogInformation("LabelPrintFetch {JobId} PrinterId={PrinterId} fetched {ArticleCount}", jobId, printerId, entries.Count);
-        return LabelJobDocument.ToGzip(entries);
-    }
-
-    /// <summary>
-    /// <c>Fetched → Sent | Failed</c>, or <c>Pending → Failed</c> when the connector refuses the job by printer status without fetching it.
-    /// <c>false</c> (409) when the job is in neither state or belongs to another printer than <paramref name="printerId"/>. A result after the print request gave up (<c>unknown</c>) is still accepted.
-    /// </summary>
-    public async Task<bool> ReportAsync(Guid printerId, Guid jobId, bool sent, string? reason, CancellationToken cancellationToken)
-    {
-        var now = time.GetUtcNow();
-        bool recorded;
-        if (sent)
-        {
-            recorded = await db.LabelPrintJobs
-                .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Fetched)
-                .ExecuteUpdateAsync(
-                    set => set
-                        .SetProperty(job => job.Status, LabelPrintStatus.Sent)
-                        .SetProperty(job => job.CompletedAt, now),
-                    cancellationToken) == 1;
-        }
-        else
-        {
-            recorded = await db.LabelPrintJobs
-                .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Fetched)
-                .ExecuteUpdateAsync(
-                    set => set
-                        .SetProperty(job => job.Status, LabelPrintStatus.Failed)
-                        .SetProperty(job => job.Reason, reason)
-                        .SetProperty(job => job.CompletedAt, now),
-                    cancellationToken) == 1
-                || await db.LabelPrintJobs
-                    .Where(job => job.Id == jobId && job.PrinterId == printerId && job.Status == LabelPrintStatus.Pending)
-                    .ExecuteUpdateAsync(
-                        set => set
-                            .SetProperty(job => job.Status, LabelPrintStatus.Failed)
-                            .SetProperty(job => job.Reason, reason)
-                            .SetProperty(job => job.CompletedAt, now),
-                        cancellationToken) == 1;
-        }
-
-        _logger.LogInformation(
-            "LabelPrintResult {JobId} PrinterId={PrinterId} {Outcome} {Reason} {Recorded}",
-            jobId,
-            printerId,
-            sent ? "sent" : "failed",
-            reason ?? "-",
-            recorded);
-        return recorded;
-    }
+    /// <summary>Records the connector's result (see <see cref="PrintJobService.ReportAsync"/>).</summary>
+    public Task<bool> ReportAsync(Guid printerId, Guid jobId, bool sent, string? reason, CancellationToken cancellationToken) =>
+        jobs.ReportAsync(printerId, jobId, sent, reason, cancellationToken);
 }
 
 public static class LabelPrintingServiceExtensions
@@ -455,6 +236,7 @@ public static class LabelPrintingServiceExtensions
         });
         services.AddMemoryCache();
         services.AddSingleton<Kilian.Api.Printers.PrinterPresence>();
+        services.AddScoped<PrintJobService>();
         services.AddScoped<LabelPrintService>();
         return services;
     }

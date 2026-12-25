@@ -17,6 +17,12 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
     /// <summary>How long a checkout with a successful amount takes to become successful (fake clock).</summary>
     public static readonly TimeSpan SuccessDelay = TimeSpan.FromSeconds(2);
 
+    /// <summary>The card brand every fake payment reports (feature 012, T075).</summary>
+    public const string FakeCardType = "VISA";
+
+    /// <summary>The last four digits every fake payment reports (feature 012, T075).</summary>
+    public const string FakeCardLast4 = "4242";
+
     private const long DeclinedCents = 1_100;
     private const long SecondDeclinedCents = 4_255;
     private const long UnclearCents = 99;
@@ -411,7 +417,8 @@ public sealed class FakeSumUpClient(TimeProvider time) : ISumUpClient
                 _transactions[transaction.Id] = transaction;
             }
 
-            var found = new SumUpTransaction(transaction.Id, transaction.Code, transaction.Status, transaction.Cents / 100m, transaction.Timestamp);
+            // The fake terminal reports a Visa card ending in 4242 for every payment (feature 012, T075).
+            var found = new SumUpTransaction(transaction.Id, transaction.Code, transaction.Status, transaction.Cents / 100m, transaction.Timestamp, FakeCardType, FakeCardLast4);
             return Task.FromResult(SumUpResult<SumUpTransaction?>.Ok(found));
         }
     }

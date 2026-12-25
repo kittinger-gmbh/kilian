@@ -16,6 +16,16 @@ public static class TestDataCleaner
     /// <summary>Every table this cleaner deletes from: the login needs SELECT and DELETE on each (checked by <see cref="TargetPreconditions"/>).</summary>
     public static readonly IReadOnlyList<string> Tables =
     [
+        "ReceiptPrints",
+        "FiscalRequests",
+        "FiscalReceipts",
+        "RegisterFiscalStates",
+        "FiscalOutages",
+        "FiscalExports",
+        "FiscalSettings",
+        "FiscalConnectionStates",
+        "CompanyProfile",
+        "CompanyProfileVersions",
         "RegisterSaleTaxTotals",
         "RegisterSaleLines",
         "CardRefunds",
@@ -39,7 +49,7 @@ public static class TestDataCleaner
         "InventoryRuns",
         "StockMovements",
         "MovementReasons",
-        "LabelPrintJobs",
+        "PrintJobs",
         "PrinterStates",
         "PrinterCommands",
         "Printers",
@@ -69,13 +79,24 @@ public static class TestDataCleaner
         ("Bestände", "SELECT COUNT(*) AS [Value] FROM [StockEntries]"),
         ("Bewegungsgründe (eigene)", "SELECT COUNT(*) AS [Value] FROM [MovementReasons] WHERE [FixedKind] IS NULL"),
         ("Inventuren", "SELECT COUNT(*) AS [Value] FROM [InventoryRuns]"),
-        ("Etikettendrucke", "SELECT COUNT(*) AS [Value] FROM [LabelPrintJobs]"),
+        ("Etikettendrucke", "SELECT COUNT(*) AS [Value] FROM [PrintJobs]"),
         ("Verlaufseinträge", "SELECT COUNT(*) AS [Value] FROM [HistoryEntries] WHERE NOT ([EntityType] = 6 AND [EntityId] IN (SELECT [Id] FROM [MovementReasons] WHERE [FixedKind] IS NOT NULL))"),
     ];
 
     /// <summary>The deletes, children before parents. Self references (categories, reverted movements) go in one statement each.</summary>
     private static readonly string[] Statements =
     [
+        "DELETE FROM [ReceiptPrints]",
+        "DELETE FROM [FiscalRequests]",
+        "DELETE FROM [FiscalReceipts]",
+        "DELETE FROM [RegisterFiscalStates]",
+        "DELETE FROM [FiscalOutages]",
+        "DELETE FROM [FiscalExports]",
+        // Configuration rows (feature 012): the connection state of the cloud cashbox stays, like the fixed movement reasons; the company
+        // profile goes (nothing references its versions any more), and the shared FinanzOnline step is reset.
+        "DELETE FROM [CompanyProfile]",
+        "DELETE FROM [CompanyProfileVersions]",
+        "UPDATE [FiscalSettings] SET [ScuRegisteredAt] = NULL, [ScuRegisteredById] = NULL, [ScuRegisteredByName] = NULL",
         "DELETE FROM [RegisterSaleTaxTotals]",
         "DELETE FROM [RegisterSaleLines]",
         "UPDATE [RegisterTransactions] SET [CardRefundId] = NULL WHERE [CardRefundId] IS NOT NULL",
@@ -101,7 +122,7 @@ public static class TestDataCleaner
         "DELETE FROM [InventoryRuns]",
         "DELETE FROM [StockMovements]",
         "DELETE FROM [MovementReasons] WHERE [FixedKind] IS NULL",
-        "DELETE FROM [LabelPrintJobs]",
+        "DELETE FROM [PrintJobs]",
         "DELETE FROM [PrinterStates]",
         "DELETE FROM [PrinterCommands]",
         "DELETE FROM [Printers]",

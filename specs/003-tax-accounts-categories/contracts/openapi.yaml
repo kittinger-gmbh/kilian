@@ -136,6 +136,40 @@ paths:
         "413": { description: Body larger than 16 KB }
         "415": { description: Content type is not application/json }
         "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/tax-rates/{id}/rksv-category:
+    parameters:
+      - $ref: "#/components/parameters/MasterDataId"
+    put:
+      operationId: setTaxRateRksvCategory
+      summary: Set or change the RKSV tax category of a tax rate
+      description: |
+        Feature 012: Permission `taxRates.manage`. For rates created before any register was in operation, which have no category and so block
+        the start receipt (`missingRksvCategory`); also allowed while a register is in operation. `null` clears the category, but only
+        while no register is in operation (`required` otherwise). Same value: no write, no history entry, same ETag. A change writes a
+        `changed` history entry with the single field `rksvCategory`. An unknown value is `invalidValue`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RksvCategoryInput" }
+      responses:
+        "200":
+          description: Current state
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaxRate" }
+        "400": { $ref: "#/components/responses/MasterDataValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MasterDataNotFound" }
+        "412": { $ref: "#/components/responses/MasterDataPreconditionFailed" }
+        "413": { description: Body larger than 16 KB }
+        "415": { description: Content type is not application/json }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
   /api/tax-rates/{id}/history:
     parameters:
       - $ref: "#/components/parameters/MasterDataId"
@@ -524,11 +558,24 @@ components:
       properties:
         isActive: { type: boolean }
 
+    RksvCategoryInput:
+      type: object
+      description: "Feature 012: the body of `setTaxRateRksvCategory`."
+      properties:
+        rksvCategory:
+          type: [string, "null"]
+          enum: [normal, reduced1, reduced2, zero, special, null]
+          description: "The RKSV tax category (A to E); `null` clears it while no register is in operation, otherwise `required`."
+
     TaxRateInput:
       type: object
       required: [percentage]
       properties:
         percentage: { type: number, minimum: 0, maximum: 100, multipleOf: 0.01, example: 20 }
+        rksvCategory:
+          type: [string, "null"]
+          enum: [normal, reduced1, reduced2, zero, special, null]
+          description: "Feature 012: the RKSV tax category (A to E). Required (code `required`) once any register is in operation; otherwise optional. An unknown value is `invalidValue`."
     TaxRateRef:
       type: object
       required: [id, percentage, isActive]
@@ -538,13 +585,17 @@ components:
         isActive: { type: boolean }
     TaxRate:
       type: object
-      required: [id, percentage, isActive, proceedsAccountCount, etag]
+      required: [id, percentage, isActive, proceedsAccountCount, etag, rksvCategory]
       properties:
         id: { type: string, format: uuid }
         percentage: { type: number, example: 7.5 }
         isActive: { type: boolean }
         proceedsAccountCount: { type: integer, description: Proceeds accounts (any status) using this rate }
         etag: { type: string }
+        rksvCategory:
+          type: [string, "null"]
+          enum: [normal, reduced1, reduced2, zero, special, null]
+          description: "Feature 012: the RKSV tax category; null until assigned."
     TaxRateDetails:
       allOf:
         - $ref: "#/components/schemas/TaxRate"

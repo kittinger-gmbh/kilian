@@ -1,8 +1,10 @@
 using Kilian.Api.Articles;
 using Kilian.Api.CardTerminals;
 using Kilian.Api.Categories;
+using Kilian.Api.Company;
 using Kilian.Api.Customers;
 using Kilian.Api.DiscountLevels;
+using Kilian.Api.Fiscal;
 using Kilian.Api.History;
 using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
@@ -10,6 +12,7 @@ using Kilian.Api.MovementReasons;
 using Kilian.Api.Pos;
 using Kilian.Api.Printers;
 using Kilian.Api.ProceedsAccounts;
+using Kilian.Api.Receipts;
 using Kilian.Api.Registers;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
@@ -62,7 +65,7 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
 
     public DbSet<HistoryEntry> HistoryEntries => Set<HistoryEntry>();
 
-    public DbSet<LabelPrintJob> LabelPrintJobs => Set<LabelPrintJob>();
+    public DbSet<PrintJob> PrintJobs => Set<PrintJob>();
 
     public DbSet<Printer> Printers => Set<Printer>();
 
@@ -95,6 +98,26 @@ public sealed class KilianDbContext(DbContextOptions<KilianDbContext> options) :
     public DbSet<CustomerCardNumber> CustomerCardNumbers => Set<CustomerCardNumber>();
 
     public DbSet<DiscountLevel> DiscountLevels => Set<DiscountLevel>();
+
+    public DbSet<RegisterFiscalState> RegisterFiscalStates => Set<RegisterFiscalState>();
+
+    public DbSet<FiscalReceipt> FiscalReceipts => Set<FiscalReceipt>();
+
+    public DbSet<FiscalRequest> FiscalRequests => Set<FiscalRequest>();
+
+    public DbSet<FiscalOutage> FiscalOutages => Set<FiscalOutage>();
+
+    public DbSet<FiscalSettings> FiscalSettings => Set<FiscalSettings>();
+
+    public DbSet<FiscalExport> FiscalExports => Set<FiscalExport>();
+
+    public DbSet<FiscalConnectionState> FiscalConnectionStates => Set<FiscalConnectionState>();
+
+    public DbSet<CompanyProfile> CompanyProfile => Set<CompanyProfile>();
+
+    public DbSet<CompanyProfileVersion> CompanyProfileVersions => Set<CompanyProfileVersion>();
+
+    public DbSet<ReceiptPrint> ReceiptPrints => Set<ReceiptPrint>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

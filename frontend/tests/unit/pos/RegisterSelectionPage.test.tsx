@@ -173,6 +173,73 @@ describe("accessibility", () => {
   });
 });
 
+describe("fiscal status lines and unprinted receipts (feature 012)", () => {
+  const fiscal = (over: Partial<Register["fiscal"]>): Register => ({
+    ...REGISTER_1,
+    fiscal: { ...REGISTER_1.fiscal, ...over },
+  });
+
+  it("shows 'Nicht fiskalisiert' as a warning line with an icon", async () => {
+    open([fiscal({ status: "notFiscalized", printerReady: false })]);
+    const kasse = await tile("Kasse 1");
+    expect(kasse.textContent).toContain("Nicht fiskalisiert");
+    expect(kasse.textContent).not.toContain("Bondrucker nicht bereit");
+    const line = Array.from(kasse.querySelectorAll("span")).find((span) =>
+      span.textContent?.includes("Nicht fiskalisiert"),
+    );
+    expect(line?.querySelector("svg")).not.toBeNull();
+  });
+
+  it("shows the outage with its time", async () => {
+    open([
+      fiscal({
+        outageSince: new Date(2026, 10, 14, 10, 5).toISOString(),
+        outageKind: "deviceFailed",
+      }),
+    ]);
+    expect((await tile("Kasse 1")).textContent).toContain(
+      "Sicherheitseinrichtung ausgefallen seit 10:05",
+    );
+  });
+
+  it("shows 'Bondrucker nicht bereit' only for a register in operation", async () => {
+    open([fiscal({ printerReady: false }), { ...REGISTER_2, dayStatus: "open" }]);
+    expect((await tile("Kasse 1")).textContent).toContain("Bondrucker nicht bereit");
+    expect((await tile("Kasse 2")).textContent).not.toContain("Bondrucker nicht bereit");
+  });
+
+  it("shows no fiscal line for a healthy register", async () => {
+    open([REGISTER_1]);
+    const text = (await tile("Kasse 1")).textContent ?? "";
+    for (const unwanted of ["Nicht fiskalisiert", "Sicherheitseinrichtung", "Bondrucker"]) {
+      expect(text).not.toContain(unwanted);
+    }
+    expect(document.body.textContent).not.toContain("Belege nicht gedruckt");
+  });
+
+  it("links 'Belege nicht gedruckt: {n}' to the review's Belege, outside the tile button", async () => {
+    open([fiscal({ receiptsNotPrinted: 3 })]);
+    await tile("Kasse 1");
+    const link = await screen.findByRole("link", { name: "Belege nicht gedruckt: 3" });
+    expect(link.getAttribute("href")).toBe(`/kassa/${REGISTER_ID}/tagesabschluss#belege`);
+    expect(link.closest("button")).toBeNull();
+    expect(link.closest("p")?.querySelector("svg")).not.toBeNull();
+  });
+
+  it("has no axe violations with all lines", async () => {
+    open([
+      fiscal({
+        printerReady: false,
+        receiptsNotPrinted: 2,
+        outageSince: new Date(2026, 10, 14, 10, 5).toISOString(),
+        outageKind: "middlewareUnreachable",
+      }),
+    ]);
+    await tile("Kasse 1");
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
+});
+
 describe("message handed over from the closing screen", () => {
   it("shows the success message of the router state once", async () => {
     setLayout(true);

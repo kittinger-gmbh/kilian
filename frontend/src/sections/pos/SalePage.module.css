@@ -17,6 +17,11 @@
   gap: var(--space-4);
 }
 
+.page[data-layout="split"] {
+  /* The status bar floats over the bottom edge (receipt messages, feature 012): room to scroll the actions above it. */
+  padding-bottom: 6rem;
+}
+
 .page[data-layout="split"] .grid {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   align-items: start;
@@ -82,6 +87,13 @@
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* The hint under the cash buttons while a sale is open (guideline 3p, feature 012). */
+.hint {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .banner {

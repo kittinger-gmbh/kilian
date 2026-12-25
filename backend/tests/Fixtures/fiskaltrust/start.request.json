@@ -1,0 +1,10 @@
+{
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a1",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "06ca8bf8-03f3-4ca1-a379-43e2af68e8f6",
+  "cbReceiptMoment": "2026-12-09T22:23:26Z",
+  "ftReceiptCase": 4707422694881116161,
+  "cbChargeItems": [],
+  "cbPayItems": []
+}

@@ -3,6 +3,7 @@ using Kilian.Api.Articles;
 using Kilian.Api.Auth;
 using Kilian.Api.Customers;
 using Kilian.Api.Data;
+using Kilian.Api.Fiscal;
 using Kilian.Api.Hosting;
 using Kilian.Api.MovementReasons;
 using Kilian.Api.Stock;
@@ -31,12 +32,13 @@ internal static partial class SaleRecorder
         ShopClock clock,
         TimeProvider time,
         ILogger logger,
+        FiscalNotifier fiscal,
         CancellationToken cancellationToken,
         ISumUpClient? sumUp = null)
     {
         // A sale with a card part: the 010 checks and the refund row first (no SumUp call in a transaction), then SumUp, then the
         // cancellation and the status-guarded `succeeded` in one transaction (research R7).
-        var outcome = await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, false, cancellationToken);
+        var outcome = await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, fiscal, false, cancellationToken);
         if (outcome.Refund is not { } refund)
         {
             return outcome;
@@ -45,7 +47,7 @@ internal static partial class SaleRecorder
         var refunded = await CardRefundRunner.ExecuteAsync(refund, sumUp!, db, time, logger, cancellationToken);
         return refunded is { } code
             ? new SaleOutcome(PosRefusal.CardRefundFailedRefusal(code), null, false)
-            : await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, true, cancellationToken);
+            : await CancelCoreAsync(registerId, transactionId, cancellationId, actor, db, clock, time, logger, fiscal, true, cancellationToken);
     }
 
     private static async Task<SaleOutcome> CancelCoreAsync(
@@ -57,6 +59,7 @@ internal static partial class SaleRecorder
         ShopClock clock,
         TimeProvider time,
         ILogger logger,
+        FiscalNotifier fiscal,
         bool refunded,
         CancellationToken cancellationToken)
     {
@@ -135,11 +138,18 @@ internal static partial class SaleRecorder
 
             if (!register.IsActive)
             {
-                return new SaleOutcome(PosRefusal.Refuse(PosRefusal.RegisterInactive), null, false);
+                return new SaleOutcome(await FiscalGate.InactiveRefusalAsync(db, registerId, cancellationToken), null, false);
+            }
+
+            // Feature 012: the gate refuses before a card refund is asked for; once SumUp has refunded (second pass) the cancellation is recorded whatever the gate says.
+            var now = time.GetUtcNow();
+            var (gate, gateRefusal) = await FiscalGate.EnterAsync(db, register, state, now, clock, refuse: !refunded, cancellationToken);
+            if (gateRefusal is not null)
+            {
+                return new SaleOutcome(gateRefusal, null, false);
             }
 
             // 4. The cancellation is recorded on today's day, whatever day the sale was on.
-            var now = time.GetUtcNow();
             var day = await RegisterLedger.BeginDayAsync(db, state, now, clock, cancellationToken);
             if (day.Refusal is { } dayRefusal)
             {
@@ -312,6 +322,12 @@ internal static partial class SaleRecorder
                 }
             }
 
+            var fiscalRecord = await FiscalGate.RecordAsync(db, gate, register, cancellation, lines, autoPrint: true, logger, cancellationToken);
+            if (fiscalRecord.Refusal is { } fiscalRefusal)
+            {
+                return new SaleOutcome(fiscalRefusal, null, false);
+            }
+
             db.StockMovements.Add(movement);
             db.StockEntries.AddRange(MovementLedger.ForSale(movement));
             db.RegisterTransactions.Add(cancellation);
@@ -319,7 +335,7 @@ internal static partial class SaleRecorder
             db.RegisterSaleTaxTotals.AddRange(taxTotals);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new SaleOutcome(null, cancellationId, true, booking.Number, lines.Count);
+            return new SaleOutcome(null, cancellationId, true, booking.Number, lines.Count, Notice: fiscalRecord.Notice);
         }, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
@@ -333,6 +349,7 @@ internal static partial class SaleRecorder
         {
             PosLog.Transaction(logger, registerId, outcome.Number, TransactionKind.Cancellation);
             PosLog.LineCount(logger, outcome.TransactionId!.Value, outcome.LineCount);
+            await fiscal.NotifyAsync(outcome.Notice, cancellationToken);
         }
 
         return outcome;

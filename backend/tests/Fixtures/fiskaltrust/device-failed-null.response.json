@@ -1,0 +1,22 @@
+{
+  "ftCashBoxID": "00000000-0000-0000-0000-00000000cb01",
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a1",
+  "ftQueueItemID": "00000000-0000-0000-0000-00000000100f",
+  "ftQueueRow": 15,
+  "ftCashBoxIdentification": "KILIAN-TEST-1",
+  "ftReceiptIdentification": "ftF#15",
+  "ftReceiptMoment": "2026-12-01T11:30:00.100Z",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "00000000-0000-0000-0000-00000000700f",
+  "ftState": 4707422694881099778,
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 3,
+      "ftSignatureType": 4707422694881099777,
+      "Caption": "Sicherheitseinrichtung ausgefallen",
+      "Data": "_R1-AT1_KILIAN-TEST-1_ftF#15_2026-12-01T12:30:00_0,00_0,00_0,00_0,00_0,00_7PjW0tHjjFCT_5F1A2B3C4D_g53P7Bye+Jk=_U2ljaGVyaGVpdHNlaW5yaWNodHVuZyBhdXNnZWZhbGxlbg=="
+    }
+  ],
+  "ftChargeItems": [],
+  "ftPayItems": []
+}

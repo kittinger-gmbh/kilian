@@ -65,7 +65,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect.poll(() => new URL(page.url()).pathname).toBe(`/kassa/${seed.registerId}`);
       await cashMovement(page, t("pos.action.deposit"), ["1", "0", "0"], "Wechselgeld");
       await expect(
-        page.getByText(new RegExp(`Einlage 1 über ${money(100)} gespeichert\\.`)),
+        // Number 2: the start receipt (feature 012) is the register's first transaction number.
+        page.getByText(new RegExp(`Einlage 2 über ${money(100)} gespeichert\\.`)),
       ).toBeVisible();
 
       // Withdrawal of 150,00 € is refused: the text names the available amount, the dialog stays open.
@@ -78,10 +79,10 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
         .last()
         .click();
 
-      // Withdrawal of 60,00 € is recorded as transaction 2 and leaves 40,00 €.
+      // Withdrawal of 60,00 € is recorded as transaction 3 (after the start receipt and the deposit) and leaves 40,00 €.
       await cashMovement(page, t("pos.action.withdrawal"), ["6", "0"], "Einkauf");
       await expect(
-        page.getByText(new RegExp(`Entnahme 2 über ${money(60)} gespeichert\\.`)),
+        page.getByText(new RegExp(`Entnahme 3 über ${money(60)} gespeichert\\.`)),
       ).toBeVisible();
       // "Kasse wechseln" shows the selection; a plain /kassa would reopen the last register.
       await page

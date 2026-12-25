@@ -41,12 +41,17 @@ export function ClearQueueDialog({ open, printer, onCancel, onDone }: ClearQueue
   const queue = printer.queue ?? [];
   const jobs = queue.length + Number(printer.queueMore ?? 0);
   const labels = queue.reduce((sum, entry) => sum + Number(entry.labelCount), 0);
+  // A receipt printer's jobs are receipts, not labels (feature 012).
+  const body =
+    printer.type === "receipt"
+      ? t("printers.queue.clear.bodyReceipt", { count: jobs, name: printer.name })
+      : t("printers.queue.clear.body", { count: jobs, labels, name: printer.name });
 
   return (
     <ConfirmDialog
       open={open}
       title={t("printers.queue.clear.title")}
-      body={t("printers.queue.clear.body", { count: jobs, labels, name: printer.name })}
+      body={body}
       confirmLabel={t("printers.queue.clear.confirm")}
       tone="danger"
       onCancel={onCancel}

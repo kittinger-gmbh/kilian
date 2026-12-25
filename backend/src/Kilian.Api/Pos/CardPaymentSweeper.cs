@@ -78,6 +78,7 @@ public sealed class CardPaymentSweeper(
                     services.GetRequiredService<Hosting.ShopClock>(),
                     time,
                     logger,
+                    services.GetRequiredService<Fiscal.FiscalNotifier>(),
                     cancellationToken,
                     services.GetRequiredService<SumUp.ISumUpClient>());
             }

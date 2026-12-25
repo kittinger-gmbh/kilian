@@ -1,0 +1,60 @@
+{
+  "synthetic": true,
+  "description": "Day report counted as a total only (Gesamtbetrag): no denominations, no card sales, no deposits or withdrawals, one tax rate.",
+  "logo": null,
+  "model": {
+    "kind": "DayReport",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": []
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "",
+    "receiptNumber": null,
+    "moment": "2026-12-04T17:30:00+01:00",
+    "lines": [],
+    "transactionDiscount": 0.0,
+    "total": 0.0,
+    "dayReport": {
+      "date": "2026-12-04",
+      "closedAt": "2026-12-04T17:30:00+01:00",
+      "closedBy": "Jonas Beispiel",
+      "openingBalance": 150.0,
+      "salesCount": 4,
+      "grossTurnover": 59.6,
+      "cashTurnover": 59.6,
+      "cardTurnover": 0.0,
+      "returnsTotal": 0.0,
+      "cancellationsCount": 0,
+      "cancellationsTotal": 0.0,
+      "discountsTotal": 0.0,
+      "depositsCount": 0,
+      "deposits": 0.0,
+      "withdrawalsCount": 0,
+      "withdrawals": 0.0,
+      "taxTotals": [
+        { "rate": 20.0, "gross": 59.6 }
+      ],
+      "expected": 209.6,
+      "counted": 209.6,
+      "denominations": null
+    }
+  },
+  "expectText": [
+    "Tagesbericht 04.12.2026",
+    "Abgeschlossen 17:30 von Jonas Beispiel",
+    "Kein Beleg – nur zur Kontrolle",
+    "Stornos (0)",
+    "Einlagen (0)",
+    "Entnahmen (0)",
+    "209,60",
+    "Gezählt"
+  ],
+  "expectNoText": [
+    "Stückelung",
+    "Summe gezählt",
+    "Beleg-Nr.",
+    "Rechnung"
+  ]
+}

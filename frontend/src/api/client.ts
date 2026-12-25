@@ -115,6 +115,19 @@ function refusalDetailCode(detail: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/** The register named by a fiscal refusal: `details.register` of the `Refusal` schema, or a top-level `register`. */
+function refusalRegister(problem: { details?: unknown; register?: unknown }): string | undefined {
+  if (typeof problem.register === "string") {
+    return problem.register;
+  }
+  const details = problem.details;
+  if (typeof details === "object" && details !== null) {
+    const name = (details as { register?: unknown }).register;
+    return typeof name === "string" ? name : undefined;
+  }
+  return undefined;
+}
+
 function toTransactionRef(value: unknown): { id: string; number: number } | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
@@ -251,6 +264,8 @@ export class ConflictError extends ApiError {
   readonly detailCode?: string;
   /** For `customerInactive` from the card lookup: the name of the deactivated customer (shown by the till). */
   readonly displayName?: string;
+  /** For the fiscal refusal `queueInUse`: the name of the register that holds the queue (`details.register` or `register`). */
+  readonly register?: string;
 
   constructor(
     detail: {
@@ -282,6 +297,7 @@ export class ConflictError extends ApiError {
       printerStatus?: string;
       detailCode?: string;
       displayName?: string;
+      register?: string;
     },
     traceId?: string,
   ) {
@@ -313,6 +329,7 @@ export class ConflictError extends ApiError {
     this.printerStatus = detail.printerStatus;
     this.detailCode = detail.detailCode;
     this.displayName = detail.displayName;
+    this.register = detail.register;
   }
 }
 
@@ -374,6 +391,8 @@ export interface SendOptions {
   body?: unknown;
   /** Sent unchanged as `If-Match`. */
   etag?: string;
+  /** Sent unchanged as `If-None-Match` (the first save of a company profile sends `*`). */
+  ifNoneMatch?: string;
   /** Aborts the request. */
   signal?: AbortSignal;
 }
@@ -391,6 +410,12 @@ export interface ApiClient {
     path: string,
     options?: SendOptions,
   ): Promise<SendResult<T>>;
+  /** For binary answers (the receipt preview PNG). */
+  sendForBlob(
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    path: string,
+    options?: SendOptions,
+  ): Promise<Blob>;
 }
 
 function toFieldErrors(value: unknown): Record<string, string[]> {
@@ -461,6 +486,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (options.etag !== undefined) {
       headers["If-Match"] = options.etag;
     }
+    if (options.ifNoneMatch !== undefined) {
+      headers["If-None-Match"] = options.ifNoneMatch;
+    }
 
     let response: Response;
     try {
@@ -507,6 +535,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         printerStatus?: unknown;
         detail?: unknown;
         displayName?: unknown;
+        details?: unknown;
+        register?: unknown;
       } = {};
       try {
         problem = (await response.json()) as typeof problem;
@@ -557,6 +587,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             location: typeof problem.location === "string" ? problem.location : undefined,
             cancellation: toTransactionRef(problem.cancellation),
             detailCode: refusalDetailCode(problem.detail),
+            register: refusalRegister(problem),
             names: toStringArray(problem.names),
             printerStatus:
               typeof problem.printerStatus === "string" ? problem.printerStatus : undefined,
@@ -605,5 +636,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     };
   }
 
-  return { getJson, send };
+  async function sendForBlob(
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    path: string,
+    options?: SendOptions,
+  ): Promise<Blob> {
+    const response = await request(method, path, options);
+    return response.blob();
+  }
+
+  return { getJson, send, sendForBlob };
 }

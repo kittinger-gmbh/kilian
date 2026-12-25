@@ -1,2 +1,4 @@
 # False positive: the Entra tenant and client ids in the README run command are ids, not secrets (README says so).
 fc198ce83bd6156b243842e5544a4e003a013bfb:README.md:generic-api-key:62
+# False positive: FakeFiscalCloud is the test double of the fiskaltrust cloud cashbox; its AES key is a made-up value, not a secret.
+418e54673a5e2f4bf0a0ca88851886f93c06eb59:backend/src/Kilian.Api/Fiscal/FakeFiscalCloud.cs:generic-api-key:52

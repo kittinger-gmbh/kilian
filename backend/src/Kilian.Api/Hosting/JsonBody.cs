@@ -51,6 +51,10 @@ public static class JsonBody
     public static IReadOnlyList<string> PresentFixed(JsonElement root, params string[] fixedProperties) =>
         fixedProperties.Where(name => root.EnumerateObject().Any(p => p.NameEquals(name))).ToList();
 
+    /// <summary>The names of the properties of <paramref name="root"/> that are not among <paramref name="known"/>, in body order (strict inputs refuse them with <c>unknownProperty</c>).</summary>
+    public static IReadOnlyList<string> Unknown(JsonElement root, params string[] known) =>
+        root.EnumerateObject().Select(p => p.Name).Where(name => !known.Contains(name, StringComparer.Ordinal)).Distinct(StringComparer.Ordinal).ToList();
+
     private static JsonElement? Find(JsonElement root, string name)
     {
         JsonElement? found = null;

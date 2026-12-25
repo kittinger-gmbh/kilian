@@ -19,7 +19,7 @@ SumUp; `MinorUnits.ToCents` refuses anything with more than two decimals.
 | `CreateCheckout` | `POST /v0.1/merchants/{mc}/readers/{rid}/checkout` `{ total_amount, description: "KILIAN {register} #{cardPaymentId}", affiliate: { app_id, key, foreign_transaction_id: cardPaymentId } }` — no `return_url`, no `tip_rates`, `payment_type` omitted (card) | start | 201 `data.checkout_id`, `data.client_transaction_id` |
 | `GetCheckout` | `GET /v0.1/merchants/{mc}/readers/{rid}/checkout/{checkout_id}` | poll (≤ every 2 s per payment), timeout window, sweeper | `data.status` pending/successful/failed/cancelled; `payment_failure_reason` logged only |
 | `Terminate` | `POST /v0.1/merchants/{mc}/readers/{rid}/terminate` | abort, timeout | 202 (no confirmation; the outcome comes from `GetCheckout`) |
-| `FindTransaction` | `GET /v2.1/merchants/{mc}/transactions?client_transaction_id={ctid}` | on success (store `id`, `transaction_code`); refund resume (`status`) | `id`, `transaction_code`, `status`, `amount`, `timestamp` |
+| `FindTransaction` | `GET /v2.1/merchants/{mc}/transactions?client_transaction_id={ctid}` | on success (store `id`, `transaction_code`, and since feature 012 `card.type` and `card.last_4_digits` for the receipt; a missing, empty or malformed value is stored as null, never logged); refund resume (`status`) | `id`, `transaction_code`, `status`, `amount`, `timestamp`, `card.type`, `card.last_4_digits` |
 | `Refund` | `POST /v1.0/merchants/{mc}/payments/{transaction id}/refunds` with empty body (full refund) | cancellation | 201 |
 
 Mapping of reader `state` to `Progress`: `WAITING_FOR_CARD` → `waitingForCard`, `WAITING_FOR_PIN` → `waitingForPin`,

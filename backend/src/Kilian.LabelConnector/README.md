@@ -29,6 +29,29 @@ The script:
 
 The script ends with "Nächster Schritt: Diese Datei in KILIAN beim Drucker unter „Zertifikat hochladen“ auswählen."
 
+### Printer models: labels and receipts
+
+The printer's model selects its job kind and is written as `Printer:Model`:
+
+| Model | Type in KILIAN | Use |
+|---|---|---|
+| `LW450` (default) | Etikettendrucker | DYMO LabelWriter 450, 25.4 × 25.4 mm labels |
+| `TSP143` | Bondrucker | Star TSP143, USB, 80 mm receipt paper (feature 012) |
+
+For a receipt printer add `-Model TSP143` to the install command, for example:
+
+```powershell
+.\install.ps1 -PrinterId <printer id> -KilianBaseUrl <KILIAN address> -TenantId <tenant id> `
+  -KilianClientId <KILIAN client id> -ConnectorClientId <connector client id> -PrinterName "Star TSP143 (Theke)" -Model TSP143
+```
+
+A reinstall keeps the model of the existing configuration when `-Model` is not given. KILIAN refuses jobs of the other kind:
+labels need an LW450, receipts a TSP143. The TSP143 is checked on the shop counter computer by spike S2 in
+[specs/012-fiscalization-receipts/quickstart.md](../../../specs/012-fiscalization-receipts/quickstart.md#2-spikes), which is still open.
+
+The `Printer` section of the configuration holds `Model`, `Dpi` (300), `DotTab`, `TopOffsetLines` and `LabelLines`. The last
+three are calibration values from the printer spike and are set with the install parameters of the same name.
+
 ## Certificate upload
 
 1. In KILIAN, open the printer under **Administration › Drucker** and choose **Zertifikat hochladen**.
@@ -70,6 +93,26 @@ the configuration unchanged (the new certificate stays in `LocalMachine\My`, and
 The program files stay while other installations use them. To withdraw the access in KILIAN instead ("Zugang entziehen"),
 use the printer's details page: the connector is refused from then on, and the service keeps running until it is removed here.
 
+## Former fiskaltrust middleware installation (removed)
+
+Feature 012 first installed a second role on the print server, the **middleware installation** (service
+`KilianFiscalMiddleware`), which relayed receipt-signing requests to a local fiskaltrust Middleware. That role is gone. Receipts
+are signed by KILIAN itself through the fiskaltrust cloud cashbox, and this connector has the printer role only:
+`install.ps1` and `uninstall.ps1` no longer accept `-Middleware`, `-MiddlewareId` or `-ConfigureFiscal`.
+
+On a print server that still runs the old installation, remove it by hand in an administrator PowerShell. Uninstall the
+fiskaltrust Middleware itself separately, following its own instructions.
+
+```powershell
+Stop-Service -Name KilianFiscalMiddleware -Force -ErrorAction SilentlyContinue
+sc.exe delete KilianFiscalMiddleware
+Remove-Item -LiteralPath 'C:\ProgramData\KILIAN\Middleware' -Recurse -Force   # includes fiscal.secrets (cashbox id and access token)
+Get-ChildItem -Path Cert:\LocalMachine\My | Where-Object { $_.Subject -like 'CN=kilian-middleware-*' } | Remove-Item   # optional
+```
+
+The folder `C:\ProgramData\KILIAN\Middleware` holds the old cashbox secrets, so it must be deleted. The certificate
+`CN=kilian-middleware-*` can stay until it is no longer needed. Earlier Event Log entries tagged `[Middleware <id>]` remain readable.
+
 ## Replacing the 006 installation
 
 The single 006 service `KilianLabelConnector` is removed with:
@@ -83,8 +126,10 @@ installation is running and its certificate is uploaded.
 
 ## Checks
 
-- The Windows Event Log, source `KILIAN Label Connector`, records every job and command (with `printerId`), state reports
-  (on change) and refused assertions (Error).
+- The Windows Event Log, source `KILIAN Label Connector`, in the Application log, records every job and command (with `printerId`),
+  state reports (on change) and refused assertions (Error). Read them in PowerShell with
+  `Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'KILIAN Label Connector' }`.
+- The services are `KilianPrinter_<printerId>`, one per printer; `Get-Service KilianPrinter_*` shows their state.
 - The printer's status and queue are shown in KILIAN on its printer page ("Druckerstatus").
 
 ## Releases

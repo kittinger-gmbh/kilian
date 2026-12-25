@@ -22,6 +22,7 @@ internal sealed class CardPaymentService(
     ShopClock clock,
     TimeProvider time,
     CardPaymentTiming timing,
+    Fiscal.FiscalNotifier fiscal,
     ILogger<CardPaymentService> logger)
 {
     /// <summary>The minimum time between two SumUp lookups of one payment (research R4).</summary>
@@ -133,6 +134,11 @@ internal sealed class CardPaymentService(
         }
 
         var now = time.GetUtcNow();
+
+        // Feature 012 (research R7, R22, spec FR-037): a monthly or yearly receipt that is due is recorded in its own locked transaction before the row below and before the amount
+        // is sent (the only write ahead of the payment).
+        await fiscal.NotifyAsync(await Fiscal.PeriodReceipts.RecordDueAsync(db, clock, registerId, now, cancellationToken), cancellationToken);
+
         var payment = new CardPayment
         {
             RegisterId = registerId,
@@ -166,7 +172,7 @@ internal sealed class CardPaymentService(
 
                 if (!locked.Register.IsActive)
                 {
-                    refusal = PosRefusal.Refuse(PosRefusal.RegisterInactive);
+                    refusal = await Fiscal.FiscalGate.InactiveRefusalAsync(db, registerId, cancellationToken);
                     return false;
                 }
 
@@ -652,10 +658,11 @@ internal sealed class CardPaymentService(
             clock,
             time,
             logger,
+            fiscal,
             cancellationToken,
             new CardPart(payment.Amount, payment.Id),
             RecordMode.CardSettled,
-            new CardSettlement(payment.Id, payment.DayId, found.Value.Id, found.Value.TransactionCode));
+            new CardSettlement(payment.Id, payment.DayId, found.Value.Id, found.Value.TransactionCode, found.Value.CardType, found.Value.CardLast4));
         if (outcome.Refusal is { } refusal)
         {
             CardPaymentLog.SettleFailed(logger, payment.Id, payment.RegisterId, PosRefusal.CodeOf(refusal) ?? "unknown");

@@ -123,6 +123,21 @@ public sealed class CardPaymentLoggingTests : IDisposable
     }
 
     [Fact]
+    public async Task CardBrandAndLastFourDigits_AreNeverLogged_AtAnyLevel()
+    {
+        var setup = await _api.SeedAsync();
+        await _api.StartOkAsync(setup, 47.00m);
+        _api.Advance(FakeSumUpClient.SuccessDelay);
+        var (settled, _) = await _api.PollAsync(setup.RegisterId);
+        Assert.Equal("4242", settled.GetProperty("sale").GetProperty("card").GetProperty("cardLast4").GetString());
+
+        Assert.NotEmpty(Logs);
+        // Standalone words, so that four digits inside a generated id (a GUID, a number) cannot match by accident.
+        var cardWords = new Regex(@"(?<![\w-])(4242|VISA)(?![\w-])");
+        Assert.All(Logs, log => Assert.False(cardWords.IsMatch(AllText(log)), $"The card data appears in: {log.Text}"));
+    }
+
+    [Fact]
     public async Task MenuPin_NeverAppearsAtInformationAndAbove_EvenDuringPayments()
     {
         var setup = await _api.SeedAsync();

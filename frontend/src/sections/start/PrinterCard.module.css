@@ -45,7 +45,12 @@
 
 .name {
   font-weight: var(--weight-medium);
+}
+
+/* The type ("Etikettendrucker" or "Bondrucker") in muted text; it takes the free space before the badges (feature 012). */
+.type {
   margin-right: auto;
+  color: var(--color-text-muted);
 }
 
 .row:is(div):hover {

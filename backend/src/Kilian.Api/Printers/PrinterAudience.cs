@@ -11,15 +11,6 @@ public static class PrinterAudience
     /// <param name="publicBaseUrl"><c>Printers:PublicBaseUrl</c>; only its scheme and authority are used.</param>
     /// <param name="allowRequestHost">Whether an empty base URL may fall back to <paramref name="requestRoot"/> (test auth only).</param>
     /// <param name="requestRoot">The request's <c>scheme://host</c>.</param>
-    public static Uri? Resolve(string? publicBaseUrl, bool allowRequestHost, string requestRoot)
-    {
-        if (!string.IsNullOrWhiteSpace(publicBaseUrl))
-        {
-            return Uri.TryCreate(publicBaseUrl.Trim(), UriKind.Absolute, out var configured)
-                ? new Uri(configured.GetLeftPart(UriPartial.Authority) + PrinterConnectorAuth.RoutePrefix)
-                : null;
-        }
-
-        return allowRequestHost ? new Uri(requestRoot + PrinterConnectorAuth.RoutePrefix) : null;
-    }
+    public static Uri? Resolve(string? publicBaseUrl, bool allowRequestHost, string requestRoot) =>
+        DeviceAudience.Resolve(publicBaseUrl, allowRequestHost, requestRoot, PrinterConnectorAuth.RoutePrefix);
 }

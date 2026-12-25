@@ -121,8 +121,8 @@ public static partial class OpenApiExtensions
     private static void ShapePrinterSchemas(OpenApiDocument document)
     {
         var schemas = document.Components!.Schemas!;
-        schemas["PrinterModel"] = EnumSchema(["LW450"]);
-        schemas["PrinterType"] = EnumSchema(["label"]);
+        schemas["PrinterModel"] = EnumSchema(["LW450", "TSP143"]);
+        schemas["PrinterType"] = EnumSchema(["label", "receipt"]);
         schemas["PrinterStatus"] = EnumSchema(["notSetUp", "notConnected", "switchedOff", "ready", "paused", "noLabels", "error"]);
 
         if (schemas.ContainsKey("ProblemDetails"))
@@ -138,7 +138,8 @@ public static partial class OpenApiExtensions
                         Required = new HashSet<string> { "code" },
                         Properties = new Dictionary<string, IOpenApiSchema>
                         {
-                            ["code"] = EnumSchema(["defaultPrinter", "printerUnavailable", "identityProviderUnavailable", "printerAssertionInvalid"]),
+                            ["code"] = EnumSchema(["defaultPrinter", "printerUnavailable", "identityProviderUnavailable", "printerAssertionInvalid", "notLabelPrinter", "usedByRegisters"]),
+                            ["names"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                             ["printerStatus"] = new OpenApiSchemaReference("PrinterStatus", document),
                         },
                     },
@@ -176,9 +177,11 @@ public static partial class OpenApiExtensions
         const string printerRequired = "id,name,model,type,isDefault,status,available";
         Shape("PrinterResponse", printerRequired.Split(','), printerReferences, []);
         // The setup is omitted (not null) for callers without printers.manage, so it is a plain reference, not a nullable one.
-        Shape("PrinterDetailsResponse", [.. printerRequired.Split(','), "queue", "queueMore"], [.. printerReferences, ("setup", "PrinterSetup")], []);
+        Shape("PrinterDetailsResponse", [.. printerRequired.Split(','), "queue", "queueMore", "usedBy"], [.. printerReferences, ("setup", "PrinterSetup")], []);
         Shape("PrinterInput", ["name", "model"], [("model", "PrinterModel")], []);
-        Shape("PrinterQueueEntry", ["handedOverAt", "labelCount", "state"], [], []);
+        Shape("ReceiptPrinterRef", ["id", "name", "status"], [("status", "PrinterStatus")], []);
+        // Exactly one of labelCount and receipt is set; neither is required on its own.
+        Shape("PrinterQueueEntry", ["handedOverAt", "state"], [], []);
         Shape("PrinterSetup", ["printerId", "tenantId", "connectorClientId", "kilianScope", "kilianBaseUrl", "installCommand"], [], ["tenantId:uuid", "connectorClientId:uuid", "kilianBaseUrl:uri"]);
         Shape("ConnectorNegotiation", ["url"], [], ["url:uri"]);
         Shape("ConnectorStateReport", ["status", "queue"], [], []);
@@ -212,6 +215,7 @@ public static partial class OpenApiExtensions
         var refusedStatuses = new Dictionary<string, string[]>
         {
             ["deletePrinter"] = ["409", "503"],
+            ["setDefaultPrinter"] = ["409"],
             ["uploadPrinterCertificate"] = ["503"],
             ["removePrinterCertificate"] = ["503"],
             ["clearPrinterQueue"] = ["409"],

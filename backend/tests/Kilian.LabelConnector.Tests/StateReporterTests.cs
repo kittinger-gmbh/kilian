@@ -287,6 +287,40 @@ public sealed class StateReporterTests : IDisposable
     }
 
     [Fact]
+    public async Task A_receipt_document_is_reported_as_a_receipt_entry_without_label_count()
+    {
+        _spooler.Jobs.Add(Job(1, $"KILIAN {Guid.NewGuid()} B 2026-0000042 Kassa 1", minute: 1));
+        _spooler.Jobs.Add(Job(2, $"KILIAN {Guid.NewGuid()} 4", minute: 2));
+        var reporter = Reporter();
+
+        await reporter.TickAsync(CancellationToken.None);
+
+        var queue = Assert.Single(_client.Reports).Queue;
+        Assert.Equal(new QueueEntry(T0.AddMinutes(1), null, "waiting", "Beleg 2026-0000042 \u2013 Kassa 1"), queue[0]);
+        Assert.Equal(new QueueEntry(T0.AddMinutes(2), 4, "waiting"), queue[1]);
+    }
+
+    [Theory]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 B 2026-0000042 Kassa 1", "Beleg 2026-0000042 \u2013 Kassa 1")]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 B 2026-0000042 Kassa Theke  links", "Beleg 2026-0000042 \u2013 Kassa Theke links")]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 B 2026-0000042", "Beleg 2026-0000042")]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 T 2026-12-04 Kassa 1", "Tagesbericht 04.12.2026 – Kassa 1")]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 T 2026-12-04", "Tagesbericht 04.12.2026")]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 B", null)]
+    [InlineData("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 5", null)]
+    [InlineData("KILIAN broken", null)]
+    public void The_receipt_text_comes_from_the_document_name_and_is_null_for_other_names(string document, string? receipt)
+    {
+        Assert.Equal(receipt, KilianJobs.Receipt(document));
+    }
+
+    [Fact]
+    public void A_receipt_document_has_no_label_count()
+    {
+        Assert.Equal(0, KilianJobs.LabelCount("KILIAN 6f1c7b2e-3d4a-4b8e-9c10-2a5e7d8f9a01 B 2026-0000042 Kassa 1"));
+    }
+
+    [Fact]
     public async Task At_most_50_entries_are_sent_and_the_rest_is_counted()
     {
         for (var i = 0; i < 53; i++)

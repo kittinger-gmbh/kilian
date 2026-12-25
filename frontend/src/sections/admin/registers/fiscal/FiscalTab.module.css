@@ -1,0 +1,262 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+  width: 100%;
+  max-width: 100%;
+  /* A flex or grid item grows to its widest content unless min-width is 0; the tables must scroll, not the page. */
+  min-width: 0;
+}
+
+.page > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.top p {
+  margin: 0;
+}
+
+/* The status line: icon and text, the tone only repeats them (guidelines 3l, 3u). */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-lg);
+}
+
+.status svg {
+  flex: none;
+}
+
+.ready {
+  color: var(--color-success);
+}
+
+.warning {
+  color: var(--color-warning);
+}
+
+.neutral {
+  color: var(--color-text-muted);
+}
+
+.valueLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.secondary {
+  composes: button secondary from "../../../../components/Button.module.css";
+}
+
+.primary {
+  composes: button primary from "../../../../components/Button.module.css";
+}
+
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 48rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warnings li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.warnings svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--color-warning);
+}
+
+.group {
+  width: 100%;
+  max-width: 48rem;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.group h2 {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-sans, inherit);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+/* Section "Betrieb": the outage table (feature 012, T094), read-only rows with the "Als gemeldet markieren" action. */
+.group h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+/* Tables scroll inside their section on narrow screens (360 px), never the page. */
+.tableWrap {
+  /* Containing block for visually hidden header text (position: absolute), which would otherwise escape the clip. */
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.step h3 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-sans, inherit);
+  font-size: 1rem;
+  font-weight: var(--weight-semibold);
+}
+
+.step p {
+  margin: 0 0 var(--space-2);
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-success);
+  font-weight: var(--weight-medium);
+}
+
+.done svg {
+  flex: none;
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+.queueForm {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.queueField {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.queueField input {
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.queueField input[readonly] {
+  background: var(--color-surface-sunken);
+}
+
+.error {
+  margin: 0 0 var(--space-2);
+  color: var(--color-danger);
+  font-weight: var(--weight-medium);
+}
+
+/* Section "DEP-Export" (T103): the period fields and the export button in one row. */
+/* The print icon button at the end of a table row. */
+.table td.rowTools {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.exportForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-weight: var(--weight-medium);
+}
+
+.field input {
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+/* Section "Außer Betrieb nehmen" (T103): the danger zone, a group with a red border (design-guidelines 3v). */
+.dangerZone {
+  composes: group;
+  border-color: var(--color-danger);
+}
+
+.danger {
+  composes: button danger from "../../../../components/Button.module.css";
+}

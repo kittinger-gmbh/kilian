@@ -7,7 +7,7 @@ pull request as the code it describes.
 
 # Kilian Design Guidelines
 
-**Version**: 2.6.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-12-11
+**Version**: 2.12.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-12-11
 
 **Design system**: this file is the third layer of the design system in
 [`design-system/`](design-system/). [`kittinger.md`](design-system/kittinger.md) (company layer) and
@@ -17,6 +17,12 @@ does not fully meet the design system, the gap is listed in `kilian.md`, section
 below name the rule and the code as it is), and this file is brought in line together with the code.
 
 **Changelog**: 2.6.0 (2026-12-11) adds section 3s "Kunde in der Kassa" for the customer bar, the customer search dialog, the "Kundenrabatt" line text, the muted "kein Kundenrabatt", the € | % line discount dialog and the locked bar during a card payment (feature 015); the customer pages of feature 015 are noted where they differ from articles (sections 3a, 3c, 3d, 3e, 3o) and the reference files list them. 2.5.0 (2026-12-10) section 3p: the day screen shows the balance once (the Soll-Kassastand of the calculation), counts every booking row, adds the intermediate sum "Barumsatz", collapses the tax table, moves Rücknahmen and Rabatte into the receipt list (with the total per receipt and the day's sums) and orders the sections Belege, Kartenzahlungen, Einlagen, Entnahmen; "Kasse wechseln" leaves the register sidebar. 2.4.0 (2026-12-10) section 3p: `/kassa` opens the last register by itself (loading state meanwhile, history entry replaced) and every register screen shows the register name with the link "Kasse wechseln" (`RegisterBar`). 2.3.0 (2026-12-02) adds the day screen of feature 014 to section 3p: review with collapsible sections (headings carry count and total, collapsed by default) and the count step, and the denomination count in a modal dialog (first field focused, Tab skips "−"/"+", Enter moves to the next field). 2.2.0 (2026-11-29) adds section 3r "Kartenzahlung" for the card payments of feature 013 (payment method control with its disabled reasons, cash part, card payment panel and its states, outcome banners, terminal status texts, admin terminal list, details page, add dialog, PIN reveal, closing screen block); the card terminal files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+
+**Changelog**: 2.11.0 (2026-12-05) removes section 3u "Middleware-Verbindung" (feature 012, T133, T136): the admin page, its toolbar link and its certificate dialog are gone; the read-only status "fiskaltrust-Verbindung" (`FiscalConnectionStatus`, FR-047 to FR-049, T130) replaces them in section 3v, above the status line of the tab and in the toolbar of the register list. The texts of the outage kind, the refusals and the outage banner name fiskaltrust instead of the middleware. 2.10.0 (2026-12-04) adds the prints on request of feature 012 (T109): the quiet icon button of the review rows of the day screen and of the table "Sonderbelege" (`ReceiptPrintButton`: `PrinterIcon` "Beleg {Nr} drucken", `PrinterStackIcon` "Belegkopie {Nr} drucken"), the checkbox "Tagesbericht drucken" of the count step with its outcome and "Tagesbericht drucken" on a closed day (section 3p), and the table "Sonderbelege" of the Fiskalisierung tab (`SpecialReceiptsTable`, section 3v). 2.9.0 (2026-12-04) adds the lower sections of the Fiskalisierung tab of feature 012 (T103): "Jahresbelege" (`FiscalYearly`, read-only until T098), "DEP-Export" (`FiscalExports`: default last full quarter, "Exportieren" with "Export läuft …", "Herunterladen" as `DEP7_{Kassen-ID}_{von}_{bis}.json`, past exports, "Inhalt nach 7 Tagen entfernt"), the danger zone "Außer Betrieb nehmen" (`FiscalRetire`, a red-bordered group with a typed-name confirm dialog) and step 6 "Kassa in FinanzOnline abmelden" after the stop; adds the typed-name confirm (`ConfirmDialog` `confirmDisabled`, section 5); the null receipt's print ends with "Nullbeleg {Nr} gedruckt." (`useReceiptPrint` `successText`, section 3p-cash). 2.8.0 (2026-12-04) adds the cash actions and outage texts of feature 012 to section 3p (T085, T094): "Nullbeleg" beside "Einlage" and "Entnahme" with the hint "Zuerst den Verkauf abschließen oder verwerfen." linked by `aria-describedby`, the null receipt dialog (`NullReceiptDialog`, a confirm with the id reused on retry), the outage banner above the basket (`OutageBanner`, texts per kind), the blocking banner of a register that is not fiscalized, and the scan pause while a cash or null dialog is open (`useScan`); extends section 3v with section "Betrieb" (`FiscalOperation`: "Nullbeleg erstellen", the outage table with "Als gemeldet markieren"). 2.7.0 (2026-12-03) adds the receipts of feature 012 to the Kassa (T080, T081): the receipt outcome in the status bar after "Verkauf abschließen", a card success, a deposit or a withdrawal (`useReceiptPrint`, `ReceiptOutcome`, section 3p and 3r), the line "Belege nicht gedruckt: {n}" on the sales screen and the register tile, the payment step warning for a Bondrucker that is not ready, the fiscal status lines of the tile and the block "Beleg" of the transaction details (`ReceiptBlock`, section 3p). 2.6.0 (2026-12-03) adds section 3v "Register tabs and Fiskalisierung" (feature 012, T063): the tab links "Stammdaten" and "Fiskalisierung" on the register pages (`RegisterTabs`, as in section 3l, only with `fiscal.manage`) and the tab "Fiskalisierung" with its status line, Kassen-ID and warnings, the guide "Einrichtung" with its five steps, the queue form with its refusal texts and the start receipt with confirmation and print follow-up. 2.5.1 (2026-12-03) adds section 3u "Middleware-Verbindung" for the admin page of the middleware connection of feature 012 (toolbar link with its status, status line with icon and text, groups Status, Einrichtung, Zugang and Verlauf, certificate dialog with the middleware refusals). 2.5.0 (2026-12-02) adds section 3t "Steuersätze" for the RKSV category of the tax rates (feature 012, T053): the select "RKSV-Kategorie" in the add dialog (section 3i, with its hint; the server's "required" error at the select once a register is in operation) and the list column "RKSV" with the letter A to E. 2.4.0 (2026-12-02) adds section 3s "Firmendaten" and extends section 3q "Drucker" for the receipt printers (Bondrucker, model TSP143 of feature 012): the type text, no default mark and no "Als Standard festlegen", "Kein Papier", the queue entries as receipts, the group "Verwendet von", the type on the start page card, and the Bondrucker field of the Kasse form and of the register details (section 3q); extends section 3i with the per-option `detail` (the status after the label, read as the option's description). 2.2.0 (2026-11-28) adds section 3s "Firmendaten" for the company data form of feature 012 (the form page with the live receipt preview beside it, sticky from 1024 px, the logo dialog and the admin tile with its completeness line); the company files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+
+**Changelog**: 2.3.0 (2026-12-02) adds the day screen of feature 014 to section 3p: review with collapsible sections (headings carry count and total, collapsed by default) and the count step, and the denomination count in a modal dialog (first field focused, Tab skips "−"/"+", Enter moves to the next field). 2.2.0 (2026-11-29) adds section 3r "Kartenzahlung" for the card payments of feature 013 (payment method control with its disabled reasons, cash part, card payment panel and its states, outcome banners, terminal status texts, admin terminal list, details page, add dialog, PIN reveal, closing screen block); the card terminal files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
+
+**Changelog**: 2.12.0 (2026-12-25) merges the customer section of feature 015 (3s "Kunde in der Kassa") with the receipt sections of feature 012: "Firmendaten" is now section 3u, "Steuersätze" 3t and the register tabs 3v.
 the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
 row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
@@ -40,36 +46,36 @@ Primitives (prefix `--kt-`, used only inside `tokens.css`, never in components):
 300, 500, 700, 900; `rust` 100, 600, 700, 800; `green` 100, 600, 700; `blue` 100, 600; `amber` 100, 600;
 `red` 100, 600, 700. Their values are in kittinger.md section 2.2.
 
-| Token                    | Value (hex)                | Role                                                                                   | Contrast (canvas / surface) |
-| ------------------------ | -------------------------- | -------------------------------------------------------------------------------------- | --------------------------- |
-| `--color-bg`             | rgb(248,246,245) `#F8F6F5` | Canvas: page and header background, sticky bars                                        |                             |
-| `--color-surface`        | rgb(255,253,251) `#FFFDFB` | Tables, cards, tiles, dialogs, popovers, form fields                                   |                             |
-| `--color-surface-sunken` | rgb(238,233,229) `#EEE9E5` | Sidebar, table header and filter row, skeleton bars                                    |                             |
-| `--color-row-alt`        | rgb(246,242,239) `#F6F2EF` | Banding of every second row; hover of neutral controls                                 |                             |
-| `--color-border`         | rgb(215,207,201) `#D7CFC9` | Separators and container outlines (decorative only, never the sole cue)                | 1.4 : 1                     |
-| `--color-border-control` | rgb(143,128,120) `#8F8078` | Boundary of form controls and neutral outline controls                                 | 3.5 / 3.7 : 1               |
-| `--color-text`           | rgb(46,29,20) `#2E1D14`    | Body text                                                                              | 15.0 / 15.9 : 1             |
-| `--color-text-muted`     | rgb(107,88,78) `#6B584E`   | Secondary text, table headers, hints                                                   | 6.2 / 6.6 : 1               |
-| `--color-brand`          | rgb(150,68,27) `#96441B`   | **Accent rust**: primary buttons, links, current navigation, focus ring, switch "on"   | 6.2 / 6.6 : 1               |
-| `--color-brand-hover`    | rgb(122,55,22) `#7A3716`   | Hover of filled accent; white on it 8.8 : 1                                            |                             |
-| `--color-brand-active`   | rgb(95,42,16) `#5F2A10`    | Pressed filled accent; white on it 11.5 : 1                                            |                             |
-| `--color-brand-bg`       | rgb(250,232,222) `#FAE8DE` | Accent tint: hover of quiet and secondary buttons, selected rows and tiles; accent on it 5.6 : 1 |                   |
-| `--color-on-brand`       | rgb(255,255,255) `#FFFFFF` | Text and icons on filled accent, green and red                                         | 6.7 : 1 on rust             |
-| `--color-info`           | rgb(30,84,160) `#1E54A0`   | Information, edit actions (blue)                                                       | 6.9 / 7.3 : 1               |
-| `--color-success`        | rgb(46,107,62) `#2E6B3E`   | Success, positive status, reactivate (green)                                           | 5.9 / 6.3 : 1               |
-| `--color-success-hover`  | rgb(34,84,48) `#225430`    | Hover of filled green; white on it 8.8 : 1                                             |                             |
-| `--color-warning`        | rgb(138,90,0) `#8A5A00`    | Warning, conflict (amber)                                                              | 5.5 / 5.8 : 1               |
-| `--color-danger`         | rgb(178,34,34) `#B22222`   | Errors, delete (red)                                                                   | 6.2 / 6.6 : 1               |
-| `--color-danger-hover`   | rgb(142,27,27) `#8E1B1B`   | Hover of filled red; white on it 9.0 : 1                                               |                             |
+| Token                    | Value (hex)                | Role                                                                                             | Contrast (canvas / surface) |
+| ------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------- |
+| `--color-bg`             | rgb(248,246,245) `#F8F6F5` | Canvas: page and header background, sticky bars                                                  |                             |
+| `--color-surface`        | rgb(255,253,251) `#FFFDFB` | Tables, cards, tiles, dialogs, popovers, form fields                                             |                             |
+| `--color-surface-sunken` | rgb(238,233,229) `#EEE9E5` | Sidebar, table header and filter row, skeleton bars                                              |                             |
+| `--color-row-alt`        | rgb(246,242,239) `#F6F2EF` | Banding of every second row; hover of neutral controls                                           |                             |
+| `--color-border`         | rgb(215,207,201) `#D7CFC9` | Separators and container outlines (decorative only, never the sole cue)                          | 1.4 : 1                     |
+| `--color-border-control` | rgb(143,128,120) `#8F8078` | Boundary of form controls and neutral outline controls                                           | 3.5 / 3.7 : 1               |
+| `--color-text`           | rgb(46,29,20) `#2E1D14`    | Body text                                                                                        | 15.0 / 15.9 : 1             |
+| `--color-text-muted`     | rgb(107,88,78) `#6B584E`   | Secondary text, table headers, hints                                                             | 6.2 / 6.6 : 1               |
+| `--color-brand`          | rgb(150,68,27) `#96441B`   | **Accent rust**: primary buttons, links, current navigation, focus ring, switch "on"             | 6.2 / 6.6 : 1               |
+| `--color-brand-hover`    | rgb(122,55,22) `#7A3716`   | Hover of filled accent; white on it 8.8 : 1                                                      |                             |
+| `--color-brand-active`   | rgb(95,42,16) `#5F2A10`    | Pressed filled accent; white on it 11.5 : 1                                                      |                             |
+| `--color-brand-bg`       | rgb(250,232,222) `#FAE8DE` | Accent tint: hover of quiet and secondary buttons, selected rows and tiles; accent on it 5.6 : 1 |                             |
+| `--color-on-brand`       | rgb(255,255,255) `#FFFFFF` | Text and icons on filled accent, green and red                                                   | 6.7 : 1 on rust             |
+| `--color-info`           | rgb(30,84,160) `#1E54A0`   | Information, edit actions (blue)                                                                 | 6.9 / 7.3 : 1               |
+| `--color-success`        | rgb(46,107,62) `#2E6B3E`   | Success, positive status, reactivate (green)                                                     | 5.9 / 6.3 : 1               |
+| `--color-success-hover`  | rgb(34,84,48) `#225430`    | Hover of filled green; white on it 8.8 : 1                                                       |                             |
+| `--color-warning`        | rgb(138,90,0) `#8A5A00`    | Warning, conflict (amber)                                                                        | 5.5 / 5.8 : 1               |
+| `--color-danger`         | rgb(178,34,34) `#B22222`   | Errors, delete (red)                                                                             | 6.2 / 6.6 : 1               |
+| `--color-danger-hover`   | rgb(142,27,27) `#8E1B1B`   | Hover of filled red; white on it 9.0 : 1                                                         |                             |
 
 Tints (backgrounds for badges, hover states and message bars; the tone colour on its tint >= 5.2 : 1):
 
-| Token                | Value (hex)                | Used for                                                                  |
-| -------------------- | -------------------------- | ------------------------------------------------------------------------- |
-| `--color-info-bg`    | rgb(226,236,250) `#E2ECFA` | Hover tint of edit buttons; info badge                                    |
-| `--color-success-bg` | rgb(228,242,231) `#E4F2E7` | Hover tint of reactivate; success message bar; success badge              |
-| `--color-warning-bg` | rgb(255,240,208) `#FFF0D0` | Warning/conflict message bar                                              |
-| `--color-danger-bg`  | rgb(252,232,230) `#FCE8E6` | Hover tint of delete; error message bar and error state; danger badge     |
+| Token                | Value (hex)                | Used for                                                              |
+| -------------------- | -------------------------- | --------------------------------------------------------------------- |
+| `--color-info-bg`    | rgb(226,236,250) `#E2ECFA` | Hover tint of edit buttons; info badge                                |
+| `--color-success-bg` | rgb(228,242,231) `#E4F2E7` | Hover tint of reactivate; success message bar; success badge          |
+| `--color-warning-bg` | rgb(255,240,208) `#FFF0D0` | Warning/conflict message bar                                          |
+| `--color-danger-bg`  | rgb(252,232,230) `#FCE8E6` | Hover tint of delete; error message bar and error state; danger badge |
 
 Overlays (the text colour with alpha): `--color-overlay` (`rgb(46 29 20 / 0.4)`, the backdrop behind
 dialogs) and `--color-overlay-hover` (`rgb(46 29 20 / 0.08)`, hover of a transparent control on a tint
@@ -88,18 +94,18 @@ Rules:
 The meanings are those of kittinger.md section 2.3 and `kilian.md` section 4, which lists them per
 action and per badge text.
 
-| Meaning                                             | Colour                          | Where                                                                                        |
-| --------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| Edit (non-destructive change)                       | blue `--color-info`             | Row edit button (the icon)                                                                   |
-| Deactivate (reversible, takes something out of use) | rust `--color-brand`            | Row deactivate button (the icon); its dialog confirm button is filled rust                   |
-| Reactivate, reopen                                  | green `--color-success`         | Row reactivate button (the icon); the confirm button of its dialog is filled green           |
-| Add / create (primary page action)                  | filled rust (accent)            | Add button in the toolbar, with its label from 768 px                                        |
-| Save, finalize, pay                                 | filled rust (accent)            | "Speichern", "Abschließen" and the confirm button of its dialog, "Bezahlen", "Verkauf abschließen" |
-| Success feedback                                    | green                           | Status bar; success badge ("Abgeschlossen", "Ausgebucht")                                    |
-| Delete, errors                                      | red `--color-danger`            | Row delete button (the icon), delete confirm button (filled red), error messages, invalid fields |
-| Warning, conflict ("changed in the meantime")       | amber `--color-warning`         | Warning status bar; inline price warning of the article form (3e); never on an action button |
-| Navigation state, focus, links, switch on           | rust `--color-brand`            | Active tab/link, focus ring, switch                                                          |
-| Status of a record                                  | toned badge (section 3)         | `Badge`: info for open and draft, success for finalized and booked, danger for cancelled, accent for "Neu", neutral for the rest |
+| Meaning                                             | Colour                  | Where                                                                                                                            |
+| --------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Edit (non-destructive change)                       | blue `--color-info`     | Row edit button (the icon)                                                                                                       |
+| Deactivate (reversible, takes something out of use) | rust `--color-brand`    | Row deactivate button (the icon); its dialog confirm button is filled rust                                                       |
+| Reactivate, reopen                                  | green `--color-success` | Row reactivate button (the icon); the confirm button of its dialog is filled green                                               |
+| Add / create (primary page action)                  | filled rust (accent)    | Add button in the toolbar, with its label from 768 px                                                                            |
+| Save, finalize, pay                                 | filled rust (accent)    | "Speichern", "Abschließen" and the confirm button of its dialog, "Bezahlen", "Verkauf abschließen"                               |
+| Success feedback                                    | green                   | Status bar; success badge ("Abgeschlossen", "Ausgebucht")                                                                        |
+| Delete, errors                                      | red `--color-danger`    | Row delete button (the icon), delete confirm button (filled red), error messages, invalid fields                                 |
+| Warning, conflict ("changed in the meantime")       | amber `--color-warning` | Warning status bar; inline price warning of the article form (3e); never on an action button                                     |
+| Navigation state, focus, links, switch on           | rust `--color-brand`    | Active tab/link, focus ring, switch                                                                                              |
+| Status of a record                                  | toned badge (section 3) | `Badge`: info for open and draft, success for finalized and booked, danger for cancelled, accent for "Neu", neutral for the rest |
 
 Green and red are filled only on the confirm button of a confirmation dialog. Amber is kept for the
 status bar tone: it reads as a warning, and since deactivate is rust, a
@@ -530,6 +536,7 @@ fixed` and follows scrolling and resizing, so a scrolling table or a dialog does
   durchsuchen"). With a visible `<label>` (stacked layouts, forms) pass `labelledBy` and `id`; the combobox's
   name is then "{label} {current choice}". A click on that label focuses the combobox (a `div` is not labelable, so the component forwards the click). In a filter row the name is "Filter {Spalte}".
 - **Disabled options (feature 011).** An option with `disabled` stays in the list but reads muted, carries `aria-disabled="true"` and is skipped by Arrow up/down, Page up/down, Home and End. It cannot be chosen by click or Enter, and search still finds it, so the User can read why it is unavailable (the printer dialogs show "{name} – {status text}"). Used for unavailable label printers (section 3q).
+- **Option detail (feature 012).** An option with `detail` shows it after the label ("Bondrucker Theke – Bereit"): the option is named by its label and the detail is its description, so screen readers read both. Used for the Bondrucker field of the Kasse form (section 3q).
 
 ## 3e. Form page (reference: "Neuer Artikel", `ArticleFormPage`)
 
@@ -953,6 +960,21 @@ main navigation entry "Kassa" does not pass the state.
   sums of the whole day, not of the page); "Tag abschließen" (primary)
   leads to the count step with "Zurück zur Übersicht", the target, "Gesamtbetrag" | "Nach Stückelung", the difference and
   the final "Tag abschließen". A closed day shows the review and the closing record without a count step.
+  - **Print buttons in the rows** (feature 012, T109): the receipts table and the tables of "Einlagen" and "Entnahmen" end
+    with a column whose header "Aktionen" is visually hidden. Its cell holds `ReceiptPrintButton`, a quiet 44 px icon button
+    (`RowActionButton`, info tone, section 3): `PrinterIcon` with the name and tooltip "Beleg {Nr} drucken" while no original
+    was printed, `PrinterStackIcon` with "Belegkopie {Nr} drucken" after one. No text button in the rows. The print follows
+    `useReceiptPrint` (outcome in the status bar, the register's Bondrucker named in the error text) and works for today and
+    earlier days; a finished print reads the day again, so the icon changes.
+  - **Count step: "Tagesbericht drucken"**: a checkbox (24 px box, 44 px row) with its hint "Druckt die Zahlen des Tages und die
+    gezählten Scheine und Münzen auf den Bondrucker." above the final button, in the sticky bar, off on every visit. A
+    register without Bondrucker has it disabled, the hint reads "Der Kassa ist kein Bondrucker zugeordnet."; the hint is
+    linked by `aria-describedby`. The closing sends `printReport` (only when ticked) and, counted "Nach Stückelung", the
+    non-zero `denominations` (`value` in euros, `count`). "Tagesbericht gedruckt." joins the closing text on the selection page;
+    a report that was not printed keeps the person on the closed day with the error status "Tag … abgeschlossen. Der
+    Tagesbericht wurde nicht gedruckt: {Grund}." and the text action "Tagesbericht drucken" (`dayReportStatusMessage`).
+  - **Closed day**: the outline button "Tagesbericht drucken" (`printDayReport`) above "Tag wieder öffnen"; its outcome is
+    the same status message.
 - **Denomination dialog** (`DenominationDialog`, feature 014): "Nach Stückelung" opens the grid in a modal `<dialog>` so the
   page does not scroll; the first count field has the focus; Tab and Shift+Tab visit the count fields only (the "−" and "+"
   steps have `tabindex="-1"`, a named deviation from section 8's "every control is reachable": they stay operable by pointer
@@ -966,6 +988,51 @@ main navigation entry "Kassa" does not pass the state.
   (`inputmode="numeric"`, `none` on a coarse pointer, where the field opens the pad) with "−" and "+" steps, and the row total
   right-aligned in tabular figures; the sum of the counted cash sits in the sticky bar next to the target amount and the difference.
 
+- **Receipts (feature 012, `useReceiptPrint`, `ReceiptOutcome`, `ReceiptBlock`).** The server prints the receipt of a sale
+  by itself; the browser only follows it and never starts an automatic print.
+  - **Outcome in the status bar** (section 4). After "Verkauf abschließen" the success text reads "Verkauf {Nr} über {Summe}
+    abgeschlossen. Beleg wird gedruckt …" while the hook polls `getReceiptPrint` every 500 ms for at most 25 s. The line
+    then becomes "Beleg {Belegnummer} gedruckt." (success), "Ausfallbeleg und Zweitschrift gedruckt. Bitte die Zweitschrift
+    aufbewahren." (warning, stays until dismissed) or an error that stays until dismissed: "Der Beleg wurde nicht gedruckt:
+    Bondrucker „{Name}“ ist {Status}." / "… Drucker ist nicht bereit." / "… kein Papier.", "Der Beleg wurde nicht gedruckt." for an
+    expired print and "Unklar, ob der Beleg gedruckt wurde. Bitte am Drucker prüfen." (also after 25 s without an outcome).
+    An error carries the text action "Beleg drucken" (underlined link style, 44 px, inside the message), which starts a print
+    with a new id and follows it the same way. The success-toned "Beleg wird gedruckt …" leaves the bar after the usual 6 s
+    while the print is still followed; its outcome appears when it is known. The basket is already empty and the outcome
+    never blocks the next sale.
+  - **Deposit and withdrawal** print nothing by themselves: the success message ("Einlage {Nr} über {Betrag} gespeichert.")
+    carries the action "Beleg drucken" when the movement has a fiscal receipt.
+  - **"Belege nicht gedruckt: {n}"** (today's sales and cancellations without a printed original): a warning line with
+    `AlertTriangleIcon` and the text as a link to the review's "Belege" (`/kassa/{id}/tagesabschluss#belege`, the section opens
+    for that hash). It sits under the register name on the sales screen and, on the register tile, directly below the tile
+    button (a link cannot sit inside the button). The count is read again after a sale and after a print ended.
+  - **Printer not ready (FR-022a).** On the payment step a warning block (amber border and tint, icon and text, never colour
+    alone) "Bondrucker nicht bereit – der Beleg kann nicht gedruckt werden." sits above the button row, so above "Verkauf
+    abschließen" and above "Kartenzahlung starten"; both buttons stay enabled.
+  - **Tile status lines** after the day status, most important first, each with the warning icon in amber text: "Nicht
+    fiskalisiert", "Sicherheitseinrichtung ausgefallen seit {HH:mm}", "Bondrucker nicht bereit" (only for a register in operation).
+  - **Block "Beleg"** on the transaction details (after the payment block, only for a transaction with fiscal data): the
+    record block pattern with Belegnummer, Kassen-ID, Signatur ("Signiert", "Nachsigniert am …", "Sicherheitseinrichtung
+    ausgefallen", "Signatur ausstehend", with "Als Ausfallbeleg gedruckt") and Druck ("Gedruckt" / "Nicht gedruckt" / "Unklar" with
+    "{n} Kopien"). The action is the primary button "Beleg drucken" while no original was printed, otherwise the outline
+    button "Belegkopie drucken", both with `PrinterIcon`; the outcome shows in the status bar. "Beleg anzeigen" is a
+    `Collapsible` (section 3k, h3, collapsed) that loads the PNG on first opening (`getReceiptImage`, 576 px wide, at most
+    100 % of the width) with the alt text "Beleg {Belegnummer}". The card part of the payment block gains "Kartendaten" with
+    "{Marke} •••• {letzte 4}" (brand capitalised, a missing part leaves the other).
+
+### 3p-cash. Cash actions and outage (feature 012, T085, T094)
+
+- **Guard**: "Einlage", "Entnahme" and "Nullbeleg" are disabled while the basket has lines or a card payment runs. Their
+  hint "Zuerst den Verkauf abschließen oder verwerfen." sits under them, linked by `aria-describedby`.
+- **Nullbeleg dialog** (`NullReceiptDialog`): a confirm (section 5, accent tone) with the id made when it opens, reused by
+  a retry. A refusal or a failed request keeps it open with its text. Success closes it and follows the print; the print ends with "Nullbeleg {Nr} gedruckt." (`useReceiptPrint` `successText`, a
+  per-follow text that replaces "Beleg {Nr} gedruckt." once the print is sent).
+- **Scan pause**: a scan adds nothing and looks nothing up while a cash or null dialog is open (`useScan` `paused`).
+- **Outage banner** (`OutageBanner`): a `role="status"` warning above the basket with "Sicherheitseinrichtung
+  ausgefallen seit {HH:mm}. Belege werden als Ausfallbelege gedruckt.". A failed device adds "Nullbeleg erstellen
+  (Ausfall beenden)"; an unreachable fiskaltrust cloud cashbox adds the note on automatic re-signing.
+- **Not fiscalized**: a register with `notFiscalized` shows the blocking alert instead of the scan field, and sells nothing.
+
 ## 3q. Drucker (reference: `VendorDetailsPage` for the admin pages, feature 011)
 
 The printers of feature 011 (code under `frontend/src/sections/printers/`, planned by the feature's tasks): the admin list and details page at `/admin/drucker`
@@ -974,7 +1041,7 @@ and its clear dialog, the card on the start page and the certificate dialogs. Th
 `specs/011-printer-selection/contracts/ui-routes.md`; all of them are in `de.ts` (`printers.*`).
 
 - **Status badges and texts.** Status is always text; the badge colour only repeats it (section 1.2, `Badge`): `ready` "Bereit"
-  (success), `paused` "Pausiert" (warning), `noLabels` "Keine Etiketten" (warning), `error` "Fehler – {statusMessage}"
+  (success), `paused` "Pausiert" (warning), `noLabels` "Keine Etiketten" (warning; a Bondrucker reads "Kein Papier", feature 012), `error` "Fehler – {statusMessage}"
   (danger), `switchedOff` "Ausgeschaltet" (danger), `notConnected` "Nicht verbunden" (neutral), `notSetUp`
   "Noch nicht eingerichtet" (neutral). The default printer carries a text badge "Standarddrucker" (neutral). The certificate
   expiry is a warning line within 30 days ("Zertifikat läuft am {dd.MM.yyyy} ab.") and a danger line when expired
@@ -997,7 +1064,7 @@ and its clear dialog, the card on the start page and the certificate dialogs. Th
   leeren" is a secondary button with the danger tone; its confirm dialog is a `ConfirmDialog` (section 5) with the
   confirm button "Leeren" in the danger tone and "Abbrechen". Results go to the status bar (section 4).
 - **Start page card.** At the bottom of `/start`, after the tiles (section 3c): a card on the sunken surface
-  (`--radius-lg`, no shadow), one row per printer with name, "Standarddrucker" badge and status badge; each row is a link
+  (`--radius-lg`, no shadow), one row per printer with name, type (muted), "Standarddrucker" badge and status badge; each row is a link
   to `/drucker/:id`. Hidden for roles without `printers.view`. Polls every 15 s while visible.
 - **Install command box.** Monospace (`ui-monospace, SFMono-Regular, Menlo, monospace`; the tokens have no mono family), read-only, on the sunken surface with a 1 px control border and a
   "Kopieren" button next to it (secondary). Copying writes the command to the clipboard and confirms in the status bar
@@ -1009,6 +1076,20 @@ and its clear dialog, the card on the start page and the certificate dialogs. Th
   error style (danger text with an icon, never colour alone); the dialog stays open and keeps the file input.
 - **Label printer options.** The quantity and bulk print dialogs list label printers in a `SearchableSelect` with
   per-option `disabled` (section 3i); the option text is "{name}" plus " – {status text}" when not ready.
+- **Receipt printers (Bondrucker, feature 012).** Model "TSP143 (Star)" on create, with the read-only line "Typ: Bondrucker"
+  (the LW450 reads "Typ: Etikettendrucker"). The type text is a column or line on every list, details, printer and start
+  page view. A Bondrucker never shows "Standarddrucker" and offers no "Als Standard festlegen"; its status reads "Kein
+  Papier" instead of "Keine Etiketten". Its queue shows the column "Beleg" with the text "Beleg {Nummer} – {Kasse}" per
+  entry; the clear dialog counts the jobs only. The details page has the group "Verwendet von" (after the queue): the
+  registers that chose it as links to their master data, or "Keiner Kassa zugeordnet.". The delete refusal names them
+  ("Der Drucker ist Bondrucker der Kassen {Namen}. …") in the status bar of the details page.
+- **Bondrucker in the Kasse form (feature 012).** The form of section 3e gains the field "Bondrucker" (`SearchableSelect`,
+  optional; hint "Mehrere Kassen können denselben Bondrucker verwenden. Bondrucker werden unter Admin › Drucker angelegt.").
+  Each option is the printer's name with its status as `detail` (section 3i). Without a receipt printer the field shows
+  "Noch kein Bondrucker angelegt." with a link to "Drucker" instead of the select. In edit mode the first option is
+  "Kein Bondrucker" (`allLabel`), which clears the choice; in add mode the field starts empty. The refusal
+  `notReceiptPrinter` is the field's error text. The details page shows "Bondrucker" as a fact with the link to the
+  printer and its status text.
 
 ## 3r. Kartenzahlung (reference: `SalePage` payment step, `VendorDetailsPage` for the admin pages, feature 013)
 
@@ -1035,6 +1116,7 @@ Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary tar
 
   The state is checked in the background from the first article in the basket on (at once, then every 10 s); until the first answer the line reads "Kartenterminal wird geprüft …" and "Karte" waits. The reason text is a `role="status"` line in the
   muted style of section 1.3 when it only informs (`busy`) and in the warning colour with the warning icon when it blocks.
+
 - **Cash part field ("Bar-Anteil").** In "Bar + Karte" the first field is "Bar-Anteil": a number field opened through the
   number pad (section 3p, `NumberPad`), `inputmode="none"` on a coarse pointer, required, valid only for 0 < x < total.
   Below it the "Gegeben" field and its quick selects work as in the cash payment (section 3p), relative to the cash part,
@@ -1055,21 +1137,22 @@ Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary tar
     and `running`; after a tap the label becomes "Abbruch wird angefordert …" and the button is disabled. A refused abort
     (`abortNotPossible`) keeps the panel following and shows its text in the same live region.
 
-  | State | Progress text |
-  |---|---|
-  | `starting` | "Betrag wird an das Terminal gesendet …" |
-  | `running` + `waitingForCard` | "Bitte Karte an das Terminal halten oder einstecken." |
-  | `running` + `waitingForPin` | "Bitte PIN am Terminal eingeben." |
-  | `running` + `waitingForSignature` | "Bitte am Terminal unterschreiben." |
-  | `running` + `processing`, or no sub-state | "Zahlung wird verarbeitet …" |
-  | `timingOut` | "Die Zahlung dauert zu lange und wird abgebrochen …" (the button is disabled) |
-  | `unclear` | warning block (below) |
+  | State                                     | Progress text                                                                 |
+  | ----------------------------------------- | ----------------------------------------------------------------------------- |
+  | `starting`                                | "Betrag wird an das Terminal gesendet …"                                      |
+  | `running` + `waitingForCard`              | "Bitte Karte an das Terminal halten oder einstecken."                         |
+  | `running` + `waitingForPin`               | "Bitte PIN am Terminal eingeben."                                             |
+  | `running` + `waitingForSignature`         | "Bitte am Terminal unterschreiben."                                           |
+  | `running` + `processing`, or no sub-state | "Zahlung wird verarbeitet …"                                                  |
+  | `timingOut`                               | "Die Zahlung dauert zu lange und wird abgebrochen …" (the button is disabled) |
+  | `unclear`                                 | warning block (below)                                                         |
 
   The `unclear` state is a warning block with the warning icon and the text "Das Ergebnis der Kartenzahlung ist noch unklar.
   Bitte die Anzeige am Terminal prüfen." and, below it, "Es wird weiter bei SumUp nachgefragt." The panel keeps polling and
   the button "Zahlung abbrechen" is gone. For Admins only, after 5 minutes, the button "Als fehlgeschlagen markieren"
   (secondary, danger tone) opens a `ConfirmDialog` (section 5) with the text "Nur wählen, wenn die Zahlung im SumUp-Konto
   nicht als erfolgreich aufscheint." and the confirm button "Als fehlgeschlagen markieren". Other roles only see the text.
+
 - **Outcome banners.** After a failed or aborted card payment the payment step is shown again with the cash part kept, and
   the banner sits above the segmented control. Errors use the danger style of section 1.2 with the error icon and `role="alert"`; an information
   (`aborted`, `resolvedFailed`) uses the info style (`--color-info-bg`) with the info icon and `role="status"`. Focus moves to the
@@ -1081,16 +1164,24 @@ Touch sizes follow section 3p (`data-density="touch"`, 56 px for the primary tar
   pattern, `Badge`). The same texts are used in the admin list, the register tile (section 3p, line "Karte: {Terminalname} – {Status}")
   and the payment step:
 
-  | Status | Text | Tone |
-  |---|---|---|
-  | `online` | "Online" | success |
-  | `offline` | "Nicht erreichbar" | neutral, with the warning icon in the register tile |
-  | `busy` | "Beschäftigt" | neutral |
-  | `busyUnclear` | "Beschäftigt (Ergebnis unklar)" | warning |
-  | `lockInactive` | "Menüsperre nicht aktiv" | warning |
-  | `inactive` | "Deaktiviert" | neutral |
+  | Status         | Text                            | Tone                                                |
+  | -------------- | ------------------------------- | --------------------------------------------------- |
+  | `online`       | "Online"                        | success                                             |
+  | `offline`      | "Nicht erreichbar"              | neutral, with the warning icon in the register tile |
+  | `busy`         | "Beschäftigt"                   | neutral                                             |
+  | `busyUnclear`  | "Beschäftigt (Ergebnis unklar)" | warning                                             |
+  | `lockInactive` | "Menüsperre nicht aktiv"        | warning                                             |
+  | `inactive`     | "Deaktiviert"                   | neutral                                             |
 
   The register tile line is "Karte: {Terminalname} – {Status}"; it is absent without a terminal.
+
+- **Receipt after a card sale (feature 012, section 3p "Receipts").** After a success the status bar line follows 013's
+  confirmation with "Beleg wird gedruckt …" and then the outcome texts of section 3p, in the tab that followed the payment;
+  the printer warning of section 3p sits above "Kartenzahlung starten" and "Bar + Karte" too. A payment that was
+  "Ergebnis unklar" and then succeeded is not printed: the warning line reads "Kartenzahlung nachträglich bestätigt. Verkauf
+  {Nr} über {Summe} abgeschlossen. Beleg nicht gedruckt." with the action "Beleg drucken". The register is read again so
+  "Belege nicht gedruckt: {n}" (section 3p) shows it on the tile and the sales screen, which does not depend on the
+  announcement of a finished payment. The details page shows "{Marke} •••• {letzte 4}" in the card part.
 - **Admin terminal list** (`CardTerminalList.tsx`). The vendor list pattern (section 3, section 3q): a `ListToolbar` with the
   search, the checkbox "Deaktivierte anzeigen" and the primary "Kartenterminal hinzufügen"; columns Name (link), Status (badge
   and text from the table above), Menüsperre ("Aktiv" or "Nicht aktiv") and Kassen (comma list, or "–"). Phone cards with the same fields (section 3d). The list polls every 15 s while visible.
@@ -1163,6 +1254,115 @@ Kassa screens.
 - **Receipt details.** "Kunde: {Name}" as a link (only with `customers.view`), "{Rabattstufe} · {p} %", and per line
   "Kundenrabatt" or "Rabatt" with "{p} %" when a percentage was used.
 
+## 3u. Firmendaten (form page with receipt preview, reference: `CompanyProfilePage`, feature 012)
+
+A form page (3e) for the one company record, with a live receipt preview beside it:
+
+- **Layout**: the form (max. 40 rem) on the left and the preview on the right from 1024 px; the preview column is 16 to
+  22 rem wide and sticky (`top: var(--space-4)`). Below 1024 px the preview follows the form. The page is a named
+  region (`aria-labelledby` the `h1`).
+- **Fields**: 3e rules (label above, hint, error text with `aria-describedby`, `aria-invalid`). The required fields
+  (name, street, PLZ, Ort, Land) show "Bitte …" texts; the UID number has the hint "z. B. ATU12345678" and the error
+  "Die UID-Nummer hat kein gültiges Format." The two text areas show the counter "{n}/200, max. 4 Zeilen".
+- **Incomplete data**: a warning line with an alert icon and text, above the form, while name or address are missing.
+- **Logo**: a block "Logo" with "Logo hochladen …" (secondary button) and "Logo entfernen" (quiet button); the upload
+  is a dialog (section 5) with the file input, the threshold slider, the "Raster (für Fotos)" switch and the 1-bit
+  result at 1:1 on a canvas. The file is checked for type and for 2 MB before conversion.
+- **Receipt preview** ("Vorschau Beleg"): the server renders a sample receipt from the unsaved data 500 ms after the
+  last change, never per keystroke. The picture is an `img` with the alt text "Vorschau des Belegs" and 50 % of the
+  column on phones, 100 % from 1024 px. The previous picture stays until the next one arrives; before name and address
+  are set a text says when the preview appears.
+- **Save**: "Speichern" in the form; the status bar shows "Firmendaten gespeichert." (success), the concurrency text
+  after 412 (warning, the data are read again) or "Die Firmendaten konnten nicht gespeichert werden." (error).
+- **Admin tile** (3c): "Firmendaten" with the count line "Vollständig" or "Unvollständig" (a warning text).
+
+## 3t. Steuersätze (reference: "Steuersätze", feature 003; RKSV category from feature 012)
+
+The tax rate page is a list page (3) with an add dialog and no edit: the percentage of a rate is never changed. Only the
+RKSV category can be set or changed later (change dialog below).
+
+- **List**: columns Steuersatz (link to the details), **RKSV**, Erlöskonten (count, right) and Aktionen. The RKSV cell
+  shows the letter of the category (A = normal, B = reduced 1, C = reduced 2, D = zero, E = special), the same letter the
+  receipts print as their tax marker; a dash "–" while none is assigned. Below 768 px the cell is a card row labelled "RKSV".
+- **Add dialog**: the percentage field (3e) and, below it, the select "RKSV-Kategorie" (the searchable dropdown of 3i,
+  placeholder "Bitte wählen", options "Normal (A)", "Ermäßigt 1 (B)", "Ermäßigt 2 (C)", "Null (D)", "Besonders (E)").
+  Its hint says the category is required once a register is in operation. The form does not know whether a register is
+  in operation, so the choice is not required in the browser: the server's "required" (or "invalidValue") answer is shown
+  at the select, which takes focus, and the dialog stays open with the values entered.
+- **Change dialog** (2026-12-03, feature 012, T053 extended): rates created before a register was in operation have no
+  category and block the start receipt (`missingRksvCategory`), so every list row has a row action "RKSV-Kategorie von
+  Steuersatz {name} ändern" (tag icon, accent tone, between deactivate/reactivate and delete). It opens a small dialog
+  of the add dialog's shell (`FormDialog.module.css`), titled "RKSV-Kategorie für {name}", with the same select
+  "RKSV-Kategorie" (3i) preselected with the current category (placeholder "Bitte wählen" while none is set), a hint
+  that only the category can be changed, "Speichern" and "Abbrechen". Choosing nothing and saving shows "Bitte eine
+  RKSV-Kategorie wählen." at the select (no request); saving the unchanged value closes without a request. A save sends
+  `PUT /api/tax-rates/{id}/rksv-category` with `If-Match`; the status bar says "RKSV-Kategorie von Steuersatz {name}
+  wurde gespeichert." and the list shows the new letter. The server's `invalidValue` is shown at the select (the dialog
+  stays open); 412 shows the concurrency text and 404 the "gone" text of the list (both close the dialog and refresh
+  the list); any other failure shows the common save error ("Speichern ist fehlgeschlagen. …") in the dialog. Focus returns to the row
+  action. The details page keeps its two actions (deactivate/reactivate, delete): it has no change action.
+- **History**: the field "RKSV-Kategorie" shows the option label, like the other fields (section 5a); a change is an
+  entry "Geändert" with that one field.
+
+## 3v. Register tabs and Fiskalisierung (reference: `FiscalTab`, feature 012, T063)
+
+Code under `frontend/src/sections/admin/registers/` (`RegisterTabs.tsx`) and `.../registers/fiscal/` (`FiscalTab.tsx`,
+`FiscalStatusLine.tsx`, `FiscalWarnings.tsx`, `FiscalGuide.tsx`, `useRegisterFiscal.ts`).
+
+- **Tabs.** `RegisterTabs` renders the links "Stammdaten" (`/admin/kassen/:id`) and "Fiskalisierung"
+  (`/admin/kassen/:id/fiskalisierung`) in a `nav` with the label "Bereiche der Kassa", styled like the inventory tabs
+  (section 3l): a 1 px rule, the current tab underlined 3 px and bold with `aria-current="page"`. Both pages show it
+  directly below the header. Users without `fiscal.manage` see no tab bar (and cannot open the route).
+- **Page.** Back link, the register name as `h1`, the tabs, then: status line, warnings, the section "Einrichtung" as a
+  card (section 3q group). Title "Fiskalisierung {Kassa} – KILIAN". Then the sections "Betrieb", "Jahresbelege", "DEP-Export"
+  "Sonderbelege", "DEP-Export" and the danger zone.
+- **fiskaltrust-Verbindung** (`FiscalConnectionStatus`, `fiscal/useFiscalConnection.ts`, T130): a `role="status"` line above the status line, icon and text, with the time of the last echo in the text, and the button "Erneut prüfen" (secondary). Texts: "fiskaltrust: Nicht eingerichtet" with the hint "Die Zugangsdaten werden von der Administration der Anlage hinterlegt (Key Vault)." (warning), "fiskaltrust: Noch nicht geprüft" (neutral), "fiskaltrust: Verbunden (zuletzt geprüft {Zeit})" (success, check-circle icon), "fiskaltrust: Nicht erreichbar seit {Zeit}. …" (warning, alert-triangle icon), "fiskaltrust: Zugangsdaten abgelehnt (zuletzt geprüft {Zeit})" (error, alert-circle icon). It is checked when shown and never shows a value of the configuration.
+- **Status line.** Icon and text, the tone only repeats them: "Nicht fiskalisiert" and "Außer Betrieb (Schlussbeleg)"
+  (neutral, alert-circle icon), "Verbunden – Startbeleg fehlt", "In Betrieb – Startbeleg prüfen" and "Ausfall seit
+  {Zeit}" (warning, alert-triangle icon), "In Betrieb" (success, check-circle icon). Below it "Kassen-ID: {id}" with a
+  "Kopieren" button (accessible name "Kassen-ID kopieren") and "Offene Signaturen: {n}" when n > 0. Copying confirms in the
+  status bar ("Kopiert.").
+- **Warnings.** One bordered line per code in a list labelled "Hinweise": alert-triangle icon, the text of the contract and
+  a link where it names one ("Steuersätze", "Stammdaten", "Firmendaten"). The tax rate names of
+  `missingRksvCategory` are not in the register data, so the line reads "Steuersätze ohne RKSV-Kategorie." with the link.
+- **Guide.** A numbered list; each step has an `h3`, then its values (each with "Kopieren", name "{Wert} kopieren") and
+  either the check icon with "Erledigt am {Datum} von {Name}" (success colour) or its action button ("Als erledigt
+  markieren", outline). Step 1: field "Queue-ID" (UUID, checked in the browser first) with "Verbinden"; while the server
+  checks the queue with fiskaltrust the line "Verbindung wird geprüft …" (`role="status"`); a refusal shows one red line under the
+  field (`role="alert"`) for the two fiskaltrust codes (`middlewareNotSetUp`, `middlewareNotConnected`); the field is read-only and
+  the button gone once the start receipt exists. Step 4: "Startbeleg erstellen" is a primary button, disabled while a
+  precondition is missing, with the reasons (the warning texts or "Zuerst die Queue verbinden.") as a muted line
+  referenced by `aria-describedby`; it opens the confirm dialog (section 5, accent tone). After creating, the print is
+  followed (every 500 ms, at most 25 s) and the status bar shows "Startbeleg {Nr} gedruckt." or the print error text of
+  section 3p. Step 5 shows "Geprüft – als erledigt markieren" once the start receipt exists (the receipt image follows
+  with T078).
+- **Section "Betrieb"** (`FiscalOperation`, T094): the button "Nullbeleg erstellen", which reads "Nullbeleg erstellen
+  (Ausfall beenden)" while a device failure is open; then the table "Ausfälle" (Beginn, Ende, Art, Belege, Gemeldet).
+  An unreported outage has "Als gemeldet markieren" in its row; a reported one shows its stamp. The null receipt opens
+  the dialog of section 3p and its print is followed as the start receipt's.
+- **Section "Jahresbelege"** (`FiscalYearly`, T103): a table "Jahresbelege" with Jahr, Belegnummer and Geprüft (the check
+  stamp or "–"); read-only until the check endpoint (T098), whose action "Als geprüft markieren" joins the Geprüft column.
+  No section without yearly receipts.
+- **Section "Sonderbelege"** (`SpecialReceiptsTable`, T109): the fields "Von" and "Bis" (`type="date"`, default: the current month),
+  then a table with Nr., Zeit, Art (Startbeleg, Nullbeleg, Monatsbeleg, Jahresbeleg, Schlussbeleg), Belegnummer, Signatur
+  ("Signiert", "Nachsigniert am …", "Sicherheitseinrichtung ausgefallen", "Signatur ausstehend"), Druck ("Gedruckt", "Nicht
+  gedruckt", "Unklar") and the print icon button of the day review (section 3p, hidden "Aktionen" header). 50 rows per page
+  (`Pagination`, a changed period goes back to page 1). Empty: "Keine Sonderbelege im Zeitraum." instead of the table.
+  The print's outcome goes to the tab's status bar.
+- **Section "DEP-Export"** (`FiscalExports`, T103): the fields "Von" and "Bis" (`type="date"`, default: the last full
+  calendar quarter) and "Exportieren" (secondary). While the export is requested the status line "Export läuft …"
+  (`role="status"`) shows; it is asked every second until ready or failed, then the tab is read again. The table "Bisherige
+  Exporte" (Erstellt am, Zeitraum "dd.MM.yyyy – dd.MM.yyyy", von, Status "Läuft", "Fertig", "Fehlgeschlagen") offers
+  "Herunterladen" (secondary) on a ready export with its content, the file `DEP7_{Kassen-ID}_{von}_{bis}.json`; a ready
+  export without content says "Inhalt nach 7 Tagen entfernt". Refusals and failures go to the status bar.
+- **Danger zone "Außer Betrieb nehmen"** (`FiscalRetire`, T103): the last section of the tab, a group with a red border
+  (`--color-danger`) and its heading; one "Kassa außer Betrieb nehmen (Schlussbeleg)" button in the danger tone (red
+  outline). It opens the typed-name dialog of section 5. Hidden once the Kassa is stopped or not fiscalized. A refusal
+  (`dayOpen`, `confirmationMismatch`) closes the dialog and goes to the status bar; the stop receipt is followed like the
+  start receipt's ("Schlussbeleg {Nr} gedruckt.").
+- **Step 6 "Kassa in FinanzOnline abmelden"** appears in "Einrichtung" once the Kassa is stopped: "Als erledigt markieren"
+  (outline), then the stamp "Erledigt am … von …".
+
 ## 4. Feedback: status bar
 
 Component `StatusBar` (the toast; fixed bottom, full width with `--space-4` side padding, safe-area aware, `--z-toast`
@@ -1229,6 +1429,10 @@ Confirmation dialogs (`DeleteVendorDialog`, `kind` = delete | deactivate | react
 
 `ConfirmDialog` takes `cancelLabel` when the cancel action has its own name (for example "Korrigieren" or
 "Prüfen"); the default is "Abbrechen".
+
+Typed-name confirmation (`FiscalRetire`, feature 012, T103): a `ConfirmDialog` of tone `danger` with a labelled text field
+in its body ("Zur Bestätigung den Namen der Kassa eingeben"); `confirmDisabled` keeps the confirm button disabled until the
+typed text equals the name exactly. The action cannot be undone, so the dialog states it in its body text.
 
 Dialog variants of the movement editor (feature 005):
 
@@ -1465,9 +1669,17 @@ since moved out (to `components/` and `frontend/src/lib/`) because other section
   `.module.css`, `PaymentStep.tsx` / `.module.css`, `RegisterSelectionPage.tsx` / `.module.css`, `basketReducer.ts`,
   `posMath.ts`, `useScan.ts`, `usePosApi.ts`), `frontend/src/components/NumberPad.tsx` / `.module.css`; contract
   `specs/010-pos-checkout/contracts/ui-routes.md`; tests `frontend/tests/unit/pos/`
+- Receipts in the Kassa (feature 012, sections 3p and 3r): `frontend/src/sections/pos/` (`useReceiptPrint.ts`,
+  `ReceiptOutcome.tsx` / `.module.css`, `ReceiptBlock.tsx` / `.module.css`); contract
+  `specs/012-fiscalization-receipts/contracts/ui-routes.md`; tests `frontend/tests/unit/pos/` (`ReceiptOutcome`,
+  `SalePageReceipt`)
 - Card payments (feature 013, section 3r): `frontend/src/sections/pos/CardPaymentPanel.tsx` (added by feature 013), `frontend/src/sections/admin/cardTerminals/` (added by feature 013: `CardTerminalsPage.tsx`, `CardTerminalList.tsx`, `CardTerminalDetailsPage.tsx`, `AddCardTerminalDialog.tsx`, `PinReveal.tsx`, `cardTerminalHistory.ts`); contract `specs/013-card-payments-sumup/contracts/ui-routes.md`; tests `frontend/tests/unit/admin/cardTerminals/`, `frontend/tests/unit/pos/`
+- Company data (feature 012, section 3u): `frontend/src/sections/admin/company/` (`CompanyProfilePage.tsx` / `.module.css`,
+  `LogoDialog.tsx` / `.module.css`, `ReceiptPreview.tsx` / `.module.css`, `useCompanyProfile.ts`,
+  `useCompanyComplete.ts`, `logoToPbm.ts`); the admin tile in `AdminPage.tsx`; contract
+  `specs/012-fiscalization-receipts/contracts/ui-routes.md`; tests `frontend/tests/unit/company/`
 - Printers (feature 011, section 3q): `frontend/src/sections/printers/` (admin list and details page, printer page, queue and
-  clear dialog, certificate dialog, install command box), start page card in `frontend/src/sections/start/StartPage.tsx`;
+  clear dialog, certificate dialog, install command box), start page card in `frontend/src/sections/start/StartPage.tsx`; the Bondrucker field of the Kasse form in `frontend/src/sections/admin/registers/RegisterFormDialog.tsx` (feature 012);
   contract `specs/011-printer-selection/contracts/ui-routes.md`; tests `frontend/tests/unit/printers/`,
   `frontend/tests/e2e/printers-us*.spec.ts`
 - Customers (feature 015, sections 3a, 3d, 3e, 3o, 3s): `frontend/src/sections/customers/` (`CustomerListPage.tsx`,

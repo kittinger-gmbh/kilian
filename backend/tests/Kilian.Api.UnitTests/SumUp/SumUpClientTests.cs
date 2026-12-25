@@ -244,6 +244,78 @@ public sealed class SumUpClientTests
         Assert.Equal(47.30m, result.Value.Amount);
     }
 
+    // Feature 012, T075 (research R22): the card brand and the last four digits come from `card.type` and `card.last_4_digits` of the
+    // transaction. The fixture has the documented shape of the answer (spike S1 replaces it with a recorded one).
+    [Fact]
+    public async Task FindTransaction_WithCard_ParsesTheBrandAndTheLastFourDigits()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.OK, Fixture("transaction-with-card.json"));
+
+        var result = await Client(handler).FindTransactionAsync("ctid_TEST0002", CancellationToken.None);
+
+        Assert.Equal("tx_TEST0002", result.Value!.Id);
+        Assert.Equal("TLAB5678XY", result.Value.TransactionCode);
+        Assert.Equal("VISA", result.Value.CardType);
+        Assert.Equal("4242", result.Value.CardLast4);
+    }
+
+    [Fact]
+    public async Task FindTransaction_WithoutCard_HasNoBrandAndNoDigits()
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.OK, Fixture("transactions-by-ctid.json"));
+
+        var result = await Client(handler).FindTransactionAsync("ctid_TEST0001", CancellationToken.None);
+
+        Assert.Equal("TLAB1234XY", result.Value!.TransactionCode);
+        Assert.Null(result.Value.CardType);
+        Assert.Null(result.Value.CardLast4);
+    }
+
+    [Theory]
+    [InlineData("""{"last_4_digits":"4242"}""", null, "4242")]
+    [InlineData("""{"type":"MASTERCARD"}""", "MASTERCARD", null)]
+    [InlineData("""{}""", null, null)]
+    [InlineData("""null""", null, null)]
+    [InlineData("""{"type":"VISA","last_4_digits":"424"}""", "VISA", null)]
+    [InlineData("""{"type":"VISA","last_4_digits":"42424"}""", "VISA", null)]
+    [InlineData("""{"type":"VISA","last_4_digits":"42a2"}""", "VISA", null)]
+    [InlineData("""{"type":"VISA","last_4_digits":"    "}""", "VISA", null)]
+    [InlineData("""{"type":"VISA","last_4_digits":4242}""", "VISA", null)]
+    [InlineData("""{"type":"","last_4_digits":"4242"}""", null, "4242")]
+    [InlineData("""{"type":"A-VERY-LONG-CARD-SCHEME-NAME","last_4_digits":"4242"}""", null, "4242")]
+    [InlineData("""{"type":7,"last_4_digits":"4242"}""", null, "4242")]
+    [InlineData("""[]""", null, null)]
+    public async Task FindTransaction_CardDataThatIsMissingOrMalformed_IsNull(string card, string? expectedType, string? expectedLast4)
+    {
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.OK, $$"""{"id":"tx_X","transaction_code":"TC1","status":"SUCCESSFUL","amount":10.00,"card":{{card}}}""");
+
+        var result = await Client(handler).FindTransactionAsync("ctid_X", CancellationToken.None);
+
+        Assert.Equal("tx_X", result.Value!.Id);
+        Assert.Equal(expectedType, result.Value.CardType);
+        Assert.Equal(expectedLast4, result.Value.CardLast4);
+    }
+
+    [Fact]
+    public async Task FindTransaction_NeverLogsTheCardData()
+    {
+        var logger = new CapturingLogger();
+        var handler = new ScriptedHandler();
+        handler.Reply(HttpStatusCode.OK, Fixture("transaction-with-card.json"));
+
+        await Client(handler, logger).FindTransactionAsync("ctid_TEST0002", CancellationToken.None);
+
+        Assert.NotEmpty(logger.Entries);
+        Assert.All(logger.Entries, entry =>
+        {
+            Assert.DoesNotContain("4242", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("VISA", entry.Message, StringComparison.Ordinal);
+        });
+    }
+
     // The single-transaction GET answers 404 {"error_code":"NOT_FOUND"} when SumUp has no transaction for the id: that is "none
     // yet", never an unpaired reader.
     [Fact]

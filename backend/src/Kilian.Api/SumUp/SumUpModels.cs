@@ -33,5 +33,9 @@ public enum SumUpCheckoutStatus
 /// </summary>
 public sealed record SumUpCheckoutState(SumUpCheckoutStatus Status, string? PaymentFailureReason, decimal? TotalAmount = null);
 
-/// <summary>A transaction looked up by its client transaction id (the transaction code is shown in sale details).</summary>
-public sealed record SumUpTransaction(string Id, string? TransactionCode, string Status, decimal Amount, DateTimeOffset? Timestamp);
+/// <summary>
+/// A transaction looked up by its client transaction id (the transaction code is shown in sale details). <paramref name="CardType"/> and
+/// <paramref name="CardLast4"/> are <c>card.type</c> (for example <c>VISA</c>, at most 20 characters) and <c>card.last_4_digits</c> (exactly four
+/// digits) for the receipt (feature 012, research R22); <c>null</c> when SumUp reports none or anything else. Never logged.
+/// </summary>
+public sealed record SumUpTransaction(string Id, string? TransactionCode, string Status, decimal Amount, DateTimeOffset? Timestamp, string? CardType = null, string? CardLast4 = null);

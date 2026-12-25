@@ -74,6 +74,7 @@ const transaction = (patch: Partial<RegisterTransaction>): RegisterTransaction =
   cancelledBy: null,
   cancels: null,
   paymentMethod: "cash",
+  print: { status: "notPrinted", copies: 0 },
   ...patch,
 });
 

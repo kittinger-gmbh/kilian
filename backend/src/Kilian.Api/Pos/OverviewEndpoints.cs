@@ -67,6 +67,9 @@ public static class OverviewEndpoints
         int? page,
         string? group,
         KilianDbContext db,
+        Printers.PrinterPresence presence,
+        Microsoft.Extensions.Options.IOptions<Receipts.ReceiptAutoPrintOptions> receiptOptions,
+        Microsoft.Extensions.Options.IOptions<Fiscal.FiscalCloudOptions> cloud,
         ShopClock clock,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -100,7 +103,7 @@ public static class OverviewEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        return await BuildAsync(db, id, requested, page ?? 1, clock, time, cancellationToken, group) is { } overview
+        return await BuildAsync(db, presence, receiptOptions.Value.Expiry, cloud.Value, id, requested, page ?? 1, clock, time, cancellationToken, group) is { } overview
             ? Results.Ok(overview)
             : Preconditions.NotFound();
     }
@@ -108,6 +111,9 @@ public static class OverviewEndpoints
     /// <summary>The overview of a register (the open day, the latest one, or the one of <paramref name="requested"/>); <c>null</c> when the register does not exist.</summary>
     internal static async Task<RegisterOverviewResponse?> BuildAsync(
         KilianDbContext db,
+        Printers.PrinterPresence presence,
+        TimeSpan receiptExpiry,
+        Fiscal.FiscalCloudOptions cloud,
         Guid id,
         DateOnly? requested,
         int page,
@@ -131,7 +137,19 @@ public static class OverviewEndpoints
             ? await db.RegisterDays.AsNoTracking().FirstOrDefaultAsync(d => d.Id == openId, cancellationToken)
             : null;
         var todayDay = await db.RegisterDays.AsNoTracking().FirstOrDefaultAsync(d => d.RegisterId == id && d.Date == today, cancellationToken);
-        var registerResponse = RegisterResponse.From(register, location, account, state, openDay, todayDay, today);
+        var receiptPrinter = await ReceiptPrinterRef.LoadAsync(db, presence, register.ReceiptPrinterId, cancellationToken);
+        var fiscal = (await Fiscal.RegisterFiscalSummary.LoadAsync(
+            db, [register], _ => receiptPrinter?.Status == "ready", today, time.GetUtcNow(), receiptExpiry, cloud, cancellationToken))[register.Id];
+        var registerResponse = RegisterResponse.From(
+            register,
+            location,
+            account,
+            state,
+            openDay,
+            todayDay,
+            today,
+            fiscal,
+            receiptPrinter: receiptPrinter);
 
         RegisterDay? day = requested is { } wanted
             ? await db.RegisterDays.AsNoTracking().FirstOrDefaultAsync(d => d.RegisterId == id && d.Date == wanted, cancellationToken)

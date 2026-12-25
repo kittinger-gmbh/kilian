@@ -33,6 +33,7 @@ public static partial class OpenApiExtensions
         ShapePrinterSchemas(document);
         ShapeCardTerminalSchemas(document);
         ShapeCardPaymentSchemas(document);
+        ShapeFiscalSchemas(document);
         return Task.CompletedTask;
     }
 }

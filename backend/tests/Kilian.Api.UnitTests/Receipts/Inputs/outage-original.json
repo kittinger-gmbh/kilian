@@ -1,0 +1,59 @@
+{
+  "synthetic": true,
+  "description": "Receipt printed while the middleware is unreachable: caption in place of the QR code, no receipt number yet.",
+  "logo": null,
+  "model": {
+    "kind": "Sale",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": null,
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [
+      {
+        "name": "Jeans Slim Fit",
+        "quantity": 1,
+        "unitPrice": 39.9,
+        "discount": 0.0,
+        "taxRate": 20,
+        "taxMarker": "A"
+      },
+      {
+        "name": "Zeitschrift",
+        "quantity": 1,
+        "unitPrice": 5.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      }
+    ],
+    "transactionDiscount": 0.0,
+    "total": 45.4,
+    "given": 50.0,
+    "signature": {
+      "qrData": null,
+      "caption": "Sicherheitseinrichtung ausgefallen",
+      "textLines": []
+    }
+  },
+  "expectText": [
+    "Sicherheitseinrichtung ausgefallen",
+    "45,40"
+  ],
+  "expectNoText": [
+    "ZWEITSCHRIFT"
+  ]
+}

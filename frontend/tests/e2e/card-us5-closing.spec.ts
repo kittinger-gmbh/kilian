@@ -103,6 +103,7 @@ async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: st
     etag: string;
     location: { id: string };
     account: { id: string };
+    receiptPrinter: { id: string } | null;
   };
   const updated = await request.put(`/api/registers/${seed.registerId}`, {
     headers: { ...seed.headers, "If-Match": register.etag },
@@ -110,6 +111,7 @@ async function assignTerminal(request: APIRequestContext, seed: PosSeed, tag: st
       name: register.name,
       locationId: register.location.id,
       accountId: register.account.id,
+      receiptPrinterId: register.receiptPrinter?.id ?? null,
       cardTerminalId: terminal.id,
     },
   });
@@ -226,6 +228,17 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(basketLines(page)).toHaveCount(1);
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await cardSegment(page).click();
+
+      // The closing tab is prepared up to the final click before the payment starts, so that the 5 s deadline is not spent on
+      // signing in and entering the count (a slow runner would let the payment time out before the refusal shows).
+      const closingTab = await page.context().newPage();
+      const expected = await expectedBalance(request, seed);
+      await signInAs(closingTab, "user", `/kassa/${seed.registerId}/tagesabschluss`);
+      await submit(closingTab).click();
+      await enterCount(closingTab, countText(expected));
+      await expectNoHorizontalOverflow(closingTab);
+      await expect(submit(closingTab)).toBeEnabled();
+
       await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -235,13 +248,6 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
         ),
         startButton(page).click(),
       ]);
-
-      const closingTab = await page.context().newPage();
-      const expected = await expectedBalance(request, seed);
-      await signInAs(closingTab, "user", `/kassa/${seed.registerId}/tagesabschluss`);
-      await submit(closingTab).click();
-      await enterCount(closingTab, countText(expected));
-      await expectNoHorizontalOverflow(closingTab);
       await submit(closingTab).click();
       const refusal = closingTab.getByRole("alertdialog", { name: t("pos.closing.refusal.title") });
       await expect(refusal).toBeVisible();
@@ -251,10 +257,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await refusal.getByRole("button", { name: t("pos.refusal.close"), exact: true }).click();
       await closingTab.close();
 
-      // The sale page follows the payment to its result.
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      // The sale page follows the payment to its result. The sale text is only the lead of the receipt print and gives way to
+      // "Beleg … gedruckt." within moments (while the page sat in the background it is gone before the check can run), so the
+      // settled state is asserted: the payment step is left (the scan field is back), the basket is empty and the receipt is printed.
+      await expect(scanField(page)).toBeVisible({ timeout: WITHIN_MS });
+      await expect(basketLines(page)).toHaveCount(0);
+      await expect(page.getByText(/Beleg .* gedruckt\./)).toBeVisible({ timeout: WITHIN_MS });
 
       // The day closes on the cash count, and the closing lists the card payments.
       await signInAs(page, "user", `/kassa/${seed.registerId}/tagesabschluss`);

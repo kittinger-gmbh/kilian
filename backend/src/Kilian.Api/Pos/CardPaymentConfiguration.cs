@@ -13,6 +13,7 @@ public sealed class CardPaymentConfiguration : IEntityTypeConfiguration<CardPaym
         payment.ToTable("CardPayments", table =>
         {
             table.HasCheckConstraint("CK_CardPayments_Status", "[Status] BETWEEN 1 AND 9");
+            table.HasCheckConstraint("CK_CardPayments_CardLast4", "[CardLast4] IS NULL OR [CardLast4] NOT LIKE '%[^0-9]%'");
             table.HasCheckConstraint("CK_CardPayments_Progress", "[Progress] IS NULL OR [Progress] BETWEEN 1 AND 4");
             table.HasCheckConstraint("CK_CardPayments_Amounts", "[Total] > 0 AND [CashPart] >= 0 AND [CashPart] < [Total] AND [Amount] = [Total] - [CashPart] AND [Amount] > 0");
         });
@@ -29,6 +30,8 @@ public sealed class CardPaymentConfiguration : IEntityTypeConfiguration<CardPaym
         payment.Property(p => p.ClientTransactionId).HasColumnType("varchar(64)");
         payment.Property(p => p.SumUpTransactionId).HasColumnType("varchar(64)");
         payment.Property(p => p.TransactionCode).HasColumnType("varchar(32)");
+        payment.Property(p => p.CardType).HasColumnType("varchar(20)");
+        payment.Property(p => p.CardLast4).HasColumnType("char(4)").IsFixedLength();
         payment.Property(p => p.FailureCode).HasColumnType("varchar(30)");
         payment.Property(p => p.StartedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength).IsRequired();
         payment.Property(p => p.ResolvedByName).HasMaxLength(HistoryEntry.ActorNameMaxLength);

@@ -1,12 +1,16 @@
 import { useId, useRef } from "react";
 import { parseDecimal } from "../../../components/decimal";
+import { SearchableSelect } from "../../../components/SearchableSelect";
 import { t, type MessageKey } from "../../../i18n/de";
 import styles from "../../../components/FormDialog.module.css";
 import { useDialogShell } from "../../../components/useDialogShell";
 import { useFormState } from "../../../components/useFormState";
+import { RKSV_OPTIONS, rksvLabel, type RksvCategory } from "./rksv";
 
 export interface TaxRateInput {
   percentage: number;
+  /** The RKSV category (feature 012); `null` when none is chosen. The server requires one once a register is in operation. */
+  rksvCategory: RksvCategory | null;
 }
 
 /**
@@ -26,10 +30,13 @@ export interface TaxRateFormDialogProps {
 const SERVER_CODES = ["required", "format", "outOfRange", "tooManyDecimals", "duplicate"] as const;
 
 type ErrorKey = Extract<MessageKey, `taxRates.error.percentage.${string}`>;
-type FieldErrors = { percentage?: ErrorKey };
+type RksvErrorKey = Extract<MessageKey, `taxRates.error.rksvCategory.${string}`>;
+type FieldErrors = { percentage?: ErrorKey; rksvCategory?: RksvErrorKey };
+type Draft = { percentage: string; rksvCategory: RksvCategory | null };
 
 /** Mirrors the server: 0 to 100, at most two decimals, "," or "." as separator. */
-function validate(text: string): { errors: FieldErrors; input?: TaxRateInput } {
+function validate(draft: Draft): { errors: FieldErrors; input?: TaxRateInput } {
+  const text = draft.percentage;
   if (text.trim() === "") {
     return { errors: { percentage: "taxRates.error.percentage.required" } };
   }
@@ -43,12 +50,19 @@ function validate(text: string): { errors: FieldErrors; input?: TaxRateInput } {
   if (parsed.value > 100) {
     return { errors: { percentage: "taxRates.error.percentage.outOfRange" } };
   }
-  return { errors: {}, input: { percentage: parsed.value } };
+  return { errors: {}, input: { percentage: parsed.value, rksvCategory: draft.rksvCategory } };
 }
 
 function mapServerErrors(errors: Record<string, string[]>): FieldErrors | null {
   const code = errors.percentage?.find((c) => (SERVER_CODES as readonly string[]).includes(c));
-  return code ? { percentage: `taxRates.error.percentage.${code}` as ErrorKey } : null;
+  const rksvCode = errors.rksvCategory?.find((c) => c === "required" || c === "invalidValue");
+  if (!code && !rksvCode) return null;
+  return {
+    ...(code ? { percentage: `taxRates.error.percentage.${code}` as ErrorKey } : {}),
+    ...(rksvCode
+      ? { rksvCategory: `taxRates.error.rksvCategory.${rksvCode}` as RksvErrorKey }
+      : {}),
+  };
 }
 
 /** Native `<dialog>` for adding a tax rate (there is no edit mode: tax rates are never changed). */
@@ -73,20 +87,26 @@ function TaxRateForm({ titleId, onCancel, onSubmit }: TaxRateFormProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const hintId = useId();
-  const { values, setValue, errors, failed, saving, handleSubmit } = useFormState<
-    { percentage: string },
+  const rksvId = `${titleId}-rksv`;
+  const rksvLabelId = useId();
+  const rksvHintId = useId();
+  const rksvErrorId = useId();
+  const { values, setValue, clearError, errors, failed, saving, handleSubmit } = useFormState<
+    Draft,
     TaxRateInput,
-    "percentage",
-    ErrorKey
+    "percentage" | "rksvCategory",
+    ErrorKey | RksvErrorKey
   >({
-    initial: { percentage: "" },
-    validate: (v) => validate(v.percentage),
+    initial: { percentage: "", rksvCategory: null },
+    validate,
     mapServerErrors,
     submit: onSubmit,
     onSaved: onCancel,
-    focusFirstInvalid: () => inputRef.current?.focus(),
+    focusFirstInvalid: (found) =>
+      found.percentage ? inputRef.current?.focus() : document.getElementById(rksvId)?.focus(),
   });
-  const error = errors.percentage;
+  const error = errors.percentage as ErrorKey | undefined;
+  const rksvError = errors.rksvCategory as RksvErrorKey | undefined;
 
   return (
     <form noValidate onSubmit={(event) => void handleSubmit(event)}>
@@ -112,6 +132,36 @@ function TaxRateForm({ titleId, onCancel, onSubmit }: TaxRateFormProps) {
         {error && (
           <p id={errorId} className={styles.error}>
             {t(error)}
+          </p>
+        )}
+      </div>
+      <div className={styles.field}>
+        <label id={rksvLabelId} htmlFor={rksvId}>
+          {t("taxRates.form.rksvCategory")}
+        </label>
+        <SearchableSelect
+          id={rksvId}
+          label={t("taxRates.form.rksvCategory")}
+          labelledBy={rksvLabelId}
+          placeholder={t("taxRates.form.rksvCategoryChoose")}
+          value={values.rksvCategory ?? ""}
+          invalid={rksvError !== undefined}
+          describedBy={rksvError ? `${rksvHintId} ${rksvErrorId}` : rksvHintId}
+          options={RKSV_OPTIONS.map(({ value, letter }) => ({ value, label: rksvLabel(letter) }))}
+          onChange={(value) => {
+            setValue(
+              "rksvCategory",
+              RKSV_OPTIONS.find((option) => option.value === value)?.value ?? null,
+            );
+            clearError("rksvCategory");
+          }}
+        />
+        <p id={rksvHintId} className={styles.hint}>
+          {t("taxRates.form.rksvCategoryHint")}
+        </p>
+        {rksvError && (
+          <p id={rksvErrorId} className={styles.error}>
+            {t(rksvError)}
           </p>
         )}
       </div>

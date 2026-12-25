@@ -4,6 +4,7 @@ using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
 using Kilian.Api.Pos;
+using Kilian.Api.Printers;
 using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Stock;
 using Kilian.Api.StockLocations;
@@ -43,6 +44,7 @@ public static class RegisterEndpoints
             .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .Produces<ValidationProblemDetails>(StatusCodes.Status409Conflict, ProblemJson)
             .WithMetadata(new RequestSizeLimitAttribute(JsonBody.MaxBytes), new JsonRequestBodyDocumentation(typeof(RegisterInput)))
             .RequireAuthorization(Permissions.RegistersManage);
@@ -110,9 +112,12 @@ public static class RegisterEndpoints
 
     private static async Task<IResult> ListRegisters(
         KilianDbContext db,
+        PrinterPresence presence,
         ShopClock clock,
         TimeProvider time,
         CardTerminalStatusService statuses,
+        Microsoft.Extensions.Options.IOptions<Receipts.ReceiptAutoPrintOptions> receiptOptions,
+        Microsoft.Extensions.Options.IOptions<Fiscal.FiscalCloudOptions> cloud,
         CancellationToken cancellationToken)
     {
         var registers = await db.Registers.AsNoTracking().OrderBy(r => r.Name).ToListAsync(cancellationToken);
@@ -127,6 +132,21 @@ public static class RegisterEndpoints
         var openDayIds = states.Values.Where(s => s.OpenDayId is not null).Select(s => s.OpenDayId!.Value).ToList();
         var openDays = await db.RegisterDays.AsNoTracking().Where(d => openDayIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, cancellationToken);
         var todayDays = await db.RegisterDays.AsNoTracking().Where(d => d.Date == today).ToDictionaryAsync(d => d.RegisterId, cancellationToken);
+        var printers = new Dictionary<Guid, ReceiptPrinterRef?>();
+        foreach (var printerId in registers.Where(r => r.ReceiptPrinterId is not null).Select(r => r.ReceiptPrinterId!.Value).Distinct())
+        {
+            printers[printerId] = await ReceiptPrinterRef.LoadAsync(db, presence, printerId, cancellationToken);
+        }
+
+        var fiscal = await Fiscal.RegisterFiscalSummary.LoadAsync(
+            db,
+            registers,
+            register => register.ReceiptPrinterId is { } chosen && printers.GetValueOrDefault(chosen)?.Status == "ready",
+            today,
+            time.GetUtcNow(),
+            receiptOptions.Value.Expiry,
+            cloud.Value,
+            cancellationToken);
 
         return Results.Ok(registers.Select(register =>
         {
@@ -141,7 +161,9 @@ public static class RegisterEndpoints
                 openDay,
                 todayDays.GetValueOrDefault(register.Id),
                 today,
-                terminal is null ? null : CardTerminalResponses.Summary(terminal, terminalStatus[terminal.Id]));
+                fiscal[register.Id],
+                terminal is null ? null : CardTerminalResponses.Summary(terminal, terminalStatus[terminal.Id]),
+                register.ReceiptPrinterId is { } chosen ? printers.GetValueOrDefault(chosen) : null);
         }));
     }
 
@@ -207,6 +229,16 @@ public static class RegisterEndpoints
         var logger = loggers.CreateLogger(LoggerName);
         var outcome = await db.InTransactionAsync(async transaction =>
         {
+            // The shared printers lock is held until the commit: a printer delete in parallel waits for this transaction and then sees the register.
+            if (input.ReceiptPrinterId is { } chosenPrinter)
+            {
+                await db.LockPrintersSharedAsync(cancellationToken);
+                if (await CheckReceiptPrinterAsync(db, chosenPrinter, cancellationToken) is { } printerRefusal)
+                {
+                    return new WriteOutcome(null, null, printerRefusal);
+                }
+            }
+
             // The location is locked before it is checked, so a deactivation in parallel waits and then sees this register.
             var (location, account, conflicts) = await LockReferencesAsync(db, input.LocationId!.Value, input.AccountId!.Value, cancellationToken);
             var terminal = await LockTerminalAsync(db, input.CardTerminalId, conflicts, cancellationToken);
@@ -217,13 +249,23 @@ public static class RegisterEndpoints
 
             if (conflicts.Count > 0)
             {
-                return new WriteOutcome(null, conflicts);
+                return new WriteOutcome(null, conflicts, null);
             }
 
-            var register = new Register { Name = name, LocationId = location!.Id, AccountId = account!.Id, CardTerminalId = terminal?.Id };
+            var register = new Register
+            {
+                Name = name,
+                LocationId = location!.Id,
+                AccountId = account!.Id,
+                CardTerminalId = terminal?.Id,
+                ReceiptPrinterId = input.ReceiptPrinterId,
+            };
             db.Registers.Add(register);
             db.RegisterStates.Add(new RegisterState { RegisterId = register.Id });
-            var snapshot = new RegisterSnapshot(name, location.Name, AccountLabel(account), true, terminal?.Name);
+            var printerName = input.ReceiptPrinterId is { } createdPrinter
+                ? await db.Printers.AsNoTracking().Where(p => p.Id == createdPrinter).Select(p => p.Name).SingleAsync(cancellationToken)
+                : null;
+            var snapshot = new RegisterSnapshot(name, location.Name, AccountLabel(account), true, terminal?.Name, printerName);
             var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
             HistoryWriter.Add(db, HistoryEntityType.Register, register.Id, HistoryEvent.Created, actor, time.GetUtcNow(), RegisterHistory.Created(snapshot));
             try
@@ -234,11 +276,16 @@ public static class RegisterEndpoints
             catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return new WriteOutcome(null, new Dictionary<string, string[]> { ["name"] = ["nameTaken"] });
+                return new WriteOutcome(null, new Dictionary<string, string[]> { ["name"] = ["nameTaken"] }, null);
             }
 
-            return new WriteOutcome(register, null);
+            return new WriteOutcome(register, null, null);
         }, cancellationToken);
+
+        if (outcome.Refusal is { } printerProblem)
+        {
+            return printerProblem;
+        }
 
         if (outcome.Register is not { } created)
         {
@@ -282,6 +329,21 @@ public static class RegisterEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "accountLocked" });
                 }
 
+                // A newly chosen receipt printer is checked under the shared printers lock, held until the commit, so a delete of that printer
+                // (exclusive) waits for this transaction and then sees the register (feature 012, research R12).
+                if (input.ReceiptPrinterId is { } chosen && chosen != register.ReceiptPrinterId)
+                {
+                    await db.LockPrintersSharedAsync(ct);
+                    if (await CheckReceiptPrinterAsync(db, chosen, ct) is { } printerRefusal)
+                    {
+                        return printerRefusal;
+                    }
+                }
+
+                prepared.ReceiptPrinterName = input.ReceiptPrinterId is { } named && named != register.ReceiptPrinterId
+                    ? await db.Printers.AsNoTracking().Where(p => p.Id == named).Select(p => p.Name).SingleAsync(ct)
+                    : null;
+
                 // Only a changed location or account is checked: an unchanged one may have been deactivated since.
                 var conflicts = new Dictionary<string, string[]>();
                 prepared.Location = null;
@@ -320,6 +382,7 @@ public static class RegisterEndpoints
                     LocationName = prepared.Location?.Name ?? before.LocationName,
                     AccountLabel = prepared.Account is null ? before.AccountLabel : AccountLabel(prepared.Account),
                     CardTerminalName = prepared.NewTerminalId is null ? null : prepared.Terminal?.Name ?? before.CardTerminalName,
+                    ReceiptPrinterName = input.ReceiptPrinterId == register.ReceiptPrinterId ? before.ReceiptPrinterName : prepared.ReceiptPrinterName,
                 };
                 var changes = RegisterHistory.Changed(before, after);
                 if (changes.Count > 0)
@@ -328,6 +391,7 @@ public static class RegisterEndpoints
                     register.LocationId = input.LocationId!.Value;
                     register.AccountId = input.AccountId!.Value;
                     register.CardTerminalId = prepared.NewTerminalId;
+                    register.ReceiptPrinterId = input.ReceiptPrinterId;
                 }
 
                 return changes;
@@ -365,6 +429,13 @@ public static class RegisterEndpoints
                 {
                     logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Deactivated, "dayOpen");
                     return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "dayOpen" });
+                }
+
+                if (isActive && await db.RegisterFiscalStates.AsNoTracking().AnyAsync(s => s.RegisterId == id && s.Status == Fiscal.RegisterFiscalStatus.Stopped, ct))
+                {
+                    // The stop receipt is irreversible (feature 012, T102): a stopped register can never be reactivated.
+                    logger.LogInformation("Register {RegisterId} {Event} refused, {Code}", id, HistoryEvent.Reactivated, Pos.PosRefusal.RegisterStopped);
+                    return Pos.PosRefusal.Of(Pos.PosRefusal.RegisterStopped);
                 }
 
                 if (isActive)
@@ -452,6 +523,8 @@ public static class RegisterEndpoints
         public CardTerminal? Terminal { get; set; }
 
         public Guid? NewTerminalId { get; set; }
+
+        public string? ReceiptPrinterName { get; set; }
     }
 
     /// <summary>Locks the location, then the account (both <c>UPDLOCK</c>) and reports what refuses them.</summary>
@@ -467,6 +540,26 @@ public static class RegisterEndpoints
         var account = await db.LockAsync<ProceedsAccount>(accountId, cancellationToken);
         AddAccountConflict(conflicts, account);
         return (location, account, conflicts);
+    }
+
+    /// <summary>
+    /// Checks a chosen receipt printer: unknown is 404 <c>printerNotFound</c>, a label printer is 400 <c>notReceiptPrinter</c> under
+    /// <c>receiptPrinterId</c>. Any status is accepted (spec FR-043). The caller holds the shared <c>printers</c> lock.
+    /// </summary>
+    private static async Task<IResult?> CheckReceiptPrinterAsync(KilianDbContext db, Guid printerId, CancellationToken cancellationToken)
+    {
+        var model = await db.Printers.AsNoTracking().Where(p => p.Id == printerId).Select(p => (PrinterModel?)p.Model).FirstOrDefaultAsync(cancellationToken);
+        if (model is null)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                detail: "Der Drucker wurde nicht gefunden.",
+                extensions: new Dictionary<string, object?> { ["code"] = "printerNotFound" });
+        }
+
+        return PrinterModels.TypeOf(model.Value) == PrinterType.Receipt
+            ? null
+            : Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptPrinterId"] = ["notReceiptPrinter"] });
     }
 
     private static void AddLocationConflict(Dictionary<string, string[]> conflicts, StockLocation? location)
@@ -532,7 +625,10 @@ public static class RegisterEndpoints
         var terminalName = register.CardTerminalId is { } terminalId
             ? await db.CardTerminals.AsNoTracking().Where(t => t.Id == terminalId).Select(t => t.Name).SingleAsync(cancellationToken)
             : null;
-        return new RegisterSnapshot(register.Name, locationName, AccountLabel(account), register.IsActive, terminalName);
+        var printerName = register.ReceiptPrinterId is { } printerId
+            ? await db.Printers.AsNoTracking().Where(p => p.Id == printerId).Select(p => p.Name).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        return new RegisterSnapshot(register.Name, locationName, AccountLabel(account), register.IsActive, terminalName, printerName);
     }
 
     private static async Task<RegisterDetails> DetailsAsync(
@@ -561,7 +657,17 @@ public static class RegisterEndpoints
         var terminalSummary = terminal is null
             ? null
             : CardTerminalResponses.Summary(terminal, await context.RequestServices.GetRequiredService<CardTerminalStatusService>().StatusAsync(terminal, cancellationToken));
-        var response = RegisterResponse.From(register, location, account, state, openDay, todayDay, today, terminalSummary);
+        var receiptPrinter = await ReceiptPrinterRef.LoadAsync(db, context.RequestServices.GetRequiredService<PrinterPresence>(), register.ReceiptPrinterId, cancellationToken);
+        var fiscal = (await Fiscal.RegisterFiscalSummary.LoadAsync(
+            db,
+            [register],
+            _ => receiptPrinter?.Status == "ready",
+            today,
+            time.GetUtcNow(),
+            context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Receipts.ReceiptAutoPrintOptions>>().Value.Expiry,
+            context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Fiscal.FiscalCloudOptions>>().Value,
+            cancellationToken))[register.Id];
+        var response = RegisterResponse.From(register, location, account, state, openDay, todayDay, today, fiscal, terminalSummary, receiptPrinter);
         return RegisterDetails.From(response, created, lastChanged, state.LastNumber > 0);
     }
 
@@ -592,5 +698,5 @@ public static class RegisterEndpoints
         return Results.ValidationProblem(errors, statusCode: status);
     }
 
-    private sealed record WriteOutcome(Register? Register, Dictionary<string, string[]>? Conflicts);
+    private sealed record WriteOutcome(Register? Register, Dictionary<string, string[]>? Conflicts, IResult? Refusal);
 }

@@ -53,6 +53,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/registers/{id}/special-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start, null or stop receipt; signed and printed in the same request */
+        post: operations["recordSpecialReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** KILIAN does not create the DEP export: always 409 exportViaPortal (the export is made in the fiskaltrust portal) */
+        post: operations["requestFiscalExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/exports/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the DEP export of the register for a period (at most 400 days) was made in the fiskaltrust portal */
+        post: operations["markFiscalExportDone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fiscal/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The status of the fiskaltrust cloud cashbox; with refresh=true one echo, at most once a minute */
+        get: operations["getFiscalConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Connect the register to its fiskaltrust queue after a check of the fiskaltrust cloud cashbox */
+        put: operations["connectRegisterQueue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fiscal/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shared SCU step and the certificate serial */
+        get: operations["getFiscalSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fiscal/settings/scu-registered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stamp the step "Signaturerstellungseinheit registriert" for all registers (idempotent) */
+        put: operations["markScuRegistered"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the "Fiskalisierung" tab shows */
+        get: operations["getRegisterFiscal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/steps/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stamp a FinanzOnline step of the register (idempotent) */
+        put: operations["markRegisterFiscalStep"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/outages/{outageId}/reported": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stamp "Ausfall an FinanzOnline gemeldet" on an outage (idempotent) */
+        put: operations["markOutageReported"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/yearly-receipts/{transactionId}/checked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stamp "Jahresbeleg mit der BMF-Belegcheck-App geprüft" on a yearly receipt (idempotent) */
+        put: operations["markYearlyReceiptChecked"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registers/{id}/fiscal/special-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The register's special receipts (start, null, monthly, yearly, stop) for the "Fiskalisierung" tab */
+        get: operations["listSpecialReceipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client-errors": {
         parameters: {
             query?: never;
@@ -435,6 +639,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/company-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company data; before the first save all fields are empty and no ETag is sent */
+        get: operations["getCompanyProfile"];
+        /** Save the company data: the first save with `If-None-Match: *`, later saves with `If-Match` */
+        put: operations["saveCompanyProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/company-profile/receipt-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render a sample receipt (header, a sample line, footer) from unsaved company data; nothing is stored */
+        post: operations["previewCompanyReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tax-rates": {
         parameters: {
             query?: never;
@@ -481,6 +720,23 @@ export interface paths {
         get?: never;
         /** Deactivate (`false`) or reactivate (`true`) a tax rate */
         put: operations["setTaxRateActive"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tax-rates/{id}/rksv-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or change the RKSV tax category of a tax rate (feature 012) */
+        put: operations["setTaxRateRksvCategory"];
         post?: never;
         delete?: never;
         options?: never;
@@ -998,6 +1254,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pos/registers/{id}/receipt-prints/{printId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The state of one receipt print (automatic or "Beleg drucken"), polled by the status bar */
+        get: operations["getReceiptPrint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pos/registers/{id}/transactions/{transactionId}/receipt-prints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Beleg drucken": print the receipt of a transaction again (the first print is automatic, research R23) */
+        post: operations["printReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pos/registers/{id}/transactions/{transactionId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The receipt of a transaction as it was or would be printed as the original, a PNG 576 px wide */
+        get: operations["getReceiptImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pos/registers/{id}/cash-movements": {
         parameters: {
             query?: never;
@@ -1044,6 +1351,23 @@ export interface paths {
         put?: never;
         /** Close the register's open business day (today's or an earlier one) */
         post: operations["closeDay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pos/registers/{id}/closings/{date}/day-report-prints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Print the day report of a closed day again ("Tagesbericht drucken", spec FR-029) */
+        post: operations["printDayReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1978,6 +2302,8 @@ export interface components {
             transactionCode?: null | string;
             /** Format: date-time */
             paidAt?: string;
+            cardType?: null | string;
+            cardLast4?: null | string;
         };
         CardPayment: {
             /** Format: uuid */
@@ -2007,6 +2333,9 @@ export interface components {
             failureCode?: "declined" | "aborted" | "timedOut" | "terminalOffline" | "terminalBusy" | "serviceUnavailable" | "configuration" | "resolvedFailed" | null;
             sale?: components["schemas"]["RegisterTransactionDetails"] | components["schemas"]["SaleInput"];
             resolvable?: boolean;
+            /** Format: uuid */
+            transactionId?: null | string;
+            receiptPrint?: components["schemas"]["ReceiptPrintRef"] | null;
         };
         CardPaymentStart: {
             sale: components["schemas"]["SaleInput"];
@@ -2165,6 +2494,55 @@ export interface components {
             /** Format: date-time */
             occurredAt: string;
         };
+        ClosingNullReceipt: {
+            /** Format: uuid */
+            transactionId: null | string;
+            outcome: string;
+            reason?: null | string;
+        };
+        ClosingPeriodReceipt: {
+            /** @enum {string} */
+            kind: "monthly" | "yearly";
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            transactionId: string;
+            receiptPrint: components["schemas"]["ReceiptPrintRef"] | null;
+        };
+        CompanyProfileInput: {
+            name?: null | string;
+            street?: null | string;
+            postalCode?: null | string;
+            town?: null | string;
+            country?: null | string;
+            vatId?: null | string;
+            phone?: null | string;
+            email?: null | string;
+            website?: null | string;
+            headerText?: null | string;
+            footerText?: null | string;
+            logo?: null | string;
+        };
+        CompanyProfileResponse: {
+            name: string;
+            street: string;
+            postalCode: string;
+            town: string;
+            country: string;
+            vatId: null | string;
+            phone: null | string;
+            email: null | string;
+            website: null | string;
+            headerText: null | string;
+            footerText: null | string;
+            logo: null | string;
+            /** Format: int16 */
+            logoWidth: null | number | string;
+            /** Format: int16 */
+            logoHeight: null | number | string;
+            complete: boolean;
+            lastChanged: null | components["schemas"]["ChangeStamp"];
+        };
         ConnectorCommandResult: {
             /** @enum {string} */
             outcome: "done" | "failed";
@@ -2189,8 +2567,9 @@ export interface components {
                 /** Format: date-time */
                 handedOverAt: string;
                 /** Format: int32 */
-                labelCount: number | string;
+                labelCount: null | number | string;
                 state: string;
+                receipt?: null | string;
             }[];
             /** Format: int32 */
             queueMore?: number | string;
@@ -2386,10 +2765,15 @@ export interface components {
             reopenedAt?: null | string;
             reopenedBy?: null | string;
             canReopen: boolean;
+            nullReceipt?: null | components["schemas"]["ClosingNullReceipt"];
+            dayReport?: components["schemas"]["PrintOutcome"] | null;
+            periodReceipt?: components["schemas"]["ClosingPeriodReceipt"] | null;
         };
         DayClosingInput: {
             counted: components["schemas"]["Money"];
             expectedLastNumber: number;
+            printReport?: boolean;
+            denominations?: components["schemas"]["Denomination"][];
         };
         DayClosingPage: {
             items: components["schemas"]["DayClosing"][];
@@ -2421,6 +2805,10 @@ export interface components {
         DayStatus: "none" | "open" | "closed" | "closingMissing";
         DefaultInput: {
             isDefault: boolean;
+        };
+        Denomination: {
+            value: number;
+            count: number;
         };
         DiscountInput: {
             /** @enum {string} */
@@ -2537,6 +2925,85 @@ export interface components {
             pageCount: number | string;
             /** Format: int32 */
             matchCount: number | string;
+        };
+        FiscalConnection: {
+            /** @enum {string} */
+            status: "notConfigured" | "unknown" | "connected" | "unreachable" | "credentialsRejected";
+            /** Format: date-time */
+            lastEchoAt?: null | string;
+            /** Format: int32 */
+            httpStatus?: null | number | string;
+            refreshed: boolean;
+        };
+        FiscalExport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /** @enum {string} */
+            status: "requested" | "ready" | "failed" | "externalPortal";
+            requested: components["schemas"]["FiscalStamp"];
+            /** Format: date-time */
+            completedAt?: null | string;
+            contentAvailable?: boolean;
+            failureReason?: null | string;
+        };
+        FiscalExportInput: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        FiscalOutage: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "deviceFailed" | "middlewareUnreachable";
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt?: null | string;
+            /** Format: int32 */
+            affectedCount: number | string;
+            cause?: null | string;
+            over48h?: boolean;
+            reported?: components["schemas"]["FiscalStamp"];
+        };
+        FiscalSettings: {
+            scuRegistered: components["schemas"]["FiscalStamp"];
+            certificateSerial?: null | string;
+            fiscalConnection: components["schemas"]["FiscalConnection"];
+        };
+        FiscalStamp: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+        };
+        FiscalStartReceiptResponse: {
+            /** Format: uuid */
+            transactionId: string;
+            receiptNumber: null | string;
+            /** Format: date-time */
+            recordedAt: string;
+            checked: null | components["schemas"]["FiscalStamp"];
+        };
+        /** @enum {string} */
+        FiscalStatus: "notFiscalized" | "connected" | "inOperation" | "stopped";
+        FiscalStepsResponse: {
+            scuRegistered: null | components["schemas"]["FiscalStamp"];
+            fonRegistered: null | components["schemas"]["FiscalStamp"];
+            startReceiptChecked: null | components["schemas"]["FiscalStamp"];
+            fonDeregistered: null | components["schemas"]["FiscalStamp"];
+        };
+        FiscalYearlyReceiptResponse: {
+            /** Format: uuid */
+            transactionId: string;
+            /** Format: int32 */
+            year: number | string;
+            receiptNumber: null | string;
+            checked: null | components["schemas"]["FiscalStamp"];
         };
         /** @enum {null|string} */
         FixedKind: "purchase" | "sale" | "transfer" | "reversal" | "inventory" | null;
@@ -2905,7 +3372,7 @@ export interface components {
             total: components["schemas"]["Money"];
         };
         /** @enum {string} */
-        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage" | "cardTerminals.view" | "cardTerminals.manage" | "cardTerminals.pin.view" | "sections.customers.view" | "customers.view" | "customers.edit" | "customers.manage" | "discountLevels.view" | "discountLevels.manage";
+        Permission: "sections.start.view" | "sections.articles.view" | "articles.view" | "articles.edit" | "articles.delete" | "sections.admin.view" | "vendors.view" | "vendors.manage" | "taxRates.view" | "taxRates.manage" | "proceedsAccounts.view" | "proceedsAccounts.manage" | "categories.view" | "categories.manage" | "stockLocations.view" | "stockLocations.manage" | "movementReasons.view" | "movementReasons.manage" | "stockMovements.view" | "stockMovements.edit" | "labels.print" | "sections.inventory.view" | "inventory.view" | "inventory.count" | "inventory.manage" | "sections.pos.view" | "pos.sell" | "registers.view" | "registers.manage" | "printers.view" | "printers.queue.clear" | "printers.manage" | "cardTerminals.view" | "cardTerminals.manage" | "cardTerminals.pin.view" | "sections.customers.view" | "customers.view" | "customers.edit" | "customers.manage" | "discountLevels.view" | "discountLevels.manage" | "companyProfile.manage" | "fiscal.manage";
         PosRefusal: {
             /** @enum {string} */
             code: "registerInactive" | "dayClosed" | "dayNotClosed" | "noOpenDay" | "articleInactive" | "articleDeleted" | "insufficientCash" | "alreadyCancelled" | "isCancellation" | "notASale" | "locationInactive" | "countMismatch" | "lastNumberChanged" | "notReopenable" | "idConflict" | "noCardTerminal" | "terminalInactive" | "menuLockInactive" | "menuLockUnavailable" | "terminalOffline" | "terminalBusy" | "cardPaymentRunning" | "noCardPayment" | "serviceUnavailable" | "configuration" | "abortNotPossible" | "notUnclear" | "cardRefundFailed";
@@ -2959,24 +3426,32 @@ export interface components {
             certificate?: null | components["schemas"]["PrinterCertificateResponse"];
             /** Format: date-time */
             refusedAttemptAt?: null | string;
+            usedBy: components["schemas"]["PrinterUsage"][];
         };
         PrinterInput: {
             name: null | string;
             model: components["schemas"]["PrinterModel"];
         };
         /** @enum {string} */
-        PrinterModel: "LW450";
+        PrinterModel: "LW450" | "TSP143";
         PrinterQueueEntry: {
             /** Format: date-time */
             handedOverAt: string;
             /** Format: int32 */
-            labelCount: number | string;
+            labelCount?: null | number | string;
             /** @enum {string} */
             state: "waiting" | "printing" | "error";
+            receipt?: null | string;
+        };
+        PrinterRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         PrinterRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "defaultPrinter" | "printerUnavailable" | "identityProviderUnavailable" | "printerAssertionInvalid";
+            code: "defaultPrinter" | "printerUnavailable" | "identityProviderUnavailable" | "printerAssertionInvalid" | "notLabelPrinter" | "usedByRegisters";
+            names?: string[];
             printerStatus?: components["schemas"]["PrinterStatus"];
         };
         PrinterResponse: {
@@ -3009,7 +3484,17 @@ export interface components {
         /** @enum {string} */
         PrinterStatus: "notSetUp" | "notConnected" | "switchedOff" | "ready" | "paused" | "noLabels" | "error";
         /** @enum {string} */
-        PrinterType: "label";
+        PrinterType: "label" | "receipt";
+        PrinterUsage: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PrintOutcome: {
+            /** @enum {string} */
+            outcome: "queued" | "pending" | "sent" | "failed" | "unknown";
+            reason?: null | string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -3067,11 +3552,54 @@ export interface components {
             /** Format: int32 */
             removedLabels?: null | number | string;
         };
+        QueueConnectionInput: {
+            /** Format: uuid */
+            queueId: string;
+        };
         ReasonRef: {
             /** Format: uuid */
             id: string;
             name: string;
             fixedKind: components["schemas"]["FixedKind"];
+        };
+        ReceiptPrinterRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: components["schemas"]["PrinterStatus"];
+        };
+        ReceiptPrintInput: {
+            /** Format: uuid */
+            printId: null | string;
+        };
+        ReceiptPrintRef: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            outcome: "queued" | "pending" | "sent" | "failed" | "unknown";
+        };
+        ReceiptPrintResult: {
+            /** @enum {string} */
+            outcome: "queued" | "pending" | "sent" | "failed" | "unknown";
+            reason?: null | string;
+            /** @enum {string} */
+            variant: "original" | "copy" | "outageOriginal";
+            duplicateOutcome?: components["schemas"]["PrintOutcome"] | null;
+            fiscal: components["schemas"]["TransactionFiscal"];
+            printerStatus?: components["schemas"]["PrinterStatus"] | null;
+        };
+        ReceiptPrintSummary: {
+            /** @enum {string} */
+            status: "notPrinted" | "printed" | "failed" | "unknown";
+            /** Format: int32 */
+            copies: number | string;
+            /** Format: date-time */
+            lastAttemptAt?: null | string;
+        };
+        Refusal: {
+            /** @enum {string} */
+            code: "notFiscalized" | "startReceiptMissing" | "startReceiptExists" | "registerStopped" | "notStopped" | "noReceiptPrinter" | "notReceiptPrinter" | "printerUnavailable" | "queueInUse" | "queueUnknown" | "middlewareNotSetUp" | "middlewareNotConnected" | "fiscalNotConfigured" | "fiscalUnreachable" | "fiscalCredentialsRejected" | "companyProfileIncomplete" | "missingRksvCategory" | "scuStepMissing" | "dayOpen" | "confirmationMismatch" | "exportNotReady" | "exportViaPortal" | "exportRange" | "certificateInUse" | "cardPaymentRunning" | "idConflict";
+            details?: null | Record<string, never>;
         };
         Register: {
             /** Format: uuid */
@@ -3079,6 +3607,7 @@ export interface components {
             name: string;
             location: components["schemas"]["LocationRef"];
             account: components["schemas"]["AccountRef"];
+            receiptPrinter: null | components["schemas"]["ReceiptPrinterRef"];
             isActive: boolean;
             balance: components["schemas"]["Money"];
             dayStatus: components["schemas"]["DayStatus"];
@@ -3088,6 +3617,7 @@ export interface components {
             openedAt?: null | string;
             etag: string;
             cardTerminal?: null | components["schemas"]["CardTerminalSummary"];
+            fiscal: components["schemas"]["RegisterFiscalSummary"];
         };
         RegisterCardTerminalResponse: {
             terminal: null | components["schemas"]["CardTerminalSummary"];
@@ -3098,6 +3628,7 @@ export interface components {
             name: string;
             location: components["schemas"]["LocationRef"];
             account: components["schemas"]["AccountRef"];
+            receiptPrinter: null | components["schemas"]["ReceiptPrinterRef"];
             isActive: boolean;
             balance: components["schemas"]["Money"];
             dayStatus: components["schemas"]["DayStatus"];
@@ -3107,9 +3638,39 @@ export interface components {
             openedAt?: null | string;
             etag: string;
             cardTerminal?: null | components["schemas"]["CardTerminalSummary"];
+            fiscal: components["schemas"]["RegisterFiscalSummary"];
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
             hasTransactions: boolean;
+        };
+        RegisterFiscal: {
+            status: components["schemas"]["FiscalStatus"];
+            /** Format: uuid */
+            queueId: null | string;
+            cashBoxIdentification?: null | string;
+            certificateSerial?: null | string;
+            receiptPrinter?: null | components["schemas"]["PrinterRef"];
+            /** Format: int32 */
+            pendingCount: number | string;
+            startReceipt?: null | components["schemas"]["FiscalStartReceiptResponse"];
+            steps: components["schemas"]["FiscalStepsResponse"];
+            yearlyReceipts?: components["schemas"]["FiscalYearlyReceiptResponse"][];
+            outages: components["schemas"]["FiscalOutage"][];
+            exports: components["schemas"]["FiscalExport"][];
+            warnings: string[];
+        };
+        RegisterFiscalSummary: {
+            status: components["schemas"]["FiscalStatus"];
+            startReceiptChecked: boolean;
+            /** Format: date-time */
+            outageSince?: null | string;
+            /** @enum {null|string} */
+            outageKind?: "deviceFailed" | "middlewareUnreachable" | null;
+            printerReady: boolean;
+            /** Format: int32 */
+            receiptsNotPrinted: number | string;
+            outageReportDue?: null | boolean;
+            connectionWarning?: null | boolean;
         };
         RegisterInput: {
             name: null | string;
@@ -3119,6 +3680,8 @@ export interface components {
             accountId: null | string;
             /** Format: uuid */
             cardTerminalId?: null | string;
+            /** Format: uuid */
+            receiptPrinterId?: null | string;
         };
         RegisterOverview: {
             register: components["schemas"]["Register"];
@@ -3156,6 +3719,7 @@ export interface components {
             cancels?: null | components["schemas"]["TransactionRef"];
             /** @enum {null|string} */
             paymentMethod?: "cash" | "card" | "cashAndCard" | null;
+            print: components["schemas"]["ReceiptPrintSummary"];
             /** Format: double */
             total?: null | number | string;
             /** Format: double */
@@ -3202,6 +3766,10 @@ export interface components {
             turnoverAfter?: null | number | string;
             /** Format: uuid */
             stockMovementId?: null | string;
+            fiscal?: components["schemas"]["TransactionFiscal"] | null;
+            receiptPrint?: components["schemas"]["ReceiptPrintRef"] | null;
+            prints: components["schemas"]["ReceiptPrintSummary"];
+            print: components["schemas"]["ReceiptPrintSummary"];
             /** Format: double */
             returnsTotal?: null | number | string;
             /** Format: double */
@@ -3242,6 +3810,11 @@ export interface components {
         };
         RevaluationPreview: {
             items: components["schemas"]["RevaluationItemResponse"][];
+        };
+        /** @enum {string} */
+        RksvCategory: "normal" | "reduced1" | "reduced2" | "zero" | "special";
+        RksvCategoryInput: {
+            rksvCategory?: null | string;
         };
         /** @enum {string} */
         Role: "Admin" | "User";
@@ -3326,6 +3899,40 @@ export interface components {
         };
         /** @enum {string} */
         SaleValidationCode: "lineDiscount.ambiguous" | "lineDiscountPercent.outOfRange" | "lineDiscountPercent.tooManyDecimals" | "lineDiscount.noCustomer";
+        SpecialReceiptInput: {
+            /** Format: uuid */
+            id: null | string;
+            kind: null | string;
+            confirmation?: null | string;
+        };
+        SpecialReceiptPage: {
+            items: components["schemas"]["SpecialReceiptRow"][];
+            /** Format: int32 */
+            total: number | string;
+        };
+        SpecialReceiptResult: {
+            /** Format: uuid */
+            transactionId: string;
+            /** Format: int32 */
+            number: number | string;
+            /** @enum {string} */
+            kind: "start" | "null" | "monthly" | "yearly" | "stop";
+            fiscal: components["schemas"]["TransactionFiscal"];
+            receiptPrint: components["schemas"]["ReceiptPrintRef"];
+            endedOutage?: null | boolean;
+        };
+        SpecialReceiptRow: {
+            /** Format: uuid */
+            transactionId: string;
+            /** Format: int32 */
+            number: number | string;
+            /** @enum {string} */
+            kind: "start" | "null" | "monthly" | "yearly" | "stop";
+            /** Format: date-time */
+            recordedAt: string;
+            fiscal: components["schemas"]["TransactionFiscal"];
+            print: components["schemas"]["ReceiptPrintSummary"];
+        };
         StockLocation: {
             /** Format: uuid */
             id: string;
@@ -3471,6 +4078,7 @@ export interface components {
             /** Format: int32 */
             proceedsAccountCount: number | string;
             etag: string;
+            rksvCategory: components["schemas"]["RksvCategory"] | null;
         };
         TaxRateDetails: {
             /** Format: uuid */
@@ -3481,6 +4089,7 @@ export interface components {
             /** Format: int32 */
             proceedsAccountCount: number | string;
             etag: string;
+            rksvCategory: components["schemas"]["RksvCategory"] | null;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
             proceedsAccounts: components["schemas"]["AccountRef"][];
@@ -3488,6 +4097,7 @@ export interface components {
         TaxRateInput: {
             /** Format: double */
             percentage: null | number | string;
+            rksvCategory?: components["schemas"]["RksvCategory"] | null;
         };
         TaxRateRef: {
             /** Format: uuid */
@@ -3518,6 +4128,15 @@ export interface components {
             value: number | string;
             /** Format: double */
             amount: number | string;
+        };
+        TransactionFiscal: {
+            /** @enum {string} */
+            status: "pending" | "signed" | "signedLate" | "deviceFailed";
+            receiptNumber?: null | string;
+            cashBoxIdentification?: null | string;
+            outageReceipt?: boolean;
+            /** Format: date-time */
+            signedAt?: null | string;
         };
         /** @enum {string} */
         TransactionKind: "sale" | "cancellation" | "deposit" | "withdrawal";
@@ -3713,6 +4332,697 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    recordSpecialReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpecialReceiptInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialReceiptResult"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialReceiptResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    requestFiscalExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiscalExportInput"];
+            };
+        };
+        responses: {
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    markFiscalExportDone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiscalExportInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalExport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    getFiscalConnection: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalConnection"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    connectRegisterQueue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterFiscal"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getFiscalSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalSettings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    markScuRegistered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiscalSettings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getRegisterFiscal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterFiscal"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    markRegisterFiscalStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                step: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterFiscal"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    markOutageReported: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                outageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterFiscal"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    markYearlyReceiptChecked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterFiscal"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listSpecialReceipts: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                page?: number | string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialReceiptPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
@@ -5816,6 +7126,190 @@ export interface operations {
             };
         };
     };
+    getCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyProfileResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    saveCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyProfileResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    previewCompanyReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyProfileInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listTaxRates: {
         parameters: {
             query?: never;
@@ -6069,6 +7563,103 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActiveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxRate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setTaxRateRksvCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The vendor's current ETag, exactly one strong ETag (e.g. `"00000000000007D1"`). `*` is treated as missing. */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RksvCategoryInput"];
             };
         };
         responses: {
@@ -8443,6 +10034,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -9365,6 +10965,176 @@ export interface operations {
             };
         };
     };
+    getReceiptPrint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                printId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPrintResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    printReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptPrintInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPrintResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    getReceiptImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     recordCashMovement: {
         parameters: {
             query?: never;
@@ -9625,6 +11395,65 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["PosRefusal"];
+                };
+            };
+        };
+    };
+    printDayReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintOutcome"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Refusal"];
                 };
             };
         };
@@ -11253,6 +13082,15 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PrinterRefusal"];
                 };
             };
             /** @description Precondition Failed */

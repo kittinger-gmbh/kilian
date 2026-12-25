@@ -1,0 +1,1 @@
+{"id":"tx_TEST0002","transaction_code":"TLAB5678XY","status":"SUCCESSFUL","amount":27.30,"currency":"EUR","timestamp":"2026-11-29T10:05:00Z","client_transaction_id":"ctid_TEST0002","payment_type":"ECOM","entry_mode":"CUSTOMER_ENTRY","card":{"last_4_digits":"4242","type":"VISA"},"installments_count":1}

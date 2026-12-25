@@ -1,0 +1,49 @@
+{
+  "synthetic": true,
+  "description": "A sale without a company logo.",
+  "logo": null,
+  "model": {
+    "kind": "Sale",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": "1056",
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [
+      {
+        "name": "Zeitschrift",
+        "quantity": 1,
+        "unitPrice": 5.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      }
+    ],
+    "transactionDiscount": 0.0,
+    "total": 5.5,
+    "given": 10.0,
+    "signature": {
+      "qrData": "_R1-AT1_KILIAN-TEST-1_1056_2026-11-27T10:15:30_0,00_5,50_0,00_0,00_0,00_SqZRzc5K49Y=_5A3C1F_Y6Mf+hUBeFY=_eyLKGB0ofOFKtcP/+lKY2A6Z4AHIzB3kVYEJevcwI49RQ4ZdRNcySiy73mrgqULXsmazinYX/UuuPUIxk3263g==",
+      "caption": "www.fiskaltrust.at",
+      "textLines": []
+    }
+  },
+  "expectText": [
+    "Rechnung",
+    "5,50"
+  ],
+  "expectNoText": []
+}

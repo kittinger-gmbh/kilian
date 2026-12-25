@@ -11,6 +11,8 @@ import { CashRegisterIcon } from "../../../components/Icons";
 import { ListToolbar } from "../../../components/ListToolbar";
 import { StatusBar } from "../../../components/StatusBar";
 import { t } from "../../../i18n/de";
+import { useSession } from "../../../session/useSession";
+import { FiscalConnectionStatus } from "./fiscal/FiscalConnectionStatus";
 import { useAdminResource } from "../useAdminResource";
 import { registerActionLabels, registerOutcomeTexts } from "./confirmTexts";
 import { RegisterFormDialog, type RegisterFormValues } from "./RegisterFormDialog";
@@ -28,10 +30,9 @@ import {
 export default function RegistersPage() {
   const { state, reload, create, get, update, setActive, remove, resource } =
     useAdminResource(registerResource);
-  const { loadLocations, loadAccounts, loadCardTerminals, loadRegister } = useRegisterFormLoaders(
-    resource.api,
-    get,
-  );
+  const { loadLocations, loadAccounts, loadCardTerminals, loadReceiptPrinters, loadRegister } =
+    useRegisterFormLoaders(resource.api, get);
+  const { hasPermission } = useSession();
   const [dialog, setDialog] = useState<{ open: boolean; editId?: string }>({ open: false });
   const page = useListPage(state.status === "ready" ? state.items : null);
   const confirm = useRowConfirm(
@@ -73,6 +74,7 @@ export default function RegistersPage() {
         addLabel={t("registers.add")}
         onAdd={() => setDialog({ open: true })}
         addButtonRef={page.addButton}
+        extraButtons={hasPermission("fiscal.manage") ? <FiscalConnectionStatus /> : undefined}
       />
       <AdminListBody
         state={state}
@@ -111,6 +113,7 @@ export default function RegistersPage() {
         loadLocations={loadLocations}
         loadAccounts={loadAccounts}
         loadCardTerminals={loadCardTerminals}
+        loadReceiptPrinters={loadReceiptPrinters}
         loadRegister={loadRegister}
         onGone={() => {
           page.failure(t("registers.gone"));

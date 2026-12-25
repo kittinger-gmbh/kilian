@@ -65,7 +65,7 @@ internal sealed class PrinterApi(KilianFactory factory)
     /// Inserts a printer (label model) with its <c>PrinterStates</c> row directly. With <paramref name="withCertificate"/> the printer gets a
     /// generated certificate <c>CN=kilian-printer-&lt;id&gt;</c>; the returned printer keeps its private key for the assertions.
     /// </summary>
-    public async Task<SeededPrinter> SeedPrinter(string name, bool isDefault = false, bool withCertificate = true, Guid? fixedId = null)
+    public async Task<SeededPrinter> SeedPrinter(string name, bool isDefault = false, bool withCertificate = true, Guid? fixedId = null, PrinterModel model = PrinterModel.LW450)
     {
         var id = fixedId ?? Guid.CreateVersion7();
         var certificate = withCertificate ? TestCertificates.Create(id, now: factory.Time.GetUtcNow()) : null;
@@ -77,7 +77,7 @@ internal sealed class PrinterApi(KilianFactory factory)
         {
             Id = id,
             Name = name,
-            Model = PrinterModel.LW450,
+            Model = model,
             IsDefault = isDefault,
             CertificateDer = certificate is null ? null : TestCertificates.Der(certificate),
             CertificateThumbprint = certificate is null ? null : TestCertificates.ThumbprintSha1(certificate),

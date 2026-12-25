@@ -15,6 +15,17 @@
   gap: var(--space-4);
 }
 
+/* A tile and, below it, the link "Belege nicht gedruckt: {n}" (a link cannot sit inside the tile button). */
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.cell > .tile {
+  flex: 1;
+}
+
 .tile {
   box-sizing: border-box;
   display: flex;

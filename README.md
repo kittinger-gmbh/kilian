@@ -27,7 +27,44 @@ The application is a single container: an ASP.NET Core API (.NET 10) serves the 
 
 The Kassa records sales at the shop counter: each sale is numbered per register, reduces stock at the chosen location, and is stored with its tax totals and cash-ledger rows. Sales can be discounted, cash can be deposited or withdrawn, a day can be closed with a denomination count, and a sale can be cancelled with a reversal. The feature is specified in [specs/010-pos-checkout](specs/010-pos-checkout/spec.md); setup and the manual validation scenarios are in [quickstart.md](specs/010-pos-checkout/quickstart.md).
 
-Fiscalization (RKSV) and receipts are **not** part of this version. KILIAN must not be the only register of a business under the Registrierkassenpflicht; a certified cash register is still required there. Run the checks with the Podman commands in [Database](#database) and [Checks](#checks).
+Run the checks with the Podman commands in [Database](#database) and [Checks](#checks).
+
+## Fiscalization (Fiskalisierung)
+
+Feature 012 adds RKSV fiscalization and receipts to the Kassa: every sale, cancellation, deposit, withdrawal and null receipt is signed by KILIAN through the fiskaltrust cloud cashbox and printed on a receipt printer. No middleware runs on the shop's print server. A register sells only after its start receipt (Startbeleg) is printed and checked. The feature is specified in [specs/012-fiscalization-receipts](specs/012-fiscalization-receipts/spec.md).
+
+- **Admin › Firmendaten**: company data, logo and header and footer text, printed on every receipt. A preview shows the top and bottom of an 80 mm receipt.
+- **Admin › Drucker**: receipt printers have the type **Bondrucker** (model TSP143, Star TSP143). They are set up like label printers, each with its own connector installation and certificate.
+- **Admin › Kassen › Kassa**, tab **Fiskalisierung** (Admins only): the queue identifier from the fiskaltrust portal, the FinanzOnline steps, the start receipt, special receipts (Sonderbelege), the DEP export, outages and the stop receipt. The register's **Bondrucker** is chosen in its master data.
+- The status of the fiskaltrust connection ("Nicht eingerichtet", "Verbunden", "Zugangsdaten abgelehnt", "Nicht erreichbar", with the time of the last echo) is shown on the Fiskalisierung tab and in the list of registers. It shows no secret.
+
+The print server needs no fiscal installation: the connector only prints labels and receipts ([backend/src/Kilian.LabelConnector/README.md](backend/src/Kilian.LabelConnector/README.md)). An install command with `-Middleware` or `-ConfigureFiscal` from older instructions is no longer valid.
+
+Only the bare fiskaltrust cloud cashbox is ordered (research R26): not the "Carefree" bundle and not the FinanzOnline notification, so KILIAN never calls FinanzOnline. Signing is off unless configured; the app still starts and a register then shows "Nicht eingerichtet". Settings: `Fiscal__Enabled`, `Fiscal__BaseUrl` (https, under fiskaltrust.eu or .at), `Fiscal__PosSystemId`, and the two Key Vault secrets `fiskaltrust-cashbox-id` and `fiskaltrust-access-token`, handed in as `Fiscal__CashBoxId` and `Fiscal__AccessToken`. They are never stored in the database, shown or logged. The Azure steps are in [specs/013-card-payments-sumup/quickstart.md](specs/013-card-payments-sumup/quickstart.md#azure-setup-once-per-environment).
+
+### Fiscalization go-live checklist
+
+Maintainer checklist for the first live sale, run in the shop. Details: [specs/012-fiscalization-receipts](specs/012-fiscalization-receipts/) (quickstart.md, section 3).
+
+Context: the fiskaltrust cloud rate-limits calls (HTTP 429, possibly with `Retry-After`). The signing worker paces calls at 2.2 s or more and backs off 30 s, 1, 2 and 5 minutes; the burst limit has not been measured yet.
+
+- [ ] **G1** Clear the test data: `kilian-import --clear-test-data` (009), check the registers are empty. Expected: no transactions
+- [ ] **G2** fiskaltrust (2026-12-04): order the **bare cloud cashbox** (no Carefree, no FinanzOnline notification); put cashbox id and access token into the Key Vault secrets `fiskaltrust-cashbox-id` and `fiskaltrust-access-token`, set `fiscalEnabled`, the POS system id and the base URL in the infrastructure parameters, redeploy; on the print server uninstall any old fiskaltrust Middleware and `KilianFiscalMiddleware` service. Label printing still works. Expected: the status "fiskaltrust: Verbunden"; a label is printed (SC-009); no secret appears in any screen or log (SC-008)
+- [ ] **G3** In "Drucker", create each TSP143 (model "TSP143"), install its connector installation on the counter computer (`-Model TSP143`), upload the certificates. Expected: status "Bereit"; no "Standarddrucker" mark
+- [ ] **G4** "Firmendaten" complete, logo checked in the preview. Expected: preview matches the printout
+- [ ] **G5** Tax rates: every active rate has an RKSV category. Expected: no warning
+- [ ] **G6** Per register: assign the receipt printer, connect the queue, mark the FinanzOnline steps (SCU once, register), create the start receipt. Expected: start receipt printed
+- [ ] **G7** Check each start receipt with the BMF Belegcheck app and mark it checked. Expected: status "In Betrieb"
+- [ ] **G8** Sale with all tax rates, a discount and a return; then a cancellation, a deposit, a withdrawal and a null receipt. Expected: all receipts printed; BMF app verifies each QR (SC-002)
+- [ ] **G8a** On a real SumUp Solo: a card sale, a split sale, and the cancellation of the card sale. Expected: each receipt shows the payment parts, the SumUp code and "{Marke} •••• {letzte 4}"; BMF app verifies each QR; the refund appears in SumUp
+- [ ] **G8b** Card sale, then close the browser tab before the terminal reports success. Expected: the receipt prints anyway; reopening the register shows the sale and "Beleg gedruckt" (spec FR-038)
+- [ ] **G8c** A deposit (nothing printed), then "Beleg drucken" in its confirmation; reprint a sale from the "Tagesabschluss" review's "Belege". Expected: the deposit prints only on request; the sale prints "BELEGKOPIE"
+- [ ] **G9** Two registers on one shared printer: 10 alternating sales. Expected: 10 complete receipts, not mixed (SC-007)
+- [ ] **G10** Cut the shop's internet connection (not only the print server's), make one sale, restore it. Expected: outage receipt plus Zweitschrift; late-signed within 10 min; "Ausfall-Nacherfassung" null receipt printed (SC-003)
+- [ ] **G11** Printer paper out during a sale, then "Beleg drucken". Expected: error with action; the original is printed after refilling
+- [ ] **G12** DEP export of the day, stored on the external medium. Expected: file downloaded
+- [ ] **G12a** Close the day "Nach Stückelung" with "Tagesbericht drucken" ticked; next morning compare the report with the drawer. Expected: report shows the figures and every counted denomination, marked "Kein Beleg – nur zur Kontrolle"
+- [ ] **G13** Note the printers' certificate renewal dates, the fiskaltrust access token expiry (if any) and the yearly receipt check deadline (15 Feb) in the operations calendar. Expected: —
 
 ## Database
 

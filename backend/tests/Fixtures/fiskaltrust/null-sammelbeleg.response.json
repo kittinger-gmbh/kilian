@@ -1,0 +1,28 @@
+{
+  "ftCashBoxID": "00000000-0000-0000-0000-00000000cb01",
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a1",
+  "ftQueueItemID": "00000000-0000-0000-0000-000000001010",
+  "ftQueueRow": 16,
+  "ftCashBoxIdentification": "KILIAN-TEST-1",
+  "ftReceiptIdentification": "ft10#16",
+  "ftReceiptMoment": "2026-12-01T12:00:00.100Z",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "00000000-0000-0000-0000-000000007010",
+  "ftState": 4707422694881099776,
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 3,
+      "ftSignatureType": 4707422694881099777,
+      "Caption": "www.fiskaltrust.at",
+      "Data": "_R1-AT1_KILIAN-TEST-1_ft10#16_2026-12-01T13:00:00_0,00_0,00_0,00_0,00_0,00_5VQiqZVlz2US_5F1A2B3C4D_Y9axWEiyKnA=_hafvrpR1TgqpIYtA74heKvRpqOO4etw97TQWg3vjoC024KJZnhiocdSwQDXI11DpwjlKKf2zE2MvFDiNhg2q5g=="
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099779,
+      "Caption": "Sammelbeleg",
+      "Data": "von ft10#14 bis ft10#16"
+    }
+  ],
+  "ftChargeItems": [],
+  "ftPayItems": []
+}

@@ -1,0 +1,777 @@
+openapi: 3.1.0
+info:
+  title: kilian API – fiscalization, receipts, printers, company data
+  version: 0.11.0
+  description: |
+    Endpoints added or changed by feature 012 (renumbered from 011; revised 2026-11-27 to build on feature 011
+    "Selectable Printers"). Extends the contracts of 001–011 (merged in folder order; a later feature wins for a schema
+    defined twice). Printers, their certificates, status, queue and the printer connector endpoints are feature 011's
+    (`specs/011-printer-selection/contracts/openapi.yaml`); this file only changes them as listed.
+
+    Enum extensions: `Permission` (+ `companyProfile.manage`, `fiscal.manage`) is extended in feature 013's contract, which
+    redefines it after this file. Still to come with their stories (see `openapi.pending.yaml`): `HistoryEntityType`
+    (+ `companyProfile`; `middlewareConnection` = 12 is retired by research R26), `TransactionKind` (+ `start`, `null`, `monthly`, `yearly`, `stop`).
+
+    Contract split: `openapi.yaml` holds what is implemented and checked by `OpenApiContractTests` (company data);
+    `openapi.pending.yaml` holds the paths of the stories not built yet and is not read by the test.
+
+    Amended in their own contract files in the implementing PR:
+    - feature 011 `PrinterModel` (+ `TSP143`), `PrinterType` (+ `receipt`), `PrinterQueueEntry` (+ `receipt`, exactly one
+      of `labelCount` / `receipt`); `setDefaultPrinter` answers 409 `notLabelPrinter` for a receipt printer;
+      `deletePrinter` answers 409 `usedByRegisters { names }`; the job document of `GET /api/printer-connector/jobs/{id}`
+      gains `kind` (`labels` | `receipt`), `pages` (PBM, base64) and `documentName` for receipts.
+    - feature 010 `RegisterInput` / `RegisterDetails` (+ `receiptPrinterId`, `receiptPrinter`; 400 `notReceiptPrinter`,
+      404 `printerNotFound`; implemented, so `/api/registers`, `Register`, `RegisterDetails` and `RegisterInput` are
+      redefined in this file), `Register` (list tile, + `fiscal` = `RegisterFiscalSummary`), `RegisterTransactionDetails`
+      (+ `fiscal` = `TransactionFiscal`, `prints`); every recording operation answers 409 `notFiscalized`,
+      `startReceiptMissing`, `registerStopped` or `noReceiptPrinter` when the register is not in operation (spec FR-010,
+      FR-026) and records due monthly/yearly receipts first (research R7); `setRegisterActive` (reactivate) answers 409
+      `registerStopped` after a stop receipt.
+    - feature 003 `TaxRate` / `TaxRateInput` (+ `rksvCategory`, required for active rates once a register is in operation).
+
+    Revised 2026-11-30 (research R24), applied 2026-12-02 after rebasing onto main with features 013 and 014 (task T005).
+    Main wins:
+    - 013 redefines `Permission`, `PosRefusal` and `PaymentMethod` in `specs/013-card-payments-sumup/contracts/openapi.yaml`,
+      which is merged after this file. `companyProfile.manage` and `fiscal.manage` are therefore added to 013's
+      `Permission`, and the POS refusals of this feature (`notFiscalized`, `startReceiptMissing`, `registerStopped`,
+      `noReceiptPrinter`) to 013's `PosRefusal`; this file stops redefining `Permission`.
+    - 013 amends `Register`, `RegisterInput` and `RegisterTransactionDetails` in feature 010's contract file. This feature
+      does the same (+ `receiptPrinterId`, `receiptPrinter`, `fiscal`, `prints`, `receiptPrint`) and stops redefining
+      `/api/registers`, `Register`, `RegisterDetails` and `RegisterInput` here, so that 013's `cardTerminal` is not lost.
+    - 013's `CardPart` gains `cardType` and `cardLast4` (nullable strings) in 013's file; `CardPayment` gains
+      `transactionId` and `receiptPrint` (`ReceiptPrintRef`) once succeeded (in 013's file since T076).
+    - 013's `startCardPayment` answers the four POS refusals above and records due period receipts first; `cancelSale`
+      with a card refund and every recording operation answer with `receiptPrint` (research R23). The stop receipt and
+      the queue change answer 409 `cardPaymentRunning` while a card payment runs.
+
+    **Revised 2026-12-04 (fiskaltrust cloud cashbox, research R26), implemented 2026-12-05 (tasks T129, T131, T132, T139):**
+    - **Removed**: `/api/fiscal/middleware-connection` (+ `/certificate`, `/history`) and every `/api/fiscal-connector/*` path,
+      with their schemas (`MiddlewareConnection`, `MiddlewareStateReport`, `MiddlewareCall`, `MiddlewareAnswer`,
+      `FiscalProbeDocument`, `FiscalProbeResult`, `FiscalRequestDocument`, `FiscalRequestResult`, `ExportFailureInput`),
+      the `connectorApp` security scheme, the `DeviceAssertion` parameter, `GET /api/registers/{id}/fiscal/exports/{exportId}`
+      and its `/content` (variant B, research R9: the export is made in the fiskaltrust portal). The refusal codes
+      `middlewareNotSetUp`, `middlewareNotConnected`, `middlewareAssertionInvalid` and `certificateWrongDevice` are gone from
+      the paths but stay in `Refusal` where the enum below still lists them.
+    - **Changed**: `connectRegisterQueue` checks the cloud cashbox in-process and refuses with `fiscalNotConfigured`,
+      `fiscalUnreachable`, `fiscalCredentialsRejected`, `queueUnknown`, `queueInUse`, `startReceiptExists`,
+      `cardPaymentRunning` (no probe, no relay); `requestFiscalExport` answers 409 `exportViaPortal`; `markFiscalExportDone`
+      records the portal download; `FiscalSettings.middlewareConnection` becomes `fiscalConnection`.
+    - **Added**: `GET /api/fiscal/connection` (`getFiscalConnection`), the read-only fiskaltrust status (FR-047, FR-048);
+      the admin register summary carries `connectionWarning`.
+    The Key Vault secrets are not part of the API.
+
+    Concurrency: master data (`company-profile`, the register's queue and receipt printer) use ETag / `If-Match` (428/412).
+    Step stamps, outage reports and exports are creations or idempotent stamps.
+servers:
+  - url: /
+security:
+  - entra: []
+paths:
+  # ------------------------------------------------------------------ company data
+  /api/company-profile:
+    get:
+      operationId: getCompanyProfile
+      description: Permission `companyProfile.manage`. Before the first save all fields are empty and no ETag is sent.
+      responses:
+        "200":
+          description: The company data
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompanyProfileResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      operationId: saveCompanyProfile
+      description: |
+        Permission `companyProfile.manage`. First save with `If-None-Match: *`, later saves with `If-Match`. Writes a new
+        immutable version (data-model `CompanyProfileVersions`) and a history entry.
+      parameters:
+        - { $ref: "#/components/parameters/IfMatchOptional" }
+        - { name: If-None-Match, in: header, required: false, schema: { type: string, const: "*" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompanyProfileInput" }
+      responses:
+        "200":
+          description: Saved
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompanyProfileResponse" }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "413": { description: Request body too large }
+        "415": { description: Not `application/json` }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/company-profile/receipt-preview:
+    post:
+      operationId: previewCompanyReceipt
+      summary: Render a sample receipt (header, a sample line, footer) from unsaved company data
+      description: Permission `companyProfile.manage`. Nothing is stored. Same renderer as real receipts (research R10).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompanyProfileInput" }
+      responses:
+        "200":
+          description: PNG, 576 px wide, black and white
+          content:
+            image/png: { schema: { type: string, format: binary } }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { description: Request body too large }
+        "415": { description: Not `application/json` }
+
+  # ------------------------------------------------------------------ register master data (changed, 010)
+  /api/registers/{id}/fiscal/queue:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    put:
+      operationId: connectRegisterQueue
+      description: |
+        Permission `fiscal.manage`. `If-Match` = the register's ETag. Checks the queue directly on the fiskaltrust cloud cashbox (echo, then the
+        status journal of the queue, at most 10 s) and stores queue id and Kassen-ID only on success. Errors: 409 `fiscalNotConfigured`,
+        `fiscalUnreachable`, `fiscalCredentialsRejected`, `queueUnknown`, `queueInUse {register}`, `startReceiptExists`, `cardPaymentRunning`.
+      parameters: [{ $ref: "#/components/parameters/IfMatch" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QueueConnectionInput" }
+      responses:
+        "200":
+          description: Connected
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterFiscal" }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /api/registers/{id}/fiscal:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: getRegisterFiscal
+      description: Permission `fiscal.manage`. Everything the "Fiskalisierung" tab shows.
+      responses:
+        "200":
+          description: Fiscal overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterFiscal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/registers/{id}/fiscal/steps/{step}:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - name: step
+        in: path
+        required: true
+        schema: { type: string, enum: [fonRegistered, startReceiptChecked, fonDeregistered] }
+    put:
+      operationId: markRegisterFiscalStep
+      description: |
+        Permission `fiscal.manage`. Idempotent stamp (the first stamp stays), with a history entry of the register when it was set.
+        `startReceiptChecked` needs a start receipt (`startReceiptMissing`); `fonDeregistered` needs the stop receipt (`notStopped`).
+        An unknown step is 404. The response carries the register's new ETag.
+      responses:
+        "200":
+          description: Stamped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterFiscal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+  /api/registers/{id}/fiscal/outages/{outageId}/reported:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: outageId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: markOutageReported
+      description: |
+        Permission `fiscal.manage`. Idempotent stamp "Ausfall an FinanzOnline gemeldet" (the first stamp stays), with a history entry of the register when it was set
+        (spec FR-020). 404 for an outage that is not the register's.
+      responses:
+        "200":
+          description: Stamped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterFiscal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/registers/{id}/fiscal/yearly-receipts/{transactionId}/checked:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: markYearlyReceiptChecked
+      description: |
+        Permission `fiscal.manage`. Idempotent stamp "Jahresbeleg geprüft" on a yearly receipt (the first stamp stays), with a history entry of the register when it was set
+        (spec FR-037). 404 for a transaction that is not a yearly receipt of the register.
+      responses:
+        "200":
+          description: Stamped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterFiscal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/registers/{id}/fiscal/special-receipts:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    get:
+      operationId: listSpecialReceipts
+      summary: The register's special receipts (start, null, monthly, yearly, stop) for the "Fiskalisierung" tab
+      description: |
+        Permission `fiscal.manage`. Newest first, pages of 50; `from`/`to` are calendar dates (Vienna, both inclusive), both optional. 400 for a malformed date
+        (`invalid`), `to` before `from` (`beforeFrom`) or a page below 1.
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: "#/components/schemas/SpecialReceiptRow" } }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/pos/registers/{id}/closings/{date}/day-report-prints:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: date, in: path, required: true, schema: { type: string, format: date } }
+    post:
+      operationId: printDayReport
+      summary: Print the day report of a closed day again ("Tagesbericht drucken", spec FR-029)
+      description: |
+        Permission `pos.sell`. Prints the report from the stored closing (figures snapshot and denominations) on the register's
+        receipt printer and waits for the outcome as a label print does. Not signed; no `ReceiptPrints` row. 404 when the day
+        is not closed (or the date is malformed); 409 `noReceiptPrinter`; an unavailable printer answers 200 `failed`/`printerUnavailable`.
+      responses:
+        "200":
+          description: Outcome
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrintOutcome" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+  /api/registers/{id}/fiscal/exports:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: requestFiscalExport
+      description: |
+        Permission `fiscal.manage`. Variant B (task T125, research R9): the DEP export is made in the fiskaltrust portal, not by KILIAN. After the body and the register
+        checks this always answers 409 `exportViaPortal`; the Admin then records the download with `markFiscalExportDone`. The period is at most 400 days inclusive of both days;
+        `to` before `from` is 400 `to: beforeFrom`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FiscalExportInput" }
+      responses:
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+  /api/registers/{id}/fiscal/exports/done:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: markFiscalExportDone
+      description: |
+        Permission `fiscal.manage`. Records that the DEP export of the period was downloaded from the fiskaltrust portal (variant B, task T125). Creates an export of
+        status `externalPortal` with the period and the stamp, and a history entry `depExport`; no content is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FiscalExportInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FiscalExport" }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+  /api/registers/{id}/special-receipts:
+    parameters: [{ $ref: "#/components/parameters/ItemId" }]
+    post:
+      operationId: recordSpecialReceipt
+      summary: Start, null or stop receipt; signed and printed in the same request
+      description: |
+        Permission `pos.sell` for the endpoint, plus `fiscal.manage` for `start` and `stop` (403 without). Idempotent by `id`.
+        `start` refusals (409): `notFiscalized`, `startReceiptExists`, `noReceiptPrinter`, `companyProfileIncomplete`,
+        `missingRksvCategory` (`details.names`), `scuStepMissing`. Recorded like a sale, but without business day; the register is
+        in operation from then on. The request waits up to 3 s for the signature, so `fiscal.status` is normally `signed`; the
+        receipt is printed automatically by the server (research R23) and the response carries `receiptPrint` to follow.
+        `null` (Nullbeleg, US5) needs no business day: kind 6 with amount 0, never touching balance, turnover or the open day, allowed with a closed day
+        or a missing closing; refused like any recorder (409 `notFiscalized`, `startReceiptMissing`, `registerStopped`, `noReceiptPrinter`,
+        `companyProfileIncomplete`). `endedOutage` tells whether its signature ended an outage (research R6). `stop` (Schlussbeleg, US7) needs `confirmation` = the register's name (trimmed, ignoring case; missing or different is 409
+        `confirmationMismatch`), no open day (409 `dayOpen`) and no running card payment (409 `cardPaymentRunning`), after the register's own refusals; it records kind 9, signs and prints
+        it, deactivates the register and sets its fiscal status to `stopped` for good (every later recorder, special receipt and card start answers 409 `registerStopped`, also instead of
+        `registerInactive`; reactivating is 409 `registerStopped`). Due monthly and yearly receipts are recorded before any recording by the same transaction (US7). The body refuses unknown properties (400 `<name>: unknownProperty`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SpecialReceiptInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpecialReceiptResult" }
+        "200":
+          description: Already recorded with this id (repeat)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpecialReceiptResult" }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+  /api/fiscal/settings:
+    get:
+      operationId: getFiscalSettings
+      description: Permission `fiscal.manage`. Shared SCU step, certificate serial, fiskaltrust connection status (stored outcome, no refresh).
+      responses:
+        "200":
+          description: Settings
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FiscalSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/fiscal/settings/scu-registered:
+    put:
+      operationId: markScuRegistered
+      description: Permission `fiscal.manage`. Stamps step 1 for all registers; idempotent (a second call keeps the first stamp). No history entry (the step belongs to no register).
+      responses:
+        "200":
+          description: Stamped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FiscalSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/fiscal/connection:
+    get:
+      operationId: getFiscalConnection
+      description: |
+        Permission `fiscal.manage`. The status of the fiskaltrust cloud cashbox (spec FR-047, FR-048). Never returns the
+        cashbox id, access token, POS system id or base URL. With `refresh=true` it first runs an echo, but at most
+        once a minute (a call sooner answers the stored result with `refreshed: false`).
+      parameters:
+        - { name: refresh, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: The connection status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FiscalConnection" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/pos/registers/{id}/receipt-prints/{printId}:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: printId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getReceiptPrint
+      summary: The state of one receipt print (automatic or "Beleg drucken"), polled by the status bar
+      description: |
+        Permission `pos.sell`. `queued` and `pending` are not final; the browser polls every 500 ms for at most 25 s
+        (research R23). 404 for a print of another register.
+      responses:
+        "200":
+          description: Current state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReceiptPrintResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/pos/registers/{id}/transactions/{transactionId}/receipt-prints:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: printReceipt
+      summary: '"Beleg drucken": print the receipt of a transaction again (the first print is automatic, research R23)'
+      description: |
+        Permission `pos.sell`. Idempotent by `printId`: a repeat answers the stored print (and waits for it while another request of the same
+        `printId` still runs). Prints the original when no print of the transaction is known to have succeeded or to have an unknown outcome
+        (so the first manual print after a failed or expired automatic one is the original), otherwise a copy (spec FR-023). An original of a
+        receipt that is still unsigned after at most 3 s is marked as outage receipt and printed with its Zweitschrift (research R6). Then waits
+        for the print outcome as a label print does. A printer that is not ready (feature 011 FR-020a) answers 200 `failed` with reason
+        `printerUnavailable` and its effective status in `printerStatus`; the failed print is recorded, no job is stored. Also the way to print a
+        card sale settled from `unclear` (spec FR-038) and deposits and withdrawals (spec FR-027). 400 `printId: required`; 404 for a transaction of
+        another register or without fiscal receipt; 409 `noReceiptPrinter` (the register has no receipt printer) or `idConflict` (the `printId`
+        belongs to another transaction).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptPrintInput" }
+      responses:
+        "200":
+          description: Outcome
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReceiptPrintResult" }
+        "400": { $ref: "#/components/responses/FiscalValidationProblem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Refused" }
+  /api/pos/registers/{id}/transactions/{transactionId}/receipt:
+    parameters:
+      - { $ref: "#/components/parameters/ItemId" }
+      - { name: transactionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getReceiptImage
+      description: |
+        Permission `pos.sell`. The receipt as it was / would be printed as the original, rendered from the stored data (so it is the same image
+        after the company data or an article changed), PNG 576 px wide (transaction details, check of the start receipt). 404 for a transaction of
+        another register, without a fiscal receipt, or unknown.
+      responses:
+        "200":
+          description: PNG
+          content:
+            image/png: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    entra: { type: oauth2, flows: { authorizationCode: { authorizationUrl: "https://login.microsoftonline.com/", tokenUrl: "https://login.microsoftonline.com/", scopes: {} } } }
+  parameters:
+    IfMatchOptional: { name: If-Match, in: header, required: false, schema: { type: string } }
+  responses:
+    Refused:
+      description: Refused by a rule; `code` and optional `details`
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Refusal" }
+    # Field errors need the shared ValidationProblemDetails (feature 002: adds `errors`); the shared ValidationProblem of
+    # feature 001 is a plain ProblemDetails. Same pattern as VendorValidationProblem and MasterDataValidationProblem.
+    FiscalValidationProblem:
+      description: Field errors as codes
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblemDetails" }
+  schemas:
+    # --------------------------------------------- company data
+    # Like the vendor input, the request schema does not mark fields `required`: a missing or empty required field
+    # answers 400 with the code `required` in `errors` (so the generated schema has no `required` list either).
+    CompanyProfileInput:
+      type: object
+      additionalProperties: false
+      description: |
+        `name`, `street`, `postalCode`, `town`, `country` are required (400 `required`); `postalCode` 3–10 characters,
+        `email` an address, all other limits as in data-model `CompanyProfile`.
+      properties:
+        name: { type: [string, "null"], maxLength: 100 }
+        street: { type: [string, "null"], maxLength: 100 }
+        postalCode: { type: [string, "null"], maxLength: 10 }
+        town: { type: [string, "null"], maxLength: 100 }
+        country: { type: [string, "null"], maxLength: 60 }
+        vatId: { type: [string, "null"], maxLength: 20 }
+        phone: { type: [string, "null"], maxLength: 100 }
+        email: { type: [string, "null"], maxLength: 100 }
+        website: { type: [string, "null"], maxLength: 100 }
+        headerText: { type: [string, "null"], maxLength: 200 }
+        footerText: { type: [string, "null"], maxLength: 200 }
+        logo:
+          type: [string, "null"]
+          contentEncoding: base64
+          description: Binary PBM (P4), width ≤ 576, height ≤ 200; `null` removes the logo; omitted keeps it.
+    CompanyProfileResponse:
+      type: object
+      required: [name, street, postalCode, town, country, vatId, phone, email, website, headerText, footerText, logo, logoWidth, logoHeight, complete, lastChanged]
+      properties:
+        name: { type: string }
+        street: { type: string }
+        postalCode: { type: string }
+        town: { type: string }
+        country: { type: string }
+        vatId: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        website: { type: [string, "null"] }
+        headerText: { type: [string, "null"] }
+        footerText: { type: [string, "null"] }
+        logo: { type: [string, "null"], contentEncoding: base64, description: The stored PBM (P4) as base64 }
+        logoWidth: { type: [integer, "null"] }
+        logoHeight: { type: [integer, "null"] }
+        complete: { type: boolean, description: Name and address set (needed for a start receipt) }
+        lastChanged:
+          description: Newest version's time and author; `null` before the first save
+          oneOf: [{ type: "null" }, { $ref: "#/components/schemas/ChangeStamp" }]
+
+    # ------------------------------------------------------------------ register master data (changed, 010)
+    ReceiptPrinterRef:
+      type: object
+      required: [id, name, status]
+      description: The register's receipt printer ("Bondrucker") with feature 011's effective status
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/PrinterStatus" }
+    Refusal:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [notFiscalized, startReceiptMissing, startReceiptExists, registerStopped, notStopped, noReceiptPrinter,
+                 notReceiptPrinter, printerUnavailable, queueInUse, queueUnknown, middlewareNotSetUp, middlewareNotConnected,
+                 fiscalNotConfigured, fiscalUnreachable, fiscalCredentialsRejected,
+                 companyProfileIncomplete, missingRksvCategory, scuStepMissing, dayOpen, confirmationMismatch,
+                 exportNotReady, exportViaPortal, exportRange, certificateInUse, cardPaymentRunning, idConflict]
+        details: { type: object, additionalProperties: true }
+    FiscalStamp:
+      type: [object, "null"]
+      required: [at, by]
+      properties:
+        at: { type: string, format: date-time }
+        by: { type: string }
+    PrinterRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    FiscalStatus: { type: string, enum: [notFiscalized, connected, inOperation, stopped] }
+    FiscalOutage:
+      type: object
+      required: [id, kind, startedAt, affectedCount]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [deviceFailed, middlewareUnreachable] }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+        affectedCount: { type: integer }
+        cause: { type: [string, "null"] }
+        over48h: { type: boolean }
+        reported: { $ref: "#/components/schemas/FiscalStamp" }
+    FiscalExport:
+      type: object
+      required: [id, from, to, status, requested]
+      properties:
+        id: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        status: { type: string, enum: [requested, ready, failed, externalPortal], description: "`externalPortal`: downloaded from the fiskaltrust portal and recorded with markFiscalExportDone (variant B)" }
+        requested: { $ref: "#/components/schemas/FiscalStamp" }
+        completedAt: { type: [string, "null"], format: date-time }
+        contentAvailable: { type: boolean }
+        failureReason: { type: [string, "null"] }
+    RegisterFiscal:
+      type: object
+      required: [status, queueId, steps, outages, exports, pendingCount, warnings]
+      properties:
+        status: { $ref: "#/components/schemas/FiscalStatus" }
+        queueId: { type: [string, "null"], format: uuid }
+        cashBoxIdentification: { type: [string, "null"] }
+        certificateSerial: { type: [string, "null"] }
+        receiptPrinter: { oneOf: [{ $ref: "#/components/schemas/PrinterRef" }, { type: "null" }] }
+        pendingCount: { type: integer }
+        startReceipt:
+          type: [object, "null"]
+          properties:
+            transactionId: { type: string, format: uuid }
+            receiptNumber: { type: [string, "null"] }
+            recordedAt: { type: string, format: date-time }
+            checked: { $ref: "#/components/schemas/FiscalStamp" }
+        steps:
+          type: object
+          properties:
+            scuRegistered: { $ref: "#/components/schemas/FiscalStamp" }
+            fonRegistered: { $ref: "#/components/schemas/FiscalStamp" }
+            startReceiptChecked: { $ref: "#/components/schemas/FiscalStamp" }
+            fonDeregistered: { $ref: "#/components/schemas/FiscalStamp" }
+        yearlyReceipts:
+          type: array
+          items:
+            type: object
+            properties:
+              transactionId: { type: string, format: uuid }
+              year: { type: integer }
+              receiptNumber: { type: [string, "null"] }
+              checked: { $ref: "#/components/schemas/FiscalStamp" }
+        outages:
+          type: array
+          description: Newest first, at most 50
+          items: { $ref: "#/components/schemas/FiscalOutage" }
+        exports:
+          type: array
+          description: Newest first, at most 20
+          items: { $ref: "#/components/schemas/FiscalExport" }
+        warnings:
+          type: array
+          items:
+            type: string
+            enum: [startReceiptUnchecked, yearlyReceiptUnchecked, outageOver48h, exportDue, missingRksvCategory, noReceiptPrinter, companyProfileIncomplete, scuStepMissing]
+    QueueConnectionInput:
+      type: object
+      additionalProperties: false
+      required: [queueId]
+      properties:
+        queueId: { type: string, format: uuid }
+    FiscalExportInput:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+    # --------------------------------------------- settings, special receipts, receipt prints
+    FiscalSettings:
+      type: object
+      required: [scuRegistered, fiscalConnection]
+      properties:
+        scuRegistered: { $ref: "#/components/schemas/FiscalStamp" }
+        certificateSerial: { type: [string, "null"], description: From the first start receipt that returned one (the signature device is shared) }
+        fiscalConnection: { $ref: "#/components/schemas/FiscalConnection", description: The stored outcome of the last check (never refreshed here) }
+    FiscalConnection:
+      type: object
+      description: The read-only fiskaltrust status (spec FR-047, FR-048). Holds no secret (never the cashbox id, the access token, the POS system id or the base URL)
+      required: [status, refreshed]
+      properties:
+        status: { type: string, enum: [notConfigured, unknown, connected, unreachable, credentialsRejected] }
+        lastEchoAt: { type: [string, "null"], format: date-time, description: Time of the last check (the echo or a signing attempt) }
+        httpStatus: { type: [integer, "null"], description: HTTP status of the last call; null when the cloud did not answer }
+        refreshed: { type: boolean, description: Whether this call ran an echo }
+    PrintOutcome:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [queued, pending, sent, failed, unknown] }
+        reason: { type: [string, "null"], enum: [printerUnavailable, printerOffline, printerPaused, paperOut, printerError, notReached, expired, null] }
+    ReceiptPrintRef:
+      type: object
+      description: The automatic print of a just-recorded transaction (research R23)
+      required: [id, outcome]
+      properties:
+        id: { type: string, format: uuid }
+        outcome: { type: string, enum: [queued, pending, sent, failed, unknown] }
+    TransactionFiscal:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [pending, signed, signedLate, deviceFailed] }
+        receiptNumber: { type: [string, "null"], description: ftReceiptIdentification }
+        cashBoxIdentification: { type: [string, "null"] }
+        outageReceipt: { type: boolean, description: Printed as outage receipt (no signature at the time) }
+        signedAt: { type: [string, "null"], format: date-time }
+    ReceiptPrintResult:
+      allOf:
+        - { $ref: "#/components/schemas/PrintOutcome" }
+        - type: object
+          required: [variant, fiscal]
+          properties:
+            variant: { type: string, enum: [original, copy, outageOriginal] }
+            duplicateOutcome:
+              description: Outcome of the Zweitschrift, only for `outageOriginal`
+              oneOf: [{ $ref: "#/components/schemas/PrintOutcome" }, { type: "null" }]
+            fiscal: { $ref: "#/components/schemas/TransactionFiscal" }
+            printerStatus:
+              description: The effective status of the receipt printer (feature 011) when `reason` is `printerUnavailable` in the answer to `printReceipt`; otherwise null
+              oneOf: [{ $ref: "#/components/schemas/PrinterStatus" }, { type: "null" }]
+    ReceiptPrintInput:
+      type: object
+      additionalProperties: false
+      required: [printId]
+      properties:
+        printId: { type: string, format: uuid, description: Client-generated id of the print (idempotency) }
+    SpecialReceiptRow:
+      type: object
+      required: [transactionId, number, kind, recordedAt, fiscal, print]
+      properties:
+        transactionId: { type: string, format: uuid }
+        number: { type: integer }
+        kind: { type: string, enum: [start, "null", monthly, yearly, stop] }
+        recordedAt: { type: string, format: date-time }
+        fiscal: { $ref: "#/components/schemas/TransactionFiscal" }
+        print: { $ref: "#/components/schemas/ReceiptPrintSummary" }
+    ReceiptPrintSummary:
+      type: object
+      description: The print status of a transaction (spec FR-023, FR-038; data-model "Print status"), in its details and, for the day review, on its rows
+      required: [status, copies]
+      properties:
+        status:
+          type: string
+          enum: [notPrinted, printed, failed, unknown]
+          description: "`printed` an original was sent; `unknown` the best an original reached was an unknown outcome; `failed` an original failed and none succeeded; `notPrinted` no original yet or one still queued or pending"
+        copies: { type: integer, description: Copies that were sent or have an unknown outcome (the Zweitschrift of an outage receipt is not a copy) }
+        lastAttemptAt: { type: [string, "null"], format: date-time }
+    RegisterFiscalSummary:
+      type: object
+      description: On register tiles (`/kassa`), the register list and the sales screen (`Register.fiscal`)
+      required: [status, startReceiptChecked, printerReady, receiptsNotPrinted]
+      properties:
+        status: { $ref: "#/components/schemas/FiscalStatus" }
+        startReceiptChecked: { type: boolean }
+        outageSince: { type: [string, "null"], format: date-time }
+        outageKind: { type: [string, "null"], enum: [deviceFailed, middlewareUnreachable, null] }
+        outageReportDue:
+          type: [boolean, "null"]
+          description: "`true` while the open outage must be reported to FinanzOnline (older than 48 hours or the queue reported 0x04, not stamped yet; spec FR-020); `null` or left out otherwise. For the admin tile \"Kassen\"."
+        connectionWarning:
+          type: [boolean, "null"]
+          description: "`true` while the fiskaltrust connection is not usable (`notConfigured`, `unreachable`, `credentialsRejected`; spec FR-048); `null` or left out otherwise. For the admin register list."
+        printerReady: { type: boolean, description: "A Bondrucker is chosen and its feature 011 effective status is `ready`" }
+        receiptsNotPrinted:
+          type: integer
+          description: |
+            Sales and cancellations of today (the register's business day) without a printed original: the automatic print failed or expired, or none was
+            started (a card sale settled from `unclear`, spec FR-038), and no later "Beleg drucken" succeeded. A print that is queued or pending and younger than
+            the expiry (2 minutes) is on its way and does not count; an unknown outcome counts as printed; deposits, withdrawals and special receipts never count.
+    SpecialReceiptInput:
+      type: object
+      additionalProperties: false
+      required: [id, kind]
+      properties:
+        id: { type: string, format: uuid, description: Client-generated transaction id (idempotency) }
+        kind: { type: string, enum: [start, "null", stop] }
+        confirmation: { type: string, description: Register name, required for `stop` }
+    SpecialReceiptResult:
+      type: object
+      required: [transactionId, number, kind, fiscal, receiptPrint]
+      properties:
+        transactionId: { type: string, format: uuid }
+        number: { type: integer }
+        kind: { type: string, enum: [start, "null", monthly, yearly, stop] }
+        fiscal: { $ref: "#/components/schemas/TransactionFiscal" }
+        receiptPrint: { $ref: "#/components/schemas/ReceiptPrintRef" }
+        endedOutage: { type: boolean }

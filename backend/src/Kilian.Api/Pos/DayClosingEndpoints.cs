@@ -3,13 +3,23 @@ using System.Text.Json;
 using Kilian.Api.Auth;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
+using Kilian.Api.Receipts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Pos;
 
 /// <summary>Request of <c>closeDay</c> (contract <c>DayClosingInput</c>); nullable so that a missing value reaches the validation as <c>required</c>.</summary>
-public sealed record DayClosingInput(decimal? Counted, int? ExpectedLastNumber);
+public sealed record DayClosingInput(decimal? Counted, int? ExpectedLastNumber, bool? PrintReport = null, IReadOnlyList<Denomination>? Denominations = null);
+
+/// <summary>One counted denomination of the closing (contract <c>Denomination</c>, feature 012 research R25): the euro value of 010's denomination list and how many were counted (0 to 9999).</summary>
+public sealed record Denomination(decimal Value, int Count);
+
+/// <summary>
+/// The monthly or yearly receipt recorded with a closing (contract <c>ClosingPeriodReceipt</c>, spec FR-037): <see cref="Kind"/> is <c>monthly</c> or <c>yearly</c>, <see cref="Month"/> the first day of the
+/// month it is for, <see cref="ReceiptPrint"/> its automatic print to follow with <c>getReceiptPrint</c> (<c>null</c> when the register has no receipt printer).
+/// </summary>
+public sealed record ClosingPeriodReceipt(string Kind, DateOnly Month, Guid TransactionId, ReceiptPrintRef? ReceiptPrint);
 
 /// <summary>The <c>DayClosing</c> schema: one closing of a business day with its figures snapshot.</summary>
 public sealed record DayClosingResponse(
@@ -23,7 +33,10 @@ public sealed record DayClosingResponse(
     string ClosedBy,
     DateTimeOffset? ReopenedAt,
     string? ReopenedBy,
-    bool CanReopen)
+    bool CanReopen,
+    ClosingNullReceipt? NullReceipt = null,
+    PrintOutcomeResponse? DayReport = null,
+    ClosingPeriodReceipt? PeriodReceipt = null)
 {
     private static readonly JsonSerializerOptions SnapshotOptions = new(JsonSerializerDefaults.Web);
 
@@ -52,6 +65,12 @@ public sealed record DayClosingResponse(
             canReopen);
     }
 }
+
+/// <summary>
+/// The outcome of the null receipt a closing tried during a device failure (contract <c>ClosingNullReceipt</c>, spec FR-019): <c>ended</c> (signed, the outage is over), <c>failed</c> (still answered
+/// with the device failure, the outage stays open), <c>pending</c> (no answer within the wait, signed later) or <c>refused</c> (not recorded; <see cref="Reason"/> is the refusal code).
+/// </summary>
+public sealed record ClosingNullReceipt(Guid? TransactionId, string Outcome, string? Reason = null);
 
 /// <summary>The <c>DayClosingPage</c> schema: one page of closings, newest first.</summary>
 public sealed record DayClosingPageResponse(IReadOnlyList<DayClosingResponse> Items, int Page, int TotalCount);
@@ -94,6 +113,16 @@ public static class DayClosingEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes), new JsonRequestBodyDocumentation(typeof(DayClosingInput)))
+            .RequireAuthorization(Permissions.PosSell);
+
+        group.MapPost("/{id:guid}/closings/{date}/day-report-prints", PrintDayReport)
+            .WithName("printDayReport")
+            .WithSummary("Print the day report of a closed day again (\"Tagesbericht drucken\", spec FR-029)")
+            .Produces<PrintOutcomeResponse>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<Fiscal.FiscalRefusalBody>(StatusCodes.Status409Conflict, ProblemJson)
             .RequireAuthorization(Permissions.PosSell);
 
         group.MapPost("/{id:guid}/closings/{closingId:guid}/reopen", ReopenDay)
@@ -164,6 +193,9 @@ public static class DayClosingEndpoints
         ShopClock clock,
         TimeProvider time,
         ILoggerFactory loggers,
+        Fiscal.FiscalNotifier fiscal,
+        Receipts.ReceiptPrintService prints,
+        DayReportService reports,
         CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -202,6 +234,9 @@ public static class DayClosingEndpoints
             errors["expectedLastNumber"] = ["invalid"];
         }
 
+        var printReport = JsonBody.GetBoolean(root, "printReport") ?? false;
+        var denominations = ParseDenominations(root, counted, errors);
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -211,8 +246,16 @@ public static class DayClosingEndpoints
         var last = (int)expectedLastNumber!.Value;
         var logger = loggers.CreateLogger(LoggerName);
         var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var nullReceipt = await TryNullReceiptAsync(id, actor, db, time, clock, logger, fiscal, prints, cancellationToken);
+        Fiscal.FiscalNotice? periodNotice = null;
+        DateOnly? periodMonth = null;
+        RegisterDayClosing? stored = null;
         var outcome = await db.InTransactionAsync(async transaction =>
         {
+            periodNotice = null;
+            periodMonth = null;
+            stored = null;
+
             if (await RegisterLedger.LockAsync(db, id, cancellationToken) is not { } locked)
             {
                 return new CloseOutcome(Preconditions.NotFound(), null, false, null);
@@ -262,19 +305,37 @@ public static class DayClosingEndpoints
                 ClosedAt = now,
                 ClosedById = Guid.TryParse(actor.Id, out var actorId) ? actorId : Guid.Empty,
                 ClosedByName = actor.DisplayName,
+                Denominations = denominations,
             };
             db.RegisterDayClosings.Add(closing);
             day.Status = DayStatus.Closed;
             state.OpenDayId = null;
+
+            // Feature 012 (research R7, T097): the closing of a month's last calendar day also records that month's receipt, in the same transaction (register, state, fiscal state).
+            var fiscalState = await db.LockAsync<Fiscal.RegisterFiscalState>(id, cancellationToken);
+            var recordedPeriod = await Fiscal.PeriodReceipts.RecordInTransactionAsync(db, clock, locked.Register, state, fiscalState, now, closingDay: true, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            periodNotice = recordedPeriod;
+            periodMonth = recordedPeriod is null ? null : fiscalState?.LastPeriodReceiptMonth;
+            stored = closing;
             // The new closing is the latest one (the state lock orders closings), the register has no open day now.
             return new CloseOutcome(null, DayClosingResponse.From(closing, day.Date, day.Date == clock.Today(now)), false, day.Date);
         }, cancellationToken);
 
         if (outcome.CurrentOverview)
         {
-            var overview = await OverviewEndpoints.BuildAsync(db, id, null, 1, clock, time, cancellationToken);
+            var overview = await OverviewEndpoints.BuildAsync(
+                db,
+                context.RequestServices.GetRequiredService<Printers.PrinterPresence>(),
+                context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Receipts.ReceiptAutoPrintOptions>>().Value.Expiry,
+                context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<Fiscal.FiscalCloudOptions>>().Value,
+                id,
+                null,
+                1,
+                clock,
+                time,
+                cancellationToken);
             PosLog.Refused(logger, id, PosRefusal.LastNumberChanged);
             return PosRefusal.Of(PosRefusal.LastNumberChanged, new Dictionary<string, object?> { ["overview"] = overview });
         }
@@ -289,8 +350,167 @@ public static class DayClosingEndpoints
             return refusal;
         }
 
+        await fiscal.NotifyAsync(periodNotice, cancellationToken);
         PosLog.DayClosed(logger, id, outcome.Date!.Value);
-        return Results.Created($"/api/pos/registers/{id}/closings/{outcome.Closing!.Id}", outcome.Closing);
+        var periodReceipt = periodMonth is { } month ? await PeriodReceiptOfAsync(db, id, month, cancellationToken) : null;
+
+        // Spec FR-029: the day report is printed after the commit and waited for like a label print; whatever comes of it, the closing stands.
+        PrintOutcomeResponse? dayReport = null;
+        if (printReport && stored is not null)
+        {
+            dayReport = (await reports.PrintAsync(stored, outcome.Date.Value, actor.Id, cancellationToken)).Outcome;
+        }
+
+        var created = outcome.Closing! with { NullReceipt = nullReceipt, DayReport = dayReport, PeriodReceipt = periodReceipt };
+        return Results.Created($"/api/pos/registers/{id}/closings/{created.Id}", created);
+    }
+
+    /// <summary>The newest monthly or yearly receipt of the register with its automatic print, as <c>periodReceipt</c> of the closing that recorded it; <c>null</c> when it cannot be found.</summary>
+    private static async Task<ClosingPeriodReceipt?> PeriodReceiptOfAsync(KilianDbContext db, Guid registerId, DateOnly month, CancellationToken cancellationToken)
+    {
+        var receipt = await db.RegisterTransactions.AsNoTracking()
+            .Where(t => t.RegisterId == registerId && (t.Kind == TransactionKind.Monthly || t.Kind == TransactionKind.Yearly))
+            .OrderByDescending(t => t.Number).Select(t => new { t.Id, t.Kind }).FirstOrDefaultAsync(cancellationToken);
+        if (receipt is null)
+        {
+            return null;
+        }
+
+        var print = await db.ReceiptPrints.AsNoTracking().Where(p => p.TransactionId == receipt.Id && p.Automatic)
+            .OrderBy(p => p.RequestedAt).FirstOrDefaultAsync(cancellationToken);
+        return new ClosingPeriodReceipt(receipt.Kind == TransactionKind.Yearly ? "yearly" : "monthly", month, receipt.Id, print is null ? null : ReceiptPrintRef.From(print));
+    }
+
+    /// <summary>The denominations of 010's list, in euro (500 down to 0.01).</summary>
+    private static readonly decimal[] DenominationValues = [500m, 200m, 100m, 50m, 20m, 10m, 5m, 2m, 1m, 0.50m, 0.20m, 0.10m, 0.05m, 0.02m, 0.01m];
+
+    /// <summary>
+    /// The optional <c>denominations</c> of a closing (research R25), validated: an array of <c>{ value, count }</c> with a value of 010's list (<c>invalidValue</c> otherwise), a count from 0 to 9999 (<c>invalidCount</c>), each
+    /// value once (<c>invalid</c> for a malformed entry or a repeated value), and the sum equal to <c>counted</c> (<c>sumMismatch</c>). Returns the JSON to store (only the non-zero counts, largest value first), or <c>null</c> when
+    /// none were sent or every count is zero.
+    /// </summary>
+    private static string? ParseDenominations(JsonElement root, decimal? counted, Dictionary<string, string[]> errors)
+    {
+        if (!root.TryGetProperty("denominations", out var element) || element.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        string? error = null;
+        var rows = new List<Denomination>();
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            error = "invalid";
+        }
+        else
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object
+                    || !item.TryGetProperty("value", out var valueElement) || valueElement.ValueKind != JsonValueKind.Number || !valueElement.TryGetDecimal(out var value)
+                    || !item.TryGetProperty("count", out var countElement) || countElement.ValueKind != JsonValueKind.Number || !countElement.TryGetDecimal(out var count))
+                {
+                    error ??= "invalid";
+                    continue;
+                }
+
+                if (!DenominationValues.Contains(value))
+                {
+                    error ??= "invalidValue";
+                }
+                else if (count != decimal.Truncate(count) || count < 0m || count > 9999m)
+                {
+                    error ??= "invalidCount";
+                }
+                else if (rows.Any(r => r.Value == value))
+                {
+                    error ??= "invalid";
+                }
+                else
+                {
+                    rows.Add(new Denomination(value, (int)count));
+                }
+            }
+        }
+
+        if (error is null && counted is { } total && rows.Sum(r => r.Value * r.Count) != total)
+        {
+            error = "sumMismatch";
+        }
+
+        if (error is not null)
+        {
+            errors["denominations"] = [error];
+            return null;
+        }
+
+        var stored = rows.Where(r => r.Count > 0).OrderByDescending(r => r.Value).ToList();
+        return stored.Count == 0 ? null : JsonSerializer.Serialize(stored, DenominationJson);
+    }
+
+    private static readonly JsonSerializerOptions DenominationJson = new(JsonSerializerDefaults.Web);
+
+    private static async Task<IResult> PrintDayReport(
+        Guid id,
+        string date,
+        HttpContext context,
+        KilianDbContext db,
+        DayReportService reports,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken)
+    {
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            || await reports.FindClosedAsync(id, day, cancellationToken) is not { } found)
+        {
+            return Preconditions.NotFound();
+        }
+
+        var actor = CurrentUser.From(context.User, loggers.CreateLogger<CurrentUser>());
+        var printed = await reports.PrintAsync(found.Closing, found.Date, actor.Id, cancellationToken);
+        return printed.NoPrinter ? PosRefusal.Of(PosRefusal.NoReceiptPrinter) : Results.Ok(printed.Outcome);
+    }
+
+    /// <summary>
+    /// Spec FR-019: before a closing, while the register has an open outage of kind <c>DeviceFailed</c>, try a null receipt (<see cref="SpecialReceiptRecorder.RecordNullAsync"/>) in its own transaction,
+    /// outside the closing's, and report what came of it (waiting at most the 3 s of FR-021 for the signature). The closing goes on whatever the outcome (device failure is no reason to keep the
+    /// day open). 013's refusal while a card payment runs comes first: with one running nothing is attempted and the closing answers <c>cardPaymentRunning</c> itself. Whether the closing
+    /// succeeds is not known yet, so a closing that is refused afterwards (<c>countMismatch</c>, <c>lastNumberChanged</c>) may have tried a null receipt: harmless, it just ends the outage earlier.
+    /// </summary>
+    private static async Task<ClosingNullReceipt?> TryNullReceiptAsync(
+        Guid registerId,
+        CurrentUser actor,
+        KilianDbContext db,
+        TimeProvider time,
+        ShopClock clock,
+        ILogger logger,
+        Fiscal.FiscalNotifier fiscal,
+        Receipts.ReceiptPrintService prints,
+        CancellationToken cancellationToken)
+    {
+        var deviceFailed = await db.FiscalOutages.AsNoTracking()
+            .AnyAsync(o => o.RegisterId == registerId && o.EndedAt == null && o.Kind == Fiscal.FiscalOutageKind.DeviceFailed, cancellationToken);
+        if (!deviceFailed
+            || await db.CardPayments.AsNoTracking().AnyAsync(p => p.RegisterId == registerId && CardPaymentStateMachine.ActiveStatuses.Contains(p.Status), cancellationToken))
+        {
+            return null;
+        }
+
+        var recorded = await SpecialReceiptRecorder.RecordNullAsync(registerId, Guid.CreateVersion7(), actor, db, time, clock, logger, fiscal, cancellationToken);
+        if (recorded.Refusal is { } refusal)
+        {
+            return new ClosingNullReceipt(null, "refused", PosRefusal.CodeOf(refusal));
+        }
+
+        var transactionId = recorded.TransactionId!.Value;
+        var recordedAt = await db.RegisterTransactions.AsNoTracking().Where(t => t.Id == transactionId).Select(t => t.RecordedAt).FirstAsync(cancellationToken);
+        var status = await prints.WaitForSignatureAsync(transactionId, recordedAt, cancellationToken);
+        if (status is Fiscal.FiscalReceiptStatus.Signed or Fiscal.FiscalReceiptStatus.SignedLate
+            && await db.FiscalOutages.AsNoTracking().AnyAsync(o => o.EndedByTransactionId == transactionId, cancellationToken))
+        {
+            return new ClosingNullReceipt(transactionId, "ended");
+        }
+
+        return new ClosingNullReceipt(transactionId, status == Fiscal.FiscalReceiptStatus.DeviceFailed ? "failed" : "pending");
     }
 
     private static async Task<IResult> ReopenDay(

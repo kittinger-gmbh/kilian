@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { t } from "../../../i18n/de";
 import { BackLink } from "../../../components/BackLink";
 import { DetailsPlaceholder, Fields } from "../../../components/DetailsParts";
@@ -11,7 +11,12 @@ import { useDetails } from "../../../components/useDetails";
 import { useSession } from "../../../session/sessionContext";
 import { DefaultPrinterBadge, PrinterStatusBadge } from "../../printers/PrinterStatusBadge";
 import { PrinterQueue } from "../../printers/PrinterQueue";
-import { formatReportedAt, printerStatusText } from "../../printers/printerTexts";
+import {
+  formatReportedAt,
+  printerStatusText,
+  printerTypeText,
+  showsDefaultMark,
+} from "../../printers/printerTexts";
 import type { PrinterStatus } from "../../printers/types";
 import { usePrinters } from "../../printers/usePrinters";
 import { CertificateDialog } from "./CertificateDialog";
@@ -52,6 +57,7 @@ export default function PrinterDetailsPage() {
   const statusId = useId();
   const hintId = useId();
   const queueId = useId();
+  const usedById = useId();
 
   // A message handed over by the list (after creating the printer) is shown once.
   useEffect(() => {
@@ -91,6 +97,9 @@ export default function PrinterDetailsPage() {
 
   const { details, etag } = state.details;
   const { certificate, setup } = details;
+  // A receipt printer (Bondrucker, feature 012) has no default mark and no "Als Standard festlegen"; the rules of the
+  // default and of the last printer concern the label printers only.
+  const isReceipt = details.type === "receipt";
   const reported = details.statusReportedAt
     ? formatReportedAt(details.statusReportedAt)
     : t("printers.details.neverReported");
@@ -98,8 +107,8 @@ export default function PrinterDetailsPage() {
   // The other label printers decide the rules of "Löschen"; while the list is not known they count as none.
   const listKnown = !printers.loading && !printers.error;
   const others = printers.labelPrinters.filter((printer) => printer.id !== details.id);
-  const blockedDefault = details.isDefault && listKnown && others.length > 0;
-  const lastPrinter = listKnown && others.length === 0;
+  const blockedDefault = showsDefaultMark(details) && listKnown && others.length > 0;
+  const lastPrinter = !isReceipt && listKnown && others.length === 0;
 
   /** A write answered `gone` or `conflict`: leave for the list, or show the new values. */
   const leaveForList = (text: string) =>
@@ -110,10 +119,11 @@ export default function PrinterDetailsPage() {
       <BackLink fallback="/admin/drucker" />
       <div className={styles.titleRow}>
         <h1 id={headingId} className={styles.title}>
-          <span>{details.name}</span> {details.isDefault && <DefaultPrinterBadge />}{" "}
+          <span>{details.name}</span> {showsDefaultMark(details) && <DefaultPrinterBadge />}{" "}
           <PrinterStatusBadge
             status={details.status as PrinterStatus}
             statusMessage={details.statusMessage}
+            type={details.type}
           />
         </h1>
         <div className={styles.actions}>
@@ -125,7 +135,7 @@ export default function PrinterDetailsPage() {
           >
             {t("printers.action.rename")}
           </button>
-          {!details.isDefault && (
+          {!details.isDefault && !isReceipt && (
             <button
               tabIndex={0}
               type="button"
@@ -157,11 +167,13 @@ export default function PrinterDetailsPage() {
         <h2 id={statusId}>{t("printers.group.status")}</h2>
         <Fields
           items={[
+            [t("printers.list.column.type"), printerTypeText(details.type)],
             [
               t("printers.list.column.status"),
               printerStatusText({
                 status: details.status as PrinterStatus,
                 statusMessage: details.statusMessage,
+                type: details.type,
               }),
             ],
           ]}
@@ -186,6 +198,25 @@ export default function PrinterDetailsPage() {
           onChanged={() => refresh()}
         />
       </section>
+
+      {isReceipt && (
+        <section className={styles.group} aria-labelledby={usedById}>
+          <h2 id={usedById}>{t("printers.group.usedBy")}</h2>
+          {details.usedBy && details.usedBy.length > 0 ? (
+            <ul className={styles.usedBy}>
+              {details.usedBy.map((register) => (
+                <li key={register.id}>
+                  <Link to={`/admin/kassen/${encodeURIComponent(register.id)}`}>
+                    {register.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{t("printers.usedBy.empty")}</p>
+          )}
+        </section>
+      )}
 
       {setup && (
         <section className={styles.group} aria-labelledby={setupId}>
@@ -248,6 +279,7 @@ export default function PrinterDetailsPage() {
         open={renaming}
         mode="rename"
         name={details.name}
+        model={details.model}
         onCancel={() => setRenaming(false)}
         onSubmit={(input) => rename(id, input, etag)}
         onDone={(result) => {
@@ -344,6 +376,15 @@ export default function PrinterDetailsPage() {
           if (result.kind === "defaultRefused") {
             setDeleting(false);
             setMessage({ tone: "error", text: t("printers.delete.hintDefault") });
+            refresh();
+            return false;
+          }
+          if (result.kind === "usedByRegisters") {
+            setDeleting(false);
+            setMessage({
+              tone: "error",
+              text: t("printers.refusal.usedByRegisters", { names: result.names.join(", ") }),
+            });
             refresh();
             return false;
           }

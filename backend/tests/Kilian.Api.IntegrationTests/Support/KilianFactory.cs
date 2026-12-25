@@ -94,6 +94,9 @@ public sealed class KilianFactory : WebApplicationFactory<Program>
         {
             ["Auth:TenantId"] = TenantId,
             ["Auth:ClientId"] = ClientId,
+            // Feature 012: the automatic receipt printer waits up to 3 s per recorded transaction; the suites that do not test printing leave it off, the ones that do
+            // set "Receipts:AutoPrint:Enabled" to true (and shorten its intervals) in their own settings.
+            ["Receipts:AutoPrint:Enabled"] = "false",
             ["ConnectionStrings:Kilian"] = new SqlConnectionStringBuilder(_serverConnectionString)
             {
                 InitialCatalog = _databaseName,

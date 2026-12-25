@@ -63,7 +63,8 @@ internal static partial class PrinterService
                 Model = model,
 
                 // The first label printer becomes the default (FR-013); a new printer never has a certificate yet.
-                IsDefault = !await db.Printers.AnyAsync(p => labelModels.Contains(p.Model), cancellationToken),
+                IsDefault = PrinterModels.TypeOf(model) == PrinterType.Label
+                    && !await db.Printers.AnyAsync(p => labelModels.Contains(p.Model), cancellationToken),
             };
             db.Printers.Add(printer);
             db.PrinterStates.Add(new PrinterState { PrinterId = printer.Id });
@@ -317,7 +318,12 @@ internal static partial class PrinterService
                 return new PrinterOutcome(null, null, refusal);
             }
 
-            if (printer!.IsDefault)
+            if (PrinterModels.TypeOf(printer!.Model) != PrinterType.Label)
+            {
+                return new PrinterOutcome(null, null, DomainRefusal.Conflict("notLabelPrinter", detail: "Ein Bondrucker kann nicht der Standarddrucker sein."));
+            }
+
+            if (printer.IsDefault)
             {
                 // Idempotent: nothing happens, no history entry, same ETag.
                 return new PrinterOutcome(id, null, null);
@@ -446,6 +452,20 @@ internal static partial class PrinterService
                 return new PrinterOutcome(null, null, refusal);
             }
 
+            // A printer a register chose stays (feature 012, FR-045); checked under the printers lock, which the register update holds shared.
+            var registerNames = await db.Registers.AsNoTracking()
+                .Where(r => r.ReceiptPrinterId == id)
+                .OrderBy(r => r.Name)
+                .Select(r => r.Name)
+                .ToListAsync(cancellationToken);
+            if (registerNames.Count > 0)
+            {
+                return new PrinterOutcome(null, null, DomainRefusal.Conflict(
+                    "usedByRegisters",
+                    new Dictionary<string, object?> { ["names"] = registerNames },
+                    "Der Drucker wird von Kassen verwendet."));
+            }
+
             // The default is deleted only when it is the last label printer (FR-014, data-model.md).
             if (printer!.IsDefault && await db.Printers.AnyAsync(p => p.Id != id && labelModels.Contains(p.Model), cancellationToken))
             {
@@ -485,7 +505,7 @@ internal static partial class PrinterService
         {
             if (failure.Kind == RefusalKind.Conflict)
             {
-                logger.LogInformation("Printer {PrinterId} deleted refused, {Code}", id, "defaultPrinter");
+                logger.LogInformation("Printer {PrinterId} deleted refused", id);
             }
 
             return outcome;

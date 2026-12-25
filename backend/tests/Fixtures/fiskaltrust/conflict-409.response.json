@@ -1,0 +1,6 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110",
+  "title": "Error",
+  "status": 409,
+  "detail": "The operation body does not match the stored operation."
+}

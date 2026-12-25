@@ -1,0 +1,106 @@
+/* Form page (guideline 3e): the form left, the receipt preview right and sticky from 1024 px. */
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  /* Room for the fixed status bar. */
+  padding-bottom: 6rem;
+}
+
+.page h1 {
+  margin: 0;
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+}
+
+.form {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+}
+
+.field {
+  composes: field from "../../../components/Field.module.css";
+}
+
+.field label {
+  font-weight: var(--weight-medium);
+}
+
+/* Element selectors cannot compose: the declarations of Field.module.css `.input`. */
+.field input,
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field input[aria-invalid="true"],
+.field textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.hint {
+  composes: hint from "../../../components/Field.module.css";
+}
+
+.error {
+  composes: error from "../../../components/Field.module.css";
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 40rem;
+  margin: 0;
+  color: var(--color-warning);
+}
+
+.logo {
+  margin-bottom: var(--space-4);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.logoActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 40rem) minmax(16rem, 22rem);
+    align-items: start;
+    gap: var(--space-6);
+  }
+}

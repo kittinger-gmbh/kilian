@@ -8,6 +8,7 @@ import { inventoryTexts } from "./de/inventory";
 import { posTexts } from "./de/pos";
 import { masterDataTexts } from "./de/master-data";
 import { devicesTexts } from "./de/devices";
+import { fiscalTexts } from "./de/fiscal";
 import { sharedTexts } from "./de/shared";
 
 export const de = {
@@ -17,6 +18,7 @@ export const de = {
   ...posTexts,
   ...masterDataTexts,
   ...devicesTexts,
+  ...fiscalTexts,
   ...sharedTexts,
 } as const;
 

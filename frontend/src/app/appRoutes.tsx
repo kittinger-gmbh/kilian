@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   BookIcon,
   BookmarkIcon,
+  BuildingIcon,
   CashRegisterIcon,
   CreditCardIcon,
   ListIcon,
@@ -113,6 +114,14 @@ export const appRoutes: readonly AppRoute[] = [
     title: "customers.edit.loadingTitle",
   },
   { path: "/admin", permission: "sections.admin.view", title: "nav.admin" },
+  // The page sets "Firmendaten – KILIAN" itself. The tile's count line is the completeness of the data (CompanyTile in AdminPage).
+  {
+    path: "/admin/firmendaten",
+    permission: "companyProfile.manage",
+    title: "company.title",
+    nav: { section: "/admin", label: "nav.admin.company" },
+    tile: { icon: <BuildingIcon size={32} />, api: "" },
+  },
   {
     path: "/admin/lieferanten",
     permission: "vendors.manage",
@@ -157,6 +166,12 @@ export const appRoutes: readonly AppRoute[] = [
   },
   // The page replaces this with the register's name once it is loaded.
   { path: "/admin/kassen/:id", permission: "registers.manage", title: "registers.details.title" },
+  // The tab sets "Fiskalisierung {Kassa} – KILIAN" once the register is loaded.
+  {
+    path: "/admin/kassen/:id/fiskalisierung",
+    permission: "fiscal.manage",
+    title: "registers.tab.fiscal",
+  },
   {
     path: "/admin/kartenterminals",
     permission: "cardTerminals.manage",

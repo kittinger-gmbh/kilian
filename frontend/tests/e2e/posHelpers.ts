@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { adminHeaders, freeAccountNumber } from "./support/accounts";
+import { putRegisterInOperation } from "./support/fiscal";
 
 /**
  * Helpers of the point of sale E2E specs (feature 010, T011). Set-up goes through the API as Admin; the UI checks run in
@@ -66,7 +67,12 @@ async function taxRate(
   headers: Record<string, string>,
   percentage: number,
 ): Promise<{ id: string }> {
-  const response = await request.post("/api/tax-rates", { headers, data: { percentage } });
+  // A start receipt needs an RKSV category on every active tax rate (feature 012).
+  const rksvCategory = percentage === 20 ? "normal" : percentage === 10 ? "reduced1" : undefined;
+  const response = await request.post("/api/tax-rates", {
+    headers,
+    data: { percentage, ...(rksvCategory ? { rksvCategory } : {}) },
+  });
   if (response.status() === 201) return (await response.json()) as { id: string };
   expect(response.status(), "/api/tax-rates").toBe(409);
   const rates = (await (await request.get("/api/tax-rates", { headers })).json()) as {
@@ -149,6 +155,8 @@ export async function seedPosData(request: APIRequestContext, tag: string): Prom
     locationId: location.id,
     accountId: assetAccountId,
   });
+  // Feature 012 (T058): the gate refuses an unfiscalized register, so the 010 and 013 journeys sell on one that is in operation.
+  await putRegisterInOperation(request, register.id);
   const vendor = await create<{ id: string }>(request, headers, "/api/vendors", {
     name: `E2E Lieferant ${tag}`,
     calculationFactor: 2.5,

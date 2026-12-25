@@ -135,7 +135,7 @@ public sealed class TaxRateTests : IClassFixture<KilianFactory>
         var entry = Assert.Single(entries);
         Assert.Equal("Created", entry.GetProperty("event").GetString());
         var changes = entry.GetProperty("changes").EnumerateArray().ToArray();
-        Assert.Equal(["percentage", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["percentage", "isActive", "rksvCategory"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.Equal(7.5m, changes[0].GetProperty("new").GetDecimal());
         Assert.Equal(JsonValueKind.Null, changes[0].GetProperty("old").ValueKind);
         Assert.True(changes[1].GetProperty("new").GetBoolean());
@@ -359,7 +359,7 @@ public sealed class TaxRateTests : IClassFixture<KilianFactory>
         var entries = (await History(client, rate.Id)).EnumerateArray().ToArray();
         Assert.Equal(["Deleted", "Created"], entries.Select(e => e.GetProperty("event").GetString()!));
         var changes = entries[0].GetProperty("changes").EnumerateArray().ToArray();
-        Assert.Equal(["percentage", "isActive"], changes.Select(c => c.GetProperty("field").GetString()!));
+        Assert.Equal(["percentage", "isActive", "rksvCategory"], changes.Select(c => c.GetProperty("field").GetString()!));
         Assert.Equal(4.4m, changes[0].GetProperty("old").GetDecimal());
         Assert.All(changes, c => Assert.Equal(JsonValueKind.Null, c.GetProperty("new").ValueKind));
     }

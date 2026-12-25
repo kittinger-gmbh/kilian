@@ -1,0 +1,3 @@
+# Extends the default gitleaks rules; the action reads this file from the repository root.
+[extend]
+useDefault = true

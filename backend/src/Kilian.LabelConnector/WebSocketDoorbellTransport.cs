@@ -3,8 +3,14 @@ using System.Text;
 
 namespace Kilian.LabelConnector;
 
+/// <summary>Asks KILIAN for the Web PubSub client URL of this installation (printer).</summary>
+public interface INegotiator
+{
+    Task<Uri> NegotiateAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>The real doorbell transport: KILIAN negotiates the URL, then a <see cref="ClientWebSocket"/> connects to Web PubSub.</summary>
-public sealed class WebSocketDoorbellTransport(KilianClient client) : IDoorbellTransport
+public sealed class WebSocketDoorbellTransport(INegotiator client) : IDoorbellTransport
 {
     /// <summary>Keep-alive interval (contracts/connector.md, "Connection to Web PubSub").</summary>
     public static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(30);

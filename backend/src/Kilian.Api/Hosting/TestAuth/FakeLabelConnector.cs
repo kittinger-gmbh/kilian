@@ -32,6 +32,9 @@ public sealed record FakeRecordedLabel(string? Ean, decimal? Price);
 /// <summary>The labels of one fetched job, one entry per copy, in print order.</summary>
 public sealed record FakeRecordedJob(Guid JobId, IReadOnlyList<FakeRecordedLabel> Labels);
 
+/// <summary>One receipt as the fake receipt printer recorded it: the job, its document name, the time it was printed and its PBM pages.</summary>
+public sealed record FakeRecordedReceipt(Guid JobId, string DocumentName, DateTimeOffset Time, IReadOnlyList<byte[]> Pages);
+
 /// <summary>One KILIAN job of the fake's local queue, as the state report lists it (contract <c>QueueEntry</c>).</summary>
 public sealed record FakeQueueEntry(DateTimeOffset HandedOverAt, int LabelCount, string State);
 
@@ -77,6 +80,7 @@ public sealed class FakeLabelConnector(
         public FakeReport? Report;
         public X509Certificate2? Certificate;
         public readonly List<FakeRecordedJob> Jobs = [];
+        public readonly List<FakeRecordedReceipt> Receipts = [];
     }
 
     public static bool IsEnabled(IConfiguration configuration) =>
@@ -167,6 +171,16 @@ public sealed class FakeLabelConnector(
         lock (_lock)
         {
             return FakeOf(printerId).Jobs.ToArray();
+        }
+    }
+
+    /// <summary>The receipts a receipt printer recorded, newest first (at most the last 500).</summary>
+    public IReadOnlyList<FakeRecordedReceipt> ReceiptsOf(Guid printerId)
+    {
+        lock (_lock)
+        {
+            var receipts = FakeOf(printerId).Receipts;
+            return receipts.AsEnumerable().Reverse().ToArray();
         }
     }
 
@@ -297,14 +311,47 @@ public sealed class FakeLabelConnector(
             return;
         }
 
-        var labels = await DecodeLabelsAsync(scope.ServiceProvider, jobId, gzip, cancellationToken);
-        lock (_lock)
+        using var document = JsonDocument.Parse(Gunzip(gzip));
+        var isReceipt = document.RootElement.TryGetProperty("kind", out var kind) && kind.GetString() == "receipt";
+
+        // The real connector refuses a job of the wrong kind for its printer model after the fetch (printerError).
+        var model = await scope.ServiceProvider.GetRequiredService<KilianDbContext>().Printers.AsNoTracking()
+            .Where(printer => printer.Id == printerId)
+            .Select(printer => (PrinterModel?)printer.Model)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (model is { } known && (PrinterModels.TypeOf(known) == PrinterType.Receipt) != isReceipt)
         {
-            var jobs = FakeOf(printerId).Jobs;
-            jobs.Add(new FakeRecordedJob(jobId, labels));
-            if (jobs.Count > MaxRecordedJobs)
+            logger.LogInformation("Fake label connector: job {JobId} refused, wrong kind for model {Model}", jobId, known);
+            await service.ReportAsync(printerId, jobId, sent: false, "printerError", cancellationToken);
+            return;
+        }
+
+        if (isReceipt)
+        {
+            var pages = document.RootElement.GetProperty("pages").EnumerateArray().Select(page => Convert.FromBase64String(page.GetString()!)).ToList();
+            var documentName = document.RootElement.TryGetProperty("documentName", out var name) ? name.GetString() ?? "" : "";
+            var receipt = new FakeRecordedReceipt(jobId, documentName, scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(), pages);
+            lock (_lock)
             {
-                jobs.RemoveAt(0);
+                var receipts = FakeOf(printerId).Receipts;
+                receipts.Add(receipt);
+                if (receipts.Count > MaxRecordedJobs)
+                {
+                    receipts.RemoveAt(0);
+                }
+            }
+        }
+        else
+        {
+            var labels = await DecodeLabelsAsync(scope.ServiceProvider, jobId, document.RootElement, cancellationToken);
+            lock (_lock)
+            {
+                var jobs = FakeOf(printerId).Jobs;
+                jobs.Add(new FakeRecordedJob(jobId, labels));
+                if (jobs.Count > MaxRecordedJobs)
+                {
+                    jobs.RemoveAt(0);
+                }
             }
         }
 
@@ -316,22 +363,21 @@ public sealed class FakeLabelConnector(
         await service.ReportAsync(printerId, jobId, sent: true, reason: null, cancellationToken);
     }
 
-    /// <summary>Reads the gzip job document like the connector does, decodes each image and pairs it with the snapshot item for its price.</summary>
+    /// <summary>Reads the label job document like the connector does, decodes each image and pairs it with the snapshot item for its price.</summary>
     private static async Task<IReadOnlyList<FakeRecordedLabel>> DecodeLabelsAsync(
         IServiceProvider services,
         Guid jobId,
-        byte[] gzip,
+        JsonElement document,
         CancellationToken cancellationToken)
     {
-        using var json = JsonDocument.Parse(Gunzip(gzip));
-        var entries = json.RootElement.GetProperty("labels").EnumerateArray().ToList();
+        var entries = document.GetProperty("labels").EnumerateArray().ToList();
 
         var db = services.GetRequiredService<KilianDbContext>();
-        var items = await db.LabelPrintJobs.AsNoTracking()
+        var items = await db.PrintJobs.AsNoTracking()
             .Where(job => job.Id == jobId)
             .Select(job => job.Items)
             .FirstAsync(cancellationToken);
-        var snapshot = JsonSerializer.Deserialize<List<LabelSnapshotItem>>(items, SnapshotJson)
+        var snapshot = JsonSerializer.Deserialize<List<LabelSnapshotItem>>(items!, SnapshotJson)
             ?? throw new InvalidOperationException($"Job {jobId} has no snapshot.");
 
         var labels = new List<FakeRecordedLabel>();

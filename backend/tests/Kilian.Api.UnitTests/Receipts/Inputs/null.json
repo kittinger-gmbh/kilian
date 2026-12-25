@@ -1,0 +1,40 @@
+{
+  "synthetic": true,
+  "description": "Nullbeleg (0,00, QR and the text signatures of the middleware).",
+  "logo": null,
+  "model": {
+    "kind": "Null",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": "1047",
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [],
+    "transactionDiscount": 0.0,
+    "total": 0.0,
+    "given": null,
+    "signature": {
+      "qrData": "_R1-AT1_KILIAN-TEST-1_1047_2026-11-27T10:15:30_0,00_0,00_0,00_0,00_0,00_Tohqg8A2w7c=_5A3C1F_+MUwjcHFVHo=_RIKw3I6pasAB3aCjZoJEn5i9zpf2NPudH51SFM+wPpKVnZXylI6MIAmiFmgHfTAHTrU8GvnDNttM7QiYsfg+4Q==",
+      "caption": "www.fiskaltrust.at",
+      "textLines": []
+    }
+  },
+  "expectText": [
+    "Nullbeleg",
+    "0,00"
+  ],
+  "expectNoText": []
+}

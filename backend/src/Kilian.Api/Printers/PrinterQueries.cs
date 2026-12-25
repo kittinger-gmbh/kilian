@@ -10,6 +10,20 @@ internal static class PrinterQueries
     public static Task<bool> ExistsAsync(KilianDbContext db, Guid id, CancellationToken cancellationToken) =>
         db.Printers.AsNoTracking().AnyAsync(p => p.Id == id, cancellationToken);
 
+    /// <summary>The effective status (feature 011) of a printer as its contract string, or <c>null</c> when the printer does not exist.</summary>
+    public static async Task<string?> EffectiveStatusNameAsync(KilianDbContext db, PrinterPresence presence, Guid printerId, CancellationToken cancellationToken)
+    {
+        var printer = await db.Printers.AsNoTracking().FirstOrDefaultAsync(p => p.Id == printerId, cancellationToken);
+        if (printer is null)
+        {
+            return null;
+        }
+
+        var state = await db.PrinterStates.AsNoTracking().FirstOrDefaultAsync(s => s.PrinterId == printerId, cancellationToken);
+        var connected = await presence.IsConnectedAsync(printerId, cancellationToken);
+        return PrinterView.Of(printer, state, connected).Status;
+    }
+
     public static async Task<List<PrinterResponse>> ListAsync(KilianDbContext db, PrinterPresence presence, bool admin, CancellationToken cancellationToken)
     {
         var printers = await db.Printers.AsNoTracking().OrderBy(p => p.Name).ToListAsync(cancellationToken);
@@ -41,12 +55,17 @@ internal static class PrinterQueries
         var state = await db.PrinterStates.AsNoTracking().SingleOrDefaultAsync(s => s.PrinterId == id, cancellationToken);
         var connected = await presence.IsConnectedAsync(id, cancellationToken);
         var view = PrinterView.Of(printer, state, connected);
+        var usedBy = await db.Registers.AsNoTracking()
+            .Where(r => r.ReceiptPrinterId == id)
+            .OrderBy(r => r.Name)
+            .Select(r => new PrinterUsage(r.Id, r.Name))
+            .ToListAsync(cancellationToken);
 
         var body = new PrinterDetailsResponse(
             printer.Id,
             printer.Name,
             printer.Model.ToString(),
-            PrinterResponseValues.Label,
+            PrinterResponseValues.TypeName(PrinterModels.TypeOf(printer.Model)),
             printer.IsDefault,
             view.Status,
             view.Message,
@@ -57,7 +76,8 @@ internal static class PrinterQueries
             connected && state is not null ? state.QueueMore : 0,
             admin ? PrinterSetupOf(printer, options, requestBaseUrl) : null,
             admin ? CertificateOf(printer) : null,
-            admin ? state?.RefusedAttemptAt : null);
+            admin ? state?.RefusedAttemptAt : null,
+            usedBy);
         return (body, ETags.Format(printer.RowVersion));
     }
 
@@ -68,7 +88,7 @@ internal static class PrinterQueries
             printer.Id,
             printer.Name,
             printer.Model.ToString(),
-            PrinterResponseValues.Label,
+            PrinterResponseValues.TypeName(PrinterModels.TypeOf(printer.Model)),
             printer.IsDefault,
             view.Status,
             view.Message,
@@ -92,6 +112,7 @@ internal static class PrinterQueries
             + $" -TenantId {tenant}"
             + $" -KilianClientId {kilianClient}"
             + $" -ConnectorClientId {connectorClient}"
+            + (printer.Model == PrinterModel.LW450 ? string.Empty : $" -Model {printer.Model}")
             + " -PrinterName \"<Druckerwarteschlange>\"";
         return new PrinterSetup(
             printer.Id,

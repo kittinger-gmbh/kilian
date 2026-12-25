@@ -4,6 +4,7 @@ import { appRoutes } from "./app/appRoutes";
 import { t } from "./i18n/de";
 import { NotFound } from "./pages/NotFound";
 import { AdminPage } from "./sections/admin/AdminPage";
+import CompanyProfilePage from "./sections/admin/company/CompanyProfilePage";
 import CategoriesPage from "./sections/admin/categories/CategoriesPage";
 import CategoryDetailsPage from "./sections/admin/categories/CategoryDetailsPage";
 import ProceedsAccountDetailsPage from "./sections/admin/proceedsAccounts/ProceedsAccountDetailsPage";
@@ -14,6 +15,7 @@ import PrinterDetailsPage from "./sections/admin/printers/PrinterDetailsPage";
 import { PrinterPage } from "./sections/printers/PrinterPage";
 import PrintersPage from "./sections/admin/printers/PrintersPage";
 import RegisterDetailsPage from "./sections/admin/registers/RegisterDetailsPage";
+import FiscalTab from "./sections/admin/registers/fiscal/FiscalTab";
 import RegistersPage from "./sections/admin/registers/RegistersPage";
 import TaxRateDetailsPage from "./sections/admin/taxRates/TaxRateDetailsPage";
 import TaxRatesPage from "./sections/admin/taxRates/TaxRatesPage";
@@ -79,6 +81,7 @@ const pages: Record<string, ReactElement> = {
   "/kunden/:id": <CustomerDetailsPage />,
   "/kunden/:id/bearbeiten": <CustomerFormPage />,
   "/admin": <AdminPage />,
+  "/admin/firmendaten": <CompanyProfilePage />,
   "/admin/lieferanten": <VendorsPage />,
   "/admin/lieferanten/:id": <VendorDetailsPage />,
   "/admin/steuersaetze": <TaxRatesPage />,
@@ -87,6 +90,7 @@ const pages: Record<string, ReactElement> = {
   "/admin/konten/:id": <ProceedsAccountDetailsPage />,
   "/admin/kassen": <RegistersPage />,
   "/admin/kassen/:id": <RegisterDetailsPage />,
+  "/admin/kassen/:id/fiskalisierung": <FiscalTab />,
   "/admin/kartenterminals": <CardTerminalsPage />,
   "/admin/kartenterminals/:id": <CardTerminalDetailsPage />,
   "/admin/kategorien": <CategoriesPage />,

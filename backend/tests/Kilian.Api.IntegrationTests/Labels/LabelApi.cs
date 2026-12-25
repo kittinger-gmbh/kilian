@@ -113,7 +113,7 @@ internal sealed class LabelApi(KilianFactory factory)
     /// <summary>An article as created through the API, with its main EAN (the first listed one; null without EANs).</summary>
     public sealed record Article(Guid Id, string ETag, string? MainEan);
 
-    /// <summary>A snapshot-relevant row of <c>LabelPrintJobs</c>.</summary>
+    /// <summary>A snapshot-relevant row of <c>PrintJobs</c>.</summary>
     public sealed record JobRow(
         byte Status,
         string? Reason,
@@ -187,7 +187,7 @@ internal sealed class LabelApi(KilianFactory factory)
         await using var connection = new SqlConnection(factory.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Status, Reason, Items, CreatedAt, FetchedAt, CompletedAt, PrinterId FROM LabelPrintJobs WHERE Id = @id";
+        command.CommandText = "SELECT Status, Reason, Items, CreatedAt, FetchedAt, CompletedAt, PrinterId FROM PrintJobs WHERE Id = @id";
         command.Parameters.AddWithValue("@id", jobId);
         await using var reader = await command.ExecuteReaderAsync();
         if (!await reader.ReadAsync())
@@ -206,7 +206,7 @@ internal sealed class LabelApi(KilianFactory factory)
     }
 
     public Task<int> JobRowCount(Guid jobId) =>
-        Articles.Scalar<int>("SELECT COUNT(*) FROM LabelPrintJobs WHERE Id = @id", ("@id", jobId));
+        Articles.Scalar<int>("SELECT COUNT(*) FROM PrintJobs WHERE Id = @id", ("@id", jobId));
 
     /// <summary>
     /// Waits until the job row has <paramref name="status"/>. Fails at once when the print request has already completed, so a missing

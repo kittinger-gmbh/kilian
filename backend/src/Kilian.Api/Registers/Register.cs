@@ -8,6 +8,8 @@ public sealed class Register
 {
     public const int NameMaxLength = 100;
 
+    public const int CashBoxIdentificationMaxLength = 50;
+
     /// <summary>The register identifier; never reused (FR-006).</summary>
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
@@ -22,6 +24,28 @@ public sealed class Register
 
     /// <summary>The card terminal of the register (feature 013); many registers may share one; only an active terminal can be set.</summary>
     public Guid? CardTerminalId { get; set; }
+    /// <summary>The register's receipt printer ("Bondrucker", type <c>Receipt</c>); several registers may share one.</summary>
+    public Guid? ReceiptPrinterId { get; set; }
+
+    /// <summary>fiskaltrust <c>ftQueueID</c>; unique when set; changeable only while no start receipt exists.</summary>
+    public Guid? FiscalQueueId { get; set; }
+
+    /// <summary>The Kassen-ID from the connection check; underscore, slash and backslash are not allowed.</summary>
+    public string? CashBoxIdentification { get; set; }
+
+    /// <summary>Step 2 "Kassa in FinanzOnline registriert".</summary>
+    public DateTimeOffset? FonRegisteredAt { get; set; }
+
+    public Guid? FonRegisteredById { get; set; }
+
+    public string? FonRegisteredByName { get; set; }
+
+    /// <summary>Step 4, only after the stop receipt.</summary>
+    public DateTimeOffset? FonDeregisteredAt { get; set; }
+
+    public Guid? FonDeregisteredById { get; set; }
+
+    public string? FonDeregisteredByName { get; set; }
 
     /// <summary>An inactive register leaves the selection list; deactivation needs no open day.</summary>
     public bool IsActive { get; set; } = true;

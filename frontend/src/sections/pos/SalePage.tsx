@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { useBlocker, useParams } from "react-router";
+import { Link, useBlocker, useParams } from "react-router";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { AlertTriangleIcon } from "../../components/Icons";
 import { StatusBar, type StatusMessage } from "../../components/StatusBar";
 import { t } from "../../i18n/de";
 import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
@@ -10,6 +11,8 @@ import { CashMovementDialog } from "./CashMovementDialog";
 import { CustomerBar } from "./CustomerBar";
 import { CustomerSearchDialog } from "./CustomerSearchDialog";
 import { DiscountDialog } from "./DiscountDialog";
+import { NullReceiptDialog } from "./NullReceiptDialog";
+import { OutageBanner } from "./OutageBanner";
 import {
   basketReducer,
   basketTotals,
@@ -19,7 +22,10 @@ import {
   type BasketArticle,
 } from "./basketReducer";
 import { newId } from "./newId";
-import { PaymentStep } from "./PaymentStep";
+import { PaymentStep, type SoldReceipt } from "./PaymentStep";
+import { receiptStatusMessage } from "./ReceiptOutcome";
+import { useReceiptPrint } from "./useReceiptPrint";
+import receiptStyles from "./ReceiptOutcome.module.css";
 import type { CustomerSnapshot, PosArticle, TillCustomer } from "./types";
 import { useScan } from "./useScan";
 import { useCardResume } from "./useCardResume";
@@ -37,6 +43,8 @@ import { ViewState } from "../../components/ViewState";
 const WIDE_QUERY = "(min-width: 1024px)";
 const COARSE_QUERY = "(pointer: coarse)";
 const HIGHLIGHT_MS = 1500;
+/** The hint under the cash buttons while a sale is open; linked to them by `aria-describedby` (feature 012). */
+const BLOCKED_HINT_ID = "pos-blocked-hint";
 
 /** The snapshot the sale keeps of a customer (contract `SaleCustomerInput`): the level can change meanwhile. */
 function snapshotOf(customer: TillCustomer): CustomerSnapshot {
@@ -66,6 +74,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const [discountOpen, setDiscountOpen] = useState(false);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | null>(null);
+  const [nullOpen, setNullOpen] = useState(false);
   const [notice, setNotice] = useState<StatusMessage | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -102,11 +111,42 @@ function SaleScreen({ registerId }: { registerId: string }) {
   }, [highlightId]);
 
   const register = registerState.status === "ready" ? registerState.register : null;
+  // The register is read again after a sale and after a print ended: "Belege nicht gedruckt: {n}" comes from it.
+  const refreshRegister = useCallback(() => {
+    api.getRegister(registerId).then(
+      (fresh) =>
+        setRegisterState((current) =>
+          current.status === "ready" ? { status: "ready", register: fresh } : current,
+        ),
+      () => undefined,
+    );
+  }, [api, registerId, setRegisterState]);
+  const receipt = useReceiptPrint(
+    registerId,
+    register?.receiptPrinter?.name ?? null,
+    refreshRegister,
+  );
+  const showNotice = useCallback(
+    (next: StatusMessage | null) => {
+      receipt.clear();
+      setNotice(next);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [receipt.clear],
+  );
+  const receiptNode = useMemo(
+    () => receiptStatusMessage(receipt.state, (id) => void receipt.reprint(id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [receipt.state, receipt.reprint],
+  );
+  // Feature 012: a register that is not fiscalized sells nothing (blocking banner, ui-routes.md "Kassa: selection page").
+  const notFiscalized = register?.fiscal.status === "notFiscalized";
   const canSell =
     register !== null &&
     register.isActive &&
     register.dayStatus !== "closed" &&
-    register.dayStatus !== "closingMissing";
+    register.dayStatus !== "closingMissing" &&
+    !notFiscalized;
 
   const focusScan = useCallback(() => inputRef.current?.focus(), []);
 
@@ -171,6 +211,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
           .customerDiscountEligible,
       }),
     onSearch: (q) => setSearch({ q }),
+    // Feature 012: no scan while a cash or null receipt dialog is open.
+    paused: cashKind !== null || nullOpen,
     lookupCard: api.lookupCustomerCard,
     onCustomer: linkCustomer,
   });
@@ -247,8 +289,9 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const dismissStatus = useCallback(() => {
     scan.clearMessage();
     setNotice(null);
+    receipt.dismiss();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan.clearMessage]);
+  }, [scan.clearMessage, receipt.dismiss]);
 
   if (registerState.status === "loading" || !resumeChecked) {
     return (
@@ -295,6 +338,21 @@ function SaleScreen({ registerId }: { registerId: string }) {
   return (
     <div className={styles.page} data-layout={wide ? "split" : "stacked"} data-density="touch">
       <RegisterBar name={register.name} heading />
+      {Number(register.fiscal.receiptsNotPrinted) > 0 && (
+        <p className={receiptStyles.notPrinted}>
+          <AlertTriangleIcon size={20} />
+          <Link to={`/kassa/${encodeURIComponent(registerId)}/tagesabschluss#belege`}>
+            {t("pos.receipts.notPrinted", { count: Number(register.fiscal.receiptsNotPrinted) })}
+          </Link>
+        </p>
+      )}
+      {register.fiscal.outageKind && register.fiscal.outageSince && (
+        <OutageBanner
+          kind={register.fiscal.outageKind}
+          since={register.fiscal.outageSince}
+          onNullReceipt={() => setNullOpen(true)}
+        />
+      )}
 
       {step === "pay" ? (
         <PaymentStep
@@ -309,12 +367,26 @@ function SaleScreen({ registerId }: { registerId: string }) {
             setResume(null);
             setStep("basket");
           }}
-          onSold={(message, change) => {
+          printerReady={register.fiscal.printerReady}
+          onSold={(message, change, sold?: SoldReceipt) => {
             setResume(null);
             setStep("basket");
             scan.clearMessage();
-            setNotice({ tone: "success", text: message });
+            if (sold?.printId) {
+              setNotice(null);
+              receipt.follow({
+                transactionId: sold.transactionId,
+                printId: sold.printId,
+                lead: message,
+              });
+            } else if (sold) {
+              setNotice(null);
+              receipt.offer(sold.transactionId, message);
+            } else {
+              showNotice({ tone: "success", text: message });
+            }
             setChangeCents(change ?? null);
+            refreshRegister();
           }}
         />
       ) : (
@@ -339,6 +411,10 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 onSearch={() => setSearch({ q: "" })}
                 onCustomerSearch={() => setCustomerSearchOpen(true)}
               />
+            ) : notFiscalized ? (
+              <p role="alert" className={styles.banner}>
+                {t("pos.select.banner.notFiscalized")}
+              </p>
             ) : (
               <SaleBanner
                 register={register}
@@ -395,6 +471,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
             onDiscard={() => setDiscardOpen(true)}
             onDiscount={() => setDiscountOpen(true)}
             onCash={setCashKind}
+            onNullReceipt={() => setNullOpen(true)}
+            blockedHintId={BLOCKED_HINT_ID}
           />
         </div>
       )}
@@ -402,7 +480,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
       <div className={styles.hidden} aria-live="polite">
         {announcement}
       </div>
-      <StatusBar message={scanNode ?? notice} onDismiss={dismissStatus} />
+      <StatusBar message={scanNode ?? receiptNode ?? notice} onDismiss={dismissStatus} />
 
       {search && (
         <ArticleSearchDialog
@@ -450,10 +528,38 @@ function SaleScreen({ registerId }: { registerId: string }) {
           setCashKind(null);
           focusScan();
         }}
-        onSaved={(message) => {
+        onSaved={(message, transactionId) => {
           setCashKind(null);
           scan.clearMessage();
-          setNotice({ tone: "success", text: message });
+          // Nothing is printed for a deposit or withdrawal on its own (FR-027): "Beleg drucken" is offered with the message.
+          if (transactionId) {
+            setNotice(null);
+            receipt.offer(transactionId, message, "success");
+          } else {
+            showNotice({ tone: "success", text: message });
+          }
+        }}
+      />
+      <NullReceiptDialog
+        open={nullOpen}
+        registerId={registerId}
+        onClose={() => {
+          setNullOpen(false);
+          focusScan();
+        }}
+        onSaved={(result) => {
+          setNullOpen(false);
+          scan.clearMessage();
+          setNotice(null);
+          // The null receipt is printed like any receipt: its print is followed in the status bar; a repeat is "Beleg drucken".
+          receipt.follow({
+            transactionId: result.transactionId,
+            printId: result.receiptPrint.id,
+            successText: t("pos.nullReceipt.done", {
+              number: result.fiscal.receiptNumber ?? String(result.number),
+            }),
+          });
+          refreshRegister();
         }}
       />
       <ConfirmDialog

@@ -8,9 +8,14 @@ namespace Kilian.Api.IntegrationTests.Contract;
 /// The generated <c>openapi.json</c> (build output, consumed by the frontend type generation) must match the
 /// hand-written contracts of <b>all</b> features (<c>specs/*/contracts/openapi.yaml</c>, merged in folder order; a later
 /// feature wins for a schema defined twice): paths, operationIds, status codes and schema fields (research R12).
+/// A feature whose <c>contracts/</c> folder holds the file <see cref="PendingMarker"/> is planned but not implemented yet
+/// and is left out until its implementing tasks remove the marker.
 /// </summary>
 public sealed class OpenApiContractTests
 {
+    /// <summary>Marks a feature contract as planned only (for example specs/011 before its endpoints exist).</summary>
+    private const string PendingMarker = "IMPLEMENTATION_PENDING";
+
     private static readonly string[] Methods = ["get", "post", "put", "patch", "delete"];
 
     private readonly JsonObject _contract = LoadContract();
@@ -216,6 +221,7 @@ public sealed class OpenApiContractTests
             .Order(StringComparer.Ordinal)
             .Select(dir => Path.Combine(dir, "contracts", "openapi.yaml"))
             .Where(File.Exists)
+            .Where(file => !File.Exists(Path.Combine(Path.GetDirectoryName(file)!, PendingMarker)))
             .ToArray();
         Assert.True(files.Length > 0, $"No specs/*/contracts/openapi.yaml found under {specs}.");
 

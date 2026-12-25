@@ -125,12 +125,19 @@ export const REGISTER_1: Register = {
   name: "Kasse 1",
   location: { id: LOCATION_ID, name: "Laden", isActive: true },
   account: { id: ACCOUNT_ID, accountNumber: 2700, name: "Kassa", kind: "asset", isActive: true },
+  receiptPrinter: null,
   etag: '"r1"',
   isActive: true,
   balance: 12.5,
   dayStatus: "open",
   openDayDate: "2026-11-14",
   openedAt: new Date(2026, 10, 14, 9, 15).toISOString(),
+  fiscal: {
+    status: "inOperation",
+    startReceiptChecked: true,
+    printerReady: true,
+    receiptsNotPrinted: 0,
+  },
 };
 
 export const REGISTER_2: Register = {
@@ -236,13 +243,25 @@ export interface PosServerOptions {
   registers?: Register[];
   /** Answers `POST …/sales`; the default records the sale with number 2. */
   sale?: (body: SaleInput) => Response | Promise<Response>;
+  /** Answers `GET …/receipt-prints/{printId}`; without it the endpoint answers 404. */
+  receiptPrint?: (printId: string) => Response | Promise<Response>;
+  /** Answers `POST …/transactions/{id}/receipt-prints` (body `{ printId }`); without it 404. */
+  printReceipt?: (transactionId: string, printId: string) => Response | Promise<Response>;
+  /** Answers `GET …/transactions/{id}/receipt` (the PNG); without it 404. */
+  receiptImage?: (transactionId: string) => Response | Promise<Response>;
 }
 
 /**
  * Stubs `fetch` with the point-of-sale endpoints: registers, the article lookup, the article search of the dialog
  * (two rows, one deactivated), empty reference lists and the sale endpoint. Returns the mock for call checks.
  */
-export function servePos({ registers = [REGISTER_1], sale }: PosServerOptions = {}) {
+export function servePos({
+  registers = [REGISTER_1],
+  sale,
+  receiptPrint,
+  printReceipt,
+  receiptImage,
+}: PosServerOptions = {}) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const parsed = new URL(url, "http://localhost");
@@ -261,6 +280,18 @@ export function servePos({ registers = [REGISTER_1], sale }: PosServerOptions = 
       ["/api/vendors", "/api/categories", "/api/stock-locations"].includes(path)
     )
       return Promise.resolve(json(200, []));
+    const printMatch = /\/receipt-prints\/([^/]+)$/.exec(path);
+    if (method === "GET" && printMatch && receiptPrint)
+      return Promise.resolve(receiptPrint(decodeURIComponent(printMatch[1] ?? "")));
+    const transactionMatch = /\/transactions\/([^/]+)\/(receipt-prints|receipt)$/.exec(path);
+    if (method === "POST" && transactionMatch?.[2] === "receipt-prints" && printReceipt) {
+      const body = JSON.parse(String(init?.body)) as { printId: string };
+      return Promise.resolve(
+        printReceipt(decodeURIComponent(transactionMatch[1] ?? ""), body.printId),
+      );
+    }
+    if (method === "GET" && transactionMatch?.[2] === "receipt" && receiptImage)
+      return Promise.resolve(receiptImage(decodeURIComponent(transactionMatch[1] ?? "")));
     if (method === "POST" && path.endsWith("/sales")) {
       const body = JSON.parse(String(init?.body)) as SaleInput;
       return Promise.resolve(sale ? sale(body) : json(201, saleAnswer(body)));
@@ -276,4 +307,15 @@ export function saleRequests(fetchMock: ReturnType<typeof servePos>): SaleInput[
   return fetchMock.mock.calls
     .filter(([url, init]) => String(url).endsWith("/sales") && init?.method === "POST")
     .map(([, init]) => JSON.parse(String(init?.body)) as SaleInput);
+}
+
+/** A receipt print answer (`ReceiptPrintResult`); `outcome` defaults to a sent original. */
+export function printResult(over: Record<string, unknown> = {}) {
+  return {
+    outcome: "sent",
+    reason: null,
+    variant: "original",
+    fiscal: { status: "signed", receiptNumber: "KASSE1-7", cashBoxIdentification: "KASSE1" },
+    ...over,
+  };
 }

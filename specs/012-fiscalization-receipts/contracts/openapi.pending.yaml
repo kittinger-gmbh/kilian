@@ -1,0 +1,50 @@
+openapi: 3.1.0
+info:
+  title: kilian API – feature 012, endpoints not implemented yet
+  version: 0.11.0
+  description: |
+    Paths and components of the 012 contract whose stories are not built yet. The contract test
+    (`OpenApiContractTests`) does NOT read this file; as a story lands, its paths and the components only it uses move
+    back into `openapi.yaml` (and are then checked against the generated `openapi.json`). Everything here is merged
+    with `openapi.yaml` and the contracts of the earlier features when read as one contract; the notes in
+    `openapi.yaml` about enum extensions and amended contracts of earlier features apply to this file as well.
+    Still to be defined when their story lands: `HistoryEntityType` (+ `middlewareConnection` = 12, `companyProfile` = 13,
+    after 013's `cardTerminal` = 11), `TransactionKind` (+ `start`, `null`, `monthly`, `yearly`, `stop`).
+
+    Revised 2026-11-30: automatic receipt prints are started by the server after recording (research R23). Recording
+    responses of 010 and 013 (sale, cancellation incl. card refund, cash movement, settled card payment) gain
+    `receiptPrint` (`ReceiptPrintRef`, null for a card sale settled from `unclear`); the browser follows it with
+    `getReceiptPrint`. `printReceipt` is only "Beleg drucken".
+
+    Landed 2026-12-03 and moved to `openapi.yaml` (T049, T052, T057 to T061): `getFiscalSettings`, `markScuRegistered`, `getRegisterFiscal`,
+    `markRegisterFiscalStep`, `recordSpecialReceipt` (start; null and stop answer 400 `kind: notSupported` until US5/US7) and `getReceiptPrint`, with the schemas
+    `FiscalSettings`, `PrintOutcome`, `ReceiptPrintRef`, `TransactionFiscal`, `ReceiptPrintResult`, `SpecialReceiptInput`, `SpecialReceiptResult`. Feature 010's
+    `RegisterTransactionDetails` gained `fiscal` and `receiptPrint` (its `prints` member waits for `printReceipt`), 013's `PosRefusal` the codes
+    `notFiscalized`, `startReceiptMissing`, `registerStopped`, `noReceiptPrinter`, `missingRksvCategory`, `companyProfileIncomplete`.
+
+    Landed 2026-12-03 (T078, T075): `getReceiptImage` moved to `openapi.yaml`; 013's `CardPart` gained `cardType` and `cardLast4` in 013's file.
+
+    Landed 2026-12-03 (T076, T077, T079): `printReceipt` ("Beleg drucken") and the schemas `ReceiptPrintInput`, `ReceiptPrintSummary` and `RegisterFiscalSummary` moved to
+    `openapi.yaml` (`ReceiptPrintSummary` is still referenced by `SpecialReceiptRow` below); `ReceiptPrintResult` gained `printerStatus`, `Refusal` the code `idConflict`.
+    Feature 010's `Register` gained `fiscal` (`RegisterFiscalSummary`, required, also in `RegisterDetails` and the overview's `register`) and `RegisterTransactionDetails`
+    gained `prints` (`ReceiptPrintSummary`, required); 013's `CardPayment` gained `transactionId` and `receiptPrint` (both null until it succeeded).
+
+    Landed 2026-12-03 (T084 to T093, US5 and US6): `markOutageReported` moved to `openapi.yaml`; `recordSpecialReceipt` now records `null` (only `stop` answers 400 `kind: notSupported`), its
+    body and the cash movement body refuse unknown properties; `RegisterFiscalSummary` gained `outageReportDue` (optional boolean); feature 010's `DayClosing` gained `nullReceipt`
+    (`ClosingNullReceipt`, only in the `closeDay` answer, spec FR-019).
+
+    Landed 2026-12-03 (T096 to T102, US7 backend): `requestFiscalExport`, `getFiscalExport`, `downloadFiscalExport` and the installation's `connectorFetchExport`, `connectorUploadExport`,
+    `connectorExportFailure` moved to `openapi.yaml`; `recordSpecialReceipt` now records `stop`; `MiddlewareCall` gained the optional `queueId` (the export call).
+
+    Landed 2026-12-04 (T098 backend, T106 to T108, US7 and US8): `markYearlyReceiptChecked`, `listSpecialReceipts` and `printDayReport` and the schema `SpecialReceiptRow` moved to
+    `openapi.yaml`. The amendments of research R25 are in feature 010's contract: `RegisterTransaction.print` (`ReceiptPrintSummary`, required, every row of `getRegisterOverview`), `closeDay`'s
+    `printReport` and `denominations` (new schema `Denomination`; 400 `denominations: sumMismatch|invalidValue|invalidCount|invalid`) and `DayClosing.dayReport` (`PrintOutcome`) and
+    `DayClosing.periodReceipt` (new schema `ClosingPeriodReceipt`). Nothing of the 012 contract is pending any more.
+
+    Added 2026-12-04 (research R26) and moved into `openapi.yaml` by T129 (2026-12-05): `getFiscalConnection` and the schema
+    `FiscalConnection`. Nothing is pending any more; the file stays as the place for stories not built yet.
+servers:
+  - url: /
+security:
+  - entra: []
+paths: {}

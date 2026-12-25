@@ -9,7 +9,12 @@ import { useSession } from "../../session/sessionContext";
 import styles from "../admin/printers/PrinterDetailsPage.module.css";
 import { DefaultPrinterBadge, PrinterStatusBadge } from "./PrinterStatusBadge";
 import { PrinterQueue } from "./PrinterQueue";
-import { formatReportedAt, printerStatusText } from "./printerTexts";
+import {
+  formatReportedAt,
+  printerStatusText,
+  printerTypeText,
+  showsDefaultMark,
+} from "./printerTexts";
 import type { PrinterDetails, PrinterStatus } from "./types";
 import { usePrinterQueue } from "./usePrinterQueue";
 
@@ -68,10 +73,11 @@ export function PrinterPage() {
       <BackLink fallback="/start" />
       <div className={styles.titleRow}>
         <h1 id={headingId} className={styles.title}>
-          <span>{printer.name}</span> {printer.isDefault && <DefaultPrinterBadge />}{" "}
+          <span>{printer.name}</span> {showsDefaultMark(printer) && <DefaultPrinterBadge />}{" "}
           <PrinterStatusBadge
             status={printer.status as PrinterStatus}
             statusMessage={printer.statusMessage}
+            type={printer.type}
           />
         </h1>
         {canManage && (
@@ -90,11 +96,13 @@ export function PrinterPage() {
         <h2 id={statusId}>{t("printers.group.status")}</h2>
         <Fields
           items={[
+            [t("printers.list.column.type"), printerTypeText(printer.type)],
             [
               t("printers.list.column.status"),
               printerStatusText({
                 status: printer.status as PrinterStatus,
                 statusMessage: printer.statusMessage,
+                type: printer.type,
               }),
             ],
           ]}

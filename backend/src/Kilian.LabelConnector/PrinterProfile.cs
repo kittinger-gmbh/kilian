@@ -1,12 +1,19 @@
 namespace Kilian.LabelConnector;
 
 /// <summary>
-/// The printer profile, section <c>Printer</c> of <c>appsettings.json</c>. <see cref="Model"/> selects the encoder; LW450 is the
-/// only one. The placement values are set by the printer spike (quickstart, research R5).
+/// The printer profile, section <c>Printer</c> of <c>appsettings.json</c>. <see cref="Model"/> (<c>LW450</c> or <c>TSP143</c>) selects
+/// the encoder and the job kind the installation accepts. The placement values belong to the LW450 and are set by the printer spike
+/// (quickstart, research R5).
 /// </summary>
 public sealed class PrinterProfile
 {
-    public string Model { get; set; } = "LW450";
+    /// <summary>The DYMO LabelWriter 450: prints <c>labels</c> jobs.</summary>
+    public const string Lw450 = "LW450";
+
+    /// <summary>The Star TSP143: prints <c>receipt</c> jobs.</summary>
+    public const string Tsp143 = "TSP143";
+
+    public string Model { get; set; } = Lw450;
 
     public int Dpi { get; set; } = 300;
 

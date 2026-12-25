@@ -33,6 +33,12 @@ param keyVaultUri string
 param sumUpEnabled bool = false
 @description('SumUp merchant code (plain app setting).')
 param sumUpMerchantCode string = ''
+@description('Fiscalization (012): true only after the Key Vault secrets fiskaltrust-cashbox-id and fiskaltrust-access-token exist (quickstart "Azure setup"). Container Apps fails to start a revision that references a missing Key Vault secret.')
+param fiscalEnabled bool = false
+@description('fiskaltrust POS system id (plain app setting, not a secret).')
+param fiscalPosSystemId string = ''
+@description('fiskaltrust PosSystem API v2 base URL: https://possystem-api-sandbox.fiskaltrust.eu/v2 (sandbox) or https://possystem-api.fiskaltrust.eu/v2 (production).')
+param fiscalBaseUrl string = ''
 
 // SumUp (feature 013, research R2). Keys are Key Vault references read with the user-assigned identity; the
 // merchant code, app id and vault URI are plain settings. Nothing is added while sumUpEnabled is false.
@@ -46,6 +52,20 @@ var sumUpSettings = sumUpEnabled ? [
   { name: 'SumUp__MerchantCode', value: sumUpMerchantCode }
   { name: 'SumUp__AffiliateAppId', value: 'at.kittinger.kilian' }
   { name: 'CardTerminals__KeyVaultUri', value: keyVaultUri }
+] : []
+
+// Fiscalization (feature 012, research R26). Cashbox id and access token are Key Vault references read with the
+// user-assigned identity; POS system id and base URL are plain settings. Nothing is added while fiscalEnabled is false.
+var fiscalSecrets = fiscalEnabled ? [
+  { name: 'fiskaltrust-cashbox-id', keyVaultUrl: '${keyVaultUri}secrets/fiskaltrust-cashbox-id', identity: userAssignedIdentityId }
+  { name: 'fiskaltrust-access-token', keyVaultUrl: '${keyVaultUri}secrets/fiskaltrust-access-token', identity: userAssignedIdentityId }
+] : []
+var fiscalSettings = fiscalEnabled ? [
+  { name: 'Fiscal__CashBoxId', secretRef: 'fiskaltrust-cashbox-id' }
+  { name: 'Fiscal__AccessToken', secretRef: 'fiskaltrust-access-token' }
+  { name: 'Fiscal__PosSystemId', value: fiscalPosSystemId }
+  { name: 'Fiscal__BaseUrl', value: fiscalBaseUrl }
+  { name: 'Fiscal__Enabled', value: 'true' }
 ] : []
 
 // Label printing settings only when the relay exists. Relay mode itself is code, never set here (CI guard).
@@ -102,7 +122,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
-      secrets: sumUpSecrets
+      secrets: concat(sumUpSecrets, fiscalSecrets)
       ingress: {
         external: true
         targetPort: 8080
@@ -139,7 +159,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__Kilian', value: sqlConnectionString }
             { name: 'RELEASE_VERSION', value: releaseVersion }
             { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
-          ], labelSettings, printerSettings, sumUpSettings)
+          ], labelSettings, printerSettings, sumUpSettings, fiscalSettings)
           probes: [
             {
               type: 'Liveness'

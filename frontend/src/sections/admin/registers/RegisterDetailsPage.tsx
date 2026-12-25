@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { AdminRowActions } from "../../../components/AdminListPage";
 import {
   AdminDetailsPage,
@@ -14,6 +14,9 @@ import { t } from "../../../i18n/de";
 import { formatEuro } from "../../../lib/formatEuro";
 import { formatAccountLabel } from "../proceedsAccounts/accountNumber";
 import { cardTerminalStatusText } from "../cardTerminals/cardTerminalStatus";
+import { printerStatusText } from "../../printers/printerTexts";
+import type { ReceiptPrinterRef } from "./types";
+import { RegisterTabs } from "./RegisterTabs";
 import { useAdminResourceApi } from "../useAdminResource";
 import { registerActionLabels, registerOutcomeTexts } from "./confirmTexts";
 import { RegisterFormDialog, type RegisterFormValues } from "./RegisterFormDialog";
@@ -27,14 +30,25 @@ import { formatDayIso } from "./formatDay";
 
 const LIST_PATH = "/admin/kassen";
 
+/** The Bondrucker of a register: a link to its printer and its status text, or "Kein Bondrucker" (feature 012). */
+function receiptPrinterText(printer: ReceiptPrinterRef | null | undefined) {
+  if (!printer) {
+    return t("registers.form.noReceiptPrinterOption");
+  }
+  return (
+    <>
+      <Link to={`/admin/drucker/${encodeURIComponent(printer.id)}`}>{printer.name}</Link>
+      {` – ${printerStatusText({ status: printer.status, statusMessage: printer.statusMessage, type: "receipt" })}`}
+    </>
+  );
+}
+
 /** Details of one register (`/admin/kassen/:id`): figures, stamps, actions and the expanded history. */
 export default function RegisterDetailsPage() {
   const { id = "" } = useParams();
   const { api, get, update, setActive, remove, history } = useAdminResourceApi(registerResource);
-  const { loadLocations, loadAccounts, loadCardTerminals, loadRegister } = useRegisterFormLoaders(
-    api,
-    get,
-  );
+  const { loadLocations, loadAccounts, loadCardTerminals, loadReceiptPrinters, loadRegister } =
+    useRegisterFormLoaders(api, get);
   const page = useAdminDetails(
     get,
     id,
@@ -90,6 +104,7 @@ export default function RegisterDetailsPage() {
               onAsk={page.setPending}
             />
           </DetailsHeader>
+          <RegisterTabs registerId={id} current="master" />
           <StatusAndStamps
             isActive={details.isActive}
             extra={[
@@ -98,6 +113,7 @@ export default function RegisterDetailsPage() {
                 t("registers.fact.account"),
                 formatAccountLabel(Number(details.account.accountNumber), details.account.name),
               ],
+              [t("registers.fact.receiptPrinter"), receiptPrinterText(details.receiptPrinter)],
               [t("registers.fact.balance"), formatEuro(Number(details.balance))],
               [
                 t("registers.fact.cardTerminal"),
@@ -133,6 +149,7 @@ export default function RegisterDetailsPage() {
             loadLocations={loadLocations}
             loadAccounts={loadAccounts}
             loadCardTerminals={loadCardTerminals}
+            loadReceiptPrinters={loadReceiptPrinters}
             loadRegister={loadRegister}
             onGone={() => page.leave({ tone: "error", text: t("registers.gone") })}
           />

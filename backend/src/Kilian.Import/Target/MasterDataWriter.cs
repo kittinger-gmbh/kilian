@@ -42,7 +42,13 @@ public static class MasterDataWriter
 
         foreach (var planned in plan.TaxRates)
         {
-            var rate = new TaxRate { Id = planned.Id, Percentage = planned.Percentage, IsActive = true };
+            var rate = new TaxRate
+            {
+                Id = planned.Id,
+                Percentage = planned.Percentage,
+                IsActive = true,
+                RksvCategory = RksvCategoryOf(planned.Percentage),
+            };
             context.TaxRates.Add(rate);
             context.HistoryEntries.Add(Created(HistoryEntityType.TaxRate, rate.Id, TaxRateHistory.Created(rate), importedAt));
             await chunk.AddedAsync(2);
@@ -175,4 +181,17 @@ public static class MasterDataWriter
 
     private static HistoryEntry Created(HistoryEntityType entityType, Guid entityId, IReadOnlyList<HistoryChange> changes, DateTimeOffset importedAt) =>
         ImportActor.NewEntry(entityType, entityId, HistoryEvent.Created, changes, importedAt);
+
+    /// <summary>
+    /// The RKSV rate category of an imported Austrian tax rate (feature 012, research R16), as the Fiscalization migration maps
+    /// existing rates: 20 → normal, 10 → reduced 1, 13 → reduced 2, 0 → zero. Any other rate gets none and must be set by an Admin.
+    /// </summary>
+    public static RksvCategory? RksvCategoryOf(int percentage) => percentage switch
+    {
+        20 => RksvCategory.Normal,
+        10 => RksvCategory.Reduced1,
+        13 => RksvCategory.Reduced2,
+        0 => RksvCategory.Zero,
+        _ => null,
+    };
 }

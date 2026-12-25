@@ -211,6 +211,22 @@ public static partial class OpenApiExtensions
             return "CardPart";
         }
 
+        // Feature 012: the print and receipt schemas (the type names are taken by the label print service's own records).
+        if (type.Type == typeof(Receipts.PrintOutcomeResponse))
+        {
+            return "PrintOutcome";
+        }
+
+        if (type.Type == typeof(Receipts.ReceiptPrintStateResponse))
+        {
+            return "ReceiptPrintResult";
+        }
+
+        if (FiscalSchemaName(type.Type) is { } fiscalName)
+        {
+            return fiscalName;
+        }
+
         return OpenApiOptions.CreateDefaultSchemaReferenceId(type);
     }
 }

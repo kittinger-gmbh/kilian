@@ -28,4 +28,7 @@ internal static partial class PosLog
 
     [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "RegisterTransaction {RegisterId} recorded after a card payment although {Reason} ({ArticleId})")]
     public static partial void SettledDespite(ILogger logger, Guid registerId, string reason, Guid articleId);
+
+    [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "FiscalGate bypassed {RegisterId} {Code}")]
+    public static partial void FiscalBypassed(ILogger logger, Guid registerId, string code);
 }

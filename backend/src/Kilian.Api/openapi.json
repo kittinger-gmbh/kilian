@@ -143,6 +143,917 @@
         }
       }
     },
+    "/api/registers/{id}/special-receipts": {
+      "post": {
+        "tags": [
+          "SpecialReceiptEndpoints"
+        ],
+        "summary": "Start, null or stop receipt; signed and printed in the same request",
+        "operationId": "recordSpecialReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpecialReceiptInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialReceiptResult"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialReceiptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/exports": {
+      "post": {
+        "tags": [
+          "FiscalExportEndpoints"
+        ],
+        "summary": "KILIAN does not create the DEP export: always 409 exportViaPortal (the export is made in the fiskaltrust portal)",
+        "operationId": "requestFiscalExport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/exports/done": {
+      "post": {
+        "tags": [
+          "FiscalExportEndpoints"
+        ],
+        "summary": "Record that the DEP export of the register for a period (at most 400 days) was made in the fiskaltrust portal",
+        "operationId": "markFiscalExportDone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FiscalExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fiscal/connection": {
+      "get": {
+        "tags": [
+          "FiscalConnectionEndpoints"
+        ],
+        "summary": "The status of the fiskaltrust cloud cashbox; with refresh=true one echo, at most once a minute",
+        "operationId": "getFiscalConnection",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/queue": {
+      "put": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "Connect the register to its fiskaltrust queue after a check of the fiskaltrust cloud cashbox",
+        "operationId": "connectRegisterQueue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueConnectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterFiscal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fiscal/settings": {
+      "get": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "The shared SCU step and the certificate serial",
+        "operationId": "getFiscalSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fiscal/settings/scu-registered": {
+      "put": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "Stamp the step \"Signaturerstellungseinheit registriert\" for all registers (idempotent)",
+        "operationId": "markScuRegistered",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiscalSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal": {
+      "get": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "Everything the \"Fiskalisierung\" tab shows",
+        "operationId": "getRegisterFiscal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterFiscal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/steps/{step}": {
+      "put": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "Stamp a FinanzOnline step of the register (idempotent)",
+        "operationId": "markRegisterFiscalStep",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "step",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterFiscal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/outages/{outageId}/reported": {
+      "put": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "Stamp \"Ausfall an FinanzOnline gemeldet\" on an outage (idempotent)",
+        "operationId": "markOutageReported",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "outageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterFiscal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/yearly-receipts/{transactionId}/checked": {
+      "put": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "Stamp \"Jahresbeleg mit der BMF-Belegcheck-App geprüft\" on a yearly receipt (idempotent)",
+        "operationId": "markYearlyReceiptChecked",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transactionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterFiscal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registers/{id}/fiscal/special-receipts": {
+      "get": {
+        "tags": [
+          "FiscalEndpoints"
+        ],
+        "summary": "The register's special receipts (start, null, monthly, yearly, stop) for the \"Fiskalisierung\" tab",
+        "operationId": "listSpecialReceipts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialReceiptPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/client-errors": {
       "post": {
         "tags": [
@@ -2610,6 +3521,192 @@
         }
       }
     },
+    "/api/company-profile": {
+      "get": {
+        "tags": [
+          "CompanyProfileEndpoints"
+        ],
+        "summary": "The company data; before the first save all fields are empty and no ETag is sent",
+        "operationId": "getCompanyProfile",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "CompanyProfileEndpoints"
+        ],
+        "summary": "Save the company data: the first save with `If-None-Match: *`, later saves with `If-Match`",
+        "operationId": "saveCompanyProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/company-profile/receipt-preview": {
+      "post": {
+        "tags": [
+          "CompanyProfileEndpoints"
+        ],
+        "summary": "Render a sample receipt (header, a sample line, footer) from unsaved company data; nothing is stored",
+        "operationId": "previewCompanyReceipt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyProfileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
+          }
+        }
+      }
+    },
     "/api/tax-rates": {
       "get": {
         "tags": [
@@ -2915,6 +4012,123 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ActiveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxRate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "description": "Unsupported Media Type"
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tax-rates/{id}/rksv-category": {
+      "put": {
+        "tags": [
+          "TaxRateEndpoints"
+        ],
+        "summary": "Set or change the RKSV tax category of a tax rate (feature 012)",
+        "operationId": "setTaxRateRksvCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The vendor's current ETag, exactly one strong ETag (e.g. `\"00000000000007D1\"`). `*` is treated as missing.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RksvCategoryInput"
               }
             }
           },
@@ -5843,6 +7057,16 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Conflict",
             "content": {
@@ -7035,6 +8259,242 @@
         }
       }
     },
+    "/api/pos/registers/{id}/receipt-prints/{printId}": {
+      "get": {
+        "tags": [
+          "ReceiptEndpoints"
+        ],
+        "summary": "The state of one receipt print (automatic or \"Beleg drucken\"), polled by the status bar",
+        "operationId": "getReceiptPrint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "printId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPrintResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/transactions/{transactionId}/receipt-prints": {
+      "post": {
+        "tags": [
+          "ReceiptEndpoints"
+        ],
+        "summary": "\"Beleg drucken\": print the receipt of a transaction again (the first print is automatic, research R23)",
+        "operationId": "printReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transactionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptPrintInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPrintResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/transactions/{transactionId}/receipt": {
+      "get": {
+        "tags": [
+          "ReceiptEndpoints"
+        ],
+        "summary": "The receipt of a transaction as it was or would be printed as the original, a PNG 576 px wide",
+        "operationId": "getReceiptImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "transactionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/pos/registers/{id}/cash-movements": {
       "post": {
         "tags": [
@@ -7392,6 +8852,86 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/PosRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pos/registers/{id}/closings/{date}/day-report-prints": {
+      "post": {
+        "tags": [
+          "DayClosingEndpoints"
+        ],
+        "summary": "Print the day report of a closed day again (\"Tagesbericht drucken\", spec FR-029)",
+        "operationId": "printDayReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintOutcome"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
                 }
               }
             }
@@ -9414,6 +10954,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrinterRefusal"
                 }
               }
             }
@@ -12968,6 +14518,18 @@
           "paidAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "cardType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cardLast4": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -13100,6 +14662,23 @@
           },
           "resolvable": {
             "type": "boolean"
+          },
+          "transactionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "receiptPrint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptPrintRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -13755,6 +15334,255 @@
           }
         }
       },
+      "ClosingNullReceipt": {
+        "required": [
+          "transactionId",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ClosingPeriodReceipt": {
+        "required": [
+          "kind",
+          "month",
+          "transactionId",
+          "receiptPrint"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "type": "string"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receiptPrint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptPrintRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CompanyProfileInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "street": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postalCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "town": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "country": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "vatId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "website": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "headerText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "footerText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "logo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CompanyProfileResponse": {
+        "required": [
+          "name",
+          "street",
+          "postalCode",
+          "town",
+          "country",
+          "vatId",
+          "phone",
+          "email",
+          "website",
+          "headerText",
+          "footerText",
+          "logo",
+          "logoWidth",
+          "logoHeight",
+          "complete",
+          "lastChanged"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "street": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "town": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "vatId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "website": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "headerText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "footerText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "logo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "logoWidth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "logoHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int16"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "lastChanged": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeStamp"
+              }
+            ]
+          }
+        }
+      },
       "ConnectorCommandResult": {
         "required": [
           "outcome"
@@ -13854,6 +15682,7 @@
                 "labelCount": {
                   "pattern": "^-?(?:0|[1-9]\\d*)$",
                   "type": [
+                    "null",
                     "integer",
                     "string"
                   ],
@@ -13861,6 +15690,12 @@
                 },
                 "state": {
                   "type": "string"
+                },
+                "receipt": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
                 }
               }
             }
@@ -14708,6 +16543,36 @@
           },
           "canReopen": {
             "type": "boolean"
+          },
+          "nullReceipt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClosingNullReceipt"
+              }
+            ]
+          },
+          "dayReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrintOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "periodReceipt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosingPeriodReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -14724,6 +16589,15 @@
           "expectedLastNumber": {
             "minimum": 0,
             "type": "integer"
+          },
+          "printReport": {
+            "type": "boolean"
+          },
+          "denominations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Denomination"
+            }
           }
         }
       },
@@ -14858,6 +16732,23 @@
         "properties": {
           "isDefault": {
             "type": "boolean"
+          }
+        }
+      },
+      "Denomination": {
+        "required": [
+          "value",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "count": {
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer"
           }
         }
       },
@@ -15351,6 +17242,337 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "FiscalConnection": {
+        "required": [
+          "status",
+          "refreshed"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "notConfigured",
+              "unknown",
+              "connected",
+              "unreachable",
+              "credentialsRejected"
+            ],
+            "type": "string"
+          },
+          "lastEchoAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "httpStatus": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "refreshed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FiscalExport": {
+        "required": [
+          "id",
+          "from",
+          "to",
+          "status",
+          "requested"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "enum": [
+              "requested",
+              "ready",
+              "failed",
+              "externalPortal"
+            ],
+            "type": "string"
+          },
+          "requested": {
+            "$ref": "#/components/schemas/FiscalStamp"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "contentAvailable": {
+            "type": "boolean"
+          },
+          "failureReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FiscalExportInput": {
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "FiscalOutage": {
+        "required": [
+          "id",
+          "kind",
+          "startedAt",
+          "affectedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "deviceFailed",
+              "middlewareUnreachable"
+            ],
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "affectedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "cause": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "over48h": {
+            "type": "boolean"
+          },
+          "reported": {
+            "$ref": "#/components/schemas/FiscalStamp"
+          }
+        }
+      },
+      "FiscalSettings": {
+        "required": [
+          "scuRegistered",
+          "fiscalConnection"
+        ],
+        "type": "object",
+        "properties": {
+          "scuRegistered": {
+            "$ref": "#/components/schemas/FiscalStamp"
+          },
+          "certificateSerial": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fiscalConnection": {
+            "$ref": "#/components/schemas/FiscalConnection"
+          }
+        }
+      },
+      "FiscalStamp": {
+        "required": [
+          "at",
+          "by"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          }
+        }
+      },
+      "FiscalStartReceiptResponse": {
+        "required": [
+          "transactionId",
+          "receiptNumber",
+          "recordedAt",
+          "checked"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receiptNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStamp"
+              }
+            ]
+          }
+        }
+      },
+      "FiscalStatus": {
+        "enum": [
+          "notFiscalized",
+          "connected",
+          "inOperation",
+          "stopped"
+        ],
+        "type": "string"
+      },
+      "FiscalStepsResponse": {
+        "required": [
+          "scuRegistered",
+          "fonRegistered",
+          "startReceiptChecked",
+          "fonDeregistered"
+        ],
+        "type": "object",
+        "properties": {
+          "scuRegistered": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStamp"
+              }
+            ]
+          },
+          "fonRegistered": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStamp"
+              }
+            ]
+          },
+          "startReceiptChecked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStamp"
+              }
+            ]
+          },
+          "fonDeregistered": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStamp"
+              }
+            ]
+          }
+        }
+      },
+      "FiscalYearlyReceiptResponse": {
+        "required": [
+          "transactionId",
+          "year",
+          "receiptNumber",
+          "checked"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "receiptNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStamp"
+              }
+            ]
           }
         }
       },
@@ -16887,7 +19109,9 @@
           "customers.edit",
           "customers.manage",
           "discountLevels.view",
-          "discountLevels.manage"
+          "discountLevels.manage",
+          "companyProfile.manage",
+          "fiscal.manage"
         ],
         "type": "string"
       },
@@ -17014,7 +19238,8 @@
           "status",
           "available",
           "queue",
-          "queueMore"
+          "queueMore",
+          "usedBy"
         ],
         "type": "object",
         "properties": {
@@ -17093,6 +19318,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "usedBy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrinterUsage"
+            }
           }
         }
       },
@@ -17116,14 +19347,14 @@
       },
       "PrinterModel": {
         "enum": [
-          "LW450"
+          "LW450",
+          "TSP143"
         ],
         "type": "string"
       },
       "PrinterQueueEntry": {
         "required": [
           "handedOverAt",
-          "labelCount",
           "state"
         ],
         "type": "object",
@@ -17135,6 +19366,7 @@
           "labelCount": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
+              "null",
               "integer",
               "string"
             ],
@@ -17146,6 +19378,28 @@
               "printing",
               "error"
             ],
+            "type": "string"
+          },
+          "receipt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PrinterRef": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -17166,9 +19420,17 @@
                   "defaultPrinter",
                   "printerUnavailable",
                   "identityProviderUnavailable",
-                  "printerAssertionInvalid"
+                  "printerAssertionInvalid",
+                  "notLabelPrinter",
+                  "usedByRegisters"
                 ],
                 "type": "string"
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "printerStatus": {
                 "$ref": "#/components/schemas/PrinterStatus"
@@ -17282,9 +19544,50 @@
       },
       "PrinterType": {
         "enum": [
-          "label"
+          "label",
+          "receipt"
         ],
         "type": "string"
+      },
+      "PrinterUsage": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PrintOutcome": {
+        "required": [
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "queued",
+              "pending",
+              "sent",
+              "failed",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "ProblemDetails": {
         "type": "object",
@@ -17534,6 +19837,18 @@
           }
         }
       },
+      "QueueConnectionInput": {
+        "required": [
+          "queueId"
+        ],
+        "type": "object",
+        "properties": {
+          "queueId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ReasonRef": {
         "required": [
           "id",
@@ -17554,16 +19869,211 @@
           }
         }
       },
+      "ReceiptPrinterRef": {
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrinterStatus"
+          }
+        }
+      },
+      "ReceiptPrintInput": {
+        "required": [
+          "printId"
+        ],
+        "type": "object",
+        "properties": {
+          "printId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ReceiptPrintRef": {
+        "required": [
+          "id",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "enum": [
+              "queued",
+              "pending",
+              "sent",
+              "failed",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "ReceiptPrintResult": {
+        "required": [
+          "outcome",
+          "variant",
+          "fiscal"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "queued",
+              "pending",
+              "sent",
+              "failed",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variant": {
+            "enum": [
+              "original",
+              "copy",
+              "outageOriginal"
+            ],
+            "type": "string"
+          },
+          "duplicateOutcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrintOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fiscal": {
+            "$ref": "#/components/schemas/TransactionFiscal"
+          },
+          "printerStatus": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrinterStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReceiptPrintSummary": {
+        "required": [
+          "status",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "notPrinted",
+              "printed",
+              "failed",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "copies": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "Refusal": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "notFiscalized",
+              "startReceiptMissing",
+              "startReceiptExists",
+              "registerStopped",
+              "notStopped",
+              "noReceiptPrinter",
+              "notReceiptPrinter",
+              "printerUnavailable",
+              "queueInUse",
+              "queueUnknown",
+              "middlewareNotSetUp",
+              "middlewareNotConnected",
+              "fiscalNotConfigured",
+              "fiscalUnreachable",
+              "fiscalCredentialsRejected",
+              "companyProfileIncomplete",
+              "missingRksvCategory",
+              "scuStepMissing",
+              "dayOpen",
+              "confirmationMismatch",
+              "exportNotReady",
+              "exportViaPortal",
+              "exportRange",
+              "certificateInUse",
+              "cardPaymentRunning",
+              "idConflict"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
       "Register": {
         "required": [
           "id",
           "name",
           "location",
           "account",
+          "receiptPrinter",
           "isActive",
           "balance",
           "dayStatus",
-          "etag"
+          "etag",
+          "fiscal"
         ],
         "type": "object",
         "properties": {
@@ -17579,6 +20089,16 @@
           },
           "account": {
             "$ref": "#/components/schemas/AccountRef"
+          },
+          "receiptPrinter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReceiptPrinterRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -17615,6 +20135,9 @@
                 "$ref": "#/components/schemas/CardTerminalSummary"
               }
             ]
+          },
+          "fiscal": {
+            "$ref": "#/components/schemas/RegisterFiscalSummary"
           }
         }
       },
@@ -17642,10 +20165,12 @@
           "name",
           "location",
           "account",
+          "receiptPrinter",
           "isActive",
           "balance",
           "dayStatus",
           "etag",
+          "fiscal",
           "created",
           "lastChanged",
           "hasTransactions"
@@ -17664,6 +20189,16 @@
           },
           "account": {
             "$ref": "#/components/schemas/AccountRef"
+          },
+          "receiptPrinter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReceiptPrinterRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -17701,6 +20236,9 @@
               }
             ]
           },
+          "fiscal": {
+            "$ref": "#/components/schemas/RegisterFiscalSummary"
+          },
           "created": {
             "$ref": "#/components/schemas/ChangeStamp"
           },
@@ -17709,6 +20247,155 @@
           },
           "hasTransactions": {
             "type": "boolean"
+          }
+        }
+      },
+      "RegisterFiscal": {
+        "required": [
+          "status",
+          "queueId",
+          "steps",
+          "outages",
+          "exports",
+          "pendingCount",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/FiscalStatus"
+          },
+          "queueId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "cashBoxIdentification": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "certificateSerial": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receiptPrinter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PrinterRef"
+              }
+            ]
+          },
+          "pendingCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "startReceipt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FiscalStartReceiptResponse"
+              }
+            ]
+          },
+          "steps": {
+            "$ref": "#/components/schemas/FiscalStepsResponse"
+          },
+          "yearlyReceipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiscalYearlyReceiptResponse"
+            }
+          },
+          "outages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiscalOutage"
+            }
+          },
+          "exports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiscalExport"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RegisterFiscalSummary": {
+        "required": [
+          "status",
+          "startReceiptChecked",
+          "printerReady",
+          "receiptsNotPrinted"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/FiscalStatus"
+          },
+          "startReceiptChecked": {
+            "type": "boolean"
+          },
+          "outageSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "outageKind": {
+            "enum": [
+              "deviceFailed",
+              "middlewareUnreachable",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "printerReady": {
+            "type": "boolean"
+          },
+          "receiptsNotPrinted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "outageReportDue": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "connectionWarning": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -17741,6 +20428,13 @@
             "format": "uuid"
           },
           "cardTerminalId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "receiptPrinterId": {
             "type": [
               "null",
               "string"
@@ -17831,7 +20525,8 @@
           "recordedAt",
           "recordedBy",
           "amount",
-          "balanceAfter"
+          "balanceAfter",
+          "print"
         ],
         "type": "object",
         "properties": {
@@ -17910,6 +20605,9 @@
               "string"
             ]
           },
+          "print": {
+            "$ref": "#/components/schemas/ReceiptPrintSummary"
+          },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
@@ -17959,7 +20657,9 @@
           "amount",
           "balanceAfter",
           "register",
-          "businessDay"
+          "businessDay",
+          "prints",
+          "print"
         ],
         "type": "object",
         "properties": {
@@ -18139,6 +20839,32 @@
             ],
             "format": "uuid"
           },
+          "fiscal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransactionFiscal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receiptPrint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptPrintRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prints": {
+            "$ref": "#/components/schemas/ReceiptPrintSummary"
+          },
+          "print": {
+            "$ref": "#/components/schemas/ReceiptPrintSummary"
+          },
           "returnsTotal": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
@@ -18296,6 +21022,27 @@
             "items": {
               "$ref": "#/components/schemas/RevaluationItemResponse"
             }
+          }
+        }
+      },
+      "RksvCategory": {
+        "enum": [
+          "normal",
+          "reduced1",
+          "reduced2",
+          "zero",
+          "special"
+        ],
+        "type": "string"
+      },
+      "RksvCategoryInput": {
+        "type": "object",
+        "properties": {
+          "rksvCategory": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -18635,6 +21382,148 @@
           "lineDiscount.noCustomer"
         ],
         "type": "string"
+      },
+      "SpecialReceiptInput": {
+        "required": [
+          "id",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SpecialReceiptPage": {
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecialReceiptRow"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SpecialReceiptResult": {
+        "required": [
+          "transactionId",
+          "number",
+          "kind",
+          "fiscal",
+          "receiptPrint"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "enum": [
+              "start",
+              "null",
+              "monthly",
+              "yearly",
+              "stop"
+            ],
+            "type": "string"
+          },
+          "fiscal": {
+            "$ref": "#/components/schemas/TransactionFiscal"
+          },
+          "receiptPrint": {
+            "$ref": "#/components/schemas/ReceiptPrintRef"
+          },
+          "endedOutage": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "SpecialReceiptRow": {
+        "required": [
+          "transactionId",
+          "number",
+          "kind",
+          "recordedAt",
+          "fiscal",
+          "print"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "kind": {
+            "enum": [
+              "start",
+              "null",
+              "monthly",
+              "yearly",
+              "stop"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fiscal": {
+            "$ref": "#/components/schemas/TransactionFiscal"
+          },
+          "print": {
+            "$ref": "#/components/schemas/ReceiptPrintSummary"
+          }
+        }
       },
       "StockLocation": {
         "required": [
@@ -19237,7 +22126,8 @@
           "percentage",
           "isActive",
           "proceedsAccountCount",
-          "etag"
+          "etag",
+          "rksvCategory"
         ],
         "type": "object",
         "properties": {
@@ -19266,6 +22156,16 @@
           },
           "etag": {
             "type": "string"
+          },
+          "rksvCategory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RksvCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -19276,6 +22176,7 @@
           "isActive",
           "proceedsAccountCount",
           "etag",
+          "rksvCategory",
           "created",
           "lastChanged",
           "proceedsAccounts"
@@ -19308,6 +22209,16 @@
           "etag": {
             "type": "string"
           },
+          "rksvCategory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RksvCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created": {
             "$ref": "#/components/schemas/ChangeStamp"
           },
@@ -19336,6 +22247,16 @@
               "string"
             ],
             "format": "double"
+          },
+          "rksvCategory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RksvCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -19463,6 +22384,45 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "TransactionFiscal": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "signed",
+              "signedLate",
+              "deviceFailed"
+            ],
+            "type": "string"
+          },
+          "receiptNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cashBoxIdentification": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outageReceipt": {
+            "type": "boolean"
+          },
+          "signedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -19723,6 +22683,18 @@
       "name": "LabelPrintingEndpoints"
     },
     {
+      "name": "SpecialReceiptEndpoints"
+    },
+    {
+      "name": "FiscalExportEndpoints"
+    },
+    {
+      "name": "FiscalConnectionEndpoints"
+    },
+    {
+      "name": "FiscalEndpoints"
+    },
+    {
       "name": "VendorEndpoints"
     },
     {
@@ -19730,6 +22702,9 @@
     },
     {
       "name": "CustomerEndpoints"
+    },
+    {
+      "name": "CompanyProfileEndpoints"
     },
     {
       "name": "TaxRateEndpoints"
@@ -19760,6 +22735,9 @@
     },
     {
       "name": "SaleEndpoints"
+    },
+    {
+      "name": "ReceiptEndpoints"
     },
     {
       "name": "CashMovementEndpoints"

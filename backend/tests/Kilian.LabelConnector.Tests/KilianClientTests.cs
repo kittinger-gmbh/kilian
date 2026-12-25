@@ -121,8 +121,8 @@ public sealed class KilianClientTests
         var document = await _client.FetchJobAsync(JobId, CancellationToken.None);
 
         Assert.NotNull(document);
-        Assert.Equal(25.4, document.Format.WidthMm);
-        Assert.Equal(300, document.Format.Dpi);
+        Assert.Equal(25.4, document.Format!.WidthMm);
+        Assert.Equal(300, document.Format!.Dpi);
         var label = Assert.Single(document.Labels);
         Assert.Equal(2, label.Copies);
         Assert.Equal(image, label.Image);

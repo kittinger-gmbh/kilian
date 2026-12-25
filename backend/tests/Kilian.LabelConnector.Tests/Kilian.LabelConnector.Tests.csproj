@@ -16,6 +16,9 @@
     <None Include="Golden/*.pbm" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\Fixtures\fiskaltrust\*.json" Link="Fixtures\fiskaltrust\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>

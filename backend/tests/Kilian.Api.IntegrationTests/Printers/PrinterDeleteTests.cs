@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.IntegrationTests.Labels;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.Labels;
 using Kilian.Api.Printers;
@@ -252,5 +253,62 @@ public sealed class PrinterDeleteTests : IDisposable
         Assert.Equal("notReached", body.GetProperty("reason").GetString());
         Assert.Empty(Relay().RingsFor(LabelApi.DefaultPrinterId));
         Assert.Equal(doomed.Id, (await labels.Job(jobId))!.PrinterId);
+    }
+
+    private static int _assetNumber = 2600;
+
+    /// <summary>Makes a register choose the printer, directly in the database (the API field comes with feature 012, T037).</summary>
+    private async Task<Guid> SeedRegisterWithPrinter(string name, Guid? printerId)
+    {
+        var location = await PosTestData.SeedLocationAsync(_factory, $"Lager {name}");
+        var account = await PosTestData.SeedAssetAccountAsync(_factory, (short)(2000 + Interlocked.Increment(ref _assetNumber) % 1000));
+        var register = await PosTestData.SeedRegisterAsync(_factory, location, account, name);
+        await SetRegisterPrinter(register, printerId);
+        return register;
+    }
+
+    private async Task SetRegisterPrinter(Guid registerId, Guid? printerId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<KilianDbContext>();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Registers SET ReceiptPrinterId = {printerId} WHERE Id = {registerId}");
+    }
+
+    [Fact]
+    public async Task DeleteReceiptPrinter_NamedByRegisters_Is409UsedByRegisters_WithTheirNames_AndChangesNothing()
+    {
+        var receipt = await _api.SeedPrinter("Bondrucker", isDefault: false, withCertificate: false, model: PrinterModel.TSP143);
+        await SeedRegisterWithPrinter("Kasse A", receipt.Id);
+        await SeedRegisterWithPrinter("Kasse B", receipt.Id);
+        await SeedRegisterWithPrinter("Kasse C", null);
+        using var admin = Admin();
+
+        using var response = await Delete(admin, receipt.Id, await ETagOf(admin, receipt.Id));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("usedByRegisters", problem.GetProperty("code").GetString());
+        var names = problem.GetProperty("names").EnumerateArray().Select(e => e.GetString()!).Order().ToArray();
+        Assert.Equal(["Kasse A", "Kasse B"], names);
+        Assert.True(await PrinterExists(receipt.Id));
+        Assert.True(await StateExists(receipt.Id));
+    }
+
+    [Fact]
+    public async Task DeleteReceiptPrinter_AfterTheRegistersChoseAnother_Is204()
+    {
+        var receipt = await _api.SeedPrinter("Bondrucker", isDefault: false, withCertificate: false, model: PrinterModel.TSP143);
+        var other = await _api.SeedPrinter("Bondrucker 2", isDefault: false, withCertificate: false, model: PrinterModel.TSP143);
+        var first = await SeedRegisterWithPrinter("Kasse A", receipt.Id);
+        var second = await SeedRegisterWithPrinter("Kasse B", receipt.Id);
+        await SetRegisterPrinter(first, other.Id);
+        await SetRegisterPrinter(second, null);
+        using var admin = Admin();
+
+        using var response = await Delete(admin, receipt.Id, await ETagOf(admin, receipt.Id));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.False(await PrinterExists(receipt.Id));
+        Assert.True(await PrinterExists(other.Id));
     }
 }

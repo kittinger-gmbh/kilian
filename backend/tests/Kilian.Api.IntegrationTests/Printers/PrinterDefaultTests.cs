@@ -165,4 +165,18 @@ public sealed class PrinterDefaultTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal([old.Id], await DefaultsInList(admin));
     }
+
+    [Fact]
+    public async Task SetDefault_OnATsp143_Is409NotLabelPrinter_AndChangesNothing()
+    {
+        var old = await _api.SeedPrinter("Laden", isDefault: true, withCertificate: false);
+        var receipt = await _api.SeedPrinter("Bondrucker", isDefault: false, withCertificate: false, model: Kilian.Api.Printers.PrinterModel.TSP143);
+        using var client = Admin();
+
+        using var response = await PutDefault(client, receipt.Id, await ETagOf(client, receipt.Id));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("notLabelPrinter", (await ReadJson(response)).GetProperty("code").GetString());
+        Assert.Equal([old.Id], await DefaultsInList(client));
+    }
 }

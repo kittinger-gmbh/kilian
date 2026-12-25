@@ -1,23 +1,35 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { t, type MessageKey } from "../../../i18n/de";
 import styles from "../../../components/FormDialog.module.css";
-import type { CertificateWriteResult } from "./usePrintersAdmin";
+/**
+ * The outcomes of a certificate upload that the dialog knows: `invalid` carries the codes under `certificate`,
+ * `unavailable` is 503. Printers (`CertificateWriteResult`) fit.
+ */
+export type CertificateSubmitResult =
+  | { kind: "saved" }
+  | { kind: "conflict" }
+  | { kind: "gone" }
+  | { kind: "invalid"; errors: Record<string, string[]> }
+  | { kind: "unavailable" }
+  | { kind: "failed" };
 
-export interface CertificateDialogProps {
+export interface CertificateDialogProps<R extends CertificateSubmitResult> {
   open: boolean;
-  /** Renewal: the warning that the installation stops printing is shown above the buttons. */
+  /** Renewal: the warning that the installation stops working is shown above the buttons. */
   renewal: boolean;
   onCancel: () => void;
   /** Uploads the base64 of the chosen `.cer` file. */
-  onSubmit: (certificate: string) => Promise<CertificateWriteResult>;
+  onSubmit: (certificate: string) => Promise<R>;
   /** Saved, conflict or gone: the caller closes the dialog and shows the outcome. */
-  onDone: (
-    result: Exclude<CertificateWriteResult, { kind: "invalid" | "unavailable" | "failed" }>,
-  ) => void;
+  onDone: (result: Exclude<R, { kind: "invalid" | "unavailable" | "failed" }>) => void;
+  /** The texts of the refusal codes; the printer's by default (feature 011). */
+  refusals?: Readonly<Record<string, MessageKey>>;
+  /** The warning above the buttons when renewing; the printer's by default. */
+  renewWarning?: MessageKey;
 }
 
 /** The refusal codes of the certificate upload (data-model.md, validation codes) with their texts (ui-routes.md). */
-const REFUSALS: Record<string, MessageKey> = {
+export const PRINTER_REFUSALS: Readonly<Record<string, MessageKey>> = {
   certificateInvalid: "printers.certificate.error.invalid",
   certificateExpired: "printers.certificate.error.expired",
   certificateWrongPrinter: "printers.certificate.error.wrongPrinter",
@@ -39,13 +51,15 @@ function readBase64(file: File): Promise<string> {
 }
 
 /** "Zertifikat hochladen" / "Zugang erneuern": one `.cer` file, every refusal as one text (design guidelines 3q). */
-export function CertificateDialog({
+export function CertificateDialog<R extends CertificateSubmitResult>({
   open,
   renewal,
   onCancel,
   onSubmit,
   onDone,
-}: CertificateDialogProps) {
+  refusals = PRINTER_REFUSALS,
+  renewWarning = "printers.certificate.renewWarning",
+}: CertificateDialogProps<R>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -81,19 +95,27 @@ export function CertificateDialog({
           onCancel={onCancel}
           onSubmit={onSubmit}
           onDone={onDone}
+          refusals={refusals}
+          renewWarning={renewWarning}
         />
       )}
     </dialog>
   );
 }
 
-function CertificateForm({
+function CertificateForm<R extends CertificateSubmitResult>({
   titleId,
   renewal,
   onCancel,
   onSubmit,
   onDone,
-}: Omit<CertificateDialogProps, "open"> & { titleId: string }) {
+  refusals,
+  renewWarning,
+}: Omit<CertificateDialogProps<R>, "open" | "refusals" | "renewWarning"> & {
+  titleId: string;
+  refusals: Readonly<Record<string, MessageKey>>;
+  renewWarning: MessageKey;
+}) {
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<MessageKey[]>([]);
   const [saving, setSaving] = useState(false);
@@ -114,7 +136,7 @@ function CertificateForm({
     }
     setErrors([]);
     setSaving(true);
-    let result: CertificateWriteResult;
+    let result: R | { kind: "failed" };
     try {
       result = await onSubmit(await readBase64(file));
     } catch {
@@ -122,14 +144,14 @@ function CertificateForm({
     }
     setSaving(false);
     if (result.kind === "saved" || result.kind === "conflict" || result.kind === "gone") {
-      onDone(result);
+      onDone(result as Exclude<R, { kind: "invalid" | "unavailable" | "failed" }>);
       return;
     }
     if (result.kind === "unavailable") {
       setErrors(["printers.certificate.error.entra"]);
     } else if (result.kind === "invalid") {
-      const messages = (result.errors.certificate ?? [])
-        .map((code) => REFUSALS[code])
+      const messages = ((result as { errors: Record<string, string[]> }).errors.certificate ?? [])
+        .map((code) => refusals[code])
         .filter((key): key is MessageKey => key !== undefined);
       setErrors(messages.length > 0 ? messages : ["printers.saveFailed"]);
     } else {
@@ -142,7 +164,7 @@ function CertificateForm({
       <h2 id={titleId} className={styles.title}>
         {t("printers.certificate.dialog.title")}
       </h2>
-      {renewal && <p className={styles.hint}>{t("printers.certificate.renewWarning")}</p>}
+      {renewal && <p className={styles.hint}>{t(renewWarning)}</p>}
       <div className={styles.field}>
         <label htmlFor={`${titleId}-file`}>{t("printers.certificate.file")}</label>
         <input

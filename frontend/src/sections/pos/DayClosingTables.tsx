@@ -7,6 +7,7 @@ import { formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
 import { formatEuro } from "../../lib/formatEuro";
 import { formatRate } from "./posFormat";
+import { ReceiptPrintButton } from "./ReceiptPrintButton";
 import { euros, optionalEuro, paymentMethodText } from "./dayClosingFormat";
 import styles from "./DayClosingPage.module.css";
 import type { DayFigures, RegisterOverview, RegisterTransaction, TransactionKind } from "./types";
@@ -36,6 +37,37 @@ function DetailsLink({
     >
       {transaction.number}
     </Link>
+  );
+}
+
+/** The header cell of the print column (quiet icon button per row, feature 012). */
+function PrintHead() {
+  return (
+    <th scope="col" className={styles.actionHead}>
+      <span className={tableStyles.visuallyHidden}>{t("common.column.actions")}</span>
+    </th>
+  );
+}
+
+/** The row's quiet icon button "Beleg {Nr} drucken" / "Belegkopie {Nr} drucken" (spec FR-028); the outcome is in the status bar. */
+function PrintCell({
+  transaction,
+  onPrint,
+}: {
+  transaction: RegisterTransaction;
+  onPrint: (transactionId: string) => void;
+}) {
+  return (
+    <td
+      className={`${tableStyles.actions} ${styles.actionCell}`}
+      data-label={t("common.column.actions")}
+    >
+      <ReceiptPrintButton
+        number={transaction.number}
+        print={transaction.print}
+        onPrint={() => onPrint(transaction.id)}
+      />
+    </td>
   );
 }
 
@@ -88,15 +120,23 @@ export function ReceiptsCollapsible({
   figures,
   pageCount,
   onPageChange,
+  onPrint,
+  defaultOpen,
 }: {
   registerId: string;
   overview: RegisterOverview;
   figures: DayFigures | null;
   pageCount: number;
   onPageChange: (page: number) => void;
+  onPrint: (transactionId: string) => void;
+  /** Open at first (the link "Belege nicht gedruckt" opens the section). */
+  defaultOpen?: boolean;
 }) {
   return (
-    <Collapsible title={`${t("pos.closing.receipts")} (${overview.totalCount})`}>
+    <Collapsible
+      title={`${t("pos.closing.receipts")} (${overview.totalCount})`}
+      defaultOpen={defaultOpen}
+    >
       {overview.transactions.length === 0 ? (
         <p className={styles.cardsEmpty}>{t("pos.closing.section.empty")}</p>
       ) : (
@@ -111,6 +151,7 @@ export function ReceiptsCollapsible({
               <col className={styles.colAmount} />
               <col />
               <col />
+              <col className={styles.colAction} />
             </colgroup>
             <thead>
               <tr>
@@ -128,6 +169,7 @@ export function ReceiptsCollapsible({
                 </th>
                 <th scope="col">{t("pos.tx.person")}</th>
                 <th scope="col">{t("pos.tx.paymentMethod")}</th>
+                <PrintHead />
               </tr>
             </thead>
             <tbody>
@@ -172,6 +214,7 @@ export function ReceiptsCollapsible({
                   <td className={tableStyles.labelled} data-label={t("pos.tx.paymentMethod")}>
                     {paymentMethodText(transaction.paymentMethod)}
                   </td>
+                  <PrintCell transaction={transaction} onPrint={onPrint} />
                 </tr>
               ))}
             </tbody>
@@ -284,10 +327,12 @@ export function MovementCollapsible({
   registerId,
   title,
   items,
+  onPrint,
 }: {
   registerId: string;
   title: string;
   items: RegisterTransaction[];
+  onPrint: (transactionId: string) => void;
 }) {
   const sum = items.reduce((total, item) => total + item.amount, 0);
   return (
@@ -305,6 +350,7 @@ export function MovementCollapsible({
               </th>
               <th scope="col">{t("pos.tx.reason")}</th>
               <th scope="col">{t("pos.tx.person")}</th>
+              <PrintHead />
             </tr>
           </thead>
           <tbody>
@@ -328,6 +374,7 @@ export function MovementCollapsible({
                 <td className={tableStyles.labelled} data-label={t("pos.tx.person")}>
                   {transaction.recordedBy}
                 </td>
+                <PrintCell transaction={transaction} onPrint={onPrint} />
               </tr>
             ))}
           </tbody>

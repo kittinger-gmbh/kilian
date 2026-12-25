@@ -15,6 +15,7 @@ import {
   cardSoldMessage,
   isCardUsable,
   markCardPaymentSeen,
+  settledSale,
   terminalReason,
   type CardOutcome,
 } from "./cardMessages";
@@ -27,6 +28,12 @@ import { useCardPayment } from "./useCardPayment";
 import { usePosApi } from "./usePosApi";
 import styles from "./PaymentStep.module.css";
 
+/** The receipt of a sale just made: the transaction and the automatic print to follow (`printId` null: nothing is printed on its own). */
+export interface SoldReceipt {
+  transactionId: string;
+  printId: string | null;
+}
+
 export interface PaymentStepProps {
   registerId: string;
   state: BasketState;
@@ -37,7 +44,9 @@ export interface PaymentStepProps {
    * The success text for the status bar, for example "Verkauf 2 über 9,90 € abgeschlossen."; `changeCents` is the
    * change to hand back, given only when there is some (it stays visible until the next scan).
    */
-  onSold: (message: string, changeCents?: number) => void;
+  onSold: (message: string, changeCents?: number, receipt?: SoldReceipt) => void;
+  /** False when the register's Bondrucker is not ready (FR-022a): a warning shows above the buttons, which stay enabled. */
+  printerReady?: boolean;
   /** The register's terminal as the sales page keeps it up to date (checked from the first article on). Null or missing: no card payment. */
   cardTerminal?: CardTerminalSummary | null;
   /** False while the terminal's status is still the one from the page load, not yet confirmed; "Karte" waits for the answer. */
@@ -67,6 +76,7 @@ export function PaymentStep({
   cardTerminalChecked = true,
   resume,
   onCardActiveChange,
+  printerReady = true,
 }: PaymentStepProps) {
   const api = usePosApi();
   // Generated when the step opens and kept for every retry (cash or card), so a repeated request is answered with the same sale.
@@ -137,6 +147,11 @@ export function PaymentStep({
       setOutcome(cardOutcome(followed));
     }
   }
+  // A payment that was "Ergebnis unklar" at some point is not printed automatically when it succeeds (FR-038).
+  const sawUnclear = useRef<string | null>(null);
+  useEffect(() => {
+    if (followed?.status === "unclear") sawUnclear.current = followed.id;
+  }, [followed]);
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!followed || followed.active) return;
@@ -147,7 +162,23 @@ export function PaymentStep({
     clearPayment();
     if (followed.status === "succeeded") {
       dispatch({ type: "finalized" });
-      onSold(cardSoldMessage(followed));
+      const transactionId = followed.transactionId ?? null;
+      if (transactionId === null) {
+        onSold(cardSoldMessage(followed));
+      } else if (followed.receiptPrint) {
+        onSold(cardSoldMessage(followed), undefined, {
+          transactionId,
+          printId: followed.receiptPrint.id,
+        });
+      } else if (sawUnclear.current === followed.id) {
+        const late = t("pos.card.lateConfirmed", {
+          number: settledSale(followed)?.number ?? "",
+          amount: formatEuro(Number(followed.total)),
+        });
+        onSold(late, undefined, { transactionId, printId: null });
+      } else {
+        onSold(cardSoldMessage(followed));
+      }
     }
   }, [followed, clearPayment, dispatch, onSold]);
 
@@ -252,8 +283,14 @@ export function PaymentStep({
         amount: euros(Math.round(Number(sent.amount) * 100)),
       });
       dispatch({ type: "finalized" });
-      if (change !== null && change > 0) {
-        onSold(message, change);
+      const receipt: SoldReceipt | undefined = sent.receiptPrint
+        ? { transactionId: sent.id, printId: sent.receiptPrint.id }
+        : undefined;
+      const changeToGive = change !== null && change > 0 ? change : undefined;
+      if (receipt) {
+        onSold(message, changeToGive, receipt);
+      } else if (changeToGive !== undefined) {
+        onSold(message, changeToGive);
       } else {
         onSold(message);
       }
@@ -423,6 +460,11 @@ export function PaymentStep({
       {failed && (
         <p className={styles.error} role="alert">
           {t("pos.pay.networkFailed")}
+        </p>
+      )}
+      {!printerReady && (
+        <p className={styles.printerWarning}>
+          <AlertTriangleIcon size={24} /> {t("pos.pay.printerNotReady")}
         </p>
       )}
       <div className={styles.actions}>

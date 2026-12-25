@@ -1,0 +1,60 @@
+{
+  "synthetic": true,
+  "description": "Emoji in article names print as one ? per character.",
+  "logo": null,
+  "model": {
+    "kind": "Sale",
+    "copy": "None",
+    "company": {
+      "name": "Beispiel Kleiderstube GmbH",
+      "addressLines": [
+        "Musterstraße 1",
+        "1010 Wien"
+      ],
+      "uid": "ATU12345678",
+      "phone": "+43 1 2345678",
+      "email": "kasse@example.at",
+      "website": "www.example.at",
+      "headerText": "Danke für Ihren Einkauf!",
+      "footerText": "Umtausch innerhalb von 14 Tagen mit Beleg."
+    },
+    "registerName": "Kassa 1",
+    "kassenId": "KILIAN-TEST-1",
+    "receiptNumber": "1055",
+    "moment": "2026-11-27T10:15:30+01:00",
+    "lines": [
+      {
+        "name": "Torte 🍰 Schoko",
+        "quantity": 1,
+        "unitPrice": 4.5,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      },
+      {
+        "name": "Kaffee ☕",
+        "quantity": 2,
+        "unitPrice": 3.2,
+        "discount": 0.0,
+        "taxRate": 10,
+        "taxMarker": "B"
+      }
+    ],
+    "transactionDiscount": 0.0,
+    "total": 10.9,
+    "given": 20.0,
+    "signature": {
+      "qrData": "_R1-AT1_KILIAN-TEST-1_1055_2026-11-27T10:15:30_0,00_10,90_0,00_0,00_0,00_rk69o5FgpCc=_5A3C1F_QDDwwLmbpeE=_2oYV7wfJIeD7jTLN35VHC2pt4+sfSzp/yLxqpVaNp1QubW76Dzb9kaQAgj0A6EIeDuWAnre2tLJdiTXkBuzZjA==",
+      "caption": "www.fiskaltrust.at",
+      "textLines": []
+    }
+  },
+  "expectText": [
+    "Torte ? Schoko",
+    "Kaffee ?"
+  ],
+  "expectNoText": [
+    "🍰",
+    "☕"
+  ]
+}

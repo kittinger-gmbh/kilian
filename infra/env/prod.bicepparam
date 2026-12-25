@@ -29,6 +29,11 @@ param deployLabelRelay = false
 // sumup-affiliate-key exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
 param sumUpEnabled = false
 param sumUpMerchantCode = ''
+// fiskaltrust cloud cashbox (feature 012). Set fiscalPosSystemId and fiscalEnabled (true) only after the Key Vault secrets
+// fiskaltrust-cashbox-id and fiskaltrust-access-token exist (quickstart "Azure setup"): earlier, the Container App cannot start a revision.
+param fiscalEnabled = false
+param fiscalPosSystemId = ''
+param fiscalBaseUrl = 'https://possystem-api.fiskaltrust.eu/v2'
 param deployAlerts = true
 
 // Custom domain with a free managed certificate. Two steps: (1) deploy with '' and create the DNS records

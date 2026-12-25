@@ -19,6 +19,8 @@ export interface ScanOptions {
   lookupCard?: (cardNumber: string) => Promise<CardLookupResult>;
   /** The customer of a scanned card, to link on the sale. */
   onCustomer?: (customer: TillCustomer) => void;
+  /** While true (a cash or null receipt dialog is open) a scan adds nothing and looks nothing up (feature 012). */
+  paused?: boolean;
 }
 
 /** A message for the status bar; `advancedSearch` adds the "Erweiterte Suche" action. */
@@ -45,7 +47,7 @@ function failureText(error: unknown): string {
 }
 
 export function useScan(options: ScanOptions): UseScan {
-  const { lookup, onAdd, onSearch, lookupCard, onCustomer } = options;
+  const { lookup, onAdd, onSearch, lookupCard, onCustomer, paused = false } = options;
   const [message, setMessage] = useState<ScanMessage | null>(null);
 
   /** A valid card number of the customer range: links the customer, never adds an article (FR-022, FR-023). */
@@ -86,7 +88,7 @@ export function useScan(options: ScanOptions): UseScan {
   const scan = useCallback(
     async (input: string): Promise<boolean> => {
       const text = input.trim();
-      if (text === "") {
+      if (text === "" || paused) {
         return false;
       }
       if (validate(text) !== "valid") {
@@ -121,7 +123,7 @@ export function useScan(options: ScanOptions): UseScan {
       onAdd(article);
       return true;
     },
-    [lookup, onAdd, onSearch, scanCard],
+    [lookup, onAdd, onSearch, scanCard, paused],
   );
 
   const clearMessage = useCallback(() => setMessage(null), []);

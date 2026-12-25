@@ -88,6 +88,10 @@ address `https://localhost:8443`, certificate from `openssl s_client`).
 2. Operator adds secrets `sumup-api-key` and `sumup-affiliate-key` (`az keyvault secret set --vault-name … --name … --file -`
    from stdin, not on the command line); sets `SumUp__MerchantCode` in `infra/env/<env>.bicepparam`.
 3. New revision starts; `GET /health/ready` reports `sumup: configured` (no call to SumUp).
+4. Feature 012 (fiscalization): the operator likewise adds the fiskaltrust cloud cashbox secrets `fiskaltrust-cashbox-id` and
+   `fiskaltrust-access-token` (`az keyvault secret set --vault-name … --name fiskaltrust-cashbox-id --file -` and the same for the
+   access token, each from stdin), then sets `fiscalPosSystemId` and `fiscalEnabled = true` in `infra/env/<env>.bicepparam`
+   (`fiscalBaseUrl` is the sandbox URL in dev, production in prod) and redeploys. No middleware is installed on the print server.
 
 ## Rollout and rollback
 

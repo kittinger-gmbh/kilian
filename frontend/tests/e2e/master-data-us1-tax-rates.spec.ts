@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { t } from "../../src/i18n/de";
+import { chooseRksvCategory } from "./support/fiscal";
 import { freeTaxRates } from "./freeMasterData";
 import { formatPercentage } from "../../src/sections/admin/taxRates/formatPercentage";
 
@@ -73,6 +74,8 @@ async function openFromSidebar(page: Page) {
 async function addRate(page: Page, value: number) {
   await page.getByRole("button", { name: t("taxRates.add") }).click();
   await field(page).fill(asInput(value));
+  // Feature 012: the RKSV category is required once a register is in operation.
+  await chooseRksvCategory(addDialog(page));
   await addDialog(page)
     .getByRole("button", { name: t("taxRates.form.save") })
     .click();
@@ -159,6 +162,7 @@ test.describe("Tax rates US1: maintain tax rates", () => {
     // The kept rate cannot be added a second time.
     await page.getByRole("button", { name: t("taxRates.add") }).click();
     await field(page).fill(asInput(keep));
+    await chooseRksvCategory(addDialog(page));
     await addDialog(page)
       .getByRole("button", { name: t("taxRates.form.save") })
       .click();

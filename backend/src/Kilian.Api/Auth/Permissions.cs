@@ -47,6 +47,8 @@ public static class Permissions
     public const string CardTerminalsView = "cardTerminals.view";
     public const string CardTerminalsManage = "cardTerminals.manage";
     public const string CardTerminalsPinView = "cardTerminals.pin.view";
+    public const string CompanyProfileManage = "companyProfile.manage";
+    public const string FiscalManage = "fiscal.manage";
 
     public const string CustomersSectionView = "sections.customers.view";
     public const string CustomersView = "customers.view";
@@ -66,6 +68,7 @@ public static class Permissions
         PrintersView, PrintersQueueClear, PrintersManage,
         CardTerminalsView, CardTerminalsManage, CardTerminalsPinView,
         CustomersSectionView, CustomersView, CustomersEdit, CustomersManage, DiscountLevelsView, DiscountLevelsManage,
+        CompanyProfileManage, FiscalManage,
     ];
 
     public static readonly IReadOnlyList<string> UserGrants =
