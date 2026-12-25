@@ -36,14 +36,15 @@ public static class TargetPreconditions
 
     /// <summary>
     /// The kinds that must be empty (FR-019a), each with a constant query (no table name is put into SQL text at run
-    /// time). Movement reasons count only the custom ones; the four fixed reasons are seeded by the migrations.
+    /// time). Movement reasons count only the custom ones and categories leave out the built-in "Kommissionsware"
+    /// (<c>Category.CommissionId</c>): the four fixed reasons and that category are seeded by the migrations.
     /// </summary>
     private static readonly (string Kind, string Query)[] Kinds =
     [
         ("Steuersätze", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [TaxRates]) THEN 1 ELSE 0 END"),
         ("Erlöskonten", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [ProceedsAccounts]) THEN 1 ELSE 0 END"),
         ("Lieferanten", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Vendors]) THEN 1 ELSE 0 END"),
-        ("Kategorien", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Categories]) THEN 1 ELSE 0 END"),
+        ("Kategorien", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Categories] WHERE [Id] <> '00000000-0000-7000-8000-000000000101') THEN 1 ELSE 0 END"),
         ("Artikel", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [Articles]) THEN 1 ELSE 0 END"),
         ("Lagerorte", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [StockLocations]) THEN 1 ELSE 0 END"),
         ("Bewegungen", "SELECT CASE WHEN EXISTS (SELECT 1 FROM [StockMovements]) THEN 1 ELSE 0 END"),

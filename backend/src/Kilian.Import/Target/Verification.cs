@@ -1,3 +1,4 @@
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Import.Checks;
 using Kilian.Import.Legacy;
@@ -29,7 +30,7 @@ public static class TargetVerification
         Compare(deviations, "Steuersätze", plan.TaxRates.Count, await context.TaxRates.CountAsync(cancellationToken));
         Compare(deviations, "Erlöskonten", plan.Accounts.Count, await context.ProceedsAccounts.CountAsync(cancellationToken));
         Compare(deviations, "Lieferanten", plan.Vendors.Count, await context.Vendors.CountAsync(cancellationToken));
-        Compare(deviations, "Kategorien", plan.Categories.Count, await context.Categories.CountAsync(cancellationToken));
+        Compare(deviations, "Kategorien", plan.Categories.Count, await context.Categories.CountAsync(c => c.Id != Category.CommissionId, cancellationToken));
         Compare(deviations, "Artikel", plan.Articles.Count, await context.Articles.CountAsync(cancellationToken));
         Compare(deviations, "Lagerorte", plan.Locations.Count, await context.StockLocations.CountAsync(cancellationToken));
         return deviations;

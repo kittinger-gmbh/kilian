@@ -1,4 +1,5 @@
 using Kilian.Api.Articles;
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.TaxRates;
@@ -88,7 +89,9 @@ public sealed class MasterDataImportTests
         Assert.All(vendors, vendor => Assert.True(vendor.IsActive));
 
         var categories = await context.Categories.Include(category => category.Parent).Include(category => category.ProceedsAccount)
+            .Where(category => category.Id != Category.CommissionId)
             .OrderBy(category => category.Name).ToListAsync();
+        Assert.True(await context.Categories.AnyAsync(category => category.Id == Category.CommissionId));
         Assert.Equal(
             new[] { "Damen", "Herren", "Rucksäcke", "Schuhe", "Taschen" },
             categories.Select(category => category.Name));
@@ -411,7 +414,7 @@ public sealed class MasterDataImportTests
 
         await using var context = target.CreateContext();
         Assert.Equal(3, await context.Vendors.CountAsync());
-        Assert.Equal(5, await context.Categories.CountAsync());
+        Assert.Equal(5, await context.Categories.CountAsync(category => category.Id != Category.CommissionId));
         Assert.False(await context.Vendors.AnyAsync(vendor => vendor.Name == "Leer"));
         Assert.False(await context.ProceedsAccounts.AnyAsync(account => account.AccountNumber == 4002));
         Assert.Equal(2, await context.TaxRates.CountAsync());
