@@ -228,6 +228,17 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(basketLines(page)).toHaveCount(1);
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await cardSegment(page).click();
+
+      // The closing tab is prepared up to the final click before the payment starts, so that the 5 s deadline is not spent on
+      // signing in and entering the count (a slow runner would let the payment time out before the refusal shows).
+      const closingTab = await page.context().newPage();
+      const expected = await expectedBalance(request, seed);
+      await signInAs(closingTab, "user", `/kassa/${seed.registerId}/tagesabschluss`);
+      await submit(closingTab).click();
+      await enterCount(closingTab, countText(expected));
+      await expectNoHorizontalOverflow(closingTab);
+      await expect(submit(closingTab)).toBeEnabled();
+
       await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -237,13 +248,6 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
         ),
         startButton(page).click(),
       ]);
-
-      const closingTab = await page.context().newPage();
-      const expected = await expectedBalance(request, seed);
-      await signInAs(closingTab, "user", `/kassa/${seed.registerId}/tagesabschluss`);
-      await submit(closingTab).click();
-      await enterCount(closingTab, countText(expected));
-      await expectNoHorizontalOverflow(closingTab);
       await submit(closingTab).click();
       const refusal = closingTab.getByRole("alertdialog", { name: t("pos.closing.refusal.title") });
       await expect(refusal).toBeVisible();
