@@ -16,7 +16,7 @@ namespace Kilian.Api.Stock;
 internal static class StockMovementService
 {
     /// <summary>The outcome of the create transaction: the new draft's id, or the 409 field conflicts.</summary>
-    internal sealed record CreateOutcome(Guid? Id, Dictionary<string, string[]>? Conflicts);
+    internal sealed record CreateOutcome(Guid? Id, Dictionary<string, string[]>? Conflicts, DomainRefusal? Refusal = null);
 
     /// <summary>The outcome of the save transaction: a refusal, or 409 field conflicts, or neither when it was saved.</summary>
     internal sealed record SaveOutcome(DomainRefusal? Refusal, Dictionary<string, string[]>? Conflicts = null);
@@ -55,6 +55,11 @@ internal static class StockMovementService
             if (references.Conflicts.Count > 0)
             {
                 return new CreateOutcome(null, references.Conflicts);
+            }
+
+            if (await MovementRules.CommissionArticle(db, document, cancellationToken) is { } commission)
+            {
+                return new CreateOutcome(null, null, commission);
             }
 
             db.StockMovements.Add(movement);
@@ -112,6 +117,11 @@ internal static class StockMovementService
             if (references.Conflicts.Count > 0)
             {
                 return new SaveOutcome(null, references.Conflicts);
+            }
+
+            if (await MovementRules.CommissionArticle(db, document, cancellationToken) is { } commission)
+            {
+                return new SaveOutcome(commission);
             }
 
             if (await MovementRules.VendorMismatch(db, document, cancellationToken) is { } mismatch)

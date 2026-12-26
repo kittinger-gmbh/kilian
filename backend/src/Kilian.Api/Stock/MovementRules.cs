@@ -1,3 +1,4 @@
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.MovementReasons;
@@ -234,6 +235,17 @@ internal static class MovementRules
             .Select(a => a.Id).ToListAsync(cancellationToken)).ToHashSet();
         var lineIds = added.Where(l => inactive.Contains(l.ArticleId)).Select(l => l.Id).ToList();
         return lineIds.Count == 0 ? null : DomainRefusal.Conflict("articleInactive", new Dictionary<string, object?> { ["lineIds"] = lineIds });
+    }
+
+    /// <summary>
+    /// 409 <c>commissionArticle</c> (feature 017, FR-016, research R7): the ids of the lines of the document (in document order) whose article is
+    /// commission goods. Those have no stock and take no delivery, transfer or correction, neither when saved nor when finalized.
+    /// </summary>
+    internal static async Task<DomainRefusal?> CommissionArticle(KilianDbContext db, MovementDocument document, CancellationToken cancellationToken)
+    {
+        var commission = await CommissionCategory.ArticleIdsAsync(db, document.Lines.Select(l => l.ArticleId), cancellationToken);
+        var lineIds = document.Lines.Where(l => commission.Contains(l.ArticleId)).Select(l => l.Id).ToList();
+        return lineIds.Count == 0 ? null : DomainRefusal.Conflict("commissionArticle", new Dictionary<string, object?> { ["lineIds"] = lineIds });
     }
 
     /// <summary>A transfer's source or destination that is chosen or changed: it exists (<c>notFound</c>) and is active (<c>inactive</c>).</summary>

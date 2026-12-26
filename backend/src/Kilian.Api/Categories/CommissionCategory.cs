@@ -1,5 +1,7 @@
 using System.Linq.Expressions;
+using Kilian.Api.Data;
 using Kilian.Api.ProceedsAccounts;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Api.Categories;
 
@@ -30,4 +32,18 @@ public static class CommissionCategory
 
     /// <summary>Whether <paramref name="category"/> is a subcategory of "Kommissionsware"; an article of it is a commission article.</summary>
     public static bool IsCommission(Category category) => Compiled(category);
+
+    /// <summary>
+    /// The ids among <paramref name="articleIds"/> whose article is a commission article, read in the caller's transaction with the same rule as
+    /// <see cref="IsCommissionExpression"/>: one query, no article is loaded.
+    /// </summary>
+    public static async Task<HashSet<Guid>> ArticleIdsAsync(KilianDbContext db, IEnumerable<Guid> articleIds, CancellationToken cancellationToken)
+    {
+        var ids = articleIds.Distinct().ToList();
+        var commissionCategories = db.Categories.AsNoTracking().Where(IsCommissionExpression).Select(c => c.Id);
+        var found = await db.Articles.AsNoTracking()
+            .Where(a => ids.Contains(a.Id) && commissionCategories.Contains(a.CategoryId))
+            .Select(a => a.Id).ToListAsync(cancellationToken);
+        return found.ToHashSet();
+    }
 }

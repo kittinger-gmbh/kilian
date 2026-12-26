@@ -262,6 +262,12 @@ public static class StockMovementEndpoints
 
         var outcome = await StockMovementService.CreateAsync(db, type, document, actor, now, cancellationToken);
 
+        if (outcome.Refusal is { } refused)
+        {
+            logger.LogInformation("StockMovement {Event} refused, {Code}", HistoryEvent.Created, refused.Code);
+            return refused.ToResult();
+        }
+
         if (outcome.Conflicts is { } conflicts)
         {
             StockLog.Refused(logger, null, HistoryEvent.Created, MovementRules.DescribeConflicts(conflicts));

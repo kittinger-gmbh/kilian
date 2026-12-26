@@ -1,5 +1,6 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
@@ -78,6 +79,15 @@ public static class MovementFinalizer
                 // Deleted after the lines were read: the article rows are gone, so are the references.
                 var lineIds = movement.Lines.Where(l => !lockedArticles.Contains(l.ArticleId!.Value)).OrderBy(l => l.Position).Select(l => l.Id);
                 return new Outcome(Refuse("articleDeleted", "lineIds", lineIds));
+            }
+
+            // Commission articles have no stock and take no delivery, transfer or correction (FR-016, research R7). Checked here too, for a line that
+            // was stored before, so a finalize never books one.
+            var commission = await CommissionCategory.ArticleIdsAsync(db, articleIds, cancellationToken);
+            var commissionLines = movement.Lines.Where(l => commission.Contains(l.ArticleId!.Value)).OrderBy(l => l.Position).Select(l => l.Id).ToList();
+            if (commissionLines.Count > 0)
+            {
+                return new Outcome(Refuse("commissionArticle", "lineIds", commissionLines));
             }
 
             // The articles are locked: an article moved to another vendor since it was added is found here (change plan C11).
