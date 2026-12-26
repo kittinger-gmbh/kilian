@@ -66,6 +66,22 @@ async function remove(request: APIRequestContext, headers: Record<string, string
   await request.delete(path, { headers: { ...headers, "If-Match": etag } });
 }
 
+/**
+ * Deletes with the ETag read right before. The built-in category is shared: every subcategory that another test adds or
+ * deletes changes its ETag, so a stale one (412) is read again. Any other answer is returned for the test to check.
+ */
+async function deleteWithCurrentEtag(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  path: string,
+) {
+  for (let attempt = 1; ; attempt++) {
+    const etag = (await request.get(path, { headers })).headers()["etag"]!;
+    const response = await request.delete(path, { headers: { ...headers, "If-Match": etag } });
+    if (response.status() !== 412 || attempt === 20) return response;
+  }
+}
+
 interface Seed {
   headers: Record<string, string>;
   rateId: string;
@@ -204,11 +220,11 @@ for (const [viewportName, viewport] of Object.entries(posViewports)) {
           ).toHaveCount(0);
         }
         await expectAccessible(page);
-        const path = `/api/categories/${commissionCategoryId}`;
-        const etag = (await request.get(path, { headers: seeded.headers })).headers()["etag"]!;
-        const refused = await request.delete(path, {
-          headers: { ...seeded.headers, "If-Match": etag },
-        });
+        const refused = await deleteWithCurrentEtag(
+          request,
+          seeded.headers,
+          `/api/categories/${commissionCategoryId}`,
+        );
         expect(refused.status()).toBe(409);
         expect(((await refused.json()) as { code: string }).code).toBe("builtInCategory");
 
