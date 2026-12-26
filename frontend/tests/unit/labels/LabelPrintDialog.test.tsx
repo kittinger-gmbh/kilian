@@ -172,6 +172,19 @@ describe("LabelPrintDialog", () => {
     ).toBe(true);
   });
 
+  it("without a stored price says the label is printed without one and shows no price line (FR-020)", async () => {
+    serve({
+      article: () => Promise.resolve(json(200, { ...article(), sellingPrice: null }, { ETag: '"1"' })),
+    });
+    const { dialog } = await loadedDialog();
+
+    expect(within(dialog).getByText("Das Etikett wird ohne Preis gedruckt.")).toBeTruthy();
+    expect(within(dialog).queryByText(/Preis auf dem Etikett/)).toBeNull();
+    expect(
+      (within(dialog).getByRole("button", { name: "Drucken" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
   it("focuses and selects the count field, prefilled with 1 or the prop value", async () => {
     const { field } = await loadedDialog();
 
