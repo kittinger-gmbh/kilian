@@ -73,10 +73,10 @@ public sealed record ReceiptLine
     /// <summary>Line discount in euro with the sign of the line; 0 = none.</summary>
     public decimal Discount { get; init; }
 
-    /// <summary>Tax rate in percent.</summary>
-    public decimal TaxRate { get; init; }
+    /// <summary>Tax rate in percent; <c>null</c> for a line on a Verrechnungskonto (feature 017), which is not the same as 0 %.</summary>
+    public decimal? TaxRate { get; init; }
 
-    /// <summary>"A" to "E".</summary>
+    /// <summary>"A" to "E"; "V" for a line on a Verrechnungskonto.</summary>
     public string TaxMarker { get; init; } = "";
 
     /// <summary>The line total after the line discount.</summary>
@@ -193,6 +193,9 @@ public sealed record DayReportData
 
     public decimal GrossTurnover { get; init; }
 
+    /// <summary>The amounts on a Verrechnungskonto (feature 017, research R6); <c>null</c> on a day without such lines.</summary>
+    public decimal? ClearingTotal { get; init; }
+
     public decimal CashTurnover { get; init; }
 
     public decimal CardTurnover { get; init; }
@@ -223,8 +226,8 @@ public sealed record DayReportData
     public IReadOnlyList<DayReportDenomination>? Denominations { get; init; }
 }
 
-/// <summary>A row of the tax table.</summary>
-public sealed record ReceiptTaxRow(string Marker, decimal Rate, decimal Net, decimal Tax, decimal Gross);
+/// <summary>A row of the tax table. The row of the Verrechnungskonto amounts (feature 017) has a gross amount only.</summary>
+public sealed record ReceiptTaxRow(string Marker, decimal? Rate, decimal? Net, decimal? Tax, decimal Gross);
 
 /// <summary>A row of the receipt. <paramref name="Top"/> and <paramref name="Height"/> are pixels of the image.</summary>
 public sealed record ReceiptRow(string Text, ReceiptRowStyle Style, int Top, int Height);

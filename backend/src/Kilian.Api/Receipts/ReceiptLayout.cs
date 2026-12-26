@@ -12,6 +12,13 @@ namespace Kilian.Api.Receipts;
 internal static class ReceiptLayout
 {
     public const int Columns = 48;
+
+    /// <summary>The marker of the lines on a Verrechnungskonto and of their row of the tax table (feature 017, FR-043).</summary>
+    public const string ClearingMarker = "V";
+
+    /// <summary>The name of the Verrechnungskonto amounts, in the tax table and in the day report.</summary>
+    private const string ClearingLabel = "Verrechnung (ohne USt)";
+
     private const int RowHeight = BitmapFont.CellHeight;
     private const int Gap = 12;
     private const int BandHeight = 48;
@@ -98,6 +105,13 @@ internal static class ReceiptLayout
         builder.Row(Pair("Anfangsbestand", Money(report.OpeningBalance)));
         builder.Row(Pair("Verkäufe", report.SalesCount.ToString(CultureInfo.InvariantCulture)));
         builder.Row(Pair("Umsatz brutto", Money(report.GrossTurnover)), ReceiptRowStyle.Bold);
+        // Only on a day with amounts on a Verrechnungskonto (feature 017, research R6): they are no turnover, but were paid.
+        if (report.ClearingTotal is { } clearing)
+        {
+            builder.Row(Pair(ClearingLabel, Money(clearing)));
+            builder.Row(Pair("Eingenommen gesamt", Money(report.GrossTurnover + clearing)), ReceiptRowStyle.Bold);
+        }
+
         builder.Row(Pair("  davon Bar", Money(report.CashTurnover)));
         builder.Row(Pair("  davon Karte", Money(report.CardTurnover)));
         builder.Row(Pair("Retouren", Money(report.ReturnsTotal)));
@@ -323,7 +337,8 @@ internal static class ReceiptLayout
     /// <summary>
     /// Gross per marker is the sum of the stored line totals, which already hold each line's share of the transaction discount. Net and
     /// tax come from <see cref="PosMath.TaxFromGross"/>, as for the stored tax totals of the transaction, so the receipt shows the same
-    /// amounts as the sale and the day closing.
+    /// amounts as the sale and the day closing. The lines on a Verrechnungskonto (marker "V") have a gross amount only, so that the gross
+    /// amounts still add up to the total (feature 017, FR-043).
     /// </summary>
     private static List<ReceiptTaxRow> TaxTable(ReceiptModel model) =>
         model.Lines
@@ -331,8 +346,12 @@ internal static class ReceiptLayout
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g =>
             {
-                var rate = g.First().TaxRate;
                 var gross = g.Sum(l => l.DiscountedTotal);
+                if (g.First().TaxRate is not { } rate)
+                {
+                    return new ReceiptTaxRow(g.Key, null, null, null, gross);
+                }
+
                 var split = PosMath.TaxFromGross(gross, rate);
                 return new ReceiptTaxRow(g.Key, rate, split.Net, split.Tax, gross);
             })
@@ -348,8 +367,14 @@ internal static class ReceiptLayout
         builder.Row($"{"Satz",-10}{"Netto",12}{"MwSt",12}{"Brutto",14}");
         foreach (var row in table)
         {
-            var rate = row.Rate.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',');
-            builder.Row($"{row.Marker + " " + rate + "%",-10}{Money(row.Net),12}{Money(row.Tax),12}{Money(row.Gross),14}");
+            if (row.Rate is null)
+            {
+                builder.Row($"{row.Marker + " " + ClearingLabel,-34}{Money(row.Gross),14}");
+                continue;
+            }
+
+            var rate = row.Rate.Value.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',');
+            builder.Row($"{row.Marker + " " + rate + "%",-10}{Money(row.Net!.Value),12}{Money(row.Tax!.Value),12}{Money(row.Gross),14}");
         }
     }
 
