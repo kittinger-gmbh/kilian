@@ -152,6 +152,8 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(rows).toHaveCount(3);
       await rows.first().getByRole("link").click();
       await expect(page).toHaveURL(/\/kassa\/[0-9a-f-]{36}\/buchungen\/[0-9a-f-]{36}$/);
+      // The URL changes before the receipt is rendered; axe and the overflow check need the loaded page.
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
