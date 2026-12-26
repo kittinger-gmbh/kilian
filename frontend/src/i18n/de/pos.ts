@@ -504,4 +504,13 @@ export const posTexts = {
   "pos.commission.empty": "Es ist noch keine Kommissionsware eingerichtet.",
   "pos.commission.back": "Zurück zur Auswahl",
   "pos.commission.add": "„{name}“ hinzufügen",
+  "pos.price.title": "Preis eingeben",
+  "pos.price.field": "Preis (brutto)",
+  "pos.price.apply": "Übernehmen",
+  "pos.price.change": "Preis ändern: {price}",
+  "pos.price.required": "Bitte einen Preis eingeben.",
+  "pos.price.invalid":
+    "Der Preis muss zwischen 0,01 € und 99.999,99 € liegen und darf höchstens zwei Nachkommastellen haben.",
+  "pos.price.belowDiscount":
+    "Der Preis ist niedriger als der Rabatt dieser Zeile. Bitte zuerst den Rabatt ändern.",
 } as const;

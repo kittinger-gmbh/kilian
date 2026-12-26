@@ -16,6 +16,8 @@ export interface BasketLinesProps {
   highlightId?: string | null;
   /** Called when a pad closes or a line was removed, so the page can return the focus to the scan field. */
   onDone?: () => void;
+  /** The unit price of an entered price was tapped; the page shows the price dialog (FR-030). */
+  onChangePrice?: (lineId: string) => void;
   /** A customer is linked: lines show their customer default or "kein Kundenrabatt" (ui-routes.md "Kassa"). */
   customerLinked?: boolean;
 }
@@ -30,6 +32,7 @@ export function BasketLines({
   dispatch,
   highlightId,
   onDone,
+  onChangePrice,
   customerLinked = false,
 }: BasketLinesProps) {
   const [pad, setPad] = useState<Pad>(null);
@@ -75,12 +78,30 @@ export function BasketLines({
             >
               <div className={styles.info}>
                 <span className={styles.name}>{line.name}</span>
-                <span className={styles.unit}>
-                  {t("pos.line.unit", {
-                    count: formatQuantity(line.countTenths / 10),
-                    price: euros(line.unitPriceCents),
-                  })}
-                </span>
+                {line.priceEntered ? (
+                  <span className={styles.unit}>
+                    {t("pos.line.unit", {
+                      count: formatQuantity(line.countTenths / 10),
+                      price: "",
+                    })}
+                    <button
+                      type="button"
+                      tabIndex={0}
+                      className={styles.price}
+                      aria-label={t("pos.price.change", { price: euros(line.unitPriceCents) })}
+                      onClick={() => onChangePrice?.(line.id)}
+                    >
+                      {euros(line.unitPriceCents)}
+                    </button>
+                  </span>
+                ) : (
+                  <span className={styles.unit}>
+                    {t("pos.line.unit", {
+                      count: formatQuantity(line.countTenths / 10),
+                      price: euros(line.unitPriceCents),
+                    })}
+                  </span>
+                )}
                 {isReturn && <span className={styles.tag}>{t("pos.line.returnTag")}</span>}
                 {customerLinked && customerPercent !== null && (
                   <span className={styles.discount}>

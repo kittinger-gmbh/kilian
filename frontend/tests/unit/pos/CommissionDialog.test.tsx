@@ -262,19 +262,4 @@ describe("Kommissionsware on the sales screen", () => {
     ).toHaveLength(0);
     expect(lines()).toHaveLength(0);
   });
-
-  it("keeps today's message for an article without a stored price", async () => {
-    const user = userEvent.setup();
-    await openSale();
-    await user.click(opener());
-    await user.click(await tile("Karten"));
-    await user.click(screen.getByRole("button", { name: addName("Karten, freier Preis") }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(
-      screen.getByText(
-        "Karten, freier Preis hat keinen Verkaufspreis und kann nicht verkauft werden.",
-      ),
-    ).toBeTruthy();
-    expect(lines()).toHaveLength(0);
-  });
 });
