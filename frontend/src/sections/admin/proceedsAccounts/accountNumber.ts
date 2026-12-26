@@ -23,11 +23,12 @@ export function kindLabel(kind: AccountKind): string {
 /** The kind of an account number, or `null` outside both ranges. */
 export function accountKindOf(accountNumber: number): AccountKind | null {
   if (accountNumber >= 2000 && accountNumber <= 2999) return "asset";
+  if (accountNumber >= 3000 && accountNumber <= 3999) return "clearing";
   if (accountNumber >= 4000 && accountNumber <= 4999) return "proceeds";
   return null;
 }
 
-/** Parses an account number: exactly four digits within 2000 to 2999 or 4000 to 4999, else `null`. */
+/** Parses an account number: exactly four digits within 2000 to 4999, else `null`. */
 export function parseAccountNumber(text: string): number | null {
   const trimmed = text.trim();
   if (!PATTERN.test(trimmed)) {
@@ -37,7 +38,7 @@ export function parseAccountNumber(text: string): number | null {
   return accountKindOf(value) === null ? null : value;
 }
 
-/** Four digits that are in neither range (the form shows the range message for them at once). */
+/** Four digits that are in no range (the form shows the range message for them at once). */
 export function isOutOfRange(text: string): boolean {
   const trimmed = text.trim();
   return PATTERN.test(trimmed) && accountKindOf(Number(trimmed)) === null;

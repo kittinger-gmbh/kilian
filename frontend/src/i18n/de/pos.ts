@@ -25,7 +25,8 @@ export const posTexts = {
   "proceedsAccounts.form.addTitle": "Konto hinzufügen",
   "proceedsAccounts.form.editTitle": "Konto bearbeiten",
   "proceedsAccounts.form.number": "Kontonummer",
-  "proceedsAccounts.form.numberHint": "2000 bis 2999 (Aktivkonto) oder 4000 bis 4999 (Erlöskonto)",
+  "proceedsAccounts.form.numberHint":
+    "2000–2999 Aktivkonto, 3000–3999 Verrechnungskonto (nur Kommissionsware), 4000–4999 Erlöskonto",
   "proceedsAccounts.form.name": "Name",
   "proceedsAccounts.form.taxRate": "Steuersatz",
   "proceedsAccounts.form.readOnlyNote": "Kontonummer und Steuersatz können nicht geändert werden.",

@@ -6,7 +6,7 @@ import {
 } from "../../../src/sections/admin/proceedsAccounts/accountNumber";
 
 describe("accountNumber", () => {
-  it.each(["4000", "4020", "4999"])("accepts %j", (text) => {
+  it.each(["3000", "3999", "4000", "4020", "4999"])("accepts %j", (text) => {
     expect(isValidAccountNumber(text)).toBe(true);
     expect(parseAccountNumber(text)).toBe(Number(text));
   });
@@ -16,7 +16,7 @@ describe("accountNumber", () => {
     "+4020",
     "400",
     "40200",
-    "3999",
+    "1999",
     "5000",
     "abc",
     "",

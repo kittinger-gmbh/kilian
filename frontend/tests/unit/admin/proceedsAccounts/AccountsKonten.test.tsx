@@ -80,7 +80,7 @@ describe("Konten (formerly Erlöskonten)", () => {
     expect(text(rows()[1]!)).toContain(t("accounts.type.proceeds"));
   });
 
-  it("filters by type with the segmented control Alle / Aktivkonten / Erlöskonten", async () => {
+  it("filters by type with the segmented control Alle / Aktivkonten / Verrechnungskonten / Erlöskonten", async () => {
     serve();
     renderAt("/admin/konten");
     await screen.findByRole("heading", { level: 1, name: t("accounts.title") });
@@ -89,6 +89,7 @@ describe("Konten (formerly Erlöskonten)", () => {
     expect(within(group).getAllByRole("radio").map(text)).toEqual([
       t("accounts.filter.all"),
       t("accounts.filter.asset"),
+      t("accounts.filter.clearing"),
       t("accounts.filter.proceeds"),
     ]);
     await userEvent.click(within(group).getByRole("radio", { name: t("accounts.filter.asset") }));
@@ -125,7 +126,7 @@ describe("Konten (formerly Erlöskonten)", () => {
 
     await userEvent.type(
       within(dialog).getByRole("textbox", { name: t("proceedsAccounts.form.number") }),
-      "3000",
+      "1999",
     );
 
     expect(within(dialog).getByText(t("accounts.range"))).toBeTruthy();
