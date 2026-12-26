@@ -14,8 +14,8 @@ public static class ArticleHistory
     /// <summary><c>name</c>, <c>manufacturerNumber</c>, <c>vendor</c>, <c>category</c>, <c>buyingPrice</c>, <c>sellingPrice</c>, <c>isActive</c> and one <c>ean</c> per initial EAN; Old = null.</summary>
     public static IReadOnlyList<HistoryChange> Created(Article article)
     {
-        // An absent manufacturer number or valuation is not listed (nothing was entered).
-        var changes = HistoryChange.Created(Snapshot(article)).Where(change => change.Field is not ("manufacturerNumber" or "valuation") || change.New is not null).ToList();
+        // An absent manufacturer number, price (commission article, feature 017) or valuation is not listed (nothing was entered).
+        var changes = HistoryChange.Created(Snapshot(article)).Where(change => !IsOptional(change.Field) || change.New is not null).ToList();
         changes.AddRange(article.Eans.Select(ean => new HistoryChange("ean", null, EanValue(ean))));
         if (MainEanOf(article) is { } main)
         {
@@ -64,10 +64,12 @@ public static class ArticleHistory
     /// <summary>Every tracked attribute of the deleted article as old value with New = null, its EANs included.</summary>
     public static IReadOnlyList<HistoryChange> Deleted(Article article)
     {
-        var changes = HistoryChange.Deleted(Snapshot(article)).Where(change => change.Field is not ("manufacturerNumber" or "valuation") || change.Old is not null).ToList();
+        var changes = HistoryChange.Deleted(Snapshot(article)).Where(change => !IsOptional(change.Field) || change.Old is not null).ToList();
         changes.AddRange(article.Eans.Select(ean => new HistoryChange("ean", EanValue(ean), null)));
         return changes;
     }
+
+    private static bool IsOptional(string field) => field is "manufacturerNumber" or "buyingPrice" or "sellingPrice" or "valuation";
 
     private static IReadOnlyList<HistoryChange> IsActiveChange(Article before, Article after) =>
         HistoryChange.Changed(Snapshot(before), Snapshot(after)).Where(change => change.Field == "isActive").ToList();

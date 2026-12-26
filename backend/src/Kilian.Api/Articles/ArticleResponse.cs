@@ -8,6 +8,7 @@ namespace Kilian.Api.Articles;
 /// The <c>Article</c> schema of the API contract; <see cref="Etag"/> is what <c>If-Match</c> expects for actions from the list.
 /// <see cref="StockTotal"/> is the stock over all locations; <see cref="StockAtLocation"/> is present only with <c>stockLocationId</c>.
 /// <see cref="CustomerDiscountEligible"/> is <c>false</c> when its category or the parent category is marked "kein Kundenrabatt" (R11).
+/// <see cref="IsCommission"/> marks a commission article (feature 017); only those may have no <see cref="BuyingPrice"/> or <see cref="SellingPrice"/>.
 /// </summary>
 public sealed record ArticleResponse(
     Guid Id,
@@ -20,6 +21,7 @@ public sealed record ArticleResponse(
     bool IsActive,
     decimal StockTotal,
     bool CustomerDiscountEligible,
+    bool IsCommission,
     string Etag,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation = null)
 {
@@ -36,6 +38,7 @@ public sealed record ArticleResponse(
             article.IsActive,
             stockTotal,
             CustomerDiscountRule.IsEligible(article.Category!),
+            CommissionCategory.IsCommission(article.Category!),
             Hosting.ETags.Format(article.RowVersion),
             stockAtLocation);
 }

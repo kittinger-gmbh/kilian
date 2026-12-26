@@ -5591,7 +5591,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id.",
+            "description": "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` (articles without a price last) or `stock`. Ties fall back to name, then id.",
             "schema": {
               "type": "string"
             }
@@ -13898,6 +13898,7 @@
           "isActive",
           "stockTotal",
           "customerDiscountEligible",
+          "isCommission",
           "etag"
         ],
         "type": "object",
@@ -13948,6 +13949,9 @@
           "customerDiscountEligible": {
             "type": "boolean"
           },
+          "isCommission": {
+            "type": "boolean"
+          },
           "etag": {
             "type": "string"
           },
@@ -13969,6 +13973,7 @@
           "isActive",
           "stockTotal",
           "customerDiscountEligible",
+          "isCommission",
           "etag",
           "eans",
           "created",
@@ -14030,6 +14035,9 @@
             "$ref": "#/components/schemas/Quantity"
           },
           "customerDiscountEligible": {
+            "type": "boolean"
+          },
+          "isCommission": {
             "type": "boolean"
           },
           "etag": {

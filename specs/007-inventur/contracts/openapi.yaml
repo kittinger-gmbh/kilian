@@ -837,8 +837,8 @@ components:
           description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
         vendorId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
-        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
-        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        buyingPrice: { type: [number, "null"], example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals; null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], example: 10.0, description: "Gross, euros, same rules" }
         valuation:
           type: [number, "null"]
           example: 2.0

@@ -57,6 +57,7 @@ const article = (n: number, name: string): Article => ({
   isActive: true,
   stockTotal: 0,
   customerDiscountEligible: true,
+  isCommission: false,
   etag: '"1"',
 });
 

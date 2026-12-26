@@ -19,6 +19,7 @@ internal sealed class ArticleApi(KilianFactory factory)
 
     private static int _name;
     private static int _ean;
+    private static int _clearing;
 
     /// <summary>
     /// A new valid EAN-13 in the test range <c>45…</c> with its GS1 check digit. An EAN is the primary key of <c>ArticleEans</c>, so it is unique
@@ -109,13 +110,14 @@ internal sealed class ArticleApi(KilianFactory factory)
     /// Seeds master data for commission articles (feature 017): a vendor through the API, a Verrechnungskonto and a commission subcategory
     /// directly in the database. <see cref="Seed.ParentId"/> is the built-in category.
     /// </summary>
-    public async Task<Seed> SeedCommissionMasterData(HttpClient admin, short clearingNumber = 3000)
+    public async Task<Seed> SeedCommissionMasterData(HttpClient admin)
     {
         var vendor = await admin.PostAsJsonAsync("/api/vendors", new { name = UniqueName("Kommittent"), calculationFactor = 2.5 });
         Assert.Equal(HttpStatusCode.Created, vendor.StatusCode);
         var vendorId = (await ReadJson(vendor)).GetProperty("id").GetGuid();
 
-        var accountId = await PosTestData.SeedClearingAccountAsync(factory, clearingNumber);
+        // Above the numbers single tests take for themselves; a number is unique in the database, so every call takes its own.
+        var accountId = await PosTestData.SeedClearingAccountAsync(factory, (short)(3500 + Interlocked.Increment(ref _clearing) % 500));
         var categoryId = await PosTestData.SeedCommissionCategoryAsync(factory, accountId);
         var category = await admin.GetAsync($"/api/categories/{categoryId}");
         Assert.Equal(HttpStatusCode.OK, category.StatusCode);

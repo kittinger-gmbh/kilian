@@ -946,8 +946,8 @@ components:
           description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
         vendorId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
-        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
-        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        buyingPrice: { type: [number, "null"], example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals; null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], example: 10.0, description: "Gross, euros, same rules" }
         eans:
           type: array
           maxItems: 20
@@ -959,19 +959,20 @@ components:
           description: Assign the next custom EAN (2100000…) in addition; refused if `eans` already holds a custom EAN.
     Article:
       type: object
-      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, customerDiscountEligible, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, customerDiscountEligible, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         manufacturerNumber: { type: [string, "null"], description: "Herstellerartikelnummer; `null` when none" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         category: { $ref: "#/components/schemas/CategoryRef" }
-        buyingPrice: { type: number }
-        sellingPrice: { type: number }
+        buyingPrice: { type: [number, "null"], description: "Null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], description: "Null only for a commission article (017): \"freier Preis\"" }
         isActive: { type: boolean }
         stockTotal: { $ref: "#/components/schemas/Quantity", description: Sum over all locations }
         stockAtLocation: { $ref: "#/components/schemas/Quantity", description: "Only with `stockLocationId`" }
         customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
+        isCommission: { type: boolean, description: "017: the article's category is a subcategory of \"Kommissionsware\"" }
         etag: { type: string, description: Send as `If-Match` for actions from the list }
     ArticleDetails:
       allOf:

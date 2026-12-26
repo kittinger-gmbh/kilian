@@ -8,7 +8,8 @@ namespace Kilian.Api.Articles;
 /// <summary>
 /// Request body for creating an article. Validation returns error codes, not prose. The EAN list is normalised and checked entry by entry
 /// (<c>eans[i]</c>) and as a whole (<c>eans</c>). <c>mainEan</c> is optional: the EAN that becomes the article's main EAN; it must be in
-/// the list (<c>mainEan: notInList</c> otherwise).
+/// the list (<c>mainEan: notInList</c> otherwise). Both prices are optional here: whether they are required depends on the category, so
+/// <see cref="ArticleService"/> decides that (feature 017).
 /// </summary>
 public sealed record ArticleInput(
     string? Name,
@@ -175,12 +176,12 @@ public sealed record ArticleInput(
         return name.Any(char.IsControl) ? "invalidCharacters" : null;
     }
 
-    /// <summary>Greater than 0 and at most <see cref="MaxPrice"/>, at most two decimal places. The range is checked first, so a value beyond the column is never written.</summary>
+    /// <summary>An entered price: greater than 0 and at most <see cref="MaxPrice"/>, at most two decimal places; absent is no error here. The range is checked first, so a value beyond the column is never written.</summary>
     private static string? ValidatePrice(decimal? price)
     {
         if (price is not { } value)
         {
-            return "required";
+            return null;
         }
 
         if (value is <= 0 or > MaxPrice)

@@ -88,7 +88,8 @@ internal static class ArticleQueries
                 chosen = Then(Ordered(a => a.Category!.Parent != null ? a.Category.Parent.Name : a.Category.Name), a => a.Category!.Parent != null ? a.Category.Name : "");
                 break;
             case ArticleSortKey.SellingPrice:
-                chosen = Ordered(a => a.SellingPrice);
+                // Articles without a price come last in both directions (FR-012); SQL Server alone would put NULL first ascending.
+                chosen = Then(articles.OrderBy(a => a.SellingPrice == null), a => a.SellingPrice);
                 break;
             case ArticleSortKey.Stock:
                 chosen = Ordered(a => db.ArticleLocationStocks.Where(s => s.ArticleId == a.Id).Sum(s => (decimal?)s.Quantity) ?? 0m);

@@ -83,10 +83,11 @@ public sealed class ArticleInputTests
     [InlineData("null")]
     [InlineData("\"3,98\"")]
     [InlineData("\"abc\"")]
-    public void Validate_PriceNullOrNotANumber_IsRequired(string buying)
+    public void Validate_PriceNullOrNotANumber_CountsAsAbsent_AndIsLeftToTheService(string price)
     {
-        Assert.Equal(["required"], Create(Valid(buying: buying)).Validate()["buyingPrice"]);
-        Assert.Equal(["required"], Create(Valid(selling: buying)).Validate()["sellingPrice"]);
+        // Whether a price is required depends on the category (feature 017), which only the service knows.
+        Assert.Empty(Create(Valid(buying: price)).Validate());
+        Assert.Empty(Create(Valid(selling: price)).Validate());
     }
 
     [Theory]

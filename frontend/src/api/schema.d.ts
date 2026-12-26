@@ -2164,6 +2164,7 @@ export interface components {
             isActive: boolean;
             stockTotal: components["schemas"]["Quantity"];
             customerDiscountEligible: boolean;
+            isCommission: boolean;
             etag: string;
             stockAtLocation?: components["schemas"]["Quantity"];
         };
@@ -2183,6 +2184,7 @@ export interface components {
             isActive: boolean;
             stockTotal: components["schemas"]["Quantity"];
             customerDiscountEligible: boolean;
+            isCommission: boolean;
             etag: string;
             eans: components["schemas"]["ArticleEan"][];
             created: components["schemas"]["ChangeStamp"];
@@ -8827,7 +8829,7 @@ export interface operations {
                 stock?: string;
                 /** @description Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item. */
                 stockLocationId?: string;
-                /** @description Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id. */
+                /** @description Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` (articles without a price last) or `stock`. Ties fall back to name, then id. */
                 sort?: string;
                 /** @description Direction of `sort`: `asc` (default) or `desc`; ignored without `sort`. */
                 dir?: string;

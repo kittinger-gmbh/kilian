@@ -15,7 +15,8 @@ namespace Kilian.Api.Articles;
 /// <summary>
 /// The rules and transactions of article master data (data-model.md, research R3 and R8). A write reads the vendor and the category it
 /// references with update locks (see <see cref="RowLocks"/>) in the same transaction as the article, so a concurrent deactivation,
-/// deletion or new subcategory is serialised with it. Lock order: vendor, then category. Returns data and refusals;
+/// deletion or new subcategory is serialised with it. Lock order: vendor, then category. Whether the prices are required (normal goods) or
+/// the "Bewertung" is refused (commission goods, feature 017) follows from the category and is decided in that transaction. Returns data and refusals;
 /// <see cref="ArticleEndpoints"/> builds the HTTP answers.
 /// </summary>
 internal static partial class ArticleService
@@ -41,10 +42,9 @@ internal static partial class ArticleService
         }
 
         var input = ArticleInput.From(root);
-        var errors = input.Validate();
-        if (errors.Count > 0)
+        if (await ValidateAsync(db, input, cancellationToken) is { } invalid)
         {
-            return new ArticleOutcome(null, null, DomainRefusal.Validation(errors));
+            return new ArticleOutcome(null, null, invalid);
         }
 
         var vendorId = input.VendorId!.Value;
@@ -60,6 +60,13 @@ internal static partial class ArticleService
             var vendor = await db.LockAsync<Vendor>(vendorId, cancellationToken);
             var category = await db.LockAsync<Category>(categoryId, cancellationToken);
 
+            var goodsErrors = new Dictionary<string, string[]>();
+            AddGoodsErrors(goodsErrors, input, commissionGoods: category is not null && CommissionCategory.IsBuiltInOrCommission(category));
+            if (goodsErrors.Count > 0)
+            {
+                return new ArticleOutcome(null, null, DomainRefusal.Validation(goodsErrors));
+            }
+
             var conflicts = new Dictionary<string, string[]>();
             if (vendor is null)
             {
@@ -73,6 +80,10 @@ internal static partial class ArticleService
             if (category is null)
             {
                 conflicts["categoryId"] = ["notFound"];
+            }
+            else if (category.Id == Category.CommissionId)
+            {
+                conflicts["categoryId"] = ["builtInCategory"];
             }
             else if (!category.IsActive)
             {
@@ -183,10 +194,9 @@ internal static partial class ArticleService
         }
 
         var input = ArticleInput.From(root);
-        var errors = input.Validate();
-        if (errors.Count > 0)
+        if (await ValidateAsync(db, input, cancellationToken) is { } invalid)
         {
-            return new ArticleOutcome(null, null, DomainRefusal.Validation(errors));
+            return new ArticleOutcome(null, null, invalid);
         }
 
         var vendorId = input.VendorId!.Value;
@@ -216,6 +226,23 @@ internal static partial class ArticleService
                 return new ArticleOutcome(null, null, stale, false);
             }
 
+            // Normal and commission goods never change sides (FR-008), so the article's side decides what its prices and "Bewertung"
+            // may be. A request that tries to cross is refused below instead. The locked article keeps its category, and a category
+            // keeps its parent, so no lock on the old category is needed.
+            var wasCommission = categoryChanges
+                ? await IsCommissionGoodsAsync(db, article.CategoryId, cancellationToken)
+                : CommissionCategory.IsBuiltInOrCommission(article.Category!);
+            var crosses = newCategory is not null && newCategory.Id != Category.CommissionId && CommissionCategory.IsCommission(newCategory) != wasCommission;
+            if (!crosses)
+            {
+                var goodsErrors = new Dictionary<string, string[]>();
+                AddGoodsErrors(goodsErrors, input, newCategory is null ? wasCommission : CommissionCategory.IsBuiltInOrCommission(newCategory));
+                if (goodsErrors.Count > 0)
+                {
+                    return new ArticleOutcome(null, null, DomainRefusal.Validation(goodsErrors), false);
+                }
+            }
+
             var conflicts = new Dictionary<string, string[]>();
             if (vendorChanges)
             {
@@ -234,6 +261,14 @@ internal static partial class ArticleService
                 if (newCategory is null)
                 {
                     conflicts["categoryId"] = ["notFound"];
+                }
+                else if (newCategory.Id == Category.CommissionId)
+                {
+                    conflicts["categoryId"] = ["builtInCategory"];
+                }
+                else if (crosses)
+                {
+                    conflicts["categoryId"] = ["commissionBoundary"];
                 }
                 else if (!newCategory.IsActive)
                 {

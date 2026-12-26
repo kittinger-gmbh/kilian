@@ -4,6 +4,7 @@ using System.Text.Json;
 using Kilian.Api.Articles;
 using Kilian.Api.Data;
 using Kilian.Api.IntegrationTests.Categories;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Stock;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -176,6 +177,26 @@ public sealed class ListArticlesSortTests : IClassFixture<KilianFactory>
 
         Assert.Equal([$"{token} 1 alpha", $"{token} 2 mike", $"{token} 3 mike-alpha", $"{token} 4 mike-zulu"], asc);
         Assert.Equal(asc.Reverse(), desc);
+    }
+
+    [Fact]
+    public async Task SellingPrice_PutsArticlesWithoutOneLast_InBothDirections()
+    {
+        var (seed, admin) = await Master();
+        using var _ = admin;
+        var token = Token();
+        var category = await PosTestData.SeedCommissionCategoryAsync(_factory, seed.AccountId);
+        await Insert([new Row($"{token} cheap", seed.VendorId, seed.CategoryId, 1m), new Row($"{token} dear", seed.VendorId, seed.CategoryId, 9m)]);
+        foreach (var (name, price) in new (string, decimal?)[] { ("free b", null), ("free a", null), ("mid", 5m) })
+        {
+            await PosTestData.SeedCommissionArticleAsync(_factory, category, $"{token} {name}", sellingPrice: price);
+        }
+
+        var asc = Names(await List(admin, token, ("sort", "sellingPrice")));
+        var desc = Names(await List(admin, token, ("sort", "sellingPrice"), ("dir", "desc")));
+
+        Assert.Equal([$"{token} cheap", $"{token} mid", $"{token} dear", $"{token} free a", $"{token} free b"], asc);
+        Assert.Equal([$"{token} dear", $"{token} mid", $"{token} cheap", $"{token} free a", $"{token} free b"], desc);
     }
 
     [Fact]

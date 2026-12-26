@@ -18,6 +18,53 @@ internal static partial class ArticleService
     private sealed record NumberOwner(Guid Id, string Name);
 
     /// <summary>
+    /// The field errors of <paramref name="input"/> (400), or <c>null</c>. The price and "Bewertung" rules of the category are part of the
+    /// answer when other fields are wrong too, so one response names every error; a request that is otherwise valid is checked again in the
+    /// transaction, under the category lock. A missing or unknown category counts as normal goods.
+    /// </summary>
+    private static async Task<DomainRefusal?> ValidateAsync(KilianDbContext db, ArticleInput input, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>(input.Validate());
+        if (errors.Count == 0)
+        {
+            return null;
+        }
+
+        var commissionGoods = input.CategoryId is { } categoryId && await IsCommissionGoodsAsync(db, categoryId, cancellationToken);
+        AddGoodsErrors(errors, input, commissionGoods);
+        return DomainRefusal.Validation(errors);
+    }
+
+    /// <summary>Whether the category is "Kommissionsware" or one of its subcategories (feature 017). A category's parent never changes, so no lock is needed.</summary>
+    private static async Task<bool> IsCommissionGoodsAsync(KilianDbContext db, Guid categoryId, CancellationToken cancellationToken) =>
+        categoryId == Category.CommissionId
+        || await db.Categories.AsNoTracking().Where(CommissionCategory.IsCommissionExpression).AnyAsync(c => c.Id == categoryId, cancellationToken);
+
+    /// <summary>Normal goods need both prices (400 <c>required</c>); commission goods have no "Bewertung" (400 <c>notAllowed</c>).</summary>
+    private static void AddGoodsErrors(Dictionary<string, string[]> errors, ArticleInput input, bool commissionGoods)
+    {
+        if (commissionGoods)
+        {
+            if (input.Valuation is not null)
+            {
+                errors.TryAdd("valuation", ["notAllowed"]);
+            }
+
+            return;
+        }
+
+        if (input.BuyingPrice is null)
+        {
+            errors.TryAdd("buyingPrice", ["required"]);
+        }
+
+        if (input.SellingPrice is null)
+        {
+            errors.TryAdd("sellingPrice", ["required"]);
+        }
+    }
+
+    /// <summary>
     /// Makes the EANs of <paramref name="article"/> exactly <paramref name="eans"/> (in list order) plus, when asked, a new custom EAN: stored EANs
     /// that are not listed are removed, listed ones that are new are added. Returns the refusal (<c>eanAssigned</c>, <c>customRangeExhausted</c>), or
     /// <c>null</c>. The EAN of another article is refused before anything is written; a concurrent write that wins the race is caught at the save.
