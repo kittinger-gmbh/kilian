@@ -193,6 +193,9 @@ describe("price dialog from the button", () => {
     expect(priceButton(5)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Bezahlen" }));
+    // Edge case: on the payment screen "Kommissionsware" is as unavailable as the scan field.
+    expect(screen.queryByRole("button", { name: "Kommissionsware" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: SCAN_LABEL })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Verkauf abschließen" }));
     await waitFor(() => expect(saleRequests(fetchMock)).toHaveLength(1));
     expect(

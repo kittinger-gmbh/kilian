@@ -91,6 +91,10 @@ public sealed class SaleDocumentTests
         Assert.Empty(Codes(errors, "lines[0].count"));
     }
 
+    [Fact]
+    public void UnitPrice_Missing_IsRequired() =>
+        Assert.Contains("required", Codes(SaleDocument.Validate(Sale(null, Line(unitPrice: null))), "lines[0].unitPrice"));
+
     [Theory]
     [InlineData("0")]
     [InlineData("100000")]

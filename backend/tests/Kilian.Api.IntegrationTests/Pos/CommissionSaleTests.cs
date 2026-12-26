@@ -175,6 +175,8 @@ public sealed class CommissionSaleTests : IDisposable
         Assert.Equal([new MovementLine(card, 0, 2m)], await MovementLinesAsync(Id(sale)));
         var tax = Assert.Single(await PosTestData.TaxTotalsAsync(_factory, Id(sale)));
         Assert.Equal(firstPrice + secondPrice, tax.Gross);
+        // FR-032: an entered price is not stored on the article.
+        Assert.Equal(1, await PosTestData.ScalarAsync<int>(_factory, "SELECT COUNT(*) FROM Articles WHERE Id = @a AND SellingPrice IS NULL", ("@a", card)));
         await AssertNoStockAsync(card);
     }
 
