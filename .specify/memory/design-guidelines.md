@@ -7,7 +7,7 @@ pull request as the code it describes.
 
 # Kilian Design Guidelines
 
-**Version**: 2.12.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-12-11
+**Version**: 2.13.0 | **Established**: 2026-10-28 | **Last Amended**: 2026-12-26
 
 **Design system**: this file is the third layer of the design system in
 [`design-system/`](design-system/). [`kittinger.md`](design-system/kittinger.md) (company layer) and
@@ -22,7 +22,7 @@ below name the rule and the code as it is), and this file is brought in line tog
 
 **Changelog**: 2.3.0 (2026-12-02) adds the day screen of feature 014 to section 3p: review with collapsible sections (headings carry count and total, collapsed by default) and the count step, and the denomination count in a modal dialog (first field focused, Tab skips "−"/"+", Enter moves to the next field). 2.2.0 (2026-11-29) adds section 3r "Kartenzahlung" for the card payments of feature 013 (payment method control with its disabled reasons, cash part, card payment panel and its states, outcome banners, terminal status texts, admin terminal list, details page, add dialog, PIN reveal, closing screen block); the card terminal files are listed under reference files. 2.1.0 (2026-11-27) adds section 3q "Drucker" for the selectable printers of feature 011 (status badges and texts, printer list and details layout, printer page, queue table and clear dialog, start page card, install command box, certificate upload dialog) and extends section 3i with per-option `disabled`; the printer files are listed under reference files. 2.0.0 (2026-11-17) brings the pattern reference in line with the implementation of the design system (`design-system/kittinger.md` 1.0.0, `design-system/kilian.md` 1.1.0): the tokens of `tokens.css` (primitives, surface, control border, type, space, control size, radius, shadow, layer and motion scales; section 1, 2), the brand typefaces Inter and Fraunces, WCAG 2.2 and the contrast test of all pairs (section 1.3, 8); one shared button definition (`Button.module.css`) and one for fields (`Field.module.css`); the add button as a filled accent button with its label from 768 px, quiet row actions without a border, accent instead of green for "Abschließen" and the confirm button of the finalize dialog (section 1.2, 3, 3h, 5); surfaces for tables (cards from 768 px), phone card rows, tiles, details blocks (the stamps group stays a flat block between two 1 px lines), dialogs, popovers and register tiles (section 3 to 3p, 5); toned badges through `Badge` and the four view states through `ViewState` (section 3, 3d, 3a); the sticky bars with shadow and `data-sticky-bar`, the page padding of 1.5 rem from 1440 px (1 rem below), the tinted pill of the current sidebar link and the success toast that waits while hovered or focused (section 3h, 3j, 4); the Kassa screens take their target size from the density `data-density="touch"` instead of fixed 56 px (section 3p). 1.15.0 (2026-11-16) makes this file the pattern reference of the design system (`design-system/kittinger.md`, `design-system/kilian.md`); no pattern changes. 1.14.0 (2026-11-14) adds section 3p "Kassa" for the touch layout of the point-of-sale screens of feature 010 (target sizes, two-column and stacked layout with a sticky action bar, `NumberPad`, scan field, register tiles, basket lines, denomination grid) and reuses `ConfirmDialog` for all its confirmations. 1.13.0 (2026-11-09) uses the range filter for Bestand, Gezählt and Differenz of the evaluation and drops its Kalkulation column (section 3m); a reversed range (von above bis) is swapped, so the filter still works, and put in order when the popover closes (section 3d); makes the price filter of the article list one field with a von/bis popover (`RangeFilter`, section 3d); moves the sum of the counts of a valuation group back into the article row of the evaluation, in semibold, and drops the sum row (section 3m); adds the sort button of feature 008 (section 3o): one button beside every column filter of the article list and the inventory evaluation, three states, `aria-sort` on the header, 32 px in the table's filter row (a named deviation from the 44 px rule) and 44 px in the stacked phone layout; the controls of a table's filter row are 36 px high (section 3d); the filter columns of both tables are wider (section 3d, 3m); the arrows icons `SortOffIcon`, `SortAscIcon`, `SortDescIcon` (section 6). 1.12.0 (2026-11-08) removes the "Gesamtwert" column from both inventory tables and adds the EAN cell as
 
-**Changelog**: 2.12.0 (2026-12-25) merges the customer section of feature 015 (3s "Kunde in der Kassa") with the receipt sections of feature 012: "Firmendaten" is now section 3u, "Steuersätze" 3t and the register tabs 3v.
+**Changelog**: 2.13.0 (2026-12-26) adds the commission goods of feature 017 (T072): section 3p gets the Kommissionsware dialog and the price dialog, the entered unit price of a basket line, the "Verrechnung (ohne USt)" row of the day calculation and tax table and its effect on the "Belege" footer; section 3b the badge "Fest" of the built-in category "Kommissionsware". 2.12.0 (2026-12-25) merges the customer section of feature 015 (3s "Kunde in der Kassa") with the receipt sections of feature 012: "Firmendaten" is now section 3u, "Steuersätze" 3t and the register tabs 3v.
 the second column (section 3l); the evaluation table groups an article counted at several valuations into an article
 row, one sub-row per valuation and a bold sum row (section 3m). 1.11.0 (2026-11-07) puts the camera button on every EAN field: the EAN list field of the article form, the EAN field of the extended search (also in the inventory search dialog) and the search field "Name oder EAN" of the article list (section 3n); the camera frame now shows the owner's outcome, green for a found or counted article, red for an unknown or refused code, neutral while a queued scan waits for its answer (section 3n). 1.10.1 (2026-11-07) adds the amount cell with a pill (section 3l, 3m): the basis or "angepasst" label is a pill at the left of a numeric cell, the amount stays right-aligned, and both inventory tables get a "Gesamtwert" column; it removes the clipboard-check icon (header sections carry no icon), gives closed and booked runs an eye link "{Inventur} ansehen" instead of the pencil and makes "Differenzen ausbuchen" an outline rust button like "Inventur schließen" and "Wieder öffnen". 1.10.0 (2026-11-07) adds the inventory parts of feature 007: the capture page with the scan field, Automatikmodus, the feedback of scans and the entries table (section 3l); the evaluation table with its column filter row, the `SegmentedControl` view switch and the value summary (section 3m); the camera scanner with its button, full-screen view and modes (section 3n); the count, no-match, advanced search, reopen and booking dialogs (section 5); the icons clipboard-check, camera and sun (section 6); the status bar stacking order above the camera dialog (section 4); the reuse and reference notes for the inventory and camera folders (section 9). 1.9.0 (2026-11-03) adds the label printing of feature 007 (US1–US3): the print action and the muted hint "Für Etiketten wird eine EAN benötigt." on details pages, with the header action (section 3a); the main EAN of an article (radio group in the form, the badge "Haupt-EAN", main EAN listed first, section 3f); the two print buttons per delivery line with the hint "Keine EAN – keine Etiketten möglich." and the bulk action "Alle Etiketten drucken" on the finalized delivery page (section 3h); the quantity and bulk print dialogs (section 5); the icons `printer` and `printerStack` (section 6). 1.8.0 (2026-11-01) follows the review of feature 005 (change plan C1–C10): the admin tile count line is "{n} aktiv" for every n (section 3c); the shell is fixed from 768 px, header and sidebar stay and only `main` scrolls (section 3j); the details page arranges its data in labelled groups in a responsive grid (section 3a) and offers the collapsible section pattern (`Collapsible`, section 3k), used for "Lagerbewegungen" and "Verlauf" of the article details; a status badge stands next to the title of movement pages (section 3h); articles and movements show no numbers: the manufacturer number replaces the article number in the form, list, search and lookup preview, movements are named "{Typ} vom {Datum}, {Uhrzeit}" (sections 3d, 3e, 3f, 3h, 5); the lookup dialogs of a delivery (EAN miss, two create buttons, section 5). 1.7.0 (2026-11-01) disables "Abschließen" in the movement editor while the draft has a problem and names the first problem in a hint under the button (section 3h). 1.6.0 (2026-11-01) adds the stockkeeping parts of feature 005: the start page tiles built from `IndexTile` (section 3c), the movement editor (section 3h: header row, lookup field, lines table with count inputs, per-line messages, sticky action bar with the autosave status), the dialog variants of section 5 (lookup preview, decimal confirmation, finalize summary, stock refusal, create-article prompt), the stock quantity format (section 2), the seven icons of the stock tiles and fields (section 6), the `--status-bar-offset` custom property of `StatusBar` (section 4), the `cancelLabel` prop of `ConfirmDialog` (section 5) and the `eventLabel` option of `HistoryList` (section 5a). Section 6 now names the file the icons live in (`components/Icons.tsx`, moved in 1.3.0). 1.5.0 (2026-10-31) adds the server-paged list (section 3d: count line, pagination, address state, filter toolbar and its phone disclosure, the second request for deactivated articles), the article form page (section 3e), the EAN list field (section 3f), the active article count column (section 3g), the euro format (section 2), the `filters` slot and `addHref` of `ListToolbar` (section 3), and the amber inline price warning (section 1.2). Section 2 radii now match the code (0.25 rem for dialog and form-page fields and their buttons). 1.4.0 (2026-10-29) adds the admin index tiles (section 3c) and the phone menu with sub-entries under the active section (section 3c). 1.3.0 (2026-10-28) adds the tree list (section 3b, category tree), the "Zurück" back link (`BackLink`, section 3a), related-item links on details pages (`RelatedLinks`, section 3a), and moves the shared components to `frontend/src/components/` (section 9, reference files). 1.2.0 (2026-10-28) removes the created/last-changed lines from the edit dialog (they are shown on the details page only) and the heading of the details page's stamps block: it is a labelled group between two 1 px lines (section 3a, section 5). 1.1.0 (2026-10-28) adds the details page pattern (section 3a: header with actions, section order, no duplicate name), the history entry layout (section 5a), name links in lists, and removes the history from the edit dialog. 1.0.0 (2026-10-28) initial version.
 
@@ -359,6 +359,9 @@ responsive cards as section 3. The tree is a table with disclosure buttons, not 
 - A collapsed parent shows the muted text "{n} Unterkategorien ausgeblendet" after its name.
 - Parent rows show the text badge "Nicht für Artikel wählbar" (text, never colour alone), because the
   parent cannot be chosen for articles.
+- The built-in category "Kommissionsware" (feature 017, FR-001) shows the badge "Fest" after its name (`Badge`, text). Its row has the edit and add-subcategory actions only: no deactivate and no delete.
+  In the form of one of its subcategories the account list also offers the Verrechnungskonten (`loadAccounts(commission)`
+  in `CategoryFormDialog`).
 - The toolbar, between the switch and the add button, has two icon buttons, 44 × 44 px, neutral tone,
   `aria-label` = `title`: "Alle einklappen" (chevrons pointing together) and "Alle ausklappen" (chevrons
   pointing apart). They act on all parents currently visible.
@@ -917,9 +920,9 @@ main navigation entry "Kassa" does not pass the state.
   semibold text, never colour alone.
 - **Dialogs.** Confirmations (discard the basket, leave the page with lines, a refused sale) are `ConfirmDialog`
   (`alertdialog`, section 5): "Verkauf verwerfen?" is danger tone, a refusal ("Verkauf nicht möglich") is neutral with the
-  text of the refusal and the confirm button "Schließen". The search is the shared `ArticleSearchDialog`. The only Kassa
-  dialog of its own is the number pad, because no existing dialog is a keypad (the discount and cash movement dialogs are
-  form dialogs on the touch density).
+  text of the refusal and the confirm button "Schließen". The search is the shared `ArticleSearchDialog`. The Kassa dialogs
+  of its own are the number pad, the Kommissionsware dialog and the price dialog (below). The number pad is a keypad, which
+  no existing dialog is; the discount and cash movement dialogs are form dialogs on the touch density.
 - **Number pad** (`NumberPad`, `frontend/src/components/NumberPad.tsx`, research R11): a native `<dialog>` like the others
   (backdrop, focus trap, Esc, focus returns to the opener) but 20 rem wide on the surface with the title, the value in `--text-2xl` tabular figures
   (right-aligned `<output>`), a 3 x 4 grid of keys (secondary buttons, `--control-height`) (7 8 9, 4 5 6, 1 2 3, "," 0 backspace), "−" (only where negative values
@@ -928,11 +931,34 @@ main navigation entry "Kassa" does not pass the state.
   (`error`, for example "Der Rabatt darf den Betrag der Position nicht übersteigen.") is shown in red in a `role="alert"`
   under the value and `aria-describedby` points at it; the pad stays open, typing clears the message, and a second Esc or OK
   without a change dismisses the pad without applying the value.
+- **Kommissionsware dialog** (`CommissionDialog`, feature 017, FR-021 to FR-024, FR-026): opened by the tool button
+  "Kommissionsware" (`TagIcon`) beside the scan field. A dialog of the touch density, at most 36 rem wide, mounted anew on
+  each opening so that the list is read again (`GET /api/pos/commission-articles`). It shows a loading state, an error with
+  retry (network or unexpected, with the trace id), the empty text "Es ist noch keine Kommissionsware eingerichtet." or the
+  tiles: one per subcategory with at least one active article, sorted by name. A tile is a button of at least 6 rem height
+  and 10 rem width with the name in semibold and "{n} Artikel" in muted text. Once a tile is chosen, the heading is its name,
+  a secondary button "Zurück zur Auswahl" with an arrow stands above the list, and each row shows name, price ("freier
+  Preis" when none, `formatSellingPrice`) and an accent row action with the plus icon, labelled "„{Name}“ hinzufügen". The
+  focus moves to the back button when a tile opens and back to that tile when the back button is used. A plus icon adds the
+  article with count 1; the dialog closes and the scan field gets the focus. "Abbrechen" and Escape close it and add nothing; the focus returns to the scan field.
+- **Price dialog** (`PriceDialog`, feature 017, FR-027, FR-028, FR-030): a form dialog of the touch density titled "Preis
+  eingeben", with the article name as text and the field "Preis (brutto)" as its only input, which has the focus on opening
+  (`useDialogShell`); the text is selected on focus. It opens for a commission article without a stored price (plus icon,
+  scan or search) and for the unit price button of a basket line with an entered price, where the field starts with the
+  current price and a new value applies to that line only. "Übernehmen" checks the entry: empty → "Bitte einen Preis eingeben.";
+  not a price from 0,01 € to 99.999,99 € with at most two decimals (comma or point) → "Der Preis muss zwischen 0,01 € und
+  99.999,99 € liegen und darf höchstens zwei Nachkommastellen haben."; for a line whose euro discount would exceed the new
+  amount → "Der Preis ist niedriger als der Rabatt dieser Zeile. Bitte zuerst den Rabatt ändern." The message stands below the
+  field in red as `role="alert"`; the field gets `aria-invalid` and `aria-describedby`, and is focused with its text selected,
+  so that the next keys (for example a scanner's digits) replace the value. Typing clears the message. A valid price adds the
+  article at count 1 (the same article at the same price raises the line) and closes both dialogs, or changes the line and
+  all totals follow. "Abbrechen" adds nothing: after a plus icon the list shows again with the focus on that icon; after a
+  scan or search the scan field gets the focus.
 - **Scan field.** Always present while the register can sell (a read-only banner replaces it otherwise), labelled "Barcode
   scannen oder Artikel suchen", 56 px high, focused on open and again after every action (adding, removing, closing a pad
   or dialog, returning from the payment step). On a coarse pointer (`(pointer: coarse)`) it has `inputmode="none"` so the
   on-screen keyboard stays away; the toggle "Tastatur" (`aria-pressed`) switches it to `inputmode="text"`. Enter submits;
-  "Erweiterte Suche" is a button beside it. Scan results are reported in the status bar, with an announcement in a visually
+  "Erweiterte Suche" and, since feature 017, "Kommissionsware" (`TagIcon`) are buttons beside it, next to "Kunde suchen" while no customer is linked. Scan results are reported in the status bar, with an announcement in a visually
   hidden `aria-live` region for an added article.
 - **Register tiles** (`RegisterSelectionPage`): buttons in a grid of `repeat(auto-fill, minmax(16rem, 1fr))` (one column on
   the phone), on the surface with a 1 px `--color-border`, `--radius-lg`, at least 10 rem high (larger than the 7.5 rem of the admin tiles because the tile
@@ -946,6 +972,9 @@ main navigation entry "Kassa" does not pass the state.
   discount in red with a true minus ("−1,00 €"), then the line total in semibold. Line two holds the controls: "−", the
   count (opens the number pad), "+", "Rabatt" (opens the pad for euros) and the remove button with the trash icon. A line
   that was just added or raised is tinted `--color-success-bg` for 1.5 s (no motion, so reduced motion needs nothing extra).
+  A line with an entered price (a commission article without a stored price, feature 017) shows its unit price as a text
+  button "Preis ändern: {Preis}" (`BasketLines`) that opens the price dialog with the current price; other lines show the
+  price as plain text.
 - **Payment step.** Heading, amount due (2.5 rem), segmented control "Zahlungsart" (only "Bar"), the button "Gegeben"
   (opens the pad), the quick selects ("Passend" and the next bills, at most five) and the change (2.5 rem, `aria-live`). The
   amount handed over is optional: without it the sale is finalized directly and no change is shown; only an entered amount
@@ -960,6 +989,12 @@ main navigation entry "Kassa" does not pass the state.
   sums of the whole day, not of the page); "Tag abschließen" (primary)
   leads to the count step with "Zurück zur Übersicht", the target, "Gesamtbetrag" | "Nach Stückelung", the difference and
   the final "Tag abschließen". A closed day shows the review and the closing record without a count step.
+  - **Verrechnung (ohne USt)** (feature 017, FR-042, FR-043): on a day with lines on a Verrechnungskonto, the calculation
+    has the row "Verrechnung (ohne USt)" after the cancellations, with its signed amount (`DayCalculation`; only on such a
+    day). It is part of the Barumsatz, not of the turnover. The tax table "Umsatz nach Steuersatz" ends with the row
+    `ClearingTaxRow` (gross amount, "–" for net and tax; the rates above stay the turnover). The footer "Summe des Tages" of
+    "Belege" adds these amounts to its amount column; it has no row of its own. The transaction details show the same row in
+    their tax table, and a line on a Verrechnungskonto reads "ohne USt" instead of a rate.
   - **Print buttons in the rows** (feature 012, T109): the receipts table and the tables of "Einlagen" and "Entnahmen" end
     with a column whose header "Aktionen" is visually hidden. Its cell holds `ReceiptPrintButton`, a quiet 44 px icon button
     (`RowActionButton`, info tone, section 3): `PrinterIcon` with the name and tooltip "Beleg {Nr} drucken" while no original
@@ -1027,7 +1062,7 @@ main navigation entry "Kassa" does not pass the state.
 - **Nullbeleg dialog** (`NullReceiptDialog`): a confirm (section 5, accent tone) with the id made when it opens, reused by
   a retry. A refusal or a failed request keeps it open with its text. Success closes it and follows the print; the print ends with "Nullbeleg {Nr} gedruckt." (`useReceiptPrint` `successText`, a
   per-follow text that replaces "Beleg {Nr} gedruckt." once the print is sent).
-- **Scan pause**: a scan adds nothing and looks nothing up while a cash or null dialog is open (`useScan` `paused`).
+- **Scan pause**: a scan adds nothing and looks nothing up while a cash, null, Kommissionsware or price dialog is open (`useScan` `paused`).
 - **Outage banner** (`OutageBanner`): a `role="status"` warning above the basket with "Sicherheitseinrichtung
   ausgefallen seit {HH:mm}. Belege werden als Ausfallbelege gedruckt.". A failed device adds "Nullbeleg erstellen
   (Ausfall beenden)"; an unreachable fiskaltrust cloud cashbox adds the note on automatic re-signing.

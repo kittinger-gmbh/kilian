@@ -7,7 +7,7 @@ design-guidelines.md.
 
 # Kilian Design System
 
-**Version**: 1.4.0 | **Established**: 2026-11-16 | **Last Amended**: 2026-12-11
+**Version**: 1.5.0 | **Established**: 2026-11-16 | **Last Amended**: 2026-12-26
 
 **Builds on**: [Kittinger Design System](kittinger.md) 1.0.0. Everything there applies. This file
 says how Kilian uses it and where Kilian is allowed to differ.
@@ -213,6 +213,9 @@ These German terms are fixed. The API and the code use the English word.
 | fiskaltrust-Verbindung | fiskaltrust connection | Read-only status of the fiskaltrust cloud cashbox: "Nicht eingerichtet", "Verbunden", "Zugangsdaten abgelehnt", "Nicht erreichbar"; replaces "Middleware-Verbindung" (2026-12-04) |
 | Sonderbeleg         | special receipt  | Signed receipt without money: start, null, monthly, yearly or stop receipt |
 | Tagesbericht        | day report       | Unsigned report printed when a day closes with "Tagesbericht drucken" |
+| Kommissionsware     | commission goods | Articles sold for a consignor without buying them: no stock, not counted in an Inventur. The built-in category "Kommissionsware" and its subcategories; code `isCommission` |
+| freier Preis        | free price       | The selling price of a commission article without a stored one ("freier Preis" in lists); the cashier enters it at the till, for that line only |
+| Verrechnungskonto   | clearing account | Account 3000–3999 without tax rate, for commission goods only (code `clearing`); its amounts are shown as "Verrechnung (ohne USt)", not as turnover |
 
 ## 8. Named exceptions
 
