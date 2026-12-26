@@ -132,12 +132,6 @@ internal static partial class SaleRecorder
             return new SaleCheck(DuplicateArticle("sale.lines"), 0m, null);
         }
 
-        // Feature 017, until phase 10: a line without a tax rate cannot be signed, so nothing may be sent to the terminal for it.
-        if (articles.Values.FirstOrDefault(a => a.TaxRateId is null) is { } unsignable)
-        {
-            throw FiscalGate.CannotSignWithoutTaxRate($"Card payment with article {unsignable.Id}");
-        }
-
         if (input.Customer is { } customer)
         {
             // Read only (feature 015, FR-028): the start of a card payment refuses a customer that cannot be linked; the settled sale is never refused.

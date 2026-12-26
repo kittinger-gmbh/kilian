@@ -6,8 +6,11 @@ using Kilian.Api.TaxRates;
 
 namespace Kilian.Api.Fiscal;
 
-/// <summary>One sale line as the builder needs it (filled by the recorders from <c>RegisterSaleLine</c> and the tax rate's RKSV category).</summary>
-public sealed record FiscalRequestLine(string Name, string ProductNumber, decimal Count, decimal LineTotal, decimal TaxRate, RksvCategory? Category);
+/// <summary>
+/// One sale line as the builder needs it (filled by the recorders from <c>RegisterSaleLine</c> and the tax rate's RKSV category). A line on a
+/// Verrechnungskonto (feature 017) has neither <paramref name="TaxRate"/> nor <paramref name="Category"/>.
+/// </summary>
+public sealed record FiscalRequestLine(string Name, string ProductNumber, decimal Count, decimal LineTotal, decimal? TaxRate, RksvCategory? Category);
 
 /// <summary>The data of one transaction the builder turns into a receipt request (feature 012, research R4).</summary>
 public sealed record FiscalRequestInput(
@@ -70,6 +73,16 @@ public static class FiscalRequestBuilder
     private const long ReturnChargeFlag = 0x0002L << 16;
 
     private const long GoodsChargeItem = Country | 0x0010;
+
+    /// <summary>
+    /// A line on a Verrechnungskonto (feature 017, research R13): "not own sales" with zero VAT, sent with <c>VATRate</c> 0.
+    /// <para>
+    /// UNCONFIRMED: the combined value is derived from the documented digits, no fiskaltrust page lists it, and the sandbox check (T014) has
+    /// not confirmed that it is accepted and counted in the 0 % group. If it is not, use the fallback <c>0x4154_2000_0000_0017</c> (goods,
+    /// zero rate), which 0 % sales already use.
+    /// </para>
+    /// </summary>
+    private const long ClearingChargeItem = Country | 0x0067;
     private const long CashTransferChargeItem = Country | 0x00A8;
     private const long CashPayItem = Country | 0x0001;
     private const long CardPayItem = Country | 0x0002;
@@ -109,13 +122,14 @@ public static class FiscalRequestBuilder
                 var isVoid = input.Kind == TransactionKind.Cancellation;
                 if (isVoid && input.CancelsTransactionId is null)
                     throw new FiscalRequestException("missingPreviousReference", "A cancellation needs the cancelled transaction.");
-                var missing = input.Lines.Where(l => l.Category is null).Select(l => l.Name).ToList();
+                var missing = input.Lines.Where(l => l.TaxRate is not null && l.Category is null).Select(l => l.Name).ToList();
                 if (missing.Count > 0)
                     throw new FiscalRequestException("missingRksvCategory", "Tax rates without RKSV category: " + string.Join(", ", missing), missing);
                 foreach (var line in input.Lines)
                 {
                     var flag = isVoid ? VoidChargeFlag : line.Count < 0 ? ReturnChargeFlag : 0;
-                    charges.Add(new Charge(line.Name, line.ProductNumber, line.Count, line.LineTotal, line.TaxRate, GoodsChargeItem | CategoryDigit(line.Category!.Value) | flag));
+                    var chargeCase = line.TaxRate is null ? ClearingChargeItem : GoodsChargeItem | CategoryDigit(line.Category!.Value);
+                    charges.Add(new Charge(line.Name, line.ProductNumber, line.Count, line.LineTotal, line.TaxRate ?? 0, chargeCase | flag));
                 }
 
                 AddPayments(input, pays);

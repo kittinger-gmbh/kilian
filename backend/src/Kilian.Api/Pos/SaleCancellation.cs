@@ -120,12 +120,6 @@ internal static partial class SaleRecorder
             CardRefund? refund = null;
             if (original.CardAmount is not null)
             {
-                // Feature 017, until phase 10: a line without a tax rate cannot be signed; say so before SumUp pays anything back.
-                if (!refunded && await db.RegisterSaleLines.AsNoTracking().AnyAsync(l => l.TransactionId == transactionId && l.TaxRateId == null, cancellationToken))
-                {
-                    throw FiscalGate.CannotSignWithoutTaxRate($"Cancellation of transaction {transactionId}");
-                }
-
                 if (original.CardPaymentId is not { } cardPaymentId
                     || await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId).Select(p => new { p.SumUpTransactionId, p.ClientTransactionId })
                         .FirstOrDefaultAsync(cancellationToken) is not { SumUpTransactionId: { } sumUpTransactionId } cardPayment)

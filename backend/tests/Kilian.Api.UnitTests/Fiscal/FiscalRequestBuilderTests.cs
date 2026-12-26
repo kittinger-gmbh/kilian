@@ -110,6 +110,54 @@ public sealed class FiscalRequestBuilderTests
         Assert.Equal(0x4154_2000_0000_0000L + low, request.GetProperty("cbChargeItems")[0].GetProperty("ftChargeItemCase").GetInt64());
     }
 
+    // Feature 017 (research R13): a line on a Verrechnungskonto has no tax rate. It is sent with VATRate 0 as "not own sales" with zero VAT.
+    private const long ClearingChargeItem = 0x4154_2000_0000_0067;
+
+    private static FiscalRequestLine Clearing(decimal count = 1, decimal total = 5m) => new("Karte", "0815", count, total, null, null);
+
+    [Theory]
+    [InlineData(1, 5, ClearingChargeItem)]
+    [InlineData(-1, -5, ClearingChargeItem | (0x0002L << 16))]
+    public void Build_VerrechnungLine_HasVatRateZeroAndItsOwnCase_AlsoAsAReturn(int count, int total, long expected)
+    {
+        var item = Build(Sale(Clearing(count, total))).GetProperty("cbChargeItems")[0];
+
+        Assert.Equal(expected, item.GetProperty("ftChargeItemCase").GetInt64());
+        Assert.Equal(0m, item.GetProperty("VATRate").GetDecimal());
+        Assert.Equal(total, item.GetProperty("Amount").GetDecimal());
+    }
+
+    [Fact]
+    public void Build_CancelledVerrechnungLine_IsVoided()
+    {
+        var request = Build(Input(4, "2026-12-01T09:30:00Z", TransactionKind.Cancellation, [Clearing(-1, -5m)], PaymentMethod.Cash, -5m, cancels: 2));
+
+        var item = request.GetProperty("cbChargeItems")[0];
+        Assert.Equal(ClearingChargeItem | (0x0001L << 16), item.GetProperty("ftChargeItemCase").GetInt64());
+        Assert.Equal(0m, item.GetProperty("VATRate").GetDecimal());
+    }
+
+    [Fact]
+    public void Build_VerrechnungLineNextToAZeroRatedLine_KeepsBothApart_AndAddsUp()
+    {
+        var request = Build(Sale(new FiscalRequestLine("Steuerfrei", "1", 1, 2m, 0, RksvCategory.Zero), Clearing()));
+
+        var items = request.GetProperty("cbChargeItems");
+        Assert.Equal(0x4154_2000_0000_0017L, items[0].GetProperty("ftChargeItemCase").GetInt64());
+        Assert.Equal(ClearingChargeItem, items[1].GetProperty("ftChargeItemCase").GetInt64());
+        Assert.Equal(7m, request.GetProperty("cbPayItems")[0].GetProperty("Amount").GetDecimal());
+    }
+
+    [Fact]
+    public void Build_VerrechnungLineIsNeverAMissingCategory_AlsoNextToOne()
+    {
+        var input = Sale(Clearing(), new FiscalRequestLine("Ohne Kategorie", "9", 1, 1m, 20, null));
+
+        var error = Assert.Throws<FiscalRequestException>(() => FiscalRequestBuilder.Build(input));
+
+        Assert.Equal(["Ohne Kategorie"], error.Details);
+    }
+
     [Fact]
     public void Build_LineWithoutCategory_IsRefusedWithTheArticleNames()
     {

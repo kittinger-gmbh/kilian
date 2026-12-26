@@ -16,11 +16,7 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// Sales with commission articles (feature 017, T036; FR-015, FR-029, FR-041, research R5, R7, R8): a commission article may be on several
 /// lines, its sale movement has one line per article with the summed count and no stock ledger row, and a line on a Verrechnungskonto has
 /// no tax rate and no tax total. Cash, card, split payment and cancellation.
-/// <para>
-/// Until the receipt and signature of lines on a Verrechnungskonto exist (phase 10, US5), such a sale is refused before anything is stored or
-/// charged; only a card payment that was settled already (the account changed meanwhile) records it, unsigned. The tests of that interim
-/// behaviour say so in their names.
-/// </para>
+/// Such a sale is stored, signed (VATRate 0 with the charge item case of research R13, T066) and printed like any other.
 /// </summary>
 public sealed class CommissionSaleTests : IDisposable
 {
@@ -321,48 +317,84 @@ public sealed class CommissionSaleTests : IDisposable
         Assert.Equal(-quantity, await PosTestData.StockOfAsync(_factory, card, setup.LocationId));
     }
 
-    // ---- Verrechnungskonto: interim behaviour until phase 10
+    // ---- Verrechnungskonto: stored and signed (FR-041, FR-044)
+
+    private async Task<List<(decimal Amount, decimal VatRate, long Case)>> ChargeItemsAsync(Guid transactionId)
+    {
+        var body = await PosTestData.ScalarAsync<string>(_factory, "SELECT Body FROM FiscalRequests WHERE OperationId = @t", ("@t", transactionId));
+        return JsonNode.Parse(body)!["cbChargeItems"]!.AsArray()
+            .Select(i => ((decimal)i!["Amount"]!, (decimal)i["VATRate"]!, (long)i["ftChargeItemCase"]!))
+            .ToList();
+    }
+
+    private async Task AssertSignedAsync(Guid transactionId)
+    {
+        Assert.Equal(1, await CountAsync("FiscalReceipts", transactionId));
+        Assert.Equal(1, await CountAsync("FiscalRequests", transactionId));
+    }
+
+    private const long ClearingCase = 0x4154_2000_0000_0067;
+    private const long NormalCase = 0x4154_2000_0000_0013;
+    private const long VoidFlag = 0x0001L << 16;
 
     [Fact]
-    public async Task Interim_ACashSaleOnAVerrechnungskonto_FailsBeforeAnythingIsStored()
+    public async Task Cash_AMixedBasketWithAVerrechnungskontoLine_IsStoredAndSigned_AlsoItsCancellation()
     {
         var setup = await SaleApi.SeedRegisterAsync(_factory);
         var candle = await SaleApi.SeedArticleAsync(_factory, 20m);
-        var (_, card) = await CommissionAsync(await ClearingAccountAsync());
-        using var client = _factory.CreateClientAs(Caller.User);
-        var id = Guid.CreateVersion7();
+        var clearing = await ClearingAccountAsync();
+        var (_, card) = await CommissionAsync(clearing);
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => SaleApi.RecordAsync(
-            client, setup.RegisterId, SaleApi.Sale(id, SaleApi.Line(candle, 1m, 9.90m), SaleApi.Line(card, 1m, 5.00m))));
+        var sale = await SellAsync(setup.RegisterId, SaleApi.Line(candle, 1m, 12.00m), SaleApi.Line(card, 1m, 5.00m));
 
-        Assert.Contains("without a tax rate cannot be signed", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(0, await PosTestData.CountTransactionsAsync(_factory, setup.RegisterId));
-        Assert.Equal(0, await PosTestData.CountSaleMovementsAsync(_factory, setup.LocationId));
-        Assert.Equal((0m, 0, 0m), await PosTestData.StateAsync(_factory, setup.RegisterId));
-        Assert.Equal(0, await CountAsync("FiscalRequests", id));
+        Assert.Equal(17.00m, sale.GetProperty("total").GetDecimal());
+        var line = (await LinesAsync(Id(sale)))[1];
+        Assert.Equal((5.00m, (decimal?)null, (Guid?)null, clearing), (line.LineTotal, line.TaxRate, line.TaxRateId, line.AccountId));
+        var tax = Assert.Single(await PosTestData.TaxTotalsAsync(_factory, Id(sale)));
+        Assert.Equal((20m, 12.00m), (tax.TaxRate, tax.Gross));
+        Assert.Equal((17.00m, 1, 17.00m), await PosTestData.StateAsync(_factory, setup.RegisterId));
+        await AssertSignedAsync(Id(sale));
+        Assert.Equal([(12.00m, 20m, NormalCase), (5.00m, 0m, ClearingCase)], await ChargeItemsAsync(Id(sale)));
+
+        var cancellation = await CancelOkAsync(setup.RegisterId, Id(sale));
+
+        await AssertSignedAsync(Id(cancellation));
+        Assert.Equal([(-12.00m, 20m, NormalCase | VoidFlag), (-5.00m, 0m, ClearingCase | VoidFlag)], await ChargeItemsAsync(Id(cancellation)));
+        Assert.All(await LinesAsync(Id(cancellation)), l => Assert.Equal(l.ArticleId == card ? null : 20m, l.TaxRate));
+        Assert.Equal((0.00m, 2, 0.00m), await PosTestData.StateAsync(_factory, setup.RegisterId));
     }
 
     [Theory]
-    [InlineData("0")]
-    [InlineData("3.00")]
-    public async Task Interim_ACardPaymentForAVerrechnungskonto_IsNeverStartedNorCharged(string cash)
+    [InlineData("0", "card")]
+    [InlineData("3.00", "cashAndCard")]
+    public async Task CardAndSplit_WithAVerrechnungskontoLine_IsStoredAndSigned_AlsoItsCancellation(string cash, string method)
     {
+        var cashPart = decimal.Parse(cash, CultureInfo.InvariantCulture);
         var setup = await _api.SeedAsync();
         var (_, card) = await CommissionAsync(await ClearingAccountAsync());
+        await StartAsync(setup.RegisterId, StartBody(cashPart, null, SaleApi.Line(setup.ArticleId, 1m, 12.00m), SaleApi.Line(card, 1m, 5.00m)));
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => _api.StartAsync(
-            setup.RegisterId, StartBody(decimal.Parse(cash, CultureInfo.InvariantCulture), null, SaleApi.Line(card, 1m, 5.00m))));
+        var sale = await SettleAsync(setup.RegisterId);
 
-        Assert.Contains("without a tax rate cannot be signed", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(0, await _api.PaymentRows(setup.RegisterId));
-        Assert.Equal(0, _api.CallCount(setup.ReaderId, SumUpOperation.CreateCheckout));
+        Assert.Equal(method, sale.GetProperty("paymentMethod").GetString());
+        Assert.Equal(17.00m, sale.GetProperty("total").GetDecimal());
+        await AssertSignedAsync(Id(sale));
+        Assert.Equal([(12.00m, 20m, NormalCase), (5.00m, 0m, ClearingCase)], await ChargeItemsAsync(Id(sale)));
+        Assert.Equal((cashPart, 1, 17.00m), await PosTestData.StateAsync(_factory, setup.RegisterId));
+
+        var cancellation = await CancelOkAsync(setup.RegisterId, Id(sale));
+
+        await AssertSignedAsync(Id(cancellation));
+        Assert.Equal([(-12.00m, 20m, NormalCase | VoidFlag), (-5.00m, 0m, ClearingCase | VoidFlag)], await ChargeItemsAsync(Id(cancellation)));
+        Assert.Contains(_api.Fake.Calls, c => c.Operation == SumUpOperation.Refund);
+        Assert.Equal((0.00m, 2, 0.00m), await PosTestData.StateAsync(_factory, setup.RegisterId));
     }
 
     /// <summary>The account of the subcategory changes to a Verrechnungskonto while the terminal waits for the card: the money is taken.</summary>
     [Theory]
     [InlineData("0")]
     [InlineData("3.00")]
-    public async Task Interim_AccountChangedToVerrechnungskontoDuringACardPayment_RecordsTheSaleUnsigned(string cash)
+    public async Task AccountChangedToVerrechnungskontoDuringACardPayment_RecordsAndSignsTheSale(string cash)
     {
         var cashPart = decimal.Parse(cash, CultureInfo.InvariantCulture);
         var setup = await _api.SeedAsync();
@@ -376,7 +408,6 @@ public sealed class CommissionSaleTests : IDisposable
 
         Assert.Equal(20.00m, sale.GetProperty("total").GetDecimal());
         var lines = await LinesAsync(Id(sale));
-        Assert.Equal([5.00m, 12.00m, 3.00m], lines.Select(l => l.LineTotal));
         foreach (var line in new[] { lines[0], lines[2] })
         {
             Assert.Null(line.TaxRate);
@@ -384,23 +415,14 @@ public sealed class CommissionSaleTests : IDisposable
             Assert.Equal(clearing, line.AccountId);
         }
 
-        var tax = Assert.Single(await PosTestData.TaxTotalsAsync(_factory, Id(sale)));
-        Assert.Equal((20m, 12.00m), (tax.TaxRate, tax.Gross));
-        Assert.Equal(cashPart, sale.GetProperty("amount").GetDecimal());
+        await AssertSignedAsync(Id(sale));
+        Assert.Equal([(5.00m, 0m, ClearingCase), (12.00m, 20m, NormalCase), (3.00m, 0m, ClearingCase)], await ChargeItemsAsync(Id(sale)));
         Assert.Equal((cashPart, 1, 20.00m), await PosTestData.StateAsync(_factory, setup.RegisterId));
-        Assert.Equal([new MovementLine(card, 0, 2m), new MovementLine(setup.ArticleId, 1, 1m)], await MovementLinesAsync(Id(sale)));
+        Assert.DoesNotContain(_api.Logs, l => l.Level == LogLevel.Error && l.Text.Contains("without a tax rate", StringComparison.Ordinal));
         await AssertNoStockAsync(card);
 
-        // Nothing is signed or printed with a wrong tax: there is no signature request and no automatic print at all.
-        Assert.Equal(0, await CountAsync("FiscalRequests", Id(sale)));
-        Assert.Equal(0, await CountAsync("FiscalReceipts", Id(sale)));
-        Assert.Equal(0, await CountAsync("ReceiptPrints", Id(sale)));
-        Assert.Contains(_api.Logs, l => l.Level == LogLevel.Error && l.Text.Contains("without a tax rate", StringComparison.Ordinal));
+        var cancellation = await CancelOkAsync(setup.RegisterId, Id(sale));
 
-        // Its cancellation could not be signed either: refused before SumUp is asked to pay anything back.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => CancelAsync(setup.RegisterId, Id(sale)));
-        Assert.DoesNotContain(_api.Fake.Calls, c => c.Operation == SumUpOperation.Refund);
-        Assert.Equal(0, await _api.Scalar<int>("SELECT COUNT(*) FROM CardRefunds WHERE OriginalTransactionId = @t", ("@t", Id(sale))));
-        Assert.Equal(1, await PosTestData.CountTransactionsAsync(_factory, setup.RegisterId));
+        await AssertSignedAsync(Id(cancellation));
     }
 }
