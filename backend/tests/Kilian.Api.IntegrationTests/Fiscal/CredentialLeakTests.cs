@@ -29,9 +29,16 @@ public sealed class CredentialLeakTests : IDisposable
     private const string CashBoxId = FakeFiscalCloud.CashBoxId;
     private const string EncryptionKey = FakeFiscalCloud.EncryptionKeyBase64;
 
-    /// <summary>The card's last four digits (the fake SumUp card). Only a standalone run of digits counts, so that a GUID or an amount with the same digits does not match.</summary>
+    /// <summary>
+    /// The card's last four digits (the fake SumUp card). Four digits turn up by chance, so <see cref="HoldsCardLast4"/> ignores them
+    /// inside a GUID (row ids, DataProtection key ids), inside a longer hex or decimal number and as a duration.
+    /// </summary>
     private const string CardLast4 = "4242";
-    private static readonly Regex CardLast4Alone = new(@"(?<![0-9A-Fa-f])4242(?![0-9A-Fa-f])", RegexOptions.CultureInvariant);
+    private static readonly Regex GuidLike = new(@"[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", RegexOptions.CultureInvariant);
+    private static readonly Regex CardLast4Alone = new(
+        @"(?<![0-9A-Fa-f]|[0-9][.,]|Ms=)4242(?![0-9A-Fa-f]|[.,][0-9]| ?ms\b)", RegexOptions.CultureInvariant);
+
+    private static bool HoldsCardLast4(string text) => CardLast4Alone.IsMatch(GuidLike.Replace(text, " "));
 
     private static readonly (string Name, string Value)[] Secrets =
     [
@@ -293,9 +300,21 @@ public sealed class CredentialLeakTests : IDisposable
                 Assert.False(text.Contains(value, StringComparison.OrdinalIgnoreCase), $"A log record ({log.Category}, {log.Level}) holds the {name}.");
             }
 
-            Assert.False(CardLast4Alone.IsMatch(text), $"A log record ({log.Category}, {log.Level}) holds the card's last four digits.");
+            Assert.False(HoldsCardLast4(text), $"A log record ({log.Category}, {log.Level}) holds the card's last four digits.");
         });
     }
+
+    [Theory]
+    [InlineData("Card ending 4242 paid", true)]
+    [InlineData("CardLast4=4242", true)]
+    [InlineData("card-4242.", true)]
+    [InlineData("**** 4242", true)]
+    [InlineData("key {9f1c2a7e-4242-4b1d-9c3e-0a1b2c3d4e5f} added", false)]
+    [InlineData("Request finished - 200 112.4242ms", false)]
+    [InlineData("answered 200 after 4242 ms", false)]
+    [InlineData("ElapsedMs=4242", false)]
+    [InlineData("order 142420", false)]
+    public void TheCardDigitMatch_FindsALeak_AndIgnoresChanceDigits(string text, bool leak) => Assert.Equal(leak, HoldsCardLast4(text));
 
     [Fact]
     public async Task TheOptionsObject_NeverPrintsItsCredentials()
