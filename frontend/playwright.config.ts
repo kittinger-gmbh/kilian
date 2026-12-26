@@ -17,6 +17,7 @@ const ownViewportFiles = [
   "commission-us1-setup",
   "commission-us2-button",
   "commission-us3-price",
+  "commission-us5-clearing",
   "customers-us1-list",
   "customers-us2-till",
   "customers-us3-levels",
