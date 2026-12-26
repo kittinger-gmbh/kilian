@@ -15,6 +15,7 @@ const viewports = {
 // them; the desktop project keeps them, and their loop still covers the phone and tablet sizes there.
 const ownViewportFiles = [
   "commission-us1-setup",
+  "commission-us2-button",
   "customers-us1-list",
   "customers-us2-till",
   "customers-us3-levels",
