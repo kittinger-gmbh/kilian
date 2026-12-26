@@ -247,7 +247,7 @@ describe("CategoriesPage (US3)", () => {
     await screen.findByRole("table");
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       t("categories.column.name"),
-      t("categories.column.account"),
+      "Konto",
       t("categories.column.activeArticles"),
       t("common.column.actions"),
     ]);
@@ -265,7 +265,7 @@ describe("CategoriesPage (US3)", () => {
     expect(within(rowOf("wk")).getAllByRole("cell")[0]!.textContent).toBe("4020 – Erlöse 20 %");
   });
 
-  it("shows the Aktive Artikel column between Erlöskonto and Aktionen; parents show the sum", async () => {
+  it("shows the Aktive Artikel column between Konto and Aktionen; parents show the sum", async () => {
     const counts: Record<string, number> = { deko: 5, wk: 2, wg: 1, weih: 3 };
     categories = categories.map((c) => ({ ...c, activeArticleCount: counts[c.id] ?? 0 }));
     renderPage();

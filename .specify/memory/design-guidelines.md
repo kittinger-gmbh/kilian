@@ -626,7 +626,7 @@ bearbeitet werden." with a link back and no fields.
 
 - "Aktive Artikel" is a numeric column, 8 rem, right-aligned, `tabular-nums`, with German grouping
   (`toLocaleString("de-DE")`, for example "12.345"). On the vendor list it sits between "Kalkulation" and
-  "Aktionen"; on the category tree between "Erlöskonto" and "Aktionen".
+  "Aktionen"; on the category tree between "Konto" and "Aktionen".
 - The count is the number of active articles only; deactivated articles are not counted. A parent category row
   shows the sum of its subcategories. The details pages show the same figure as the data item "Aktive Artikel".
 - Below 768 px the cell is a card row with its label from `data-label`, as for every numeric cell (section 3).

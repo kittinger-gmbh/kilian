@@ -141,7 +141,7 @@ export const masterDataTexts = {
     "Alle Kategorien sind deaktiviert. Schalten Sie „Deaktivierte anzeigen“ ein, um sie zu sehen.",
   "categories.noResults": "Keine Kategorien gefunden.",
   "categories.column.name": "Name",
-  "categories.column.account": "Erlöskonto",
+  "categories.column.account": "Konto",
   "categories.column.activeArticles": "Aktive Artikel",
   "categories.needAccount": "Zum Anlegen einer Kategorie wird ein aktives Erlöskonto benötigt.",
   "categories.toAccounts": "Zu den Erlöskonten",
