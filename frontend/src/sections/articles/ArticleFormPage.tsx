@@ -28,6 +28,7 @@ import {
   mapEanConflict,
   mapEanErrors,
   mapServerErrors,
+  parseOptionalPrice,
   parsePrice,
   returnPathOf,
   validateArticleForm,
@@ -105,6 +106,8 @@ function CreateArticle() {
         <ViewState kind="error" alert text={t("error.network.body")} />
       ) : (
         <ArticleForm
+          // A delivery takes no commission goods, so an article created from one cannot be in such a category.
+          side={returnTo !== null ? "normal" : "any"}
           vendors={lists.status === "ready" ? lists.vendors : []}
           categories={lists.status === "ready" ? lists.categories : []}
           initial={initial}
@@ -209,6 +212,7 @@ function EditArticle({ id }: { id: string }) {
       ) : (
         <ArticleForm
           key={state.status === "ready" ? state.details.etag : ""}
+          side={article.isCommission ? "commission" : "normal"}
           vendors={lists.vendors}
           categories={lists.categories}
           initial={valuesOf(article)}
@@ -232,6 +236,8 @@ type SubmitResult =
   | { kind: "failed" };
 
 interface ArticleFormProps {
+  /** Which categories are offered: an article never moves between normal and commission goods. */
+  side: "any" | "normal" | "commission";
   vendors: VendorOption[];
   categories: CategoryOption[];
   initial: FormValues;
@@ -247,6 +253,7 @@ interface ArticleFormProps {
 }
 
 function ArticleForm({
+  side,
   vendors,
   categories,
   initial,
@@ -288,21 +295,33 @@ function ArticleForm({
     (vendor) => vendor.isActive || vendor.id === initial.vendorId,
   );
   const selectableCategories = categories.filter(
-    (category) => (category.isActive && category.isLeaf) || category.id === initial.categoryId,
+    (category) =>
+      !category.isBuiltIn &&
+      (side === "any" || Boolean(category.isCommission) === (side === "commission")) &&
+      ((category.isActive && category.isLeaf) || category.id === initial.categoryId),
   );
+  // Commission goods (feature 017): both prices are optional, nothing is filled in and there is no valuation.
+  const commission = categories.find((c) => c.id === values.categoryId)?.isCommission ?? false;
   const vendor = vendors.find((v) => v.id === values.vendorId);
   const hasVendor = vendor !== undefined;
 
-  const buying = parsePrice(values.buyingText);
+  const parse = commission ? parseOptionalPrice : parsePrice;
+  const buying = parse(values.buyingText);
   const factorHundredths = vendor ? Math.round(Number(vendor.calculationFactor) * 100) : 0;
   const suggestion =
-    hasVendor && "value" in buying
+    hasVendor && "value" in buying && buying.value !== null
       ? suggest(Math.round(buying.value * 100), factorHundredths)
       : null;
   const suggestedText = typeof suggestion === "number" ? decimalText(suggestion) : null;
-  const sellingText = values.sellingTouched ? values.sellingText : (suggestedText ?? "");
-  const selling = parsePrice(sellingText);
-  const belowBuying = "value" in buying && "value" in selling && selling.value < buying.value;
+  const prefill = commission ? "" : (suggestedText ?? "");
+  const sellingText = values.sellingTouched ? values.sellingText : prefill;
+  const selling = parse(sellingText);
+  const belowBuying =
+    "value" in buying &&
+    "value" in selling &&
+    buying.value !== null &&
+    selling.value !== null &&
+    selling.value < buying.value;
 
   const update = (patch: Partial<FormValues>) => setValues((current) => ({ ...current, ...patch }));
 
@@ -321,7 +340,7 @@ function ArticleForm({
     if (first) queueMicrotask(() => target[first]()?.focus());
   };
 
-  const validate = () => validateArticleForm(values, { hasVendor, buying, selling });
+  const validate = () => validateArticleForm(values, { hasVendor, buying, selling, commission });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -500,7 +519,9 @@ function ArticleForm({
         )}
       </div>
       <div className={styles.field}>
-        <label htmlFor={idOf("buyingPrice")}>{t("articles.form.buyingPrice")}</label>
+        <label htmlFor={idOf("buyingPrice")}>
+          {t(commission ? "articles.form.buyingPrice.optional" : "articles.form.buyingPrice")}
+        </label>
         <input
           ref={buyingRef}
           id={idOf("buyingPrice")}
@@ -522,6 +543,7 @@ function ArticleForm({
       </div>
       <SellingPriceField
         idOf={idOf}
+        optional={commission}
         inputRef={sellingRef}
         hasVendor={hasVendor}
         sellingText={sellingText}
@@ -534,24 +556,28 @@ function ArticleForm({
         errorText={error("sellingPrice")}
         onChange={(text) => update({ sellingText: text, sellingTouched: true })}
       />
-      <div className={styles.field}>
-        <label htmlFor={idOf("valuation")}>{t("articles.form.valuation")}</label>
-        <input
-          ref={valuationRef}
-          id={idOf("valuation")}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={values.valuationText}
-          aria-invalid={errors.valuation ? true : undefined}
-          aria-describedby={describedBy("valuation", idOf("valuation-hint"))}
-          onChange={(event) => update({ valuationText: event.target.value })}
-        />
-        <p id={idOf("valuation-hint")} className={styles.hint}>
-          {t("articles.form.valuation.hint")}
-        </p>
-        {error("valuation")}
-      </div>
+      {commission ? (
+        error("valuation")
+      ) : (
+        <div className={styles.field}>
+          <label htmlFor={idOf("valuation")}>{t("articles.form.valuation")}</label>
+          <input
+            ref={valuationRef}
+            id={idOf("valuation")}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={values.valuationText}
+            aria-invalid={errors.valuation ? true : undefined}
+            aria-describedby={describedBy("valuation", idOf("valuation-hint"))}
+            onChange={(event) => update({ valuationText: event.target.value })}
+          />
+          <p id={idOf("valuation-hint")} className={styles.hint}>
+            {t("articles.form.valuation.hint")}
+          </p>
+          {error("valuation")}
+        </div>
+      )}
       <EanListField
         inputRef={eansRef}
         eans={values.eans}

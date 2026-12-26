@@ -69,6 +69,14 @@ export const articlesTexts = {
   "articles.form.manufacturerNumber.hint": "Optional. Pro Lieferant eindeutig.",
   "articles.form.buyingPrice": "EK netto",
   "articles.form.sellingPrice": "VK brutto",
+  "articles.form.buyingPrice.optional": "EK netto (optional)",
+  "articles.form.sellingPrice.optional": "VK brutto (optional)",
+  "articles.form.sellingPrice.optionalHint": "Ohne Preis wird er an der Kassa eingegeben.",
+  "articles.error.category.builtInCategory":
+    "Artikel gehören in eine Unterkategorie von „Kommissionsware“.",
+  "articles.error.category.commissionBoundary":
+    "Ein Artikel kann nicht zwischen Ware und Kommissionsware wechseln.",
+  "articles.error.valuation.notAllowed": "Kommissionsware hat keine Bewertung.",
   "articles.price.free": "freier Preis",
   "articles.form.selectPlaceholder": "Bitte wählen",
   "articles.form.option.inactive": "{name} (deaktiviert)",

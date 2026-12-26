@@ -29,6 +29,10 @@ export interface CategoryOption {
   displayName: string;
   isActive: boolean;
   isLeaf: boolean;
+  /** "Kommissionsware" itself (feature 017): no article belongs to it directly. */
+  isBuiltIn: boolean;
+  /** "Kommissionsware" or one of its subcategories: their articles are commission goods. */
+  isCommission: boolean;
 }
 
 export type FieldKey =
@@ -96,7 +100,11 @@ export const SERVER_FIELDS: Record<
     codes: ["tooLong"],
   },
   vendorId: { field: "vendor", key: "vendor", codes: ["required", "inactive"] },
-  categoryId: { field: "category", key: "category", codes: ["required", "inactive", "notLeaf"] },
+  categoryId: {
+    field: "category",
+    key: "category",
+    codes: ["required", "inactive", "notLeaf", "builtInCategory", "commissionBoundary"],
+  },
   buyingPrice: {
     field: "buyingPrice",
     key: "price",
@@ -110,7 +118,7 @@ export const SERVER_FIELDS: Record<
   valuation: {
     field: "valuation",
     key: "valuation",
-    codes: ["format", "outOfRange", "tooManyDecimals"],
+    codes: ["format", "outOfRange", "tooManyDecimals", "notAllowed"],
   },
 };
 
@@ -126,6 +134,11 @@ export function parsePrice(text: string): { value: number } | { error: MessageKe
     return { error: "articles.error.price.outOfRange" };
   }
   return { value: parsed.value };
+}
+
+/** As `parsePrice`, for a price that may be left empty (commission article, feature 017): empty is `null`. */
+export function parseOptionalPrice(text: string): { value: number | null } | { error: MessageKey } {
+  return text.trim() === "" ? { value: null } : parsePrice(text);
 }
 
 /** The valuation in euros, `null` when none is typed, or the message key for what is wrong with the text (feature 007). */
@@ -211,11 +224,13 @@ export function validateArticleForm(
   values: FormValues,
   prices: {
     hasVendor: boolean;
-    buying: ReturnType<typeof parsePrice>;
-    selling: ReturnType<typeof parsePrice>;
+    buying: ReturnType<typeof parseOptionalPrice>;
+    selling: ReturnType<typeof parseOptionalPrice>;
+    /** A commission article has no valuation. */
+    commission?: boolean;
   },
 ): { errors: FieldErrors; input?: ArticleInput } {
-  const { hasVendor, buying, selling } = prices;
+  const { hasVendor, buying, selling, commission } = prices;
   const found: FieldErrors = {};
   const name = values.name.trim();
   if (!values.vendorId) found.vendor = "articles.error.vendor.required";
@@ -230,7 +245,7 @@ export function validateArticleForm(
     if ("error" in buying) found.buyingPrice = buying.error;
     if ("error" in selling) found.sellingPrice = selling.error;
   }
-  const valuation = parseValuation(values.valuationText);
+  const valuation = commission ? { value: null } : parseValuation(values.valuationText);
   if ("error" in valuation) found.valuation = valuation.error;
   if (
     Object.keys(found).length > 0 ||

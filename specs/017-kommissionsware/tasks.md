@@ -116,7 +116,7 @@
 - [x] T031 [P] [US1] Konten: type "Verrechnungskonto" in `frontend/src/sections/admin/proceedsAccounts/` (`accountNumber.ts`, list, filter, dialog, details without tax rate row), tests in `frontend/tests/unit/proceedsAccounts/`. — Model: Haiku
 - [x] T032 [P] [US1] Kategorien: badge "Fest", account "–", reduced actions, edit dialog with "Kein Kundenrabatt" only, and the account choice for subcategories in `frontend/src/sections/admin/categories/`; adding stays possible when only a Verrechnungskonto is active. Tests in `frontend/tests/unit/categories/`. — Model: Sonnet
 - [x] T033 [US1] Add `frontend/src/lib/formatSellingPrice.ts` ("freier Preis" for null, tested) and use it in the article list, details, history and search results in `frontend/src/sections/articles/`. No view may show "0,00 €" for a missing price. — Model: Haiku
-- [ ] T034 [US1] Article form (`frontend/src/sections/articles/ArticleFormPage.tsx`, `articleFormModel.ts`, `SellingPriceField.tsx`): offered categories by side, optional prices, no "Bewertung", suggestion not filled in; forms opened from a delivery offer no commission subcategory. Tests in `frontend/tests/unit/articles/`. — Model: Sonnet
+- [x] T034 [US1] Article form (`frontend/src/sections/articles/ArticleFormPage.tsx`, `articleFormModel.ts`, `SellingPriceField.tsx`): offered categories by side, optional prices, no "Bewertung", suggestion not filled in; forms opened from a delivery offer no commission subcategory. Tests in `frontend/tests/unit/articles/`. — Model: Sonnet
 - [ ] T035 [US1] E2E `frontend/tests/e2e/commission-us1-setup.spec.ts` (quickstart journey 1) with axe checks. — Model: Haiku
 
 **Checkpoint**: commission articles can be created, but not yet sold.
