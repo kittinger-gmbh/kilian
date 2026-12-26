@@ -187,7 +187,7 @@ paths:
   /api/proceeds-accounts:
     get:
       operationId: listProceedsAccounts
-      summary: All accounts (proceeds and asset), active and deactivated, by account number
+      summary: All accounts (proceeds, asset and clearing), active and deactivated, by account number
       description: Permission `proceedsAccounts.view`. `kind` narrows the list.
       parameters:
         - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/AccountKind" } }
@@ -203,10 +203,10 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: createProceedsAccount
-      summary: Add a proceeds account (4000–4999, with an active tax rate) or an asset account (2000–2999, without one), active
+      summary: Add a proceeds account (4000–4999, with an active tax rate), an asset account (2000–2999) or a Verrechnungskonto (3000–3999, 017), the last two without one, active
       description: |
         Permission `proceedsAccounts.manage`. 400 `accountNumber: outOfRange` for other numbers; `taxRateId: required` for a
-        proceeds account, `taxRateId: notAllowed` for an asset account. 409 for `accountNumber: duplicate`, `name: duplicate`,
+        proceeds account, `taxRateId: notAllowed` for an asset account or Verrechnungskonto. 409 for `accountNumber: duplicate`, `name: duplicate`,
         `taxRateId: notFound | inactive` (the tax rate is read with an update lock, research R5).
       requestBody:
         required: true

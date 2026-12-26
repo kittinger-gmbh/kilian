@@ -37,7 +37,6 @@ public sealed class AccountKindTests
 
     [Theory]
     [InlineData("1999")]
-    [InlineData("3000")]
     [InlineData("5000")]
     public void NumbersOutsideBothRanges_AreRefusedWithOutOfRange(string accountNumber)
     {
@@ -62,6 +61,15 @@ public sealed class AccountKindTests
 
         Assert.True(errors.ContainsKey("taxRateId"));
         Assert.Equal(["notAllowed"], errors["taxRateId"]);
+    }
+
+    [Theory]
+    [InlineData("3000")]
+    [InlineData("3999")]
+    public void ClearingNumber_IsValidWithoutTaxRate_AndRefusesOne(string number)
+    {
+        Assert.Empty(Create(Body(number, withTaxRate: false)).Validate());
+        Assert.Equal(["notAllowed"], Create(Body(number, withTaxRate: true)).Validate()["taxRateId"]);
     }
 
     [Fact]

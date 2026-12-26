@@ -5,13 +5,15 @@ using Kilian.Api.Hosting;
 namespace Kilian.Api.ProceedsAccounts;
 
 /// <summary>
-/// Request body for creating an account: a proceeds account (4000 to 4999, tax rate required) or an asset account (2000 to 2999, no tax
-/// rate). Validation returns error codes, not prose.
+/// Request body for creating an account: a proceeds account (4000 to 4999, tax rate required), an asset account (2000 to 2999) or a
+/// Verrechnungskonto (3000 to 3999, feature 017), the last two without tax rate. Validation returns error codes, not prose.
 /// </summary>
 public sealed record ProceedsAccountInput(decimal? AccountNumber, string? Name, Guid? TaxRateId)
 {
     public const int MinAssetNumber = 2000;
     public const int MaxAssetNumber = 2999;
+    public const int MinClearingNumber = 3000;
+    public const int MaxClearingNumber = 3999;
     public const int MinNumber = 4000;
     public const int MaxNumber = 4999;
 
@@ -44,13 +46,13 @@ public sealed record ProceedsAccountInput(decimal? AccountNumber, string? Name, 
             errors["name"] = [nameError];
         }
 
-        // The tax rate rule depends on the kind: asset numbers take none, every other number (also a missing or invalid one) needs one.
-        var isAsset = AccountNumber is >= MinAssetNumber and <= MaxAssetNumber;
-        if (isAsset && TaxRateId is not null)
+        // The tax rate rule depends on the kind: asset and clearing numbers take none, every other number (also a missing or invalid one) needs one.
+        var withoutRate = AccountNumber is >= MinAssetNumber and <= MaxClearingNumber;
+        if (withoutRate && TaxRateId is not null)
         {
             errors["taxRateId"] = ["notAllowed"];
         }
-        else if (!isAsset && TaxRateId is null)
+        else if (!withoutRate && TaxRateId is null)
         {
             errors["taxRateId"] = ["required"];
         }
@@ -81,8 +83,8 @@ public sealed record ProceedsAccountInput(decimal? AccountNumber, string? Name, 
             return "required";
         }
 
-        // A value outside both ranges is reported as such even when it also has a fraction.
-        if (value is < MinAssetNumber or > MaxAssetNumber and < MinNumber or > MaxNumber)
+        // A value outside all ranges is reported as such even when it also has a fraction. The ranges join: 2000 to 4999.
+        if (value is < MinAssetNumber or > MaxNumber)
         {
             return "outOfRange";
         }

@@ -99,7 +99,7 @@ public sealed class AssetAccountTests : IClassFixture<KilianFactory>
         using var client = Admin();
         var rate = await SeedRate();
 
-        var response = await client.PostAsync(Url, Json(new { accountNumber = 3000, name = Unique("Konto"), taxRateId = rate }));
+        var response = await client.PostAsync(Url, Json(new { accountNumber = 1999, name = Unique("Konto"), taxRateId = rate }));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(["outOfRange"], Errors(await ReadJson(response), "accountNumber"));

@@ -60,7 +60,7 @@ public sealed class ProceedsAccountInputTests
     }
 
     [Theory]
-    [InlineData("3999")]
+    [InlineData("1999")]
     [InlineData("5000")]
     [InlineData("400")]
     [InlineData("40200")]

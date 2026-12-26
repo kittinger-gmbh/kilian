@@ -99,14 +99,14 @@
 
 ### Tests first
 
-- [ ] T023 [P] [US1] Failing tests `Int/ProceedsAccounts/ClearingAccountTests.cs`: create without tax rate, tax rate refused, filter `kind=clearing`, refused for registers and normal categories, delete refused while used (FR-037 to FR-040). — Model: Haiku
+- [x] T023 [P] [US1] Failing tests `Int/ProceedsAccounts/ClearingAccountTests.cs`: create without tax rate, tax rate refused, filter `kind=clearing`, refused for registers and normal categories, delete refused while used (FR-037 to FR-040). — Model: Haiku
 - [ ] T024 [P] [US1] Failing tests `Int/Categories/CommissionCategoryTests.cs`: rename, account, deactivate and delete refused with `builtInCategory`; "kein Kundenrabatt" can be changed; subcategories accept both account kinds and need one; `isBuiltIn` and `isCommission` in the answers (FR-001 to FR-006). — Model: Haiku
 - [ ] T025 [P] [US1] Failing tests `Int/Articles/CommissionArticleTests.cs`: optional prices, still required for normal articles; `builtInCategory`, `commissionBoundary` in both directions, change between subcategories allowed; `valuation: notAllowed`; removing a stored price with history (FR-007 to FR-010). — Model: Haiku
 - [ ] T026 [P] [US1] Failing tests in `Int/Articles/ListArticlesSortTests.cs` and `ListArticlesTests.cs`: articles without price come last in both directions and are excluded by price filters (FR-012). — Model: Haiku
 
 ### Backend
 
-- [ ] T027 [US1] Accept and list `clearing` accounts in `Api/ProceedsAccounts/` (input, response, endpoint filter). — Model: Haiku
+- [x] T027 [US1] Accept and list `clearing` accounts in `Api/ProceedsAccounts/` (input, response, endpoint filter). — Model: Haiku
 - [ ] T028 [US1] Implement the built-in rules and account kinds in `Api/Categories/CategoryService.cs`, `CategoryEndpoints.cs`, `CategoryInput.cs`, `CategoryUpdateInput.cs` and `CategoryResponse.cs`. — Model: Sonnet
 - [ ] T029 [US1] Move the price requirement from `Api/Articles/ArticleInput.cs` to `ArticleService.cs` under the category lock, and add the category border and valuation rules. — Model: Sonnet
 - [ ] T030 [US1] Return `isCommission` and nullable prices, and sort missing prices last, in `Api/Articles/ArticleQueries.cs`, `ArticleResponse.cs` and `ArticleDetails.cs`. Regenerate the API types. — Model: Haiku

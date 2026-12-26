@@ -25,16 +25,16 @@ public static class ProceedsAccountEndpoints
 
         group.MapGet("/", ListAccounts)
             .WithName("listProceedsAccounts")
-            .WithSummary("All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list")
+            .WithSummary("All accounts (proceeds, asset and clearing), active and deactivated, by account number; `kind` narrows the list")
             .Produces<ProceedsAccountResponse[]>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .WithMetadata(new QueryDocumentation([new QueryParameter("kind", JsonSchemaType.String, "`asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both")]))
+            .WithMetadata(new QueryDocumentation([new QueryParameter("kind", JsonSchemaType.String, "`asset` (2000 to 2999), `clearing` (3000 to 3999) or `proceeds` (4000 to 4999); any other value lists all")]))
             .RequireAuthorization(Permissions.ProceedsAccountsView);
 
         group.MapPost("/", CreateAccount)
             .WithName("createProceedsAccount")
-            .WithSummary("Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without)")
+            .WithSummary("Add a proceeds account (4000 to 4999, with an active tax rate), an asset account (2000 to 2999) or a Verrechnungskonto (3000 to 3999), both without")
             .Produces<ProceedsAccountResponse>(StatusCodes.Status201Created)
             .Produces<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -119,6 +119,7 @@ public static class ProceedsAccountEndpoints
         accounts = kind switch
         {
             "asset" => accounts.Where(a => a.AccountNumber >= 2000 && a.AccountNumber <= 2999),
+            "clearing" => accounts.Where(a => a.AccountNumber >= 3000 && a.AccountNumber <= 3999),
             "proceeds" => accounts.Where(a => a.AccountNumber >= 4000 && a.AccountNumber <= 4999),
             _ => accounts,
         };
@@ -319,7 +320,7 @@ public static class ProceedsAccountEndpoints
 
         var logger = loggers.CreateLogger(LogCategory);
         var accountEvent = isActive ? HistoryEvent.Reactivated : HistoryEvent.Deactivated;
-        // Asset accounts (2000 to 2999) have no tax rate: nothing to lock or check for them.
+        // Asset and clearing accounts have no tax rate: nothing to lock or check for them.
         var taxRateId = current.TaxRateId;
 
         var outcome = await db.InTransactionAsync(async transaction =>

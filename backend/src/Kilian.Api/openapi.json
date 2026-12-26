@@ -4284,7 +4284,7 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list",
+        "summary": "All accounts (proceeds, asset and clearing), active and deactivated, by account number; `kind` narrows the list",
         "operationId": "listProceedsAccounts",
         "parameters": [
           {
@@ -4297,7 +4297,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "`asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both",
+            "description": "`asset` (2000 to 2999), `clearing` (3000 to 3999) or `proceeds` (4000 to 4999); any other value lists all",
             "schema": {
               "type": "string"
             }
@@ -4343,7 +4343,7 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without)",
+        "summary": "Add a proceeds account (4000 to 4999, with an active tax rate), an asset account (2000 to 2999) or a Verrechnungskonto (3000 to 3999), both without",
         "operationId": "createProceedsAccount",
         "requestBody": {
           "content": {
