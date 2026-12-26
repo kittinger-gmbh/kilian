@@ -15,6 +15,7 @@ public sealed record CategoryRef(Guid Id, string DisplayName, bool IsActive);
 /// <summary>
 /// The <c>Category</c> schema of the API contract; <see cref="Etag"/> changes whenever any category of the family changes.
 /// <see cref="ActiveArticleCount"/> counts the active articles of the category, for a parent those of its subcategories (research R9).
+/// Feature 017: <see cref="IsBuiltIn"/> is "Kommissionsware" itself; <see cref="IsCommission"/> also covers its subcategories.
 /// </summary>
 public sealed record CategoryResponse(
     Guid Id,
@@ -27,6 +28,8 @@ public sealed record CategoryResponse(
     int SubcategoryCount,
     int ActiveArticleCount,
     bool NoCustomerDiscount,
+    bool IsBuiltIn,
+    bool IsCommission,
     string Etag)
 {
     /// <summary><paramref name="category"/> must have its <see cref="Category.ProceedsAccount"/> loaded when it has one (all but the built-in category); <paramref name="parentName"/> is <c>null</c> for top-level categories.</summary>
@@ -42,6 +45,8 @@ public sealed record CategoryResponse(
             subcategoryCount,
             activeArticleCount,
             category.NoCustomerDiscount,
+            category.Id == Category.CommissionId,
+            CommissionCategory.IsBuiltInOrCommission(category),
             Hosting.ETags.Format(category.RowVersion));
 }
 
@@ -60,6 +65,8 @@ public sealed record CategoryDetails(
     int SubcategoryCount,
     int ActiveArticleCount,
     bool NoCustomerDiscount,
+    bool IsBuiltIn,
+    bool IsCommission,
     string Etag,
     ChangeStamp Created,
     ChangeStamp LastChanged,
@@ -78,6 +85,8 @@ public sealed record CategoryDetails(
             category.SubcategoryCount,
             category.ActiveArticleCount,
             category.NoCustomerDiscount,
+            category.IsBuiltIn,
+            category.IsCommission,
             category.Etag,
             created,
             lastChanged,

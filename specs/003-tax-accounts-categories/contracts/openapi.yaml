@@ -513,7 +513,7 @@ components:
       description: |
         Refused because of stored state; nothing saved. Either a field error
         (`ValidationProblemDetails`: `duplicate`, `notFound`, `inactive`, `notTopLevel`, `accountKind`) or a
-        `MasterDataRefusal` (`inUse`, `reactivationBlocked`).
+        `MasterDataRefusal` (`inUse`, `reactivationBlocked`, 017: `builtInCategory`).
       content:
         application/problem+json:
           schema:
@@ -665,7 +665,7 @@ components:
       required: [name, proceedsAccountId]
       properties:
         name: { type: string, maxLength: 100, description: Trimmed; unique among siblings ignoring capitalisation }
-        proceedsAccountId: { type: string, format: uuid, description: An existing, active proceeds account }
+        proceedsAccountId: { type: string, format: uuid, description: "An existing, active proceeds account; subcategories of \"Kommissionsware\" also a Verrechnungskonto (017)" }
         parentId:
           type: [string, "null"]
           format: uuid
@@ -674,10 +674,12 @@ components:
     CategoryUpdateInput:
       type: object
       required: [name, proceedsAccountId]
-      description: "`parentId` present → 400 `notChangeable`."
+      description: |
+        `parentId` present → 400 `notChangeable`. 017: the built-in category "Kommissionsware" takes `proceedsAccountId: null` and its own
+        name only; a new name or an account → 409 `builtInCategory`.
       properties:
         name: { type: string, maxLength: 100 }
-        proceedsAccountId: { type: string, format: uuid }
+        proceedsAccountId: { type: [string, "null"], format: uuid, description: "Null for the built-in category only (017)" }
         noCustomerDiscount: { type: boolean, default: false, description: "Feature 015 (FR-027a): Admin only" }
     CategoryRef:
       type: object
@@ -688,7 +690,7 @@ components:
         isActive: { type: boolean }
     Category:
       type: object
-      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, noCustomerDiscount, etag]
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, noCustomerDiscount, isBuiltIn, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Kerzen }
@@ -702,6 +704,8 @@ components:
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
         subcategoryCount: { type: integer }
         noCustomerDiscount: { type: boolean, description: "Feature 015: set on this category (not inherited); subcategories show it as inherited in the details" }
+        isBuiltIn: { type: boolean, description: "017: the built-in category \"Kommissionsware\"" }
+        isCommission: { type: boolean, description: "017: true for the built-in category and its subcategories" }
         etag: { type: string, description: Changes whenever any category of the family changes }
     CategoryDetails:
       allOf:
@@ -735,7 +739,7 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked] }
+            code: { type: string, enum: [inUse, reactivationBlocked, builtInCategory] }
             count:
               type: integer
               description: "`inUse`: number of accounts using the tax rate and (010) sale lines carrying it; categories and (010) registers and sale lines using the account, or subcategories of the category"

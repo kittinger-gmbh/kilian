@@ -149,7 +149,7 @@ public static partial class OpenApiExtensions
                         Required = new HashSet<string> { "code" },
                         Properties = new Dictionary<string, IOpenApiSchema>
                         {
-                            ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns", "usedByRegisters", "hasRegisterTransactions", "dayOpen", "accountLocked", "locationInactive"]),
+                            ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns", "usedByRegisters", "hasRegisterTransactions", "dayOpen", "accountLocked", "locationInactive", "builtInCategory"]),
                             ["names"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                             ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                             ["blockedBy"] = new OpenApiSchema

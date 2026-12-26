@@ -15023,6 +15023,8 @@
           "subcategoryCount",
           "activeArticleCount",
           "noCustomerDiscount",
+          "isBuiltIn",
+          "isCommission",
           "etag"
         ],
         "type": "object",
@@ -15079,6 +15081,12 @@
           "noCustomerDiscount": {
             "type": "boolean"
           },
+          "isBuiltIn": {
+            "type": "boolean"
+          },
+          "isCommission": {
+            "type": "boolean"
+          },
           "etag": {
             "type": "string"
           }
@@ -15096,6 +15104,8 @@
           "subcategoryCount",
           "activeArticleCount",
           "noCustomerDiscount",
+          "isBuiltIn",
+          "isCommission",
           "etag",
           "created",
           "lastChanged",
@@ -15154,6 +15164,12 @@
             "format": "int32"
           },
           "noCustomerDiscount": {
+            "type": "boolean"
+          },
+          "isBuiltIn": {
+            "type": "boolean"
+          },
+          "isCommission": {
             "type": "boolean"
           },
           "etag": {
@@ -18691,7 +18707,8 @@
                   "hasRegisterTransactions",
                   "dayOpen",
                   "accountLocked",
-                  "locationInactive"
+                  "locationInactive",
+                  "builtInCategory"
                 ],
                 "type": "string"
               },

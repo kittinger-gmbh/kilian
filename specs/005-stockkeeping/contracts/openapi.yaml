@@ -1022,7 +1022,7 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive, builtInCategory] }
             count:
               type: integer
               description: |

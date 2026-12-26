@@ -389,7 +389,7 @@ components:
             lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
     Category:
       type: object
-      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, noCustomerDiscount, etag]
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, noCustomerDiscount, isBuiltIn, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Kerzen }
@@ -404,6 +404,8 @@ components:
         subcategoryCount: { type: integer }
         activeArticleCount: { type: integer, description: Active articles; for a parent the sum over its subcategories }
         noCustomerDiscount: { type: boolean, description: "Feature 015 (FR-027a): set on this category; subcategories show it as inherited" }
+        isBuiltIn: { type: boolean, description: "017: the built-in category \"Kommissionsware\"" }
+        isCommission: { type: boolean, description: "017: true for the built-in category and its subcategories" }
         etag: { type: string, description: Changes whenever any category of the family changes }
     CategoryDetails:
       allOf:
@@ -427,7 +429,7 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, builtInCategory] }
             count:
               type: integer
               description: |

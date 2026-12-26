@@ -200,7 +200,7 @@ public static class CategoryEndpoints
         }
 
         var input = CategoryUpdateInput.From(root);
-        var errors = input.Validate();
+        var errors = input.Validate(accountRequired: id != Category.CommissionId);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -312,6 +312,11 @@ public static class CategoryEndpoints
         {
             Refuse = async (_, logger, category, ct) =>
             {
+                if (id == Category.CommissionId)
+                {
+                    return BuiltInRefusal(logger, HistoryEvent.Deleted).ToResult();
+                }
+
                 var subcategories = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, ct);
                 if (subcategories > 0)
                 {

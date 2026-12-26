@@ -768,10 +768,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list */
+        /** All accounts (proceeds, asset and clearing), active and deactivated, by account number; `kind` narrows the list */
         get: operations["listProceedsAccounts"];
         put?: never;
-        /** Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without) */
+        /** Add a proceeds account (4000 to 4999, with an active tax rate), an asset account (2000 to 2999) or a Verrechnungskonto (3000 to 3999), both without */
         post: operations["createProceedsAccount"];
         delete?: never;
         options?: never;
@@ -2425,6 +2425,8 @@ export interface components {
             /** Format: int32 */
             activeArticleCount: number | string;
             noCustomerDiscount: boolean;
+            isBuiltIn: boolean;
+            isCommission: boolean;
             etag: string;
         };
         CategoryDetails: {
@@ -2442,6 +2444,8 @@ export interface components {
             /** Format: int32 */
             activeArticleCount: number | string;
             noCustomerDiscount: boolean;
+            isBuiltIn: boolean;
+            isCommission: boolean;
             etag: string;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
@@ -3272,7 +3276,7 @@ export interface components {
         };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns" | "usedByRegisters" | "hasRegisterTransactions" | "dayOpen" | "accountLocked" | "locationInactive";
+            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns" | "usedByRegisters" | "hasRegisterTransactions" | "dayOpen" | "accountLocked" | "locationInactive" | "builtInCategory";
             names?: string[];
             count?: number;
             blockedBy?: {
@@ -7796,7 +7800,7 @@ export interface operations {
     listProceedsAccounts: {
         parameters: {
             query?: {
-                /** @description `asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both */
+                /** @description `asset` (2000 to 2999), `clearing` (3000 to 3999) or `proceeds` (4000 to 4999); any other value lists all */
                 kind?: string;
             };
             header?: never;
