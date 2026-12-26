@@ -161,14 +161,14 @@
 
 **Independent Test**: spec, User Story 3.
 
-- [ ] T046 [P] [US3] Failing tests in `frontend/tests/unit/pos/basketReducer.commission.test.ts`: merging by article and price, first match, normal articles as today; `setUnitPrice` recalculates percentages, refuses a price below a euro line discount, drops a transaction discount that no longer fits; `priceEntered` survives a restored card payment. — Model: Sonnet
-- [ ] T047 [P] [US3] Failing tests `frontend/tests/unit/pos/PriceDialog.test.tsx`: focus, comma and point, every message of [ui-routes.md](./contracts/ui-routes.md), a scanned EAN is refused, Enter confirms, Escape cancels, axe. — Model: Haiku
-- [ ] T048 [US3] Extend `frontend/src/sections/pos/basketReducer.ts` and `paymentRequest.ts` (`isCommission`, `priceEntered`, `setUnitPrice`). — Model: Sonnet
-- [ ] T049 [US3] Add the optional `priceEntered` to `SaleLineInput` in `Api/Pos/SaleDocument.cs` and `isCommission` to `LookupArticle` in `Api/Stock/ArticleLookup.cs`, with tests in `Unit/Pos/SaleDocumentTests.cs` and `Int/Stock/ArticleLookupTests.cs`; regenerate the API types. — Model: Haiku
-- [ ] T050 [US3] Build `frontend/src/sections/pos/PriceDialog.tsx` with a text field. — Model: Haiku
-- [ ] T051 [US3] Open the price dialog in `SalePage.tsx` for button, scan, camera and search when no price is stored; pause scans; restore the focus. A normal article without price keeps today's message. Tests in `frontend/tests/unit/pos/SalePage.commission.test.tsx`. — Model: Sonnet
-- [ ] T052 [US3] Make an entered unit price a button in `frontend/src/sections/pos/BasketLines.tsx`. — Model: Haiku
-- [ ] T053 [US3] E2E `frontend/tests/e2e/commission-us3-price.spec.ts` (journey 3), including two prices in one sale. — Model: Haiku
+- [x] T046 [P] [US3] Failing tests in `frontend/tests/unit/pos/basketReducer.commission.test.ts`: merging by article and price, first match, normal articles as today; `setUnitPrice` recalculates percentages, refuses a price below a euro line discount, drops a transaction discount that no longer fits; `priceEntered` survives a restored card payment. — Model: Sonnet
+- [x] T047 [P] [US3] Failing tests `frontend/tests/unit/pos/PriceDialog.test.tsx`: focus, comma and point, every message of [ui-routes.md](./contracts/ui-routes.md), a scanned EAN is refused, Enter confirms, Escape cancels, axe. — Model: Haiku
+- [x] T048 [US3] Extend `frontend/src/sections/pos/basketReducer.ts` and `paymentRequest.ts` (`isCommission`, `priceEntered`, `setUnitPrice`). — Model: Sonnet
+- [x] T049 [US3] Add the optional `priceEntered` to `SaleLineInput` in `Api/Pos/SaleDocument.cs` and `isCommission` to `LookupArticle` in `Api/Stock/ArticleLookup.cs`, with tests in `Unit/Pos/SaleDocumentTests.cs` and `Int/Stock/ArticleLookupTests.cs`; regenerate the API types. — Model: Haiku
+- [x] T050 [US3] Build `frontend/src/sections/pos/PriceDialog.tsx` with a text field. — Model: Haiku
+- [x] T051 [US3] Open the price dialog in `SalePage.tsx` for button, scan, camera and search when no price is stored; pause scans; restore the focus. A normal article without price keeps today's message. Tests in `frontend/tests/unit/pos/SalePage.commission.test.tsx`. — Model: Sonnet
+- [x] T052 [US3] Make an entered unit price a button in `frontend/src/sections/pos/BasketLines.tsx`. — Model: Haiku
+- [x] T053 [US3] E2E `frontend/tests/e2e/commission-us3-price.spec.ts` (journey 3), including two prices in one sale. — Model: Haiku
 
 **Checkpoint**: every commission article can be sold.
 

@@ -16,6 +16,7 @@ const viewports = {
 const ownViewportFiles = [
   "commission-us1-setup",
   "commission-us2-button",
+  "commission-us3-price",
   "customers-us1-list",
   "customers-us2-till",
   "customers-us3-levels",
