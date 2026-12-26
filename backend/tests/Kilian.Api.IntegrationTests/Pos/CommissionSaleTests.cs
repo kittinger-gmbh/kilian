@@ -425,4 +425,46 @@ public sealed class CommissionSaleTests : IDisposable
 
         await AssertSignedAsync(Id(cancellation));
     }
+
+    // ---- changes of the subcategory (spec "Edge cases")
+
+    [Fact]
+    public async Task ASubcategoryThatChangesItsAccount_AppliesItToLaterSales_AndRecordedOnesAndTheirCancellationKeepTheOld()
+    {
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var proceeds = await ProceedsAccountAsync(20m);
+        var (category, card) = await CommissionAsync(proceeds);
+        var clearing = await ClearingAccountAsync();
+        var before = await SellAsync(setup.RegisterId, SaleApi.Line(card, 1m, 5.00m));
+
+        await PosTestData.ExecuteAsync(_factory, "UPDATE Categories SET ProceedsAccountId = @a WHERE Id = @c", ("@a", clearing), ("@c", category));
+        var after = await SellAsync(setup.RegisterId, SaleApi.Line(card, 1m, 5.00m));
+        var cancellation = await CancelOkAsync(setup.RegisterId, Id(before));
+
+        var later = Assert.Single(await LinesAsync(Id(after)));
+        Assert.Equal(((decimal?)null, clearing), (later.TaxRate, later.AccountId));
+        foreach (var transaction in new[] { before, cancellation })
+        {
+            var line = Assert.Single(await LinesAsync(Id(transaction)));
+            Assert.Equal(((decimal?)20m, proceeds), (line.TaxRate, line.AccountId));
+        }
+    }
+
+    [Fact]
+    public async Task AnArticleOfADeactivatedSubcategory_IsStillFoundAndSold()
+    {
+        var setup = await SaleApi.SeedRegisterAsync(_factory);
+        var name = SaleApi.UniqueName("Stillgelegt");
+        var category = await PosTestData.SeedCommissionCategoryAsync(_factory, await ProceedsAccountAsync(20m));
+        var article = await PosTestData.SeedCommissionArticleAsync(_factory, category, name);
+        await PosTestData.ExecuteAsync(_factory, "UPDATE Categories SET IsActive = 0 WHERE Id = @c", ("@c", category));
+
+        using var client = _factory.CreateClientAs(Caller.User);
+        using var lookup = await client.GetAsync($"/api/articles/lookup?input={Uri.EscapeDataString(name)}");
+        using var found = JsonDocument.Parse(await lookup.Content.ReadAsStringAsync());
+        var sale = await SellAsync(setup.RegisterId, SaleApi.Line(article, 1m, 5.00m));
+
+        Assert.Equal(article, found.RootElement.GetProperty("matches")[0].GetProperty("id").GetGuid());
+        Assert.Equal(5.00m, sale.GetProperty("total").GetDecimal());
+    }
 }
