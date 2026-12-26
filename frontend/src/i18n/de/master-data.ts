@@ -310,6 +310,7 @@ export const masterDataTexts = {
   "labels.dialog.price": "Preis auf dem Etikett: {price}",
   "labels.priceTooHigh": "Der Verkaufspreis ist zu hoch für das Etikett (höchstens € 9.999,99).",
   "labels.dialog.noEan": "Für Etiketten wird eine EAN benötigt.",
+  "labels.dialog.noPrice": "Das Etikett wird ohne Preis gedruckt.",
   "labels.dialog.loadFailed": "Der Artikel konnte nicht geladen werden.",
   "labels.dialog.count": "Anzahl Etiketten",
   "labels.dialog.rounded": "Die Liefermenge {total} wurde auf {count} aufgerundet.",
