@@ -112,8 +112,8 @@ namespace Kilian.Api.Data.Migrations
 
             migrationBuilder.Sql("DELETE FROM HistoryEntries WHERE EntityType = 3 AND EntityId = '00000000-0000-7000-8000-000000000101'");
 
-            // Rolling back fails, and changes nothing, once commission data exists (a subcategory, a missing price, a line without a tax
-            // rate or a Verrechnungskonto): the old schema cannot hold it.
+            // Rolling back fails, and changes nothing, while a commission subcategory or a Verrechnungskonto exists: the old schema cannot
+            // hold them. A price that is missing where neither exists would be written as 0 by the column changes below.
             migrationBuilder.DeleteData(
                 table: "Categories",
                 keyColumn: "Id",
