@@ -365,6 +365,7 @@ paths:
       operationId: createStockMovement
       summary: Start a draft
       description: |
+        017: a line whose article is commission goods (category under "Kommissionsware") is refused with 409 `commissionArticle` (`lineIds`); see saveStockMovement.
         Permission `stockMovements.edit`. Sent on the first choice in an entry screen (research R4) with the
         document so far. The reason of deliveries and transfers is set by the server; `reasonId` is only
         read for corrections.
@@ -421,7 +422,7 @@ paths:
       description: |
         Permission `stockMovements.edit`. Replaces header and lines with the document; the server writes only
         the differences (by line id) and records them in the history, merged into the caller's open entry
-        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`. A delivery line whose article belongs to another vendor → 409 `vendorMismatch` (`lineIds`); while the stored draft has lines and the document has lines, a changed transfer source or destination, or a changed correction reason or location → 409 `headerLocked` (`fields`).
+        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`. A delivery line whose article belongs to another vendor → 409 `vendorMismatch` (`lineIds`). Amended by 017: a line whose article is commission goods → 409 `commissionArticle` (`lineIds`, FR-016); while the stored draft has lines and the document has lines, a changed transfer source or destination, or a changed correction reason or location → 409 `headerLocked` (`fields`).
         Amended by 007: the line limit (500, see `StockMovementDocument`) does not apply to the revert draft of an
         inventory booking. That draft may carry as many lines as the original booking (research R8 of 007), and its
         body limit is 4 MB instead of 512 KB. Other drafts keep the 500-line and 512 KB limits.
@@ -462,7 +463,8 @@ paths:
       summary: Book the draft into stock
       description: |
         Permission `stockMovements.edit`. One locked transaction (research R6): all of it or nothing. Exactly
-        once: a repeated request gets 412 or `notDraft`.
+        once: a repeated request gets 412 or `notDraft`. Amended by 017: a line whose article is commission goods
+        (also a line stored before) → 409 `commissionArticle` (`lineIds`); nothing is booked.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       responses:
         "200":
@@ -864,9 +866,9 @@ components:
           properties:
             code:
               type: string
-              enum: [notDraft, notFinalized, notRevertable, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
+              enum: [notDraft, notFinalized, notRevertable, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive, commissionArticle]
             fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields; `headerLocked`: the locked fields that changed (`sourceLocationId`, `destinationLocationId`, `reasonId`, `locationId`)" }
-            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`" }
+            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`, 017: `commissionArticle` (the lines of commission goods)" }
             direction: { $ref: "#/components/schemas/CorrectionDirection", description: "`directionNotAllowed`: the direction the reason allows (`increase` or `decrease`)" }
             locationIds: { type: array, items: { type: string, format: uuid }, description: "`locationInactive`" }
             movement: { $ref: "#/components/schemas/MovementRef", description: "`alreadyReverted`: the existing revert" }

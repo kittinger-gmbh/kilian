@@ -4,23 +4,25 @@ info:
   version: 0.17.0
   description: |
     Endpoint added by feature 017. The contract test merges `paths` and `components` of all features in folder order. The file
-    `IMPLEMENTATION_PENDING` next to this one keeps it out of the test; the implementing PR removes it.
+    `IMPLEMENTATION_PENDING` that kept it out of the test has been removed.
 
-    Amended in their own contract files in the implementing PR:
+    Amended in their own contract files (the amendments are marked "017" or "Amended by 017" there):
     - 003/010 `AccountKind` + `clearing`; the account list filter `kind` accepts it.
     - 003 `Category`, `CategoryDetails`: `proceedsAccount` nullable (null only for the built-in category), + `isBuiltIn: boolean`,
       `isCommission: boolean` (true for the built-in category and its subcategories).
     - 003 `CategoryUpdateInput.proceedsAccountId`: null is accepted for the built-in category only. Refusal 409 `builtInCategory`.
-    - 004 `Article`, `ArticleDetails`: `buyingPrice`, `sellingPrice`, `stockTotal` nullable, + `isCommission: boolean`,
-      `customerDiscountEligible: boolean`. `ArticleInput`: both prices may be null for commission articles.
+    - 004 `Article`, `ArticleDetails`: `buyingPrice`, `sellingPrice` nullable, + `isCommission: boolean`,
+      `customerDiscountEligible: boolean`. `ArticleInput` (004, 005, 006): both prices may be null for commission articles.
       Codes `categoryId: builtInCategory | commissionBoundary`, `valuation: notAllowed`.
-    - 005 `LookupArticle` + `isCommission: boolean`; `StockMovementLine` + `hasStock: boolean`;
-      `ArticleMovementRow` + `count: Quantity | null` (set for commission articles, whose `change` is 0).
-      Refusal 409 `commissionArticle` when saving and finalizing a movement.
-    - 007 scans and entries: refusal 409 `commissionArticle`.
+    - 005 `Article`, `ArticleDetails`: `stockTotal` nullable (null for commission articles).
+    - 005 and 006 `LookupArticle` + `isCommission: boolean`; 005 `StockMovementLine` + `hasStock: boolean`;
+      005 `ArticleMovementRow` + `count: Quantity | null` (set for commission articles, whose `change` is 0).
+      Refusal 409 `commissionArticle` (`MovementRefusal`) when creating, saving and finalizing a movement.
+    - 007 scans and entries: refusal 409 `commissionArticle` (`InventoryRefusal`).
     - 010 `SaleLine.taxRate` nullable; `RegisterTransactionDetails` and `DayFigures` + `clearingTotal: Money | null` (null without
       lines on a Verrechnungskonto); `SaleLineInput` + optional `priceEntered: boolean` (not recorded).
-      `lines: duplicateArticle` applies to articles outside "Kommissionsware" only.
+      `lines: duplicateArticle` applies to articles outside "Kommissionsware" only; `lines: outOfRange` when the summed counts of
+      one article exceed 99999,9.
 servers:
   - url: /
 security:

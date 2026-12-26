@@ -32,7 +32,10 @@ info:
     `customerInactive`). Sales stored before the deploy read as `entered`, eligible.
 
     Feature 017 amendments (in this file, rules as in 017): `SaleLine.taxRate` is nullable (a line on a Verrechnungskonto has
-    no tax rate), `RegisterTransactionDetails` and `DayFigures` (+ `clearingTotal`).
+    no tax rate), `RegisterTransactionDetails` and `DayFigures` (+ `clearingTotal`), `SaleLineInput` (+ `priceEntered`, not
+    recorded). Validation codes of the sale of 017 (field `lines`): `duplicateArticle` for an article outside "Kommissionsware"
+    on more than one line (commission articles may repeat); `outOfRange` when the counts of one article, summed over the
+    lines, exceed 99999,9 in absolute value.
 
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
@@ -544,7 +547,12 @@ components:
       required: [id, lines, paymentMethod]
       properties:
         id: { type: string, format: uuid, description: Client-generated (UUIDv7) when the payment step opens }
-        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: "#/components/schemas/SaleLineInput" } }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          description: "017: `duplicateArticle` (field `lines`) when an article outside \"Kommissionsware\" is on more than one line; `outOfRange` (field `lines`) when the summed counts of one article exceed 99999,9"
+          items: { $ref: "#/components/schemas/SaleLineInput" }
         discount: { oneOf: [{ $ref: "#/components/schemas/DiscountInput" }, { type: "null" }] }
         paymentMethod: { type: string, enum: [cash] }
         given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
