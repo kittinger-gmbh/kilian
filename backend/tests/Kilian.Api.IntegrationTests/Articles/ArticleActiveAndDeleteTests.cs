@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 using static Kilian.Api.IntegrationTests.Articles.ArticleApi;
@@ -315,5 +316,72 @@ public sealed class ArticleActiveAndDeleteTests : IClassFixture<KilianFactory>
         Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
         Assert.Equal(1, await ArticleRows(id));
         Assert.Equal(0, await HistoryCountOf(id, 4));
+    }
+
+    // ---- sold articles (feature 017, FR-013) ----
+
+    private async Task<HttpResponseMessage> DeleteCurrent(HttpClient admin, Guid id)
+    {
+        var current = await admin.GetAsync($"{Url}/{id}");
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        return await Delete(admin, id, current.Headers.ETag!.Tag);
+    }
+
+    private async Task AssertRefusedForMovements(HttpResponseMessage response, Guid id, int movements)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await ReadJson(response);
+        Assert.Equal("hasStockMovements", problem.GetProperty("code").GetString());
+        Assert.Equal(movements, problem.GetProperty("count").GetInt32());
+        Assert.Equal(1, await ArticleRows(id));
+    }
+
+    [Fact]
+    public async Task Delete_OfASoldCommissionArticle_Is409HasStockMovements()
+    {
+        var sales = new SaleApi(_api.Factory);
+        var register = await SaleApi.SeedRegisterAsync(_api.Factory);
+        var article = await SaleApi.SeedCommissionArticleAsync(_api.Factory);
+        var sale = await sales.SellAsync(register.RegisterId, SaleApi.Line(article, 1m, 3m), SaleApi.Line(article, 1m, 4m));
+        using var admin = Admin();
+
+        await AssertRefusedForMovements(await DeleteCurrent(admin, article), article, 1);
+
+        await sales.CancelAsync(register.RegisterId, sale);
+        await AssertRefusedForMovements(await DeleteCurrent(admin, article), article, 2);
+    }
+
+    [Fact]
+    public async Task Delete_OfAnArticleSoldAndReturnedInOneSale_Is409HasStockMovements()
+    {
+        // The summed count is 0: the movement has its line but the ledger no row.
+        var sales = new SaleApi(_api.Factory);
+        var register = await SaleApi.SeedRegisterAsync(_api.Factory);
+        var article = await SaleApi.SeedCommissionArticleAsync(_api.Factory);
+        await sales.SellAsync(register.RegisterId, SaleApi.Line(article, 1m, 3m), SaleApi.Line(article, -1m, 3m));
+        using var admin = Admin();
+
+        await AssertRefusedForMovements(await DeleteCurrent(admin, article), article, 1);
+    }
+
+    [Fact]
+    public async Task Delete_OfASoldNormalArticle_CountsEachMovementOnce()
+    {
+        var sales = new SaleApi(_api.Factory);
+        var register = await SaleApi.SeedRegisterAsync(_api.Factory);
+        using var admin = Admin();
+        var (article, _) = await _api.CreateArticle(admin, await _api.SeedMasterData(admin));
+        await sales.SellAsync(register.RegisterId, SaleApi.Line(article, 2m, 10m));
+
+        await AssertRefusedForMovements(await DeleteCurrent(admin, article), article, 1);
+    }
+
+    [Fact]
+    public async Task Delete_OfAnUnsoldCommissionArticle_Returns204()
+    {
+        var article = await SaleApi.SeedCommissionArticleAsync(_api.Factory);
+        using var admin = Admin();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteCurrent(admin, article)).StatusCode);
     }
 }

@@ -25,7 +25,7 @@ public sealed record ArticleDetails(
     decimal? SellingPrice,
     decimal? Valuation,
     bool IsActive,
-    decimal StockTotal,
+    decimal? StockTotal,
     bool CustomerDiscountEligible,
     bool IsCommission,
     string Etag,

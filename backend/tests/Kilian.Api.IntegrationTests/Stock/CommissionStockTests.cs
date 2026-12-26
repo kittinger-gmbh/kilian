@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kilian.Api.IntegrationTests.Articles;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 using static Kilian.Api.IntegrationTests.Stock.StockApi;
@@ -13,6 +14,7 @@ namespace Kilian.Api.IntegrationTests.Stock;
 /// Commission articles (feature 017, US4, FR-016, research R7) are refused in deliveries, transfers and corrections: a create or a save with
 /// such a line answers 409 <c>commissionArticle</c> with the line ids and stores nothing, and a finalize refuses such a line too. The
 /// finalize case moves a saved line to a commission article in the table, because no API path can do that (the category border holds).
+/// Also what is shown (FR-015, FR-018): <c>hasStock</c> on movement lines, no <c>stockTotal</c> and no place in the stock filters.
 /// </summary>
 public sealed class CommissionStockTests : IClassFixture<KilianFactory>
 {
@@ -196,5 +198,109 @@ public sealed class CommissionStockTests : IClassFixture<KilianFactory>
         Assert.Equal([lineId], LineIds(refused));
         Assert.Equal("draft", await _api.StatusOf(draft.Id));
         Assert.Empty(await _api.Entries(draft.Id));
+    }
+
+    // ---- what is shown (FR-015, FR-018)
+
+    /// <summary>The sale movements that hold a line of the article, the sale first.</summary>
+    private async Task<List<Guid>> SaleMovementsOf(Guid article)
+    {
+        var ids = new List<Guid>();
+        await using var connection = new SqlConnection(_api.Factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT m.Id FROM StockMovementLines l JOIN StockMovements m ON m.Id = l.MovementId " +
+            "WHERE l.ArticleId = @article ORDER BY m.EffectiveAt";
+        command.Parameters.AddWithValue("@article", article);
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+
+        return ids;
+    }
+
+    private static (Guid Article, bool HasStock, decimal Quantity)[] ShownLines(JsonElement movement) =>
+        movement.GetProperty("lines").EnumerateArray()
+            .Select(l => (l.GetProperty("article").GetProperty("id").GetGuid(), l.GetProperty("hasStock").GetBoolean(), l.GetProperty("quantity").GetDecimal()))
+            .ToArray();
+
+    [Fact]
+    public async Task SaleAndCancellationMovements_MarkTheCommissionLines()
+    {
+        var sales = new SaleApi(_api.Factory);
+        var register = await SaleApi.SeedRegisterAsync(_api.Factory);
+        using var admin = _api.Admin();
+        var (normal, _, _) = await _api.CreateArticle(admin, await _api.Articles.SeedMasterData(admin));
+        var commission = await SaleApi.SeedCommissionArticleAsync(_api.Factory);
+        var sale = await sales.SellAsync(
+            register.RegisterId, SaleApi.Line(normal, 2m, 9.90m), SaleApi.Line(commission, 1m, 3m), SaleApi.Line(commission, 2m, 4m));
+        await sales.CancelAsync(register.RegisterId, sale);
+
+        var movements = await SaleMovementsOf(commission);
+
+        Assert.Equal(2, movements.Count);
+        var sold = await ArticleApi.ReadJson(await _api.Get(admin, movements[0]));
+        Assert.Equal([(normal, true, 2m), (commission, false, 3m)], ShownLines(sold));
+        var cancelled = await ArticleApi.ReadJson(await _api.Get(admin, movements[1]));
+        Assert.Equal([(normal, true, -2m), (commission, false, -3m)], ShownLines(cancelled));
+    }
+
+    [Fact]
+    public async Task DraftLineOfANormalArticle_HasStock()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedMasterData(admin);
+        var (normal, _, _) = await _api.CreateArticle(admin, seed);
+        var places = await NewPlaces(admin, seed.VendorId);
+
+        var draft = await _api.CreateDraft(admin, With(Header("transfer", places), DocumentLine("transfer", places, normal, Guid.CreateVersion7())));
+
+        Assert.True(Assert.Single(draft.Body.GetProperty("lines").EnumerateArray()).GetProperty("hasStock").GetBoolean());
+    }
+
+    private static async Task<Guid[]> ListedIds(HttpClient client, string query)
+    {
+        var response = await client.GetAsync($"{ArticleApi.Url}?{query}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await ArticleApi.ReadJson(response)).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).Order().ToArray();
+    }
+
+    [Fact]
+    public async Task ArticleListAndDetails_HaveNoStockTotalForACommissionArticle()
+    {
+        using var admin = _api.Admin();
+        var seed = await _api.Articles.SeedCommissionMasterData(admin);
+        var commission = await CommissionArticle(admin, seed);
+
+        var listed = await ArticleApi.ReadJson(await admin.GetAsync($"{ArticleApi.Url}?vendorId={seed.VendorId}"));
+        var details = await ArticleApi.ReadJson(await admin.GetAsync($"{ArticleApi.Url}/{commission}"));
+
+        var row = Assert.Single(listed.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("stockTotal").ValueKind);
+        Assert.Equal(JsonValueKind.Null, details.GetProperty("stockTotal").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("inStock")]
+    [InlineData("noStock")]
+    [InlineData("negative")]
+    public async Task StockFilters_ExcludeCommissionArticles(string filter)
+    {
+        using var admin = _api.Admin();
+        var commissionSeed = await _api.Articles.SeedCommissionMasterData(admin);
+        var commission = await CommissionArticle(admin, commissionSeed);
+        // A normal article of the same vendor that the filter does find.
+        var normalSeed = await _api.Articles.SeedMasterData(admin);
+        var (normal, _, _) = await _api.CreateArticle(admin, normalSeed with { VendorId = commissionSeed.VendorId });
+        var (shelf, _) = await _api.CreateLocation(admin);
+        if (filter != "noStock")
+        {
+            await _api.InsertFinalizedDelivery(commissionSeed.VendorId, normal, shelf, filter == "inStock" ? 1m : -1m);
+        }
+
+        Assert.Equal([normal], await ListedIds(admin, $"vendorId={commissionSeed.VendorId}&stock={filter}"));
+        Assert.Equal(new[] { normal, commission }.Order(), await ListedIds(admin, $"vendorId={commissionSeed.VendorId}"));
     }
 }

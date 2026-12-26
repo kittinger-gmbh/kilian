@@ -13988,7 +13988,14 @@
             "type": "boolean"
           },
           "stockTotal": {
-            "$ref": "#/components/schemas/Quantity"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quantity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "customerDiscountEligible": {
             "type": "boolean"
@@ -14076,7 +14083,14 @@
             "type": "boolean"
           },
           "stockTotal": {
-            "$ref": "#/components/schemas/Quantity"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quantity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "customerDiscountEligible": {
             "type": "boolean"
@@ -14298,7 +14312,8 @@
           "finalizedAt",
           "reason",
           "location",
-          "change"
+          "change",
+          "count"
         ],
         "type": "object",
         "properties": {
@@ -14317,6 +14332,16 @@
           },
           "change": {
             "$ref": "#/components/schemas/Quantity"
+          },
+          "count": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quantity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -22132,7 +22157,8 @@
         "required": [
           "id",
           "article",
-          "articleName"
+          "articleName",
+          "hasStock"
         ],
         "type": "object",
         "properties": {
@@ -22152,6 +22178,9 @@
           },
           "articleName": {
             "type": "string"
+          },
+          "hasStock": {
+            "type": "boolean"
           },
           "location": {
             "$ref": "#/components/schemas/LocationRef"

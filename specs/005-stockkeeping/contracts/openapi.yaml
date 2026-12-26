@@ -707,7 +707,7 @@ components:
         isActive: { type: boolean }
     StockMovementLine:
       type: object
-      required: [id, article, articleName]
+      required: [id, article, articleName, hasStock]
       properties:
         id: { type: string, format: uuid }
         article:
@@ -716,6 +716,7 @@ components:
             - $ref: "#/components/schemas/LineArticle"
             - type: "null"
         articleName: { type: string, description: Name at the last save }
+        hasStock: { type: boolean, description: "017: false for a line of a commission article, which changes no stock (\"ohne Bestand\")" }
         location: { $ref: "#/components/schemas/LocationRef", description: Correction only }
         quantity: { $ref: "#/components/schemas/Quantity", description: "Transfer: count; correction: signed change" }
         counts:
@@ -915,13 +916,18 @@ components:
 
     ArticleMovementRow:
       type: object
-      required: [movement, finalizedAt, reason, location, change]
+      required: [movement, finalizedAt, reason, location, change, count]
       properties:
         movement: { $ref: "#/components/schemas/MovementRef" }
         finalizedAt: { type: string, format: date-time, description: "Amended by 007: the effective time (`effectiveAt`) of the movement, which for inventory bookings is the run's cutoff" }
         reason: { $ref: "#/components/schemas/ReasonRef" }
         location: { $ref: "#/components/schemas/LocationRef" }
         change: { $ref: "#/components/schemas/Quantity", description: "Signed change of the article's stock at the location" }
+        count:
+          description: "017: the count sold by the sale or cancellation of a commission article (negative for a cancellation or return), whose `change` is 0; null for other articles"
+          oneOf:
+            - $ref: "#/components/schemas/Quantity"
+            - type: "null"
     ArticleMovementPage:
       type: object
       required: [items, page, pageSize, pageCount, matchCount]
@@ -970,7 +976,11 @@ components:
         buyingPrice: { type: [number, "null"], description: "Null only for a commission article (017)" }
         sellingPrice: { type: [number, "null"], description: "Null only for a commission article (017): \"freier Preis\"" }
         isActive: { type: boolean }
-        stockTotal: { $ref: "#/components/schemas/Quantity", description: Sum over all locations }
+        stockTotal:
+          description: "Sum over all locations; 017: null for a commission article"
+          oneOf:
+            - $ref: "#/components/schemas/Quantity"
+            - type: "null"
         stockAtLocation: { $ref: "#/components/schemas/Quantity", description: "Only with `stockLocationId`" }
         customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
         isCommission: { type: boolean, description: "017: the article's category is a subcategory of \"Kommissionsware\"" }

@@ -66,7 +66,9 @@ internal sealed class CategoryApi(KilianFactory factory)
 
     public async Task<Account> CreateAccount(HttpClient client, bool active = true)
     {
-        var rate = await client.PostAsJsonAsync("/api/tax-rates", new { percentage = 1m + Interlocked.Increment(ref _rate) % 8000 / 100m });
+        // The category is optional until a register is in operation (feature 012); a test class that seeds one needs it.
+        var percentage = 1m + Interlocked.Increment(ref _rate) % 8000 / 100m;
+        var rate = await client.PostAsJsonAsync("/api/tax-rates", new { percentage, rksvCategory = "special" });
         Assert.Equal(HttpStatusCode.Created, rate.StatusCode);
         var rateId = (await ReadJson(rate)).GetProperty("id").GetGuid();
         var number = (short)(4000 + Interlocked.Increment(ref _number) % 1000);

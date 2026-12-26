@@ -2179,7 +2179,7 @@ export interface components {
             /** Format: double */
             sellingPrice: null | number | string;
             isActive: boolean;
-            stockTotal: components["schemas"]["Quantity"];
+            stockTotal: components["schemas"]["Quantity"] | null;
             customerDiscountEligible: boolean;
             isCommission: boolean;
             etag: string;
@@ -2199,7 +2199,7 @@ export interface components {
             /** Format: double */
             valuation: null | number | string;
             isActive: boolean;
-            stockTotal: components["schemas"]["Quantity"];
+            stockTotal: components["schemas"]["Quantity"] | null;
             customerDiscountEligible: boolean;
             isCommission: boolean;
             etag: string;
@@ -2257,6 +2257,7 @@ export interface components {
             reason: components["schemas"]["ReasonRef"];
             location: components["schemas"]["LocationRef"];
             change: components["schemas"]["Quantity"];
+            count: components["schemas"]["Quantity"] | null;
         };
         ArticlePage: {
             items: components["schemas"]["Article"][];
@@ -4080,6 +4081,7 @@ export interface components {
             id: string;
             article: null | components["schemas"]["LineArticle"];
             articleName: string;
+            hasStock: boolean;
             location?: components["schemas"]["LocationRef"];
             quantity?: components["schemas"]["Quantity"];
             counts?: null | components["schemas"]["LineCountResponse"][];

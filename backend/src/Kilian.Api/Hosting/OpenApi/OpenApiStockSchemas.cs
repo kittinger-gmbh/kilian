@@ -41,6 +41,9 @@ public static partial class OpenApiExtensions
             }
         }
 
+        OpenApiSchema NullableQuantity() =>
+            new() { OneOf = [new OpenApiSchemaReference("Quantity", document), new OpenApiSchema { Type = JsonSchemaType.Null }] };
+
         Shape("LocationRef", ["id", "name", "isActive"]);
         Shape("ReasonRef", ["id", "name", "fixedKind"], ("fixedKind", "FixedKind"));
         Shape("MovementRef", ["id", "type", "status", "createdAt", "effectiveAt", "inventoryRun"], ("type", "MovementType"), ("status", "MovementStatus"));
@@ -48,7 +51,7 @@ public static partial class OpenApiExtensions
         Shape("MovementStamp", ["at", "by"]);
         Shape(
             "StockMovementLine",
-            ["id", "article", "articleName"],
+            ["id", "article", "articleName", "hasStock"],
             ("location", "LocationRef"),
             ("quantity", "Quantity"),
             ("baseStock", "Quantity"),
@@ -114,7 +117,8 @@ public static partial class OpenApiExtensions
             {
                 if (articleProperties.ContainsKey("stockTotal"))
                 {
-                    articleProperties["stockTotal"] = new OpenApiSchemaReference("Quantity", document);
+                    // null for a commission article, which has no stock (feature 017).
+                    articleProperties["stockTotal"] = NullableQuantity();
                 }
 
                 articleProperties["stockAtLocation"] = new OpenApiSchemaReference("Quantity", document);
@@ -127,7 +131,12 @@ public static partial class OpenApiExtensions
             ("stockTotal", "Quantity"),
             ("stockAtLocation", "Quantity"));
         // The movements of an article (feature 005, C8): every property is required, the change is a Quantity.
-        Shape("ArticleMovementRow", ["movement", "finalizedAt", "reason", "location", "change"], ("change", "Quantity"));
+        Shape("ArticleMovementRow", ["movement", "finalizedAt", "reason", "location", "change", "count"], ("change", "Quantity"));
+        // Set for a commission article only (feature 017).
+        if (schemas.TryGetValue("ArticleMovementRow", out var rowSchema) && rowSchema is OpenApiSchema { Properties: { } rowProperties })
+        {
+            rowProperties["count"] = NullableQuantity();
+        }
         Shape("ArticleMovementPage", ["items", "page", "pageSize", "pageCount", "matchCount"]);
         Shape(
             "ArticleLookupResult",

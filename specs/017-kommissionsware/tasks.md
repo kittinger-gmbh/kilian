@@ -178,11 +178,11 @@
 
 **Independent Test**: spec, User Story 4.
 
-- [ ] T054 [P] [US4] Failing tests `Int/Stock/CommissionStockTests.cs`: refused in deliveries, transfers and corrections when saving and finalizing; `hasStock` false on movement lines; list filters; `stockTotal` null. — Model: Haiku (refusals done)
+- [x] T054 [P] [US4] Failing tests `Int/Stock/CommissionStockTests.cs`: refused in deliveries, transfers and corrections when saving and finalizing; `hasStock` false on movement lines; list filters; `stockTotal` null. — Model: Haiku
 - [x] T055 [P] [US4] Failing tests `Int/Inventory/CommissionInventoryTests.cs`: scan, manual entry and advanced search are refused with `commissionArticle`; nothing in evaluation and booking. — Model: Haiku
-- [ ] T056 [P] [US4] Failing tests in `Int/Articles/ArticleMovementsTests.cs` and `ArticleActiveAndDeleteTests.cs`: the article's movements list sales and cancellations with `count` and `change` 0; deleting a sold commission article is refused with `hasStockMovements`, not an error 500. — Model: Haiku
+- [x] T056 [P] [US4] Failing tests in `Int/Articles/ArticleMovementsTests.cs` and `ArticleActiveAndDeleteTests.cs`: the article's movements list sales and cancellations with `count` and `change` 0; deleting a sold commission article is refused with `hasStockMovements`, not an error 500. — Model: Haiku
 - [x] T057 [US4] Implement the refusals in `Api/Stock/MovementRules.cs`, `MovementFinalizer.cs` and `Api/Inventory/InventoryEntryService.cs`. — Model: Haiku
-- [ ] T058 [US4] Implement `hasStock` in `Api/Stock/MovementResponse.cs`, the sales of commission articles in `Api/Articles/ArticleMovements.cs`, the filters and `stockTotal` in `ArticleQueries.cs`, and the delete check in `Api/Stock/MovementReferences.cs`; regenerate the API types. — Model: Sonnet
+- [x] T058 [US4] Implement `hasStock` in `Api/Stock/MovementResponse.cs`, the sales of commission articles in `Api/Articles/ArticleMovements.cs`, the filters and `stockTotal` in `ArticleQueries.cs`, and the delete check in `Api/Stock/MovementReferences.cs`; regenerate the API types. — Model: Sonnet
 - [ ] T059 [P] [US4] Show "ohne Bestand" and the refusal messages in `frontend/src/sections/stock/`, tests in `frontend/tests/unit/stock/`. — Model: Haiku
 - [ ] T060 [P] [US4] Show the refusal messages in `frontend/src/sections/inventory/` (auto mode with error tone, manual mode, search), tests in `frontend/tests/unit/inventory/`. — Model: Haiku
 - [ ] T061 [US4] Article details without "Bestand" block and with the column "Anzahl"; "–" in the list (`frontend/src/sections/articles/`), tests in `frontend/tests/unit/articles/`. — Model: Haiku

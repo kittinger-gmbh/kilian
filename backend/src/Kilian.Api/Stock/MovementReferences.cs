@@ -19,12 +19,19 @@ public static class MovementReferences
             || db.StockEntries.Any(e => e.MovementId == m.Id && e.LocationId == locationId),
             cancellationToken);
 
-    /// <summary>The movements with a ledger row of the article: the finalized movements that refuse its deletion (<c>hasStockMovements</c>).</summary>
+    /// <summary>
+    /// The finalized movements that refuse the article's deletion (<c>hasStockMovements</c>), each counted once: those with a ledger row of
+    /// the article, and the sale movements with a line of it. A sale has no ledger row for a commission article, or for a summed count of 0,
+    /// but its sale lines still refer to the article (feature 017, FR-013).
+    /// </summary>
     public static Task<int> CountForArticle(KilianDbContext db, Guid articleId, CancellationToken cancellationToken) =>
         db.StockEntries.AsNoTracking()
             .Where(e => e.ArticleId == articleId)
             .Select(e => e.MovementId)
-            .Distinct()
+            .Union(db.StockMovementLines.AsNoTracking()
+                .Where(l => l.ArticleId == articleId && db.StockMovements.Any(
+                    m => m.Id == l.MovementId && m.Status == MovementStatus.Finalized && m.Type == MovementType.Sale))
+                .Select(l => l.MovementId))
             .CountAsync(cancellationToken);
 
     public static Task<int> CountForReason(KilianDbContext db, Guid reasonId, CancellationToken cancellationToken) =>

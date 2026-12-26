@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.Hosting;
 using Kilian.Api.Inventory;
@@ -67,11 +68,15 @@ public sealed record RegisterTransactionLink(Guid RegisterId, string RegisterNam
 /// <summary>A count of a delivery line at one location (<c>StockMovementLine.counts</c>).</summary>
 public sealed record LineCountResponse(Guid LocationId, decimal Quantity);
 
-/// <summary>The <c>StockMovementLine</c> schema.</summary>
+/// <summary>
+/// The <c>StockMovementLine</c> schema. <see cref="HasStock"/> is <c>false</c> for a line of a commission article (feature 017, FR-015),
+/// which changes no stock ("ohne Bestand"); only sale movements have such lines.
+/// </summary>
 public sealed record MovementLineResponse(
     Guid Id,
     LineArticle? Article,
     string ArticleName,
+    bool HasStock,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocationRef? Location,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Quantity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LineCountResponse>? Counts,
@@ -193,6 +198,7 @@ public sealed record MovementResponse(
                 a.IsActive,
                 a.Eans.Where(e => e.IsMain).Select(e => e.Ean).FirstOrDefault()))
             .ToDictionaryAsync(a => a.Id, cancellationToken);
+        var commission = await CommissionCategory.ArticleIdsAsync(db, articleIds, cancellationToken);
 
         ReasonRef? reason = null;
         if (movement.ReasonId is { } reasonId)
@@ -234,6 +240,7 @@ public sealed record MovementResponse(
             line.Id,
             line.ArticleId is { } articleId && articles.TryGetValue(articleId, out var article) ? article : null,
             line.ArticleName,
+            !(line.ArticleId is { } lineArticleId && commission.Contains(lineArticleId)),
             line.LocationId is { } locationId ? locations[locationId] : null,
             line.Quantity is { } quantity ? Plain(quantity) : null,
             isDelivery

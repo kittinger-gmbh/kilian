@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Kilian.Api.IntegrationTests.Support;
@@ -16,6 +17,8 @@ internal sealed class SaleApi(KilianFactory factory)
 
     private static int _assetNumber = 2100;
     private static int _proceedsNumber = 4100;
+    // Far from the 4000s the category tests count through, which share a database with a test that sells commission goods.
+    private static int _commissionProceedsNumber = 4900;
 
     /// <summary>A register with its location and asset account (ids).</summary>
     public sealed record PosSetup(Guid RegisterId, Guid LocationId, Guid AssetAccountId);
@@ -43,6 +46,43 @@ internal sealed class SaleApi(KilianFactory factory)
         var taxRate = await PosTestData.SeedTaxRateAsync(factory, taxPercent);
         var account = await PosTestData.SeedProceedsAccountAsync(factory, (short)Interlocked.Increment(ref _proceedsNumber), taxRate);
         return await PosTestData.SeedArticleAsync(factory, account, name ?? UniqueName("Artikel"));
+    }
+
+    /// <summary>
+    /// An active commission article (feature 017) without stored prices, in a new commission subcategory on a proceeds account with 20 %
+    /// (a Verrechnungskonto cannot be signed before US5).
+    /// </summary>
+    public static async Task<Guid> SeedCommissionArticleAsync(KilianFactory factory, string? name = null)
+    {
+        var taxRate = await PosTestData.SeedTaxRateAsync(factory, 20m);
+        var account = await PosTestData.SeedProceedsAccountAsync(factory, (short)Interlocked.Increment(ref _commissionProceedsNumber), taxRate);
+        var category = await PosTestData.SeedCommissionCategoryAsync(factory, account);
+        return await PosTestData.SeedCommissionArticleAsync(factory, category, name ?? UniqueName("Karten"));
+    }
+
+    /// <summary>
+    /// Records a cash sale as User and returns the transaction's id. The factory's clock stands still, so it is moved first: each sale and
+    /// cancellation gets its own effective time.
+    /// </summary>
+    public async Task<Guid> SellAsync(Guid registerId, params JsonObject[] lines)
+    {
+        factory.Time.Advance(TimeSpan.FromSeconds(1));
+        var id = Guid.CreateVersion7();
+        using var client = As(Caller.User);
+        using var response = await RecordAsync(client, registerId, Sale(id, lines));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return id;
+    }
+
+    /// <summary>Cancels a sale as User.</summary>
+    public async Task CancelAsync(Guid registerId, Guid saleId)
+    {
+        factory.Time.Advance(TimeSpan.FromSeconds(1));
+        using var client = As(Caller.User);
+        using var response = await client.PostAsync(
+            $"{TransactionUrl(registerId, saleId)}/cancel",
+            Content(new JsonObject { ["id"] = Guid.CreateVersion7().ToString() }));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
     }
 
     /// <summary>The tax rate id of the percentage (created when missing).</summary>
