@@ -69,7 +69,7 @@
 
 ## Phase 3: Setup of PR C
 
-- [ ] T013 Rebase `017-kommissionsware` onto `origin/main` with PR A and PR B merged, run all suites once and note failures that already exist. — Model: Haiku
+- [x] T013 Rebase `017-kommissionsware` onto `origin/main` with PR A and PR B merged, run all suites once and note failures that already exist. — Model: Haiku
 - [ ] T014 Confirm the charge item for Verrechnung amounts in the fiskaltrust sandbox (research R13): send a sale with a line `0x4154_2000_0000_0067` and check that it is accepted and lands in the 0 % group of the signature; otherwise use `0x4154_2000_0000_0017`. Record request, answer and decision in `specs/017-kommissionsware/research.md` and the recorded answer in `backend/tests/Fixtures/fiskaltrust/`. If no sandbox access is available, ask the maintainer; only the signature task of US5 waits for this. — Model: Sonnet
 
 ---
@@ -78,14 +78,14 @@
 
 **Purpose**: data model and shared rules. Afterwards the app behaves as before, apart from the new category in the list.
 
-- [ ] T015 Write failing schema tests in `Int/Data/SchemaConstraintsTests.cs`: the seeded category exists with its `Created` history entry; an account is NULL only for it; accounts 3000–3999 only without tax rate; the tax rate columns of a sale line are both NULL or both set. — Model: Haiku
-- [ ] T016 [P] Extend `Unit/ProceedsAccounts/AccountKindTests.cs` with failing cases: 3000 and 3999 are `Clearing`, 2999 is `Asset`, 4000 is `Proceeds`. — Model: Haiku
-- [ ] T017 Add `Api/Categories/CommissionCategory.cs` (fixed id, `IsCommission` as entity check and as query expression) with tests in `Unit/Categories/CommissionCategoryTests.cs`. — Model: Haiku
-- [ ] T018 Change entities and configurations per [data-model.md](./data-model.md) (`Category`, `ProceedsAccount` with `AccountKind.Clearing`, `Article`, `RegisterSaleLine`) and create the migration `AddCommissionGoods` with the seeded row and history entry. — Model: Sonnet
-- [ ] T019 Adapt all code that relied on the changed columns being set, without new behaviour: category queries, responses, history and `CategoryService`; article responses, history and valuation; sale line responses, receipts and `FiscalGate`. Review every comparison with `AccountKind`. No `!` or `.Value` to silence the compiler without a check of the case. — Model: Sonnet
-- [ ] T020 Leave out the built-in category and its history entry in `backend/src/Kilian.Import/Target/` (`TargetPreconditions.cs`, `Verification.cs`, `TestDataCleaner.cs`), with failing tests first in `backend/tests/Kilian.Import.Tests/Integration`: a fresh database counts as empty; clearing test data keeps the category (FR-045). — Model: Haiku
-- [ ] T021 Adapt existing tests that expect an empty category list or exact counts in `Int/Categories/`, `frontend/tests/unit/categories/` and `frontend/tests/e2e/master-data-us3-categories.spec.ts`. — Model: Haiku
-- [ ] T022 Add helpers for a Verrechnungskonto, a commission subcategory and commission articles to `Int/Pos/PosTestData.cs`, `Int/Articles/ArticleApi.cs`, `frontend/tests/e2e/posHelpers.ts` and `frontend/tests/e2e/freeMasterData.ts` (free numbers from 3000 to 3999). — Model: Haiku
+- [x] T015 Write failing schema tests in `Int/Data/SchemaConstraintsTests.cs`: the seeded category exists with its `Created` history entry; an account is NULL only for it; accounts 3000–3999 only without tax rate; the tax rate columns of a sale line are both NULL or both set. — Model: Haiku
+- [x] T016 [P] Extend `Unit/ProceedsAccounts/AccountKindTests.cs` with failing cases: 3000 and 3999 are `Clearing`, 2999 is `Asset`, 4000 is `Proceeds`. — Model: Haiku
+- [x] T017 Add `Api/Categories/CommissionCategory.cs` (fixed id, `IsCommission` as entity check and as query expression) with tests in `Unit/Categories/CommissionCategoryTests.cs`. — Model: Haiku
+- [x] T018 Change entities and configurations per [data-model.md](./data-model.md) (`Category`, `ProceedsAccount` with `AccountKind.Clearing`, `Article`, `RegisterSaleLine`) and create the migration `AddCommissionGoods` with the seeded row and history entry. — Model: Sonnet
+- [x] T019 Adapt all code that relied on the changed columns being set, without new behaviour: category queries, responses, history and `CategoryService`; article responses, history and valuation; sale line responses, receipts and `FiscalGate`. Review every comparison with `AccountKind`. No `!` or `.Value` to silence the compiler without a check of the case. — Model: Sonnet
+- [x] T020 Leave out the built-in category and its history entry in `backend/src/Kilian.Import/Target/` (`TargetPreconditions.cs`, `Verification.cs`, `TestDataCleaner.cs`), with failing tests first in `backend/tests/Kilian.Import.Tests/Integration`: a fresh database counts as empty; clearing test data keeps the category (FR-045). — Model: Haiku
+- [x] T021 Adapt existing tests that expect an empty category list or exact counts in `Int/Categories/`, `frontend/tests/unit/categories/` and `frontend/tests/e2e/master-data-us3-categories.spec.ts`. — Model: Haiku
+- [x] T022 Add helpers for a Verrechnungskonto, a commission subcategory and commission articles to `Int/Pos/PosTestData.cs`, `Int/Articles/ArticleApi.cs`, `frontend/tests/e2e/posHelpers.ts` and `frontend/tests/e2e/freeMasterData.ts` (free numbers from 3000 to 3999). — Model: Haiku
 
 **Checkpoint**: all existing suites pass.
 
