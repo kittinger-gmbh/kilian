@@ -12,6 +12,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 013 (card payments with SumUp Solo), US5 (specs/013-card-payments-sumup/tasks.md T062; quickstart.md scenario 10).
 // Runs at 360 px and 1280 px with axe, overflow and touch-target checks. The fake SumUp reader of a pairing code is
@@ -192,10 +193,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // A card sale of 47,00 €: the fake succeeds on its own.
       await toPaymentStep(page, seed, whole.ean);
       await cardSegment(page).click();
+      const cardSale = await watchStatusBar(page);
       await startButton(page).click();
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(47)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: 15_000 });
+      await cardSale.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(47)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: 15_000 },
+      );
 
       // A split sale of 47,30 €: 20,00 € cash, the rest by card, completed by the test.
       await scan(page, split.ean);
@@ -215,12 +218,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
         "50",
       );
       await restButton(page).click();
+      const splitSale = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(
-          new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
-        ),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await splitSale.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
 
       // A third card payment of 0,99 € stays pending: the day cannot be closed while it runs. The closing is opened in a second
       // tab, and the checkout is completed right after the refusal shows: the deadline of this environment is 5 s from the start.

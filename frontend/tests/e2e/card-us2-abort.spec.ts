@@ -12,6 +12,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 013 (card payments with SumUp Solo), US2 (specs/013-card-payments-sumup/tasks.md T051; contracts/ui-routes.md
 // "Card payment panel" and "Outcomes"). Runs at 360 px and 1280 px with axe, overflow and touch-target checks.
@@ -228,10 +229,12 @@ for (const [viewportName, config] of Object.entries(viewports)) {
       await expectNoHorizontalOverflow(page);
 
       // The panel keeps following: the result of the checkout still becomes the sale.
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`)),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(0.99)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       await expect(basketLines(page)).toHaveCount(0);
     });
 

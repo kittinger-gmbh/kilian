@@ -10,6 +10,7 @@ import {
 } from "./posHelpers";
 import { ensureReceiptPrinter, setFiscalCloud } from "./support/fiscal";
 import { adminHeaders } from "./support/accounts";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 012 (fiscalization and receipts), US6: the outages of the signature device and of the fiskaltrust cloud
 // (specs/012-fiscalization-receipts/tasks.md T095, T138; contracts/ui-routes.md "Kassa: sales screen", "Admin: Kassa ›
@@ -68,10 +69,9 @@ async function sellCash(page: Page, ean: string, price: number) {
   await scan(page, ean);
   await page.getByRole("button", { name: t("pos.action.pay") }).click();
   await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-  await expect(
-    page.getByText(new RegExp(`^Verkauf \\d+ über ${money(price)} abgeschlossen\\.`)),
-  ).toBeVisible();
+  await status.expectMessage(new RegExp(`^Verkauf \\d+ über ${money(price)} abgeschlossen\\.`));
 }
 
 test.describe("US6 outages (feature 012)", () => {

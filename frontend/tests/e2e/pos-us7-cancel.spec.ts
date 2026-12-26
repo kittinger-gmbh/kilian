@@ -10,6 +10,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart scenario 8 (specs/010-pos-checkout/quickstart.md), US7: cancel sale 2 from its details after the
 // confirmation "Verkauf {Nr} stornieren?"; the cancellation is Storno 4 on the same day, balance and stock are back,
@@ -56,10 +57,9 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await scan(page, scented.ean);
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+      const status = await watchStatusBar(page);
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-      await expect(
-        page.getByText(new RegExp(`Verkauf \\d+ über ${money(total)} abgeschlossen\\.`)),
-      ).toBeVisible();
+      await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(total)} abgeschlossen\\.`));
 
       // Overview: open the sale's details and cancel it after the confirmation with its amount.
       await signInAs(page, "user", `/kassa/${seed.registerId}/uebersicht`);

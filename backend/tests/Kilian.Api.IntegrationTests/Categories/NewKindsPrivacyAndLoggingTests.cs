@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,11 @@ public sealed class NewKindsPrivacyAndLoggingTests : IClassFixture<KilianFactory
 {
     private const string ActorOid = "11111111-1111-1111-1111-111111111111";
     private const string AdminName = "Test Person";
+
+    /// <summary>
+    /// The percentage as a number of its own, not as digits of a longer one: the request duration "112.3456ms" holds "12.34" by chance.
+    /// </summary>
+    private static readonly Regex LeakedPercentage = new(@"(?<![0-9]|[0-9][.,:])12[.,]340*(?![0-9]|ms)", RegexOptions.CultureInvariant);
 
     private readonly KilianFactory _factory;
 
@@ -108,6 +114,16 @@ public sealed class NewKindsPrivacyAndLoggingTests : IClassFixture<KilianFactory
         }
     }
 
+    [Theory]
+    [InlineData("TaxRate 12.34 saved", true)]
+    [InlineData("Percentage=12,34", true)]
+    [InlineData("rate 12.3400.", true)]
+    [InlineData("Request finished HTTP/1.1 GET - 200 112.3456ms", false)]
+    [InlineData("Request finished HTTP/1.1 GET - 200 12.3456ms", false)]
+    [InlineData("Request finished HTTP/1.1 GET - 200 12.34ms", false)]
+    [InlineData("at 10:15:12.3400000", false)]
+    public void ThePercentageMatch_FindsALeak_AndIgnoresChanceDigits(string text, bool leak) => Assert.Equal(leak, LeakedPercentage.IsMatch(text));
+
     [Fact]
     public async Task Actions_LogOneLineEach_WithIdsEventsCascadeCountAndCode_ButNoNamesOrActor()
     {
@@ -184,7 +200,7 @@ public sealed class NewKindsPrivacyAndLoggingTests : IClassFixture<KilianFactory
 
             Assert.DoesNotContain(ActorOid, text);
             Assert.DoesNotContain(AdminName, text);
-            Assert.DoesNotContain("12.34", text);
+            Assert.DoesNotMatch(LeakedPercentage, text);
         });
 
         var actions = all.Where(l => l.Level == LogLevel.Information

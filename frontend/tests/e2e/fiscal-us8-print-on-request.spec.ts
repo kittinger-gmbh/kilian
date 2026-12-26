@@ -10,6 +10,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 012 (fiscalization and receipts), US8: receipts printed on request (specs/012-fiscalization-receipts/tasks.md
 // T110; contracts/ui-routes.md "Kassa: sales screen", "Kassa: review", "Admin: Kassa › Fiskalisierung" "Sonderbelege").
@@ -49,10 +50,9 @@ async function sellOne(page: Page, ean: string, price: number) {
   await scanField(page).press("Enter");
   await page.getByRole("button", { name: t("pos.action.pay") }).click();
   await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-  await expect(
-    page.getByText(new RegExp(`^Verkauf \\d+ über ${money(price)} abgeschlossen\\.`)),
-  ).toBeVisible();
+  await status.expectMessage(new RegExp(`^Verkauf \\d+ über ${money(price)} abgeschlossen\\.`));
 }
 
 test.describe("US8 printing on request (feature 012)", () => {

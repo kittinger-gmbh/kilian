@@ -19,6 +19,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart journeys 2 (till, US2), 4a (category flag at the till) and 4b (the day's "Rabatte") of specs/015-customer-management,
 // tasks T083. Runs at 360 px (touch), 1024 px (touch) and 1280 px with axe, overflow and touch-target checks. Customers are
@@ -210,10 +211,12 @@ async function setTransactionDiscount(page: Page, mode: "Betrag" | "Prozent", va
 async function finalizeCash(page: Page, amount: number): Promise<string> {
   await page.getByRole("button", { name: t("pos.action.pay") }).click();
   await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-  const success = page.getByText(new RegExp(`Verkauf \\d+ über ${money(amount)} abgeschlossen\\.`));
-  await expect(success).toBeVisible();
-  return ((await success.textContent()) ?? "").match(/Verkauf (\d+)/)?.[1] ?? "";
+  const success = await status.expectMessage(
+    new RegExp(`Verkauf \\d+ über ${money(amount)} abgeschlossen\\.`),
+  );
+  return success.match(/Verkauf (\d+)/)?.[1] ?? "";
 }
 
 /** The receipt of the newest sale of the register, opened from the day's list. */

@@ -12,6 +12,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 013 (card payments with SumUp Solo), US4 (specs/013-card-payments-sumup/tasks.md T057; quickstart.md scenario 9).
 // Runs at 360 px and 1280 px with axe, overflow and touch-target checks. The fake SumUp reader of a pairing code is
@@ -182,12 +183,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expectNoAxeViolations(page);
       await expectNoHorizontalOverflow(page);
 
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(
-          new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
-        ),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       await expect(basketLines(page)).toHaveCount(0);
 
       // Only the cash part enters the cash register.

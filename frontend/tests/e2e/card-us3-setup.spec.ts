@@ -12,6 +12,7 @@ import {
   type PosSeed,
 } from "./posHelpers";
 import { chooseSearchable } from "./searchableSelect";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 013 (card payments with SumUp Solo), US3 (specs/013-card-payments-sumup/tasks.md T028, T089; contracts/ui-routes.md).
 // Admin pairs "Solo Theke" with a fake pairing code (menu lock on, status "Online"), reveals and hides the menu PIN and
@@ -139,14 +140,14 @@ async function expectCardSaleWorks(page: Page, request: APIRequestContext, termi
   await expect(card).toBeEnabled();
   await expect(page.getByText(t("pos.card.reason.lockInactive"))).toHaveCount(0);
   await card.click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.cardStart") }).click();
-  await expect(
-    page.getByText(
-      new RegExp(
-        `Verkauf \\d+ über ${formatEuro(47).replace(/\u00a0/g, "\\s")} abgeschlossen \\(Karte\\)\\.`,
-      ),
+  await status.expectMessage(
+    new RegExp(
+      `Verkauf \\d+ über ${formatEuro(47).replace(/\u00a0/g, "\\s")} abgeschlossen \\(Karte\\)\\.`,
     ),
-  ).toBeVisible({ timeout: 15_000 });
+    { timeout: 15_000 },
+  );
 }
 
 /**

@@ -66,6 +66,9 @@ async function markCategoryInUi(page: Page, id: string, name: string) {
   const dialog = page.getByRole("dialog", { name: t("categories.form.editTitle") });
   await dialog.getByRole("checkbox", { name: t("categories.noCustomerDiscount") }).check();
   await dialog.getByRole("button", { name: t("categories.form.save") }).click();
+  // The save is done when the status bar says so. The flag's text alone is also the checkbox of the dialog that is still open:
+  // axe would then run while the message fades in, and measure a half-transparent colour. A message that is there is waited out.
+  await expect(page.getByText(t("categories.saved", { name }))).toBeVisible();
   await expect(page.getByText(t("categories.noCustomerDiscount"), { exact: true })).toBeVisible();
   await expectNoAxeViolations(page);
 }

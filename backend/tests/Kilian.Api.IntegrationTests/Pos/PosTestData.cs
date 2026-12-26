@@ -20,6 +20,12 @@ namespace Kilian.Api.IntegrationTests.Pos;
 /// </summary>
 public static class PosTestData
 {
+    /// <summary>SQL Server's error number for "chosen as the deadlock victim".</summary>
+    private const int DeadlockVictim = 1205;
+
+    /// <summary>How often a read is tried before a deadlock is passed on to the test.</summary>
+    private const int ReadAttempts = 3;
+
     /// <summary>A stock location (active).</summary>
     public static async Task<Guid> SeedLocationAsync(KilianFactory factory, string name)
     {
@@ -216,17 +222,16 @@ public static class PosTestData
             ("@id", articleId));
 
     /// <summary>The register state row: balance, last number and turnover total (SQL).</summary>
-    public static async Task<(decimal Balance, int LastNumber, decimal Turnover)> StateAsync(KilianFactory factory, Guid registerId)
-    {
-        await using var connection = new SqlConnection(factory.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Balance, LastNumber, TurnoverTotal FROM RegisterStates WHERE RegisterId = @r";
-        command.Parameters.AddWithValue("@r", registerId);
-        await using var reader = await command.ExecuteReaderAsync();
-        Assert.True(await reader.ReadAsync(), "The register has no state row.");
-        return (reader.GetDecimal(0), reader.GetInt32(1), reader.GetDecimal(2));
-    }
+    public static Task<(decimal Balance, int LastNumber, decimal Turnover)> StateAsync(KilianFactory factory, Guid registerId) =>
+        ReadAsync<(decimal Balance, int LastNumber, decimal Turnover)>(
+            factory,
+            "SELECT Balance, LastNumber, TurnoverTotal FROM RegisterStates WHERE RegisterId = @r",
+            async reader =>
+            {
+                Assert.True(await reader.ReadAsync(), "The register has no state row.");
+                return (reader.GetDecimal(0), reader.GetInt32(1), reader.GetDecimal(2));
+            },
+            ("@r", registerId));
 
     /// <summary>The number of transactions recorded for the register (SQL).</summary>
     public static Task<int> CountTransactionsAsync(KilianFactory factory, Guid registerId) =>
@@ -250,19 +255,61 @@ public static class PosTestData
         return await new StockApi(factory).InsertFinalizedDelivery(vendorId, articleId, locationId, quantity);
     }
 
-    /// <summary>Runs a query that returns one value (SQL).</summary>
-    public static async Task<T> ScalarAsync<T>(KilianFactory factory, string sql, params (string Name, object Value)[] parameters)
+    /// <summary>
+    /// Runs a query that returns one value (SQL). It is repeated when it is a deadlock victim (see <see cref="ReadAsync{T}"/>), so a
+    /// batch that writes must be one transaction.
+    /// </summary>
+    public static Task<T> ScalarAsync<T>(KilianFactory factory, string sql, params (string Name, object Value)[] parameters) =>
+        RetryDeadlockVictimAsync(async () =>
+        {
+            await using var connection = new SqlConnection(factory.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = CreateCommand(connection, sql, parameters);
+            return (T)(await command.ExecuteScalarAsync())!;
+        });
+
+    /// <summary>
+    /// Runs a query of the test and maps its rows. SQL Server can choose such a read as the victim of a deadlock with a background
+    /// worker of the app (error 1205); then it is run again, on a new connection, up to <see cref="ReadAttempts"/> times. The
+    /// victim's transaction is rolled back, and <paramref name="map"/> starts from nothing each time. Every other error is passed on
+    /// at once. Only the test's own reads come through here: a deadlock inside an API request still fails the test.
+    /// </summary>
+    private static Task<T> ReadAsync<T>(
+        KilianFactory factory, string sql, Func<SqlDataReader, Task<T>> map, params (string Name, object Value)[] parameters) =>
+        RetryDeadlockVictimAsync(async () =>
+        {
+            await using var connection = new SqlConnection(factory.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = CreateCommand(connection, sql, parameters);
+            await using var reader = await command.ExecuteReaderAsync();
+            return await map(reader);
+        });
+
+    private static async Task<T> RetryDeadlockVictimAsync<T>(Func<Task<T>> read)
     {
-        await using var connection = new SqlConnection(factory.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await read();
+            }
+            catch (SqlException exception) when (exception.Number == DeadlockVictim && attempt < ReadAttempts)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100 * attempt));
+            }
+        }
+    }
+
+    private static SqlCommand CreateCommand(SqlConnection connection, string sql, (string Name, object Value)[] parameters)
+    {
+        var command = connection.CreateCommand();
         command.CommandText = sql;
         foreach (var (name, value) in parameters)
         {
             command.Parameters.AddWithValue(name, value);
         }
 
-        return (T)(await command.ExecuteScalarAsync())!;
+        return command;
     }
 
     /// <summary>One stored register transaction (SQL row of <c>RegisterTransactions</c>).</summary>
@@ -304,105 +351,99 @@ public static class PosTestData
     public sealed record MovementRow(byte Type, byte Status, Guid? ReasonId, Guid? SourceLocationId, DateTimeOffset? EffectiveAt);
 
     /// <summary>A transaction by its id (SQL).</summary>
-    public static async Task<TransactionRow> TransactionAsync(KilianFactory factory, Guid transactionId)
-    {
-        await using var connection = new SqlConnection(factory.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText =
+    public static Task<TransactionRow> TransactionAsync(KilianFactory factory, Guid transactionId) =>
+        ReadAsync(
+            factory,
             "SELECT Id, RegisterId, Number, Kind, DayId, Amount, BalanceAfter, Subtotal, Total, Given, [Change], TurnoverAfter, " +
-            "StockMovementId, CancelsTransactionId FROM RegisterTransactions WHERE Id = @id";
-        command.Parameters.AddWithValue("@id", transactionId);
-        await using var reader = await command.ExecuteReaderAsync();
-        Assert.True(await reader.ReadAsync(), $"No transaction {transactionId}.");
-        return new TransactionRow(
-            reader.GetGuid(0),
-            reader.GetGuid(1),
-            reader.GetInt32(2),
-            reader.GetByte(3),
-            reader.GetGuid(4),
-            reader.GetDecimal(5),
-            reader.GetDecimal(6),
-            Optional<decimal>(reader, 7),
-            Optional<decimal>(reader, 8),
-            Optional<decimal>(reader, 9),
-            Optional<decimal>(reader, 10),
-            Optional<decimal>(reader, 11),
-            Optional<Guid>(reader, 12),
-            Optional<Guid>(reader, 13));
-    }
+            "StockMovementId, CancelsTransactionId FROM RegisterTransactions WHERE Id = @id",
+            async reader =>
+            {
+                Assert.True(await reader.ReadAsync(), $"No transaction {transactionId}.");
+                return new TransactionRow(
+                    reader.GetGuid(0),
+                    reader.GetGuid(1),
+                    reader.GetInt32(2),
+                    reader.GetByte(3),
+                    reader.GetGuid(4),
+                    reader.GetDecimal(5),
+                    reader.GetDecimal(6),
+                    Optional<decimal>(reader, 7),
+                    Optional<decimal>(reader, 8),
+                    Optional<decimal>(reader, 9),
+                    Optional<decimal>(reader, 10),
+                    Optional<decimal>(reader, 11),
+                    Optional<Guid>(reader, 12),
+                    Optional<Guid>(reader, 13));
+            },
+            ("@id", transactionId));
 
     /// <summary>The id of the transaction with this number of the register (SQL).</summary>
     public static Task<Guid> TransactionIdOfNumberAsync(KilianFactory factory, Guid registerId, int number) =>
         ScalarAsync<Guid>(factory, "SELECT Id FROM RegisterTransactions WHERE RegisterId = @r AND Number = @n", ("@r", registerId), ("@n", number));
 
     /// <summary>The lines of a transaction in basket order (SQL).</summary>
-    public static async Task<List<SaleLineRow>> SaleLinesAsync(KilianFactory factory, Guid transactionId)
-    {
-        var rows = new List<SaleLineRow>();
-        await using var connection = new SqlConnection(factory.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText =
+    public static Task<List<SaleLineRow>> SaleLinesAsync(KilianFactory factory, Guid transactionId) =>
+        ReadAsync(
+            factory,
             "SELECT Position, ArticleId, ArticleName, Ean, [Count], UnitPrice, LineDiscount, DistributedDiscount, LineTotal, TaxRate, TaxRateId, AccountId " +
-            "FROM RegisterSaleLines WHERE TransactionId = @t ORDER BY Position";
-        command.Parameters.AddWithValue("@t", transactionId);
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            rows.Add(new SaleLineRow(
-                reader.GetInt16(0),
-                reader.GetGuid(1),
-                reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3).TrimEnd(),
-                reader.GetDecimal(4),
-                reader.GetDecimal(5),
-                reader.GetDecimal(6),
-                reader.GetDecimal(7),
-                reader.GetDecimal(8),
-                reader.GetDecimal(9),
-                reader.GetGuid(10),
-                reader.GetGuid(11)));
-        }
+            "FROM RegisterSaleLines WHERE TransactionId = @t ORDER BY Position",
+            async reader =>
+            {
+                var rows = new List<SaleLineRow>();
+                while (await reader.ReadAsync())
+                {
+                    rows.Add(new SaleLineRow(
+                        reader.GetInt16(0),
+                        reader.GetGuid(1),
+                        reader.GetString(2),
+                        reader.IsDBNull(3) ? null : reader.GetString(3).TrimEnd(),
+                        reader.GetDecimal(4),
+                        reader.GetDecimal(5),
+                        reader.GetDecimal(6),
+                        reader.GetDecimal(7),
+                        reader.GetDecimal(8),
+                        reader.GetDecimal(9),
+                        reader.GetGuid(10),
+                        reader.GetGuid(11)));
+                }
 
-        return rows;
-    }
+                return rows;
+            },
+            ("@t", transactionId));
 
     /// <summary>The tax totals of a transaction, by rate (SQL).</summary>
-    public static async Task<List<TaxTotalRow>> TaxTotalsAsync(KilianFactory factory, Guid transactionId)
-    {
-        var rows = new List<TaxTotalRow>();
-        await using var connection = new SqlConnection(factory.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT TaxRateId, TaxRate, Gross, Net, Tax FROM RegisterSaleTaxTotals WHERE TransactionId = @t ORDER BY TaxRate";
-        command.Parameters.AddWithValue("@t", transactionId);
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            rows.Add(new TaxTotalRow(reader.GetGuid(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetDecimal(3), reader.GetDecimal(4)));
-        }
+    public static Task<List<TaxTotalRow>> TaxTotalsAsync(KilianFactory factory, Guid transactionId) =>
+        ReadAsync(
+            factory,
+            "SELECT TaxRateId, TaxRate, Gross, Net, Tax FROM RegisterSaleTaxTotals WHERE TransactionId = @t ORDER BY TaxRate",
+            async reader =>
+            {
+                var rows = new List<TaxTotalRow>();
+                while (await reader.ReadAsync())
+                {
+                    rows.Add(new TaxTotalRow(reader.GetGuid(0), reader.GetDecimal(1), reader.GetDecimal(2), reader.GetDecimal(3), reader.GetDecimal(4)));
+                }
 
-        return rows;
-    }
+                return rows;
+            },
+            ("@t", transactionId));
 
     /// <summary>A stock movement header by id (SQL).</summary>
-    public static async Task<MovementRow> MovementAsync(KilianFactory factory, Guid movementId)
-    {
-        await using var connection = new SqlConnection(factory.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Type, Status, ReasonId, SourceLocationId, EffectiveAt FROM StockMovements WHERE Id = @m";
-        command.Parameters.AddWithValue("@m", movementId);
-        await using var reader = await command.ExecuteReaderAsync();
-        Assert.True(await reader.ReadAsync(), $"No stock movement {movementId}.");
-        return new MovementRow(
-            reader.GetByte(0),
-            reader.GetByte(1),
-            Optional<Guid>(reader, 2),
-            Optional<Guid>(reader, 3),
-            Optional<DateTimeOffset>(reader, 4));
-    }
+    public static Task<MovementRow> MovementAsync(KilianFactory factory, Guid movementId) =>
+        ReadAsync(
+            factory,
+            "SELECT Type, Status, ReasonId, SourceLocationId, EffectiveAt FROM StockMovements WHERE Id = @m",
+            async reader =>
+            {
+                Assert.True(await reader.ReadAsync(), $"No stock movement {movementId}.");
+                return new MovementRow(
+                    reader.GetByte(0),
+                    reader.GetByte(1),
+                    Optional<Guid>(reader, 2),
+                    Optional<Guid>(reader, 3),
+                    Optional<DateTimeOffset>(reader, 4));
+            },
+            ("@m", movementId));
 
     private static T? Optional<T>(SqlDataReader reader, int ordinal) where T : struct =>
         reader.IsDBNull(ordinal) ? null : (T)reader.GetValue(ordinal);

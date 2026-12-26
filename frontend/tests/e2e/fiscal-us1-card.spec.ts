@@ -12,6 +12,7 @@ import {
   type PosSeed,
 } from "./posHelpers";
 import { ensureReceiptPrinter } from "./support/fiscal";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 012 (fiscalization and receipts), US1 with card payments (specs/012-fiscalization-receipts/tasks.md T083), on the
 // 013 fake SumUp reader (`/api/test/sumup/...`; the reader of a pairing code is `rdr_fake_{code}`). A whole-euro card sale
@@ -169,15 +170,16 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await expect(basketLines(page)).toHaveCount(1);
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await cardSegment(page).click();
+      const status = await watchStatusBar(page);
       await startButton(page).click();
 
-      // Whole euros succeed by themselves; the sale and its print follow.
-      // "Beleg wird gedruckt …" is replaced by the print outcome quickly: the sale line alone is awaited.
-      const sold = page.getByText(
+      // Whole euros succeed by themselves; the sale and its print follow. The sale line is taken from the status bar's record:
+      // the print outcome replaces it within moments.
+      const sold = await status.expectMessage(
         new RegExp(`^Verkauf (\\d+) über ${money(12)} abgeschlossen \\(Karte\\)\\.`),
+        { timeout: 15_000 },
       );
-      await expect(sold).toBeVisible({ timeout: 15_000 });
-      const saleNumber = Number((await sold.innerText()).match(/Verkauf (\d+)/)![1]);
+      const saleNumber = Number(sold.match(/Verkauf (\d+)/)![1]);
       const printed = page.getByText(/^Beleg .+ gedruckt\.$/);
       await expect(printed).toBeVisible({ timeout: 20_000 });
       const receiptNumber = (await printed.innerText())
@@ -220,12 +222,12 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       ).toBeVisible({
         timeout: WITHIN_MS,
       });
+      const status = await watchStatusBar(page);
       await completeCheckout(request, readerId);
-      await expect(
-        page.getByText(
-          new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
-        ),
-      ).toBeVisible({ timeout: WITHIN_MS });
+      await status.expectMessage(
+        new RegExp(`Verkauf \\d+ über ${money(47.3)} abgeschlossen \\(Bar \\+ Karte\\)\\.`),
+        { timeout: WITHIN_MS },
+      );
       await expect(page.getByText(/^Beleg .+ gedruckt\.$/)).toBeVisible({ timeout: 20_000 });
 
       await expect
@@ -249,12 +251,13 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       await scan(page, article.ean);
       await page.getByRole("button", { name: t("pos.action.pay") }).click();
       await cardSegment(page).click();
+      const status = await watchStatusBar(page);
       await startButton(page).click();
-      const sold = page.getByText(
+      const sold = await status.expectMessage(
         new RegExp(`^Verkauf (\\d+) über ${money(12)} abgeschlossen \\(Karte\\)`),
+        { timeout: 15_000 },
       );
-      await expect(sold).toBeVisible({ timeout: 15_000 });
-      const saleNumber = Number((await sold.innerText()).match(/Verkauf (\d+)/)![1]);
+      const saleNumber = Number(sold.match(/Verkauf (\d+)/)![1]);
       await expect
         .poll(() => printsOf(request, printerId, seed.registerName), { timeout: 20_000 })
         .toHaveLength(1);

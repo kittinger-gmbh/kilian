@@ -10,6 +10,7 @@ import {
   seedPosData,
   type PosSeed,
 } from "./posHelpers";
+import { watchStatusBar } from "./support/statusBar";
 
 // Quickstart scenarios 10 and 12 (specs/010-pos-checkout/quickstart.md), US2: count the day by total and by
 // denomination, a mismatch is refused, the closing blocks sales, reopening today's closing, and a closing racing a sale
@@ -74,10 +75,9 @@ async function sellOne(page: Page, ean: string, price: number) {
   await scan(page, ean);
   await page.getByRole("button", { name: t("pos.action.pay") }).click();
   await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+  const status = await watchStatusBar(page);
   await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-  await expect(
-    page.getByText(new RegExp(`Verkauf \\d+ über ${money(price)} abgeschlossen\\.`)),
-  ).toBeVisible();
+  await status.expectMessage(new RegExp(`Verkauf \\d+ über ${money(price)} abgeschlossen\\.`));
 }
 
 /** The difference line below the count: "Fehlbetrag −…", "Überschuss +…" or "Stimmt". */

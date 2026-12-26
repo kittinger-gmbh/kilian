@@ -9,6 +9,7 @@ import {
   type PosSeed,
 } from "./posHelpers";
 import { ensureReceiptPrinter } from "./support/fiscal";
+import { watchStatusBar } from "./support/statusBar";
 
 // Feature 012 (fiscalization and receipts), US1: signed receipts of cash sales (specs/012-fiscalization-receipts/tasks.md
 // T082; contracts/ui-routes.md "Kassa: sales screen", "Kassa: transaction details"). A cash sale with a 20 % and a 10 %
@@ -134,13 +135,13 @@ test.describe("US1 signed receipts of cash sales (feature 012)", () => {
     await page.getByRole("button", { name: t("pos.action.pay") }).click();
     await page.getByRole("button", { name: /^Gegeben/ }).click();
     await typeOnPad(page, t("pos.pay.given"), ["2", "0"]);
+    const status = await watchStatusBar(page);
     await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
 
-    const saleMessage = page.getByText(
+    const saleMessage = await status.expectMessage(
       new RegExp(`^Verkauf \\d+ über ${money(total)} abgeschlossen\\.`),
     );
-    await expect(saleMessage).toBeVisible();
-    const saleNumber = Number((await saleMessage.innerText()).match(/Verkauf (\d+)/)![1]);
+    const saleNumber = Number(saleMessage.match(/Verkauf (\d+)/)![1]);
 
     // The receipt is printed and the status bar names its number.
     const receiptNumber = await printedReceiptNumber(page);
@@ -215,8 +216,9 @@ test.describe("US1 signed receipts of cash sales (feature 012)", () => {
         timeout: 15_000,
       });
       await page.getByRole("button", { name: t("pos.pay.exact") }).click();
+      const status = await watchStatusBar(page);
       await page.getByRole("button", { name: t("pos.pay.finalize") }).click();
-      await expect(page.getByText(/Verkauf \d+ über .+ abgeschlossen\./)).toBeVisible();
+      await status.expectMessage(/Verkauf \d+ über .+ abgeschlossen\./);
       await expect(page.getByText(/^Der Beleg wurde nicht gedruckt: /)).toBeVisible({
         timeout: 20_000,
       });
