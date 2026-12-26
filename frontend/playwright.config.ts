@@ -14,6 +14,7 @@ const viewports = {
 // phone project would run each of their cases twice (once at its own 360 px, once at the loop's 360 px), so it skips
 // them; the desktop project keeps them, and their loop still covers the phone and tablet sizes there.
 const ownViewportFiles = [
+  "commission-us1-setup",
   "customers-us1-list",
   "customers-us2-till",
   "customers-us3-levels",
