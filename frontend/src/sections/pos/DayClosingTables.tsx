@@ -5,6 +5,7 @@ import tableStyles from "../../components/ListTable.module.css";
 import { Pagination } from "../../components/Pagination";
 import { formatTime } from "../../components/formatStamp";
 import { t } from "../../i18n/de";
+import { ClearingTaxRow } from "./ClearingTaxRow";
 import { formatEuro } from "../../lib/formatEuro";
 import { formatRate } from "./posFormat";
 import { ReceiptPrintButton } from "./ReceiptPrintButton";
@@ -107,6 +108,7 @@ export function TaxTotalsCollapsible({ figures }: { figures: DayFigures }) {
               </td>
             </tr>
           ))}
+          {figures.clearingTotal != null && <ClearingTaxRow gross={figures.clearingTotal} />}
         </tbody>
       </table>
     </Collapsible>
@@ -219,14 +221,15 @@ export function ReceiptsCollapsible({
               ))}
             </tbody>
             {figures !== null && (
-              // The sums of the whole day, not of this page (the list is paged).
+              // The sums of the whole day, not of this page (the list is paged). The amounts of the rows include those on a
+              // Verrechnungskonto, which the turnover leaves out (feature 017).
               <tfoot>
                 <tr>
                   <th scope="row" colSpan={3}>
                     {t("pos.closing.receipts.total")}
                   </th>
                   <td className={tableStyles.numeric} data-label={t("pos.tx.amount")}>
-                    {formatEuro(figures.grossTurnover)}
+                    {formatEuro(figures.grossTurnover + (figures.clearingTotal ?? 0))}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.overview.returns")}>
                     {formatEuro(figures.returnsTotal)}

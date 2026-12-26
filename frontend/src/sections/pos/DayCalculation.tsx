@@ -31,6 +31,8 @@ const counted = (label: string, count: number) => `${label} (${count})`;
  * The calculation of the expected cash balance (Soll-Kassastand) of a day: gross sales minus cancellations minus card
  * payments give the cash turnover (Barumsatz); opening balance plus Barumsatz plus deposits minus withdrawals give the
  * Soll-Kassastand. The card row only shows on a day with card payments. Every booking row names its number of entries.
+ * The amounts on a Verrechnungskonto (feature 017) are no turnover but were paid: they have their own row after the
+ * cancellations, only on a day with such lines.
  */
 export function DayCalculation({
   figures,
@@ -42,7 +44,9 @@ export function DayCalculation({
   withdrawalCount: number;
 }) {
   // Computed from the rows above it, so the column adds up to the cent.
-  const cashTurnover = figures.salesGross + figures.cancellationsGross - figures.cardTurnover;
+  const clearing = figures.clearingTotal;
+  const cashTurnover =
+    figures.salesGross + figures.cancellationsGross + (clearing ?? 0) - figures.cardTurnover;
   const rows: Row[] = [
     // The sum starts here, so the gross sales carry no operator.
     {
@@ -60,6 +64,7 @@ export function DayCalculation({
       figures.cancellationsGross,
       MINUS,
     ),
+    ...(clearing != null ? [row("clearing", t("pos.clearing.label"), clearing, PLUS)] : []),
     ...(figures.cardTurnover !== 0
       ? [
           row(

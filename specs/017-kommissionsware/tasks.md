@@ -205,7 +205,7 @@
 - [x] T067 [US5] Implement the day figures in `Api/Pos/DayFigures.cs` and `clearingTotal` in `Api/Pos/RegisterTransactionResponse.cs`; closings stored earlier read as null. Regenerate the API types. — Model: Sonnet
 - [x] T068 [US5] Implement the receipt and day report rows in `Api/Receipts/` (`ReceiptModel.cs`, `ReceiptModelLoader.cs`, `ReceiptLayout.cs`, `DayReportService.cs`). — Model: Sonnet
 - [ ] T069 [US5] Implement the charge item in `Api/Fiscal/FiscalRequestBuilder.cs` and `FiscalGate.cs` with the value confirmed in phase 3. — Model: Haiku (built; value waits for T014)
-- [ ] T070 [US5] Show the amounts in `DayCalculation.tsx`, `DayClosingTables.tsx` (including the footer of "Belege") and `TransactionDetailsPage.tsx` in `frontend/src/sections/pos/`; never "0 %" for a missing rate. Tests in `frontend/tests/unit/pos/`. — Model: Sonnet
+- [x] T070 [US5] Show the amounts in `DayCalculation.tsx`, `DayClosingTables.tsx` (including the footer of "Belege") and `TransactionDetailsPage.tsx` in `frontend/src/sections/pos/`; never "0 %" for a missing rate. Tests in `frontend/tests/unit/pos/`. — Model: Sonnet
 - [ ] T071 [US5] E2E `frontend/tests/e2e/commission-us5-clearing.spec.ts` (journey 5): receipt, details and Tagesabschluss agree to the cent. — Model: Haiku
 
 **Checkpoint**: the feature is complete.

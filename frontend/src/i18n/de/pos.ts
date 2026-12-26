@@ -308,6 +308,8 @@ export const posTexts = {
   "pos.tax.gross": "Brutto",
   "pos.tax.net": "Netto",
   "pos.tax.tax": "Steuer",
+  "pos.clearing.label": "Verrechnung (ohne USt)",
+  "pos.clearing.noRate": "ohne USt",
   "pos.tx.number": "Nr",
   "pos.tx.time": "Zeit",
   "pos.tx.kind": "Art",
