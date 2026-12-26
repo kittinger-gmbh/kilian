@@ -42,6 +42,9 @@ export function categoryOutcomeTexts<T extends { displayName: string }>(
     conflict: t("categories.conflict"),
     gone: t("categories.gone"),
     refused: (result, item) => {
+      if (result.code === "builtInCategory") {
+        return t("categories.builtInRefused");
+      }
       if (result.code === "inUse") {
         return result.count === 1
           ? t("categories.inUse.one")

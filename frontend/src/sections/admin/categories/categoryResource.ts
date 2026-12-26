@@ -8,12 +8,12 @@ import type { AccountOption, CategorySubmitResult, EditableCategory } from "./Ca
 
 export type CategoryDetailsDto = components["schemas"]["CategoryDetails"];
 
-/** Asset accounts (2000 to 2999) are never offered for categories (filter by `kind`). */
+/** Asset accounts (2000 to 2999) are never offered for categories, Verrechnungskonten only for commission subcategories. */
 type AccountDto = components["schemas"]["AccountRef"];
 
 export interface CategoryCreateInput {
   name: string;
-  proceedsAccountId: string;
+  proceedsAccountId: string | null;
   parentId?: string;
   noCustomerDiscount: boolean;
 }
@@ -45,7 +45,7 @@ export const categoryResource: AdminResourceConfig<
   CategoryDetailsDto
 > = {
   base: "/api/categories",
-  refusals: ["inUse", "hasArticles", "reactivationBlocked"],
+  refusals: ["inUse", "hasArticles", "reactivationBlocked", "builtInCategory"],
   // The family's ETag changed: the list is stale too.
   refreshOnUpdateConflict: true,
   toItem,
@@ -57,7 +57,9 @@ export const forDelete = (result: ResourceResult): ResourceResult =>
 
 /** A status change is refused only for a reactivation with the item that blocks it; anything else is a failure. */
 export const forStatusChange = (result: ResourceResult): ResourceResult =>
-  result.kind === "refused" && (result.code !== "reactivationBlocked" || !result.blockedBy)
+  result.kind === "refused" &&
+  result.code !== "builtInCategory" &&
+  (result.code !== "reactivationBlocked" || !result.blockedBy)
     ? { kind: "failed" }
     : result;
 
@@ -76,6 +78,8 @@ export const toListItem = (dto: CategoryDetailsDto): CategoryListItem => ({
   isLeaf: dto.isLeaf,
   subcategoryCount: Number(dto.subcategoryCount),
   activeArticleCount: Number(dto.activeArticleCount),
+  isBuiltIn: dto.isBuiltIn,
+  isCommission: dto.isCommission,
   etag: dto.etag,
 });
 
@@ -123,17 +127,26 @@ export function useCategoryFormLoaders(
     };
   }, []);
 
-  /** The active proceeds accounts by number; with `trackActive` also keeps `hasActiveAccount` current. */
-  const loadAccounts = useCallback(async (): Promise<AccountOption[]> => {
-    const accounts = (await api.getJson<AccountDto[]>("/api/proceeds-accounts"))
-      .filter((a) => a.isActive && a.kind === "proceeds")
-      .map((a) => ({ id: a.id, accountNumber: Number(a.accountNumber), name: a.name }))
-      .sort((a, b) => a.accountNumber - b.accountNumber);
-    if (trackActive && active.current) {
-      setHasActiveAccount(accounts.length > 0);
-    }
-    return accounts;
-  }, [api, trackActive]);
+  /**
+   * The active accounts a category may book on, by number: proceeds accounts, and with `withClearing` (a subcategory of
+   * "Kommissionsware") Verrechnungskonten too. With `trackActive` also keeps `hasActiveAccount` current: a top-level
+   * category needs a proceeds account.
+   */
+  const loadAccounts = useCallback(
+    async (withClearing = false): Promise<AccountOption[]> => {
+      const accounts = (await api.getJson<AccountDto[]>("/api/proceeds-accounts")).filter(
+        (a) => a.isActive,
+      );
+      if (trackActive && active.current) {
+        setHasActiveAccount(accounts.some((a) => a.kind === "proceeds"));
+      }
+      return accounts
+        .filter((a) => a.kind === "proceeds" || (withClearing && a.kind === "clearing"))
+        .map((a) => ({ id: a.id, accountNumber: Number(a.accountNumber), name: a.name }))
+        .sort((a, b) => a.accountNumber - b.accountNumber);
+    },
+    [api, trackActive],
+  );
 
   useEffect(() => {
     if (trackActive) {
@@ -151,6 +164,8 @@ export function useCategoryFormLoaders(
         proceedsAccount: item.proceedsAccount,
         parent: dto.parent ?? null,
         noCustomerDiscount: dto.noCustomerDiscount,
+        isBuiltIn: item.isBuiltIn,
+        isCommission: item.isCommission,
         etag: item.etag,
       };
     },

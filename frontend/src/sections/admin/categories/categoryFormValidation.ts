@@ -14,7 +14,12 @@ const MAX_NAME_LENGTH = 100;
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
 const NAME_CODES = ["required", "tooLong", "invalidCharacters", "duplicate"];
 
-export function validate(name: string, accountId: string): { errors: FieldErrors; name?: string } {
+/** `commission`: the account is chosen for a subcategory of "Kommissionsware", where it need not be a proceeds account. */
+export function validate(
+  name: string,
+  accountId: string,
+  commission: boolean,
+): { errors: FieldErrors; name?: string } {
   const errors: FieldErrors = {};
   const trimmed = name.trim();
   if (trimmed === "") {
@@ -25,7 +30,9 @@ export function validate(name: string, accountId: string): { errors: FieldErrors
     errors.name = "categories.error.name.invalidCharacters";
   }
   if (accountId === "") {
-    errors.account = "categories.error.account.required";
+    errors.account = commission
+      ? "categories.error.account.requiredCommission"
+      : "categories.error.account.required";
   }
   return errors.name || errors.account ? { errors } : { errors, name: trimmed };
 }
@@ -42,6 +49,9 @@ export function mapServerErrors(serverErrors: Record<string, string[]>) {
   const account = serverErrors.proceedsAccountId;
   if (account?.some((c) => c === "notFound" || c === "inactive")) {
     errors.account = "categories.error.account.inactive";
+    accountRefused = true;
+  } else if (account?.includes("accountKind")) {
+    errors.account = "categories.error.account.accountKind";
     accountRefused = true;
   } else if (account?.includes("required")) {
     errors.account = "categories.error.account.required";

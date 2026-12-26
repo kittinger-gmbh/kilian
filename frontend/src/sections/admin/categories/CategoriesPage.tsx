@@ -248,7 +248,7 @@ export default function CategoriesPage() {
                   buttonRef={register}
                   onClick={() => setDialog({ open: true, edit: category.id })}
                 />
-                {category.isActive ? (
+                {category.isBuiltIn ? null : category.isActive ? (
                   <RowActionButton
                     tone="accent"
                     icon={<PauseCircleIcon />}
@@ -263,12 +263,14 @@ export default function CategoriesPage() {
                     onClick={() => confirm.ask("reactivate", category)}
                   />
                 )}
-                <RowActionButton
-                  tone="danger"
-                  icon={<TrashIcon />}
-                  label={labels.delete}
-                  onClick={() => confirm.ask("delete", category)}
-                />
+                {!category.isBuiltIn && (
+                  <RowActionButton
+                    tone="danger"
+                    icon={<TrashIcon />}
+                    label={labels.delete}
+                    onClick={() => confirm.ask("delete", category)}
+                  />
+                )}
               </>
             );
           }}

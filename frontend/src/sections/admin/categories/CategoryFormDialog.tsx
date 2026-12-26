@@ -12,13 +12,14 @@ import { useFormState, type FormResult } from "../../../components/useFormState"
 /** What the form submits: the parent only when adding a subcategory. */
 export interface CategoryFormValues {
   name: string;
-  proceedsAccountId: string;
+  /** `null` only for the built-in category, which has no account. */
+  proceedsAccountId: string | null;
   parentId?: string;
   /** "Kein Kundenrabatt": no customer discount on this category and its subcategories. */
   noCustomerDiscount: boolean;
 }
 
-/** An active proceeds account offered in the select. */
+/** An active account offered in the select. */
 export interface AccountOption {
   id: string;
   accountNumber: number;
@@ -32,6 +33,8 @@ export interface EditableCategory {
   proceedsAccount: { id: string; accountNumber: number; name: string; isActive: boolean } | null;
   parent: { id: string; displayName: string } | null;
   noCustomerDiscount: boolean;
+  isBuiltIn: boolean;
+  isCommission: boolean;
   etag: string;
 }
 
@@ -40,6 +43,8 @@ export interface ParentCategory {
   id: string;
   name: string;
   proceedsAccount: { id: string; isActive: boolean } | null;
+  /** "Kommissionsware": its subcategories may book on a Verrechnungskonto. */
+  isBuiltIn?: boolean;
 }
 
 /**
@@ -68,8 +73,11 @@ export interface CategoryFormDialogProps {
   onClose: () => void;
   /** `etag` is passed in edit mode (sent as If-Match). */
   onSubmit: (values: CategoryFormValues, etag?: string) => Promise<CategorySubmitResult>;
-  /** The active accounts by number (read when the dialog opens and after a refusal). */
-  loadAccounts: () => Promise<AccountOption[]>;
+  /**
+   * The active accounts by number (read when the dialog opens and after a refusal); with `withClearing`
+   * Verrechnungskonten too.
+   */
+  loadAccounts: (withClearing: boolean) => Promise<AccountOption[]>;
   /** Edit mode: reads the category; rejects with NotFoundError when it is gone. */
   loadCategory?: (id: string) => Promise<EditableCategory>;
   /** Edit mode: the category does not exist any more (called before `onClose`). */
@@ -127,7 +135,7 @@ interface EditCategoryProps {
   titleId: string;
   onClose: () => void;
   onSubmit: CategoryFormDialogProps["onSubmit"];
-  loadAccounts: () => Promise<AccountOption[]>;
+  loadAccounts: (withClearing: boolean) => Promise<AccountOption[]>;
   loadCategory: (id: string) => Promise<EditableCategory>;
   onGone?: () => void;
 }
@@ -188,6 +196,8 @@ function EditCategory({
       initialNoCustomerDiscount={category.noCustomerDiscount}
       initialConflict={conflict}
       parentText={category.parent?.displayName}
+      builtIn={category.isBuiltIn}
+      commissionSub={category.isCommission && !category.isBuiltIn}
     />
   );
 }
@@ -201,7 +211,7 @@ interface CategoryFormProps {
   onSubmit: (values: CategoryFormValues) => Promise<CategorySubmitResult>;
   /** Closes the dialog after a save and after a refusal because of articles (`hasArticles`). */
   onSaved: () => void;
-  loadAccounts: () => Promise<AccountOption[]>;
+  loadAccounts: (withClearing: boolean) => Promise<AccountOption[]>;
   onParentUnavailable?: () => void;
   initialName?: string;
   /** Edit mode: the current account, kept selectable even when deactivated. */
@@ -214,6 +224,10 @@ interface CategoryFormProps {
   initialConflict?: boolean;
   /** Edit mode of a subcategory: the parent's display name, shown as read-only text. */
   parentText?: string;
+  /** Edit mode of "Kommissionsware": only "Kein Kundenrabatt" can be changed. */
+  builtIn?: boolean;
+  /** Edit mode of a subcategory of "Kommissionsware"; in add mode the parent decides. */
+  commissionSub?: boolean;
 }
 
 /** Mounted only while the dialog is open, so every opening starts empty (add) or loaded (edit). */
@@ -232,6 +246,8 @@ function CategoryForm({
   version = 0,
   initialConflict = false,
   parentText,
+  builtIn = false,
+  commissionSub = false,
 }: CategoryFormProps) {
   const { hasPermission } = useSession();
   // "Kein Kundenrabatt" is an Admin setting (categories.manage); other holders see the stored value unchanged.
@@ -239,6 +255,11 @@ function CategoryForm({
   const [loadedOptions, setLoadedOptions] = useState<AccountOption[]>([]);
   const [parentGone, setParentGone] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const discountRef = useRef<HTMLInputElement>(null);
+  const commission = mode === "add" ? (parent?.isBuiltIn ?? false) : commissionSub;
+  const accountLabel = t(
+    commission ? "categories.form.accountCommission" : "categories.form.account",
+  );
   const mounted = useRef(true);
   const loadRef = useRef(loadAccounts);
   const parentRef = useRef(parent);
@@ -260,7 +281,18 @@ function CategoryForm({
     version,
     initialConflict,
     validate: (v) => {
-      const { errors: found, name: trimmed } = validate(v.name, v.accountId);
+      // The built-in category keeps its name and has no account: there is nothing to check.
+      if (builtIn) {
+        return {
+          errors: {},
+          input: {
+            name: initialName,
+            proceedsAccountId: null,
+            noCustomerDiscount: v.noCustomerDiscount,
+          },
+        };
+      }
+      const { errors: found, name: trimmed } = validate(v.name, v.accountId, commission);
       return {
         errors: found,
         input:
@@ -316,7 +348,7 @@ function CategoryForm({
   /** Reads the active accounts; a failure leaves the options as they are (saving then reports it). */
   const reloadOptions = async (preselect: boolean) => {
     try {
-      const accounts = await loadRef.current();
+      const accounts = await loadRef.current(commission);
       if (!mounted.current) {
         return;
       }
@@ -340,6 +372,7 @@ function CategoryForm({
   };
 
   useEffect(() => {
+    if (builtIn) return;
     void reloadOptions(true);
     // Only when the form opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,7 +382,7 @@ function CategoryForm({
   // by the dialog itself.
   useEffect(() => {
     if (mode === "edit") {
-      nameRef.current?.focus();
+      (nameRef.current ?? discountRef.current)?.focus();
     }
   }, [mode, version]);
 
@@ -406,49 +439,54 @@ function CategoryForm({
         </p>
       )}
       {readOnlyParent}
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-name`}>{t("categories.form.name")}</label>
-        <input
-          ref={nameRef}
-          id={`${titleId}-name`}
-          type="text"
-          autoComplete="off"
-          value={name}
-          aria-invalid={errors.name ? true : undefined}
-          aria-describedby={errors.name ? nameErrorId : undefined}
-          onChange={(event) => setValue("name", event.target.value)}
-        />
-        {errors.name && (
-          <p id={nameErrorId} className={styles.error}>
-            {t(errors.name)}
-          </p>
-        )}
-      </div>
-      <div className={styles.field}>
-        <label id={`${titleId}-account-label`} htmlFor={`${titleId}-account`}>
-          {t("categories.form.account")}
-        </label>
-        <SearchableSelect
-          id={`${titleId}-account`}
-          label={t("categories.form.account")}
-          labelledBy={`${titleId}-account-label`}
-          placeholder={t("categories.form.accountChoose")}
-          value={accountId}
-          invalid={!!errors.account}
-          describedBy={errors.account ? accountErrorId : undefined}
-          options={options.map((option) => ({ value: option.id, label: option.label }))}
-          onChange={(id) => setValue("accountId", id)}
-        />
-        {errors.account && (
-          <p id={accountErrorId} className={styles.error}>
-            {t(errors.account)}
-          </p>
-        )}
-      </div>
+      {!builtIn && (
+        <>
+          <div className={styles.field}>
+            <label htmlFor={`${titleId}-name`}>{t("categories.form.name")}</label>
+            <input
+              ref={nameRef}
+              id={`${titleId}-name`}
+              type="text"
+              autoComplete="off"
+              value={name}
+              aria-invalid={errors.name ? true : undefined}
+              aria-describedby={errors.name ? nameErrorId : undefined}
+              onChange={(event) => setValue("name", event.target.value)}
+            />
+            {errors.name && (
+              <p id={nameErrorId} className={styles.error}>
+                {t(errors.name)}
+              </p>
+            )}
+          </div>
+          <div className={styles.field}>
+            <label id={`${titleId}-account-label`} htmlFor={`${titleId}-account`}>
+              {accountLabel}
+            </label>
+            <SearchableSelect
+              id={`${titleId}-account`}
+              label={accountLabel}
+              labelledBy={`${titleId}-account-label`}
+              placeholder={t("categories.form.accountChoose")}
+              value={accountId}
+              invalid={!!errors.account}
+              describedBy={errors.account ? accountErrorId : undefined}
+              options={options.map((option) => ({ value: option.id, label: option.label }))}
+              onChange={(id) => setValue("accountId", id)}
+            />
+            {errors.account && (
+              <p id={accountErrorId} className={styles.error}>
+                {t(errors.account)}
+              </p>
+            )}
+          </div>
+        </>
+      )}
       {canSetDiscount && (
         <div className={styles.field}>
           <label htmlFor={discountCheckId} className={styles.check}>
             <input
+              ref={discountRef}
               id={discountCheckId}
               type="checkbox"
               checked={noCustomerDiscount}

@@ -110,7 +110,10 @@ function GroupRows({
               {category.name}
             </Link>
             {!category.isActive && <Badge>{t("common.status.inactive")}</Badge>}
-            {!category.isLeaf && <Badge>{t("categories.notSelectable")}</Badge>}
+            {category.isBuiltIn && <Badge>{t("categories.builtIn")}</Badge>}
+            {(!category.isLeaf || category.isBuiltIn) && (
+              <Badge>{t("categories.notSelectable")}</Badge>
+            )}
             {hiddenChildren > 0 && (
               <span className={tree.collapsedCount}>
                 {hiddenChildren === 1

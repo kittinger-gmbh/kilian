@@ -24,6 +24,8 @@ function top(id: string, name: string, isActive = true, subs = 0): CategoryListI
     isLeaf: subs === 0,
     subcategoryCount: subs,
     activeArticleCount: 0,
+    isBuiltIn: false,
+    isCommission: false,
     etag: `"${id}"`,
   };
 }
@@ -44,6 +46,8 @@ function sub(
     isLeaf: true,
     subcategoryCount: 0,
     activeArticleCount: 0,
+    isBuiltIn: false,
+    isCommission: false,
     etag: `"${id}"`,
   };
 }

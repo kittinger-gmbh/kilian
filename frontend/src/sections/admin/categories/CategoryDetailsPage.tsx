@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { AdminRowActions } from "../../../components/AdminListPage";
+import { FolderPlusIcon, PencilIcon } from "../../../components/Icons";
+import { RowActionButton } from "../../../components/RowActionButton";
 import {
   AdminDetailsPage,
   useAdminDetails,
@@ -19,6 +21,7 @@ import type { CategoryListItem } from "./buildTree";
 import { categoryHistoryFormat } from "./categoryHistory";
 import {
   categoryResource,
+  createCategory,
   forDelete,
   forStatusChange,
   toListItem,
@@ -59,6 +62,7 @@ function familyOf(dto: Dto): CategoryListItem[] {
 export default function CategoryDetailsPage() {
   const { id = "" } = useParams();
   const { api, get, update, setActive, remove, history } = useAdminResourceApi(categoryResource);
+  const refreshNothing = useCallback(async () => {}, []);
   const { loadAccounts, loadCategory } = useCategoryFormLoaders(api, get, false);
   const page = useAdminDetails(
     get,
@@ -68,6 +72,8 @@ export default function CategoryDetailsPage() {
     t("categories.details.title"),
   );
   const [editing, setEditing] = useState(false);
+  // Only "Kommissionsware" adds subcategories from its details page (feature 017).
+  const [adding, setAdding] = useState(false);
   const category = page.state.status === "ready" ? page.state.details : null;
   const family = useMemo(() => (category ? familyOf(category) : []), [category]);
 
@@ -122,6 +128,18 @@ export default function CategoryDetailsPage() {
     return toSubmitResult(result);
   };
 
+  const submitSubcategory = async (values: CategoryFormValues) => {
+    const result = await createCategory(api, refreshNothing, values);
+    if (result.kind === "saved") {
+      page.setMessage({
+        tone: "success",
+        text: t("categories.created", { name: `${category?.name ?? ""} | ${values.name}` }),
+      });
+      page.refresh();
+    }
+    return result;
+  };
+
   return (
     <AdminDetailsPage
       state={page.state}
@@ -141,7 +159,9 @@ export default function CategoryDetailsPage() {
         );
         const extra: (readonly [string, ReactNode])[] = [
           [
-            t("categories.details.account"),
+            category.isCommission && category.parentId !== null
+              ? t("categories.form.accountCommission")
+              : t("categories.details.account"),
             account ? (
               <>
                 <Link to={`/admin/konten/${account.id}`}>
@@ -168,7 +188,7 @@ export default function CategoryDetailsPage() {
         extra.push([
           t("categories.details.selectable"),
           t(
-            category.isLeaf
+            category.isLeaf && !category.isBuiltIn
               ? "categories.details.selectable.yes"
               : "categories.details.selectable.no",
           ),
@@ -195,13 +215,31 @@ export default function CategoryDetailsPage() {
               headingId={page.headingId}
               title={category.displayName}
               isActive={category.isActive}
+              badge={category.isBuiltIn ? <Badge>{t("categories.builtIn")}</Badge> : undefined}
             >
-              <AdminRowActions
-                isActive={category.isActive}
-                labels={categoryActionLabels(category.displayName)}
-                onEdit={() => setEditing(true)}
-                onAsk={page.setPending}
-              />
+              {category.isBuiltIn ? (
+                <>
+                  <RowActionButton
+                    tone="success"
+                    icon={<FolderPlusIcon />}
+                    label={t("categories.action.addSub.label", { name: category.displayName })}
+                    onClick={() => setAdding(true)}
+                  />
+                  <RowActionButton
+                    tone="info"
+                    icon={<PencilIcon />}
+                    label={categoryActionLabels(category.displayName).edit}
+                    onClick={() => setEditing(true)}
+                  />
+                </>
+              ) : (
+                <AdminRowActions
+                  isActive={category.isActive}
+                  labels={categoryActionLabels(category.displayName)}
+                  onEdit={() => setEditing(true)}
+                  onAsk={page.setPending}
+                />
+              )}
             </DetailsHeader>
             <StatusAndStamps
               isActive={category.isActive}
@@ -236,6 +274,17 @@ export default function CategoryDetailsPage() {
               loadCategory={loadCategory}
               onGone={() => page.leave({ tone: "error", text: t("categories.gone") })}
             />
+            {category.isBuiltIn && (
+              <CategoryFormDialog
+                open={adding}
+                mode="add"
+                parent={{ ...toListItem(category), proceedsAccount: null }}
+                onClose={() => setAdding(false)}
+                onSubmit={submitSubcategory}
+                loadAccounts={loadAccounts}
+                onParentUnavailable={page.refresh}
+              />
+            )}
             <StatusBar message={page.message} onDismiss={() => page.setMessage(null)} />
           </>
         );

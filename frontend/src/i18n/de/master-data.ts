@@ -145,6 +145,12 @@ export const masterDataTexts = {
   "categories.column.activeArticles": "Aktive Artikel",
   "categories.needAccount": "Zum Anlegen einer Kategorie wird ein aktives Erlöskonto benötigt.",
   "categories.toAccounts": "Zu den Erlöskonten",
+  "categories.builtIn": "Fest",
+  "categories.builtInRefused":
+    "„Kommissionsware“ ist eine feste Kategorie und kann nicht geändert oder gelöscht werden.",
+  "categories.form.accountCommission": "Konto",
+  "categories.error.account.requiredCommission": "Bitte ein Konto wählen.",
+  "categories.error.account.accountKind": "Dieses Konto ist für diese Kategorie nicht erlaubt.",
   "categories.notSelectable": "Nicht für Artikel wählbar",
   "categories.subcategoryOf": "{name}, Unterkategorie von {parent}",
   "categories.collapsedChildren.one": "1 Unterkategorie ausgeblendet",

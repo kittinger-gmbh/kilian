@@ -11,6 +11,10 @@ export interface CategoryListItem {
   subcategoryCount: number;
   /** Active articles of the category; a parent shows the sum of its subcategories (backend). */
   activeArticleCount: number;
+  /** "Kommissionsware" itself (feature 017): fixed, so it cannot be renamed, deactivated or deleted. */
+  isBuiltIn: boolean;
+  /** "Kommissionsware" or one of its subcategories; a subcategory may book on a Verrechnungskonto. */
+  isCommission: boolean;
   etag: string;
 }
 

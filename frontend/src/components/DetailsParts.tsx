@@ -52,22 +52,24 @@ export function DetailsPlaceholder({
   );
 }
 
-/** `h1` with the "Deaktiviert" badge next to the row actions. */
+/** `h1` with the "Deaktiviert" badge (and an optional further `badge`) next to the row actions. */
 export function DetailsHeader({
   headingId,
   title,
   isActive,
+  badge,
   children,
 }: {
   headingId: string;
   title: string;
   isActive: boolean;
+  badge?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className={styles.titleRow}>
       <h1 id={headingId} className={styles.title}>
-        <span>{title}</span> {!isActive && <Badge>{t("common.status.inactive")}</Badge>}
+        <span>{title}</span> {badge} {!isActive && <Badge>{t("common.status.inactive")}</Badge>}
       </h1>
       <div className={styles.actions}>{children}</div>
     </div>
