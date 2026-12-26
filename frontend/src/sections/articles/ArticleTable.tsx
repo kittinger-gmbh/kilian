@@ -4,6 +4,7 @@ import { t } from "../../i18n/de";
 import tableStyles from "../../components/ListTable.module.css";
 import { formatQuantity } from "../../lib/formatQuantity";
 import { formatOptionalEuro } from "../../lib/formatEuro";
+import { formatSellingPrice } from "../../lib/formatSellingPrice";
 import { ariaSortOf as ariaSort, type SortState } from "../../components/sortState";
 import type { ArticleSortKey } from "./articleQuery";
 import type { Article } from "./types";
@@ -194,7 +195,7 @@ export function ArticleTable({
               </td>
             )}
             <td className={tableStyles.numeric} data-label={t("articles.column.sellingPrice")}>
-              {formatOptionalEuro(article.sellingPrice)}
+              {formatSellingPrice(article.sellingPrice)}
             </td>
             <td className={tableStyles.numeric} data-label={t("articles.column.stock")}>
               {formatQuantity(article.stockTotal)}

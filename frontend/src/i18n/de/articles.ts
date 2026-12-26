@@ -69,6 +69,7 @@ export const articlesTexts = {
   "articles.form.manufacturerNumber.hint": "Optional. Pro Lieferant eindeutig.",
   "articles.form.buyingPrice": "EK netto",
   "articles.form.sellingPrice": "VK brutto",
+  "articles.price.free": "freier Preis",
   "articles.form.selectPlaceholder": "Bitte wählen",
   "articles.form.option.inactive": "{name} (deaktiviert)",
   "articles.form.buyingPrice.needsVendor": "Bitte zuerst einen Lieferanten wählen.",
