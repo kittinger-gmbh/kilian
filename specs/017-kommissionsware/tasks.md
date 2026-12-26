@@ -216,7 +216,7 @@
 
 - [ ] T072 [P] Update `.specify/memory/design-guidelines.md` (section 3p with both dialogs, 3b with "Fest") and the glossary in `.specify/memory/design-system/kilian.md` ("Kommissionsware", "freier Preis", "Verrechnungskonto"). — Model: Haiku
 - [x] T073 Amend the contract files of 003, 004, 005, 007 and 010 as listed in [contracts/openapi.yaml](./contracts/openapi.yaml), delete `specs/017-kommissionsware/contracts/IMPLEMENTATION_PENDING`, and make `Int/Contract/OpenApiContractTests.cs` pass. — Model: Haiku
-- [ ] T074 [P] Add notes "amended by 017" to the changed requirements in the specs of 003, 004, 005, 006, 007, 010, 012 and 014. — Model: Haiku
+- [x] T074 [P] Add notes "amended by 017" to the changed requirements in the specs of 003, 004, 005, 006, 007, 010, 012 and 014. — Model: Haiku
 - [ ] T075 Walk through [quickstart.md](./quickstart.md) including the regression checks, and check every requirement FR-001 to FR-045 against a test; list gaps and close them. — Model: Sonnet
 - [ ] T076 Run all suites including e2e at the three widths against `kilian:ci`, clean up Podman, and open PR C `feat(commission): sell commission goods` with escalations, the sandbox result and the open question for the tax advisor. — Model: Haiku
 

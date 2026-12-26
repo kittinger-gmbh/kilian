@@ -123,11 +123,11 @@ Bookmarks and links to the former overview ("Übersicht", with or without a chos
 
 **Review**
 
-- **FR-001**: The screen "Tagesabschluss" of a register MUST open on a review of one business day (the open or latest day, or the day chosen from "Tagesabschlüsse"), containing: current cash balance, day status, every figure of the former overview (010 FR-036, 013 FR-033), and "Umsatz nach Steuersatz" (rate, gross, net, tax).
+- **FR-001** *(amended by 017: "Umsatz nach Steuersatz" gets the row "Verrechnung (ohne USt)" on days with such lines, and the calculation the row of the same name, FR-042 and FR-043 of 017)*: The screen "Tagesabschluss" of a register MUST open on a review of one business day (the open or latest day, or the day chosen from "Tagesabschlüsse"), containing: current cash balance, day status, every figure of the former overview (010 FR-036, 013 FR-033), and "Umsatz nach Steuersatz" (rate, gross, net, tax).
 - **FR-002**: The review MUST offer the collapsible sections "Einlagen", "Entnahmen", "Kartenzahlungen" and "Belege". All MUST be collapsed on opening. Each section heading MUST be a button that states its count and total, and expands or collapses its content, with the state announced to assistive technology.
 - **FR-003**: "Einlagen" and "Entnahmen" MUST list the day's deposits and withdrawals respectively with number, time, amount, reason and person, each opening the entry's details.
 - **FR-004**: "Kartenzahlungen" MUST show the content specified in 013 (FR-033): each successful card part and card refund with time, number, kind, amount, terminal and the card provider's receipt number, the card total, and the note that they are not part of the cash count.
-- **FR-005**: "Belege" MUST list every sale and cancellation of the day, newest first, with number, time, kind, amount, person and payment method and the tag "Storniert" on cancelled sales, each opening the receipt's details (010 FR-036); the list is paged by 50.
+- **FR-005** *(amended by 017: the amounts include those of Verrechnungskonto lines, which are no turnover, FR-042 of 017)*: "Belege" MUST list every sale and cancellation of the day, newest first, with number, time, kind, amount, person and payment method and the tag "Storniert" on cancelled sales, each opening the receipt's details (010 FR-036); the list is paged by 50.
 - **FR-006**: The review MUST show the count of each section even while it is collapsed.
 
 **Flow**
