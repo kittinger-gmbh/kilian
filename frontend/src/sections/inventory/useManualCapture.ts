@@ -123,6 +123,14 @@ export function useManualCapture({
       setManual({ step: "idle" });
       setMessage({ tone: "error", text: t("inventory.refusal.notOpen") });
     }
+    // Commission goods are not counted (FR-017), also from the advanced search: the count dialog closes and says why.
+    if (error instanceof ConflictError && error.code === "commissionArticle") {
+      setManual({ step: "idle" });
+      setMessage({
+        tone: "error",
+        text: t("inventory.refusal.commission", { name: error.articleName ?? "" }),
+      });
+    }
     return { kind: "failed" };
   };
 

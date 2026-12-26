@@ -85,6 +85,11 @@ export function InventoryCapturePage() {
           tone: "error",
           text: t("inventory.capture.invalidEan", { input: result.input }),
         });
+      } else if (result.code === "commissionArticle") {
+        setMessage({
+          tone: "error",
+          text: t("inventory.refusal.commission", { name: result.articleName ?? "" }),
+        });
       } else {
         setMessage({ tone: "error", text: t("common.saveFailed") });
       }

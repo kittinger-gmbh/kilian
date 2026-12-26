@@ -83,7 +83,10 @@ export function ArticleLookupField({
 
   /** An article was chosen: an active one is added, a deactivated one needs the reactivation prompt (C13) or cannot be added. */
   const choose = (article: LookupArticle) => {
-    if (article.isActive) {
+    // Commission goods have no stock: deliveries, transfers and corrections refuse them, and say why (feature 017, FR-016).
+    if (article.isCommission) {
+      setMessage({ tone: "alert", text: t("stock.lookup.commission", { name: article.name }) });
+    } else if (article.isActive) {
       onAdd(article);
       setText("");
     } else if (onReactivate) {
@@ -135,12 +138,18 @@ export function ArticleLookupField({
       return;
     }
 
-    if (result.matches && result.matches.length > 0) {
+    // Commission goods are not offered in the preview (FR-016); a search that hits only them says why.
+    const all = result.matches ?? [];
+    const offered = all.filter((article) => !article.isCommission);
+    const hidden = all.length - offered.length;
+    if (offered.length > 0) {
       setPreview({
         input,
-        matches: result.matches,
-        matchCount: Number(result.matchCount ?? result.matches.length),
+        matches: offered,
+        matchCount: Number(result.matchCount ?? all.length) - hidden,
       });
+    } else if (all.length > 0) {
+      choose(all[0]!);
     } else {
       notFound(input);
     }

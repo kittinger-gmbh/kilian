@@ -339,6 +339,8 @@ export type Problem =
   /** A decimal count that was not confirmed yet, so it is not part of the draft. */
   | { code: "unconfirmed"; lineId: string; locationId: string }
   | { code: "zeroQuantity" | "articleDeleted" | "articleInactive"; lineId: string }
+  /** The line's article is commission goods, which change no stock (the server's `commissionArticle`); the line says the name. */
+  | { code: "commissionArticle"; lineId: string }
   /** The line's article belongs to another vendor than the delivery's (the server's `vendorMismatch`); shown at the line. */
   | { code: "vendorMismatch"; lineId: string; vendorName: string }
   /** A transfer count above the stock at the source (`quantity`), or a correction whose new count is below zero (`newCount`). */
@@ -497,6 +499,9 @@ export function problemMessage(problem: Problem): MessageKey {
       return "stock.error.articleDeleted";
     case "articleInactive":
       return "stock.error.articleInactive";
+    case "commissionArticle":
+      // The line's own messages say it with the article's name (movementLineMessages.ts).
+      return "stock.lookup.commission";
     case "vendorMismatch":
       return "stock.error.vendorMismatch";
     case "notPositive":
@@ -524,6 +529,11 @@ export function problemText(problem: Problem): string {
 /** The lines a refused save or finalize named as having a deactivated article (`articleInactive`, `lineIds`). */
 export function articleInactiveProblems(lineIds: readonly string[]): Problem[] {
   return lineIds.map((lineId) => ({ code: "articleInactive", lineId }));
+}
+
+/** The lines a refused save or finalize named as commission goods (`commissionArticle`, `lineIds`); they stay until the document changes. */
+export function commissionArticleProblems(lineIds: readonly string[]): Problem[] {
+  return lineIds.map((lineId) => ({ code: "commissionArticle", lineId }));
 }
 
 /** The lines a refused save or finalize named (`vendorMismatch`, `lineIds`) as problems; they stay until the document changes. */

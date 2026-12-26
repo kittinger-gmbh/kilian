@@ -246,6 +246,8 @@ export class ConflictError extends ApiError {
   readonly movement?: MovementRef;
   /** For the label print refusal `noEan`: the article without a main EAN. */
   readonly articleId?: string;
+  /** For `commissionArticle` (Inventur): the name of the commission article that was refused. */
+  readonly articleName?: string;
   /** For `stockChanged` and `insufficientStock`: the lines with their stock figures. */
   readonly lines?: StockConflictLine[];
   /** For the register refusals `dayClosed` and `dayNotClosed`: the business day (yyyy-MM-dd). */
@@ -284,6 +286,7 @@ export class ConflictError extends ApiError {
       movement?: MovementRef;
       lines?: StockConflictLine[];
       articleId?: string;
+      articleName?: string;
       run?: InventoryRunRef;
       lastBookedDate?: string;
       closableFrom?: string;
@@ -316,6 +319,7 @@ export class ConflictError extends ApiError {
     this.movement = detail.movement;
     this.lines = detail.lines;
     this.articleId = detail.articleId;
+    this.articleName = detail.articleName;
     this.run = detail.run;
     this.lastBookedDate = detail.lastBookedDate;
     this.closableFrom = detail.closableFrom;
@@ -521,6 +525,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         movement?: unknown;
         lines?: unknown;
         articleId?: unknown;
+        name?: unknown;
         etag?: unknown;
         run?: unknown;
         lastBookedDate?: unknown;
@@ -582,6 +587,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
             movement: toMovementRef(problem.movement),
             lines: toStockConflictLines(problem.lines),
             articleId: typeof problem.articleId === "string" ? problem.articleId : undefined,
+            // `name` is the article of a `commissionArticle` refusal (Inventur); no other refusal sends it.
+            articleName: typeof problem.name === "string" ? problem.name : undefined,
             date: typeof problem.date === "string" ? problem.date : undefined,
             available: typeof problem.available === "number" ? problem.available : undefined,
             location: typeof problem.location === "string" ? problem.location : undefined,
