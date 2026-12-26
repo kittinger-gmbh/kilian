@@ -284,9 +284,11 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
         var admin = Admin();
         var seed = await _api.Articles.SeedCommissionMasterData(admin);
         var ean = ArticleApi.NewEan();
-        var created = await admin.PostAsJsonAsync(ArticleApi.Url, ArticleApi.Body(seed, null, new JsonObject { ["eans"] = LabelApi.Strings(ean) }));
+        var articleBody = ArticleApi.CommissionBody(seed, null, null, null);
+        articleBody["eans"] = LabelApi.Strings(ean);
+        using var created = await admin.PostAsync(ArticleApi.Url, ArticleApi.Json(articleBody.ToJsonString()));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var articleId = (await LabelApi.ReadJson(created)).GetProperty("id").GetGuid();
+        var articleId = (await ArticleApi.ReadJson(created)).GetProperty("id").GetGuid();
         var jobId = Guid.NewGuid();
 
         var body = await _api.PrintAndSend(admin, Connector(), jobId, (articleId, 2));
