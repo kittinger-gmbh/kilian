@@ -192,6 +192,8 @@ export const articlesTexts = {
   "articles.details.group.prices": "Preise",
   "articles.details.movements.date": "Datum",
   "articles.details.movements.change": "Änderung",
+  "articles.details.movements.count": "Anzahl",
+  "articles.details.commission": "Kommissionsware",
   "articles.details.movements.none": "Noch keine Lagerbewegungen.",
   "articles.details.movements.more": "Weitere laden",
   "articles.details.movements.loadFailed": "Die Lagerbewegungen konnten nicht geladen werden.",

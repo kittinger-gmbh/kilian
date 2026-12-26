@@ -194,11 +194,19 @@ export function ArticleDetailsPage() {
               [t("articles.details.manufacturerNumber"), article.manufacturerNumber ?? "—"],
               [
                 t("articles.form.category"),
-                reference(
-                  category.displayName,
-                  category.isActive,
-                  hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
-                ),
+                <>
+                  {reference(
+                    category.displayName,
+                    category.isActive,
+                    hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
+                  )}
+                  {article.isCommission && (
+                    <>
+                      {" "}
+                      <Badge>{t("articles.details.commission")}</Badge>
+                    </>
+                  )}
+                </>,
               ],
               [
                 t("common.status"),
@@ -258,14 +266,20 @@ export function ArticleDetailsPage() {
           ]}
         />
       </div>
-      <StockSection stock={article.stock} />
+      {/* Commission goods have no stock (feature 017, FR-019): no Bestand block. */}
+      {!article.isCommission && <StockSection stock={article.stock} />}
       {canViewMovements && (
         <Collapsible
           title={t("stock.movements.title")}
           className={styles.wide}
           onToggle={(open) => open && setMovementsOpened(true)}
         >
-          <ArticleMovements api={api} articleId={id} active={movementsOpened} />
+          <ArticleMovements
+            api={api}
+            articleId={id}
+            active={movementsOpened}
+            commission={article.isCommission}
+          />
         </Collapsible>
       )}
       <HistorySection

@@ -18,8 +18,8 @@ export type Article = Omit<
   /** `null` for a commission article without a stored price (feature 017). */
   buyingPrice: number | null;
   sellingPrice: number | null;
-  /** The stock over all locations (feature 005). */
-  stockTotal: number;
+  /** The stock over all locations (feature 005); `null` for a commission article, which has no stock (feature 017). */
+  stockTotal: number | null;
   /** The stock at the location of `stockLocationId`; only in searches with a location. */
   stockAtLocation?: number;
 };

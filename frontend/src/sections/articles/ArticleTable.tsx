@@ -198,7 +198,8 @@ export function ArticleTable({
               {formatSellingPrice(article.sellingPrice)}
             </td>
             <td className={tableStyles.numeric} data-label={t("articles.column.stock")}>
-              {formatQuantity(article.stockTotal)}
+              {/* Commission goods have no stock (feature 017, FR-018): a dash, not 0. */}
+              {article.stockTotal === null ? "–" : formatQuantity(article.stockTotal)}
             </td>
             {!list && stockLocation !== undefined && (
               <td
