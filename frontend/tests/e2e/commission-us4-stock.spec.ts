@@ -28,7 +28,12 @@ test.describe("Commission US4: stock, Inventur and deletion (journey 4)", () => 
     const tag = Math.random().toString(36).slice(2, 8);
     const seed = await seedPosData(request, tag);
     const group = `Karten ${tag}`;
-    const categoryId = await commissionCategory(request, seed.headers, seed.proceedsAccountId, group);
+    const categoryId = await commissionCategory(
+      request,
+      seed.headers,
+      seed.proceedsAccountId,
+      group,
+    );
     const name = `Karten, freier Preis ${tag}`;
     // The EAN is outside the numbers seedPosData takes for its articles (block + 0 and + 1).
     const ean = ean13(`4009${String((parseInt(tag, 36) % 400000) * 10 + 7).padStart(8, "0")}`);
@@ -70,24 +75,33 @@ test.describe("Commission US4: stock, Inventur and deletion (journey 4)", () => 
     // The article's page lists the sale with its count, and the movement says ohne Bestand.
     await page.goto(`/artikel/${articleId}?as=admin`);
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: t("articles.details.stock") })).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 2, name: t("articles.details.stock") }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: t("stock.movements.title") }).click();
     const saleRow = page.getByRole("row").filter({ hasText: "+3" });
     await expect(saleRow).toHaveCount(1);
     await saleRow.getByRole("link").click();
     await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText(
-      new RegExp(`${t("stock.lines.withoutStock")}\\s*·\\s*${t("stock.lines.countOf", { count: "3" })}`),
+      new RegExp(
+        `${t("stock.lines.withoutStock")}\\s*·\\s*${t("stock.lines.countOf", { count: "3" })}`,
+      ),
     );
 
     // Delivery: the EAN of the commission article is refused inline, nothing is added.
     await page.goto(`/start/lieferung?as=admin`);
-    await chooseSearchable(page.getByRole("combobox", { name: "Lieferant" }), `E2E Lieferant ${tag}`);
+    await chooseSearchable(
+      page.getByRole("combobox", { name: "Lieferant" }),
+      `E2E Lieferant ${tag}`,
+    );
     await page.getByRole("checkbox", { name: `E2E Kassenlager ${tag}` }).check();
     const lookup = page.getByRole("textbox", { name: LOOKUP });
     await expect(lookup).toBeEnabled();
     await lookup.fill(ean);
     await lookup.press("Enter");
-    await expect(page.getByText(t("stock.lookup.commission", { name }), { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(t("stock.lookup.commission", { name }), { exact: true }),
+    ).toBeVisible();
 
     // Inventur: a scan of the same EAN is refused with the error feedback and counts nothing.
     const today = new Date();
@@ -131,7 +145,11 @@ test.describe("Commission US4: stock, Inventur and deletion (journey 4)", () => 
       .getByRole("button", { name: t("articles.delete.confirm") })
       .click();
     await expect(
-      page.getByText(new RegExp(`„${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}“ hat .*kann nicht gelöscht werden`)),
+      page.getByText(
+        new RegExp(
+          `„${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}“ hat .*kann nicht gelöscht werden`,
+        ),
+      ),
     ).toBeVisible();
   });
 });

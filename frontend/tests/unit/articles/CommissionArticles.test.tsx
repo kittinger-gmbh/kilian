@@ -77,7 +77,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   setViewport(false);
   fetchMock = vi.fn((url: string) => {
-    if (url === `/api/articles/${id}`) return Promise.resolve(json(200, commission, { ETag: '"3"' }));
+    if (url === `/api/articles/${id}`)
+      return Promise.resolve(json(200, commission, { ETag: '"3"' }));
     if (url === `/api/articles/${id}/history`) return Promise.resolve(json(200, []));
     if (url.startsWith(`/api/articles/${id}/stock-movements`))
       return Promise.resolve(json(200, movementPage));
@@ -105,7 +106,9 @@ describe("Commission article details (US4, FR-019)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lagerbewegungen" }));
 
     const table = await screen.findByRole("table", { name: "Lagerbewegungen" });
-    const headers = within(table).getAllByRole("columnheader").map((cell) => text(cell));
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => text(cell));
     expect(headers).toContain("Anzahl");
     expect(headers).not.toContain("Änderung");
     const rows = within(table).getAllByRole("row").slice(1);

@@ -107,12 +107,9 @@ function LineCells({ movement, line }: { movement: StockMovement; line: StockMov
       <>
         {article}
         <td className={tableStyles.labelled} data-label={t("stock.lines.column.location")} />
-        <td
-          colSpan={3}
-          className={tableStyles.numeric}
-          data-label={t("stock.lines.column.stock")}
-        >
-          {t("stock.lines.withoutStock")} · {t("stock.lines.countOf", { count: formatQuantity(change) })}
+        <td colSpan={3} className={tableStyles.numeric} data-label={t("stock.lines.column.stock")}>
+          {t("stock.lines.withoutStock")} ·{" "}
+          {t("stock.lines.countOf", { count: formatQuantity(change) })}
         </td>
       </>
     );

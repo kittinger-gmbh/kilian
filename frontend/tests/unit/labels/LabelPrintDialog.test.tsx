@@ -174,7 +174,8 @@ describe("LabelPrintDialog", () => {
 
   it("without a stored price says the label is printed without one and shows no price line (FR-020)", async () => {
     serve({
-      article: () => Promise.resolve(json(200, { ...article(), sellingPrice: null }, { ETag: '"1"' })),
+      article: () =>
+        Promise.resolve(json(200, { ...article(), sellingPrice: null }, { ETag: '"1"' })),
     });
     const { dialog } = await loadedDialog();
 

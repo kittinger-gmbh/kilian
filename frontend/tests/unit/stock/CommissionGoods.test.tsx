@@ -31,14 +31,7 @@ const CARDS: LookupArticle = {
 
 const renderField = (onLookup: (input: string) => Promise<ArticleLookupResult>) => {
   const onAdd = vi.fn();
-  render(
-    <ArticleLookupField
-      onLookup={onLookup}
-      onAdd={onAdd}
-      stockOf="total"
-      autoFocus={false}
-    />,
-  );
+  render(<ArticleLookupField onLookup={onLookup} onAdd={onAdd} stockOf="total" />);
   return { input: screen.getByRole("textbox"), onAdd };
 };
 
@@ -128,7 +121,12 @@ describe("Movement line without stock (US4, FR-015, FR-019)", () => {
                 },
                 {
                   id: "0195f6a0-0000-7000-8000-0000000000f2",
-                  article: { id: CANDLE.id, name: CANDLE.name, isActive: true, mainEan: CANDLE_EAN },
+                  article: {
+                    id: CANDLE.id,
+                    name: CANDLE.name,
+                    isActive: true,
+                    mainEan: CANDLE_EAN,
+                  },
                   articleName: CANDLE.name,
                   hasStock: true,
                   location: { id: REGAL, name: "Regal", isActive: true },
