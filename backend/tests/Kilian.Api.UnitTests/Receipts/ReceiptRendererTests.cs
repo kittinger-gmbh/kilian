@@ -1106,7 +1106,8 @@ public sealed class ReceiptRendererTests
     public void A_returned_or_discounted_Verrechnung_line_is_summed_from_the_stored_totals()
     {
         var model = SaleOf(Item("Karte", 5m, null, "V", discounted: 4.50m), Item("Karte zurück", -8m, null, "V", discounted: -7.20m))
-            with { TransactionDiscount = -0.30m };
+        with
+        { TransactionDiscount = -0.30m };
 
         var row = Assert.Single(ReceiptRenderer.Describe(model).TaxTable);
 
