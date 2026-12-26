@@ -16791,7 +16791,8 @@
           "paymentMethods",
           "cardPayments",
           "salesGross",
-          "cancellationsGross"
+          "cancellationsGross",
+          "clearingTotal"
         ],
         "type": "object",
         "properties": {
@@ -16860,6 +16861,16 @@
           },
           "cancellationsGross": {
             "$ref": "#/components/schemas/Money"
+          },
+          "clearingTotal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -21043,6 +21054,16 @@
               },
               {
                 "$ref": "#/components/schemas/SaleCustomerResponse"
+              }
+            ]
+          },
+          "clearingTotal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
               }
             ]
           }

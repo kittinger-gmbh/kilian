@@ -31,6 +31,9 @@ info:
     euro amounts only (FR-028); a customer that is missing or inactive at payment is refused (`customerNotFound`,
     `customerInactive`). Sales stored before the deploy read as `entered`, eligible.
 
+    Feature 017 amendments (in this file, rules as in 017): `SaleLine.taxRate` is nullable (a line on a Verrechnungskonto has
+    no tax rate), `RegisterTransactionDetails` and `DayFigures` (+ `clearingTotal`).
+
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
     `LocationRef`, `ItemId`. `SaleCustomerInput`, `CustomerLink` and `SaleCustomer` are defined in 015's contract.
@@ -601,7 +604,7 @@ components:
         lineDiscount: { $ref: "#/components/schemas/Money" }
         distributedDiscount: { $ref: "#/components/schemas/Money" }
         lineTotal: { $ref: "#/components/schemas/Money" }
-        taxRate: { type: number }
+        taxRate: { type: [number, "null"], description: "Feature 017: null for a line on a Verrechnungskonto, which is not the same as 0" }
         account: { $ref: "#/components/schemas/AccountRef" }
         lineDiscountPercent: { type: [number, "null"], minimum: 0, maximum: 100, multipleOf: 0.01, description: "Feature 015: set when the discount was entered or defaulted as a percentage" }
         lineDiscountSource: { type: string, enum: [none, entered, customer], description: "Feature 015: `entered` with `lineDiscount` 0 and no percent is the explicit removal" }
@@ -635,6 +638,7 @@ components:
                     amount: { $ref: "#/components/schemas/Money" }
                 - { type: "null" }
             total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+            clearingTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Feature 017: the sum of the lines on a Verrechnungskonto, which are in no tax total; null without such lines" }
             taxTotals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
             paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null] }
             cardAmount: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Feature 013: the card part of a sale (negative on a cancellation); null without one" }
@@ -660,7 +664,10 @@ components:
         (refunds negative), cardCount the number of sales with a card part, paymentMethods the cash and card rows (a split
         sale counts under both) and cardPayments the card parts in transaction order. expectedBalance moves by cash only.
         A closing snapshot written before 013 has none of the card fields: they read as 0 and empty lists.
-      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments, salesGross, cancellationsGross]
+        Feature 017: clearingTotal is the sum of the lines on a Verrechnungskonto, null on a day without such lines (also in
+        a closing stored before). grossTurnover, salesGross, cancellationsGross and taxTotals do not contain these amounts;
+        cashTurnover, cardTurnover, paymentMethods and expectedBalance do: grossTurnover + clearingTotal = cashTurnover + cardTurnover.
+      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments, salesGross, cancellationsGross, clearingTotal]
       properties:
         openingBalance: { $ref: "#/components/schemas/Money" }
         salesCount: { type: integer }
@@ -681,6 +688,7 @@ components:
         cardPayments: { type: array, items: { $ref: "#/components/schemas/DayCardPayment" } }
         salesGross: { $ref: "#/components/schemas/Money" }
         cancellationsGross: { $ref: "#/components/schemas/Money" }
+        clearingTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
     RegisterOverview:
       type: object
       required: [register, balance, dayStatus, transactions, page, totalCount]

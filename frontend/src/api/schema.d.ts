@@ -2839,6 +2839,7 @@ export interface components {
             cardPayments: components["schemas"]["DayCardPayment"][];
             salesGross: components["schemas"]["Money"];
             cancellationsGross: components["schemas"]["Money"];
+            clearingTotal: components["schemas"]["Money"] | null;
         };
         /** @enum {string} */
         DayStatus: "none" | "open" | "closed" | "closingMissing";
@@ -3815,6 +3816,7 @@ export interface components {
             /** Format: double */
             discountsTotal?: null | number | string;
             customer?: null | components["schemas"]["SaleCustomerResponse"];
+            clearingTotal?: components["schemas"]["Money"] | null;
         };
         RegisterTransactionLink: {
             /** Format: uuid */

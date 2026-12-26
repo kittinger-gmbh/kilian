@@ -44,7 +44,8 @@ public sealed record CardPaymentFigure(DateTimeOffset RecordedAt, int Number, st
 /// <param name="Count">The count; negative for a return line (or for every line of a cancellation).</param>
 /// <param name="LineTotal">The sign-aware line total after the line and distributed discounts.</param>
 /// <param name="LineDiscount">The line discount in euros, kept positive.</param>
-public sealed record FigureLine(TransactionKind Kind, decimal Count, decimal LineTotal, decimal LineDiscount);
+/// <param name="IsClearing">A line without a tax rate, on a Verrechnungskonto (feature 017).</param>
+public sealed record FigureLine(TransactionKind Kind, decimal Count, decimal LineTotal, decimal LineDiscount, bool IsClearing = false);
 
 /// <summary>One tax total row of a day as the day figures see it (a row of <c>RegisterSaleTaxTotals</c>; cancellations are negative).</summary>
 public sealed record FigureTaxTotal(decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
@@ -68,6 +69,13 @@ public sealed record DayFiguresResponse(
     decimal ExpectedBalance,
     int LastNumber)
 {
+    /// <summary>
+    /// The amounts on a Verrechnungskonto (feature 017, research R6): no turnover, but part of the payments, so that
+    /// <see cref="GrossTurnover"/> plus this equals <see cref="CashTurnover"/> plus <see cref="CardTurnover"/>. <c>null</c> on a day without
+    /// such lines, also for closings stored before.
+    /// </summary>
+    public decimal? ClearingTotal { get; init; }
+
     /// <summary>The cash part of sales and cancellations (card parts excluded).</summary>
     public decimal CashTurnover { get; init; }
 
@@ -97,7 +105,10 @@ public sealed record DayFiguresResponse(
 /// </summary>
 public static class DayFigures
 {
-    /// <summary>Gross turnover is the sum of sale and cancellation amounts (cancellations are negative), returns the return lines net of cancellations (<see cref="IsReturnLine"/>).</summary>
+    /// <summary>
+    /// Gross turnover is the sum of sale and cancellation totals (cancellations are negative) without the lines on a Verrechnungskonto
+    /// (feature 017), returns the return lines net of cancellations (<see cref="IsReturnLine"/>).
+    /// </summary>
     public static DayFiguresResponse Compute(
         decimal openingBalance,
         IEnumerable<FigureTransaction> transactions,
@@ -118,6 +129,13 @@ public static class DayFigures
             .ToList();
 
         var turnover = rows.Where(t => t.Kind is TransactionKind.Sale or TransactionKind.Cancellation).ToList();
+        // Money collected for consignors (feature 017, research R6): taken out of the turnover figures, not out of the payments.
+        var clearingLines = lineRows.Where(l => l.IsClearing).ToList();
+        decimal Clearing(TransactionKind kind) => clearingLines.Where(l => l.Kind == kind).Sum(l => l.LineTotal);
+        decimal Turnover(TransactionKind kind) => turnover.Where(t => t.Kind == kind).Sum(t => t.Total ?? t.Amount) - Clearing(kind);
+        var salesGross = Turnover(TransactionKind.Sale);
+        var cancellationsGross = Turnover(TransactionKind.Cancellation);
+
         var cashTurnover = turnover.Sum(t => t.Amount);
         var cardTurnover = turnover.Sum(t => t.CardAmount ?? 0m);
         var cashCount = turnover.Count(t => t.Kind == TransactionKind.Sale && t.Amount != 0m);
@@ -138,7 +156,7 @@ public static class DayFigures
         return new DayFiguresResponse(
             OpeningBalance: openingBalance,
             SalesCount: rows.Count(t => t.Kind == TransactionKind.Sale),
-            GrossTurnover: turnover.Sum(t => t.Total ?? t.Amount),
+            GrossTurnover: salesGross + cancellationsGross,
             ReturnsTotal: lineRows.Where(l => IsReturnLine(l.Kind, l.Count)).Sum(l => l.LineTotal),
             CancellationsCount: rows.Count(t => t.Kind == TransactionKind.Cancellation),
             CancellationsTotal: rows.Where(t => t.Kind == TransactionKind.Cancellation).Sum(t => t.Amount),
@@ -151,8 +169,9 @@ public static class DayFigures
         {
             CashTurnover = cashTurnover,
             CardTurnover = cardTurnover,
-            SalesGross = turnover.Where(t => t.Kind == TransactionKind.Sale).Sum(t => t.Total ?? t.Amount),
-            CancellationsGross = turnover.Where(t => t.Kind == TransactionKind.Cancellation).Sum(t => t.Total ?? t.Amount),
+            SalesGross = salesGross,
+            CancellationsGross = cancellationsGross,
+            ClearingTotal = clearingLines.Count == 0 ? null : clearingLines.Sum(l => l.LineTotal),
             CardCount = cardCount,
             PaymentMethods =
             [
@@ -202,7 +221,7 @@ public static class DayFigures
             from line in db.RegisterSaleLines.AsNoTracking()
             join transaction in db.RegisterTransactions.AsNoTracking() on line.TransactionId equals transaction.Id
             where transaction.DayId == dayId
-            select new FigureLine(transaction.Kind, line.Count, line.LineTotal, line.LineDiscount)).ToListAsync(cancellationToken);
+            select new FigureLine(transaction.Kind, line.Count, line.LineTotal, line.LineDiscount, line.TaxRateId == null)).ToListAsync(cancellationToken);
         var taxTotals = await (
             from tax in db.RegisterSaleTaxTotals.AsNoTracking()
             join transaction in db.RegisterTransactions.AsNoTracking() on tax.TransactionId equals transaction.Id
