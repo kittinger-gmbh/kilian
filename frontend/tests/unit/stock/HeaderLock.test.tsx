@@ -304,6 +304,28 @@ describe("Delivery: vendor locked while articles are listed (C11)", () => {
     expect(puts()).toHaveLength(1);
   });
 
+  it("a refused save commissionArticle marks the line with the reason and does not retry (US4, FR-016)", async () => {
+    serve(delivery(true), {
+      save: { status: 409, body: { status: 409, code: "commissionArticle", lineIds: [LINE] } },
+    });
+    renderAt(`/start/lagerbewegungen/${DELIVERY}`, user);
+    await screen.findByRole("table", { name: "Artikel dieser Lagerbewegung" });
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Keller" }));
+
+    const row = () => within(screen.getByRole("table")).getByRole("row", { name: /Stumpenkerze/ });
+    expect(
+      await within(row()).findByText(
+        "„Stumpenkerze rot“ ist Kommissionsware und hat keinen Bestand.",
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeTruthy();
+    expect(finalizeButton().disabled).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    expect(puts()).toHaveLength(1);
+  });
+
   it("a refused finalize articleInactive marks the line", async () => {
     serve(delivery(true), {
       finalize: { status: 409, body: { status: 409, code: "articleInactive", lineIds: [LINE] } },
