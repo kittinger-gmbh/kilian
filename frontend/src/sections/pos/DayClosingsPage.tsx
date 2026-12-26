@@ -265,6 +265,11 @@ function ClosingRow({
         data-label={t("pos.closings.col.turnover")}
       >
         {formatEuro(closing.figures.grossTurnover)}
+        {closing.figures.clearingTotal != null && (
+          <div>
+            {t("pos.clearing.label")}: {formatEuro(closing.figures.clearingTotal)}
+          </div>
+        )}
         {closing.figures.cardCount > 0 && (
           <div>
             {t("pos.closings.cardLine", {

@@ -105,6 +105,19 @@ describe("DayClosingsPage", () => {
     expect(row.textContent).toContain("17:45");
   });
 
+  it("shows Verrechnung as its own figure next to the turnover, only when the day has such amounts", async () => {
+    openList([
+      closingOf({
+        ...todayClosing,
+        figures: { ...todayClosing.figures, grossTurnover: 12, clearingTotal: 5 },
+      }),
+      yesterdayClosing,
+    ]);
+    const rows = (await screen.findAllByRole("row")).slice(1);
+    expect(rows[0]!.textContent).toContain(`Verrechnung (ohne USt): ${eur(5)}`);
+    expect(rows[1]!.textContent).not.toContain("Verrechnung");
+  });
+
   it("marks a reopened closing with the tag Wieder geöffnet", async () => {
     openList([
       closingOf({
