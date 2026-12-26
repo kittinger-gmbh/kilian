@@ -52,8 +52,9 @@ public sealed class RegisterSaleLine
     public bool CustomerDiscountEligible { get; set; } = true;
 
     /// <summary>
-    /// The tax rate of a line, for the code that cannot handle a line without one yet (receipt, signature). No such line is recorded so
-    /// far (feature 017): sales on a Verrechnungskonto and their layout come later in that feature, and this fails loudly until then.
+    /// The tax rate of a line, for the code that cannot handle a line without one yet (receipt, signature). The receipt layout and the
+    /// signature of lines on a Verrechnungskonto come in phase 10 of feature 017; until then this fails loudly rather than guess a rate
+    /// (see also <see cref="Fiscal.FiscalGate.CannotSignWithoutTaxRate"/>).
     /// </summary>
     public (Guid Id, decimal Percentage) RequireTaxRate() =>
         TaxRateId is { } id && TaxRate is { } percentage

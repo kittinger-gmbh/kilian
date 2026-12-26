@@ -31,6 +31,11 @@ internal sealed record FiscalRecord(DomainRefusal? Refusal, FiscalNotice? Notice
 /// </list>
 /// A card sale that SumUp has already charged is recorded whatever the gate says (<c>refuse: false</c>, 013 FR-025): the code is logged as
 /// <c>FiscalGate bypassed {RegisterId} {Code}</c>, and the sale is signed when the register can sign at all. Nothing here calls out of the process.
+/// <para>
+/// Feature 017, until its phase 10: the receipt and the signature of a line without a tax rate (Verrechnungskonto) do not exist yet. Such a
+/// transaction is never signed or printed. It fails loudly before anything is stored, charged or paid back
+/// (<see cref="CannotSignWithoutTaxRate"/>); only a card payment that is settled already is recorded, unsigned and logged as an error.
+/// </para>
 /// </summary>
 internal static class FiscalGate
 {
@@ -56,6 +61,10 @@ internal static class FiscalGate
         await db.RegisterFiscalStates.AsNoTracking().AnyAsync(s => s.RegisterId == registerId && s.Status == RegisterFiscalStatus.Stopped, cancellationToken)
             ? PosRefusal.Refuse(PosRefusal.RegisterStopped)
             : PosRefusal.Refuse(PosRefusal.RegisterInactive);
+
+    /// <summary>The loud failure for a line without a tax rate (feature 017, until phase 10): better no sale than a wrong signature.</summary>
+    public static InvalidOperationException CannotSignWithoutTaxRate(string what) =>
+        new($"{what}: a line without a tax rate cannot be signed yet (Verrechnungskonto).");
 
     /// <summary>
     /// The read-only check (no lock, no write): <c>null</c> when the register may record now, else the 409 refusal. A register that does not exist is not this check's
@@ -128,6 +137,17 @@ internal static class FiscalGate
         if (!entry.CanSign || entry.State is null || register.FiscalQueueId is not { } queueId)
         {
             return new FiscalRecord(null, null);
+        }
+
+        if (lines.Any(line => line.TaxRateId is null))
+        {
+            if (entry.Refuse)
+            {
+                throw CannotSignWithoutTaxRate($"Transaction {transaction.Id}");
+            }
+
+            logger.LogError("FiscalGate {RegisterId} cannot sign {TransactionId}: a line without a tax rate", register.Id, transaction.Id);
+            return new FiscalRecord(null, entry.Period);
         }
 
         var versionId = await CurrentProfileVersionAsync(db, cancellationToken);

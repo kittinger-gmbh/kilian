@@ -127,12 +127,14 @@
 
 **Purpose**: sales with commission lines are recorded correctly. No version may write stock for them.
 
-- [ ] T036 Write failing tests `Int/Pos/CommissionSaleTests.cs`: same commission article twice at different and at equal prices is accepted, a normal article twice is still refused with `duplicateArticle`; one movement line per article with the summed count, also when the sum is 0; no `StockEntries` for commission articles; a line on a Verrechnungskonto has no tax rate and no tax total; the same for cancellation, card payment and split payment. — Model: Sonnet
-- [ ] T037 [P] Write failing tests in `Unit/Stock/MovementLedgerTests.cs`: `ForSale` skips the given commission articles. — Model: Haiku
-- [ ] T038 Move the duplicate check from `Api/Pos/SaleDocument.cs` to `Api/Pos/SaleValidation.cs` (before a card payment starts) and `SaleRecorder.cs`; a settled card payment is never refused. — Model: Sonnet
-- [ ] T039 Record commission lines in `Api/Pos/SaleRecorder.cs` and `SaleCancellation.cs`: nullable tax rate, no tax total, summed movement lines, `MovementLedger.ForSale` without commission articles. — Model: Sonnet
+- [x] T036 Write failing tests `Int/Pos/CommissionSaleTests.cs`: same commission article twice at different and at equal prices is accepted, a normal article twice is still refused with `duplicateArticle`; one movement line per article with the summed count, also when the sum is 0; no `StockEntries` for commission articles; a line on a Verrechnungskonto has no tax rate and no tax total; the same for cancellation, card payment and split payment. — Model: Sonnet
+- [x] T037 [P] Write failing tests in `Unit/Stock/MovementLedgerTests.cs`: `ForSale` skips the given commission articles. — Model: Haiku
+- [x] T038 Move the duplicate check from `Api/Pos/SaleDocument.cs` to `Api/Pos/SaleValidation.cs` (before a card payment starts) and `SaleRecorder.cs`; a settled card payment is never refused. — Model: Sonnet
+- [x] T039 Record commission lines in `Api/Pos/SaleRecorder.cs` and `SaleCancellation.cs`: nullable tax rate, no tax total, summed movement lines, `MovementLedger.ForSale` without commission articles. — Model: Sonnet
 
 **Checkpoint**: the data interface records commission sales; existing sale tests pass unchanged.
+
+**Interim until phase 10**: a line without a tax rate is never signed or printed (`FiscalGate.CannotSignWithoutTaxRate`). A cash sale, the start of a card payment and a cancellation fail before anything is stored, charged or paid back. A card payment that is already settled (the account changed meanwhile) is recorded unsigned, with an error in the log. Phase 10 removes the three refusals and the unsigned path (`FiscalGate`, `SaleValidation`, `SaleCancellation`), and replaces the `Interim_` tests in `Int/Pos/CommissionSaleTests.cs` with tests that store and sign such lines, including the cash sale and its cancellation.
 
 ---
 

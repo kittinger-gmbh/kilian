@@ -36,11 +36,25 @@ public sealed class SaleDocumentTests
     }
 
     [Fact]
-    public void Lines_TheSameArticleTwice_AreDuplicate()
+    public void Lines_TheSameArticleTwice_AreLeftToTheCheckThatKnowsTheCategory()
     {
+        // Feature 017: a commission article may repeat; SaleRecorder refuses a repeated normal article (CommissionSaleTests).
         var article = Guid.NewGuid();
 
-        Assert.Contains("duplicateArticle", Codes(SaleDocument.Validate(Sale(null, Line(article: article), Line(article: article))), "lines"));
+        Assert.Empty(SaleDocument.Validate(Sale(null, Line(article: article), Line(article: article))));
+    }
+
+    [Theory]
+    [InlineData(100, "999.9", false)]
+    [InlineData(101, "999.9", true)]
+    [InlineData(101, "-999.9", true)]
+    public void Lines_TheSummedCountOfAnArticle_MustFitItsMovementLine(int repeats, string count, bool refused)
+    {
+        var article = Guid.NewGuid();
+        var each = decimal.Parse(count, System.Globalization.CultureInfo.InvariantCulture);
+        var lines = Enumerable.Range(0, repeats).Select(_ => Line(count: each, unitPrice: 0.01m, article: article)).ToArray();
+
+        Assert.Equal(refused, Codes(SaleDocument.Validate(Sale(null, lines)), "lines").Contains("outOfRange"));
     }
 
     [Fact]

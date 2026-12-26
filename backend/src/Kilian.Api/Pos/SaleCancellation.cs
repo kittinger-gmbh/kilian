@@ -20,7 +20,8 @@ internal static partial class SaleRecorder
     /// A repeat of the cancellation id is answered with the stored cancellation. The cancellation is a new transaction on today's business day
     /// with the next number and the link <see cref="RegisterTransaction.CancelsTransactionId"/>; count, distributed discount and line total of
     /// every line and the tax totals are the original's negated (the line discount stays positive and applies with the sign of the count), and
-    /// a <see cref="MovementType.Sale"/> movement with the reason "Storno" brings the stock back at the original's location. Deactivated
+    /// a <see cref="MovementType.Sale"/> movement with the reason "Storno" brings the stock back at the original's location (commission
+    /// articles have no stock, feature 017). Deactivated
     /// articles do not block; an inactive location does. The unique filtered index on <c>CancelsTransactionId</c> is the last guard.
     /// </summary>
     public static async Task<SaleOutcome> CancelAsync(
@@ -119,6 +120,12 @@ internal static partial class SaleRecorder
             CardRefund? refund = null;
             if (original.CardAmount is not null)
             {
+                // Feature 017, until phase 10: a line without a tax rate cannot be signed; say so before SumUp pays anything back.
+                if (!refunded && await db.RegisterSaleLines.AsNoTracking().AnyAsync(l => l.TransactionId == transactionId && l.TaxRateId == null, cancellationToken))
+                {
+                    throw FiscalGate.CannotSignWithoutTaxRate($"Cancellation of transaction {transactionId}");
+                }
+
                 if (original.CardPaymentId is not { } cardPaymentId
                     || await db.CardPayments.AsNoTracking().Where(p => p.Id == cardPaymentId).Select(p => new { p.SumUpTransactionId, p.ClientTransactionId })
                         .FirstOrDefaultAsync(cancellationToken) is not { SumUpTransactionId: { } sumUpTransactionId } cardPayment)
@@ -236,37 +243,8 @@ internal static partial class SaleRecorder
             }
 
             var movement = NewMovement(locationId, actor, now, MovementReason.ReversalId);
-            var lines = new List<RegisterSaleLine>();
-            foreach (var line in originalLines)
-            {
-                lines.Add(new RegisterSaleLine
-                {
-                    TransactionId = cancellationId,
-                    Position = line.Position,
-                    ArticleId = line.ArticleId,
-                    ArticleName = line.ArticleName,
-                    Ean = line.Ean,
-                    Count = -line.Count,
-                    UnitPrice = line.UnitPrice,
-                    LineDiscount = line.LineDiscount,
-                    LineDiscountPercent = line.LineDiscountPercent,
-                    LineDiscountSource = line.LineDiscountSource,
-                    CustomerDiscountEligible = line.CustomerDiscountEligible,
-                    DistributedDiscount = -line.DistributedDiscount,
-                    LineTotal = -line.LineTotal,
-                    TaxRate = line.TaxRate,
-                    TaxRateId = line.TaxRateId,
-                    AccountId = line.AccountId,
-                });
-                movement.Lines.Add(new StockMovementLine
-                {
-                    Id = Guid.CreateVersion7(),
-                    Position = line.Position,
-                    ArticleId = line.ArticleId,
-                    ArticleName = line.ArticleName,
-                    Quantity = -line.Count,
-                });
-            }
+            var lines = CancellationLines(cancellationId, originalLines);
+            movement.Lines.AddRange(MovementLinesOf(lines));
 
             var taxTotals = (await db.RegisterSaleTaxTotals.AsNoTracking().Where(t => t.TransactionId == transactionId).ToListAsync(cancellationToken))
                 .Select(t => new RegisterSaleTaxTotal
@@ -329,7 +307,9 @@ internal static partial class SaleRecorder
             }
 
             db.StockMovements.Add(movement);
-            db.StockEntries.AddRange(MovementLedger.ForSale(movement));
+            var commissionArticleIds = (await LoadArticleFactsAsync(db, originalLines.Select(l => l.ArticleId).Distinct().ToList(), cancellationToken))
+                .Values.Where(a => a.IsCommission).Select(a => a.Id).ToHashSet();
+            db.StockEntries.AddRange(MovementLedger.ForSale(movement, commissionArticleIds));
             db.RegisterTransactions.Add(cancellation);
             db.RegisterSaleLines.AddRange(lines);
             db.RegisterSaleTaxTotals.AddRange(taxTotals);
@@ -354,4 +334,28 @@ internal static partial class SaleRecorder
 
         return outcome;
     }
+
+    /// <summary>The lines of a cancellation: the sale's lines with count, distributed discount and line total negated.</summary>
+    internal static List<RegisterSaleLine> CancellationLines(Guid cancellationId, IReadOnlyList<RegisterSaleLine> originalLines) =>
+        originalLines
+            .Select(line => new RegisterSaleLine
+            {
+                TransactionId = cancellationId,
+                Position = line.Position,
+                ArticleId = line.ArticleId,
+                ArticleName = line.ArticleName,
+                Ean = line.Ean,
+                Count = -line.Count,
+                UnitPrice = line.UnitPrice,
+                LineDiscount = line.LineDiscount,
+                LineDiscountPercent = line.LineDiscountPercent,
+                LineDiscountSource = line.LineDiscountSource,
+                CustomerDiscountEligible = line.CustomerDiscountEligible,
+                DistributedDiscount = -line.DistributedDiscount,
+                LineTotal = -line.LineTotal,
+                TaxRate = line.TaxRate,
+                TaxRateId = line.TaxRateId,
+                AccountId = line.AccountId,
+            })
+            .ToList();
 }
