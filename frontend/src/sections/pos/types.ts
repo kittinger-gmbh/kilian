@@ -8,6 +8,11 @@ export type DayStatus = Schemas["DayStatus"];
 /** One register as listed by `GET /api/registers`. */
 export type Register = Schemas["Register"];
 
+/** A subcategory of "Kommissionsware" with its articles (`GET /api/pos/commission-articles`, feature 017). */
+export type CommissionGroup = Schemas["CommissionGroup"];
+
+export type CommissionArticle = Schemas["CommissionArticle"];
+
 /** An article of the lookup; `sellingPrice` is the gross price in euros (null when none). */
 export type PosArticle = Schemas["LookupArticle"];
 

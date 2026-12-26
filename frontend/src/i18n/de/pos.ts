@@ -499,4 +499,9 @@ export const posTexts = {
   "registers.error.cardTerminal.inactive":
     "Das Kartenterminal ist nicht aktiv. Bitte ein anderes wählen.",
   "pos.card.tile": "Karte: {name} – {status}",
+  "pos.commission.title": "Kommissionsware",
+  "pos.commission.count": "{count} Artikel",
+  "pos.commission.empty": "Es ist noch keine Kommissionsware eingerichtet.",
+  "pos.commission.back": "Zurück zur Auswahl",
+  "pos.commission.add": "„{name}“ hinzufügen",
 } as const;

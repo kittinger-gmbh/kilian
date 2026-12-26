@@ -145,10 +145,10 @@
 **Independent Test**: spec, User Story 2.
 
 - [x] T040 [P] [US2] Failing tests `Int/Pos/CommissionArticlesEndpointTests.cs`: order, only active, no empty groups, null price, discount eligibility including the parent, 401 and 403. — Model: Haiku
-- [ ] T041 [P] [US2] Failing tests `frontend/tests/unit/pos/CommissionDialog.test.tsx`: tiles, list with heading and way back, empty, loading and error states, plus adds and closes, focus in the scan field, keyboard use, axe. — Model: Haiku
+- [x] T041 [P] [US2] Failing tests `frontend/tests/unit/pos/CommissionDialog.test.tsx`: tiles, list with heading and way back, empty, loading and error states, plus adds and closes, focus in the scan field, keyboard use, axe. — Model: Haiku
 - [x] T042 [US2] Implement `GET /api/pos/commission-articles` in `Api/Pos/CommissionArticleEndpoints.cs` with one query, map it in the endpoint registration, regenerate the API types. — Model: Haiku
-- [ ] T043 [US2] Build `frontend/src/sections/pos/CommissionDialog.tsx` on `useDialogShell` with touch sizes. — Model: Sonnet
-- [ ] T044 [US2] Add the button to `frontend/src/sections/pos/ScanRow.tsx`, connect the dialog in `SalePage.tsx`, and pause scans while it is open. — Model: Sonnet
+- [x] T043 [US2] Build `frontend/src/sections/pos/CommissionDialog.tsx` on `useDialogShell` with touch sizes. — Model: Sonnet
+- [x] T044 [US2] Add the button to `frontend/src/sections/pos/ScanRow.tsx`, connect the dialog in `SalePage.tsx`, and pause scans while it is open. — Model: Sonnet
 - [ ] T045 [US2] E2E `frontend/tests/e2e/commission-us2-button.spec.ts` (journey 2) at 360, 1024 (touch) and 1280 px; the spec selects its own subcategory by tagged name, because other specs create tiles too. — Model: Haiku
 
 **Checkpoint**: commission articles with a stored price can be sold.

@@ -8,6 +8,7 @@ import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
 import type { Article } from "../articles/types";
 import { BasketLines } from "./BasketLines";
 import { CashMovementDialog } from "./CashMovementDialog";
+import { CommissionDialog } from "./CommissionDialog";
 import { CustomerBar } from "./CustomerBar";
 import { CustomerSearchDialog } from "./CustomerSearchDialog";
 import { DiscountDialog } from "./DiscountDialog";
@@ -26,7 +27,7 @@ import { PaymentStep, type SoldReceipt } from "./PaymentStep";
 import { receiptStatusMessage } from "./ReceiptOutcome";
 import { useReceiptPrint } from "./useReceiptPrint";
 import receiptStyles from "./ReceiptOutcome.module.css";
-import type { CustomerSnapshot, PosArticle, TillCustomer } from "./types";
+import type { CommissionArticle, CustomerSnapshot, PosArticle, TillCustomer } from "./types";
 import { useScan } from "./useScan";
 import { useCardResume } from "./useCardResume";
 import { useCardTerminal } from "./useCardTerminal";
@@ -73,6 +74,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
+  const [commissionOpen, setCommissionOpen] = useState(false);
   const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | null>(null);
   const [nullOpen, setNullOpen] = useState(false);
   const [notice, setNotice] = useState<StatusMessage | null>(null);
@@ -158,6 +160,16 @@ function SaleScreen({ registerId }: { registerId: string }) {
     }
   }, [canSell, step, resumeChecked, focusScan]);
 
+  // Closing "Kommissionsware" returns to the scan field, not to its button. This runs after the dialog's own effect
+  // (child effects run first), and only then is the field focusable again: the page is inert while the dialog is modal.
+  const commissionWasOpen = useRef(false);
+  useEffect(() => {
+    if (commissionWasOpen.current && !commissionOpen) {
+      focusScan();
+    }
+    commissionWasOpen.current = commissionOpen;
+  }, [commissionOpen, focusScan]);
+
   const addArticle = useCallback(
     (
       article:
@@ -210,8 +222,8 @@ function SaleScreen({ registerId }: { registerId: string }) {
         customerDiscountEligible: article.customerDiscountEligible,
       }),
     onSearch: (q) => setSearch({ q }),
-    // Feature 012: no scan while a cash or null receipt dialog is open.
-    paused: cashKind !== null || nullOpen,
+    // Features 012 and 017: no scan while a cash, null receipt or Kommissionsware dialog is open.
+    paused: cashKind !== null || nullOpen || commissionOpen,
     lookupCard: api.lookupCustomerCard,
     onCustomer: linkCustomer,
   });
@@ -223,6 +235,17 @@ function SaleScreen({ registerId }: { registerId: string }) {
       name: article.name,
       ean: null,
       sellingPrice: article.sellingPrice,
+      customerDiscountEligible: article.customerDiscountEligible,
+    });
+  };
+
+  const pickCommission = (article: CommissionArticle) => {
+    setCommissionOpen(false);
+    addArticle({
+      id: article.id,
+      name: article.name,
+      ean: null,
+      sellingPrice: article.sellingPrice === null ? null : Number(article.sellingPrice),
       customerDiscountEligible: article.customerDiscountEligible,
     });
   };
@@ -407,6 +430,12 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   return scan.scan(digits);
                 }}
                 onSearch={() => setSearch({ q: "" })}
+                onCommission={() => {
+                  setChangeCents(null);
+                  setNotice(null);
+                  scan.clearMessage();
+                  setCommissionOpen(true);
+                }}
                 onCustomerSearch={() => setCustomerSearchOpen(true)}
               />
             ) : notFiscalized ? (
@@ -492,6 +521,11 @@ function SaleScreen({ registerId }: { registerId: string }) {
           }}
         />
       )}
+      <CommissionDialog
+        open={commissionOpen}
+        onPick={pickCommission}
+        onClose={() => setCommissionOpen(false)}
+      />
       <CustomerSearchDialog
         open={customerSearchOpen}
         onPick={(customer) => {

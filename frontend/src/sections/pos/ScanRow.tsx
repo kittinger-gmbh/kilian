@@ -1,6 +1,6 @@
 import { useState, type RefObject } from "react";
 import { CameraScanButton } from "../../components/camera/CameraScanButton";
-import { SearchIcon, UserSearchIcon } from "../../components/Icons";
+import { SearchIcon, TagIcon, UserSearchIcon } from "../../components/Icons";
 import { t } from "../../i18n/de";
 import styles from "./SalePage.module.css";
 
@@ -14,10 +14,11 @@ interface ScanRowProps {
   /** The camera read a code. */
   onCode: (digits: string) => Promise<boolean | void>;
   onSearch: () => void;
+  onCommission: () => void;
   onCustomerSearch: () => void;
 }
 
-/** The scan field with its camera, keyboard, article search and customer search tools. */
+/** The scan field with its camera, keyboard, article search, Kommissionsware and customer search tools. */
 export function ScanRow({
   inputRef,
   coarse,
@@ -26,6 +27,7 @@ export function ScanRow({
   onSubmit,
   onCode,
   onSearch,
+  onCommission,
   onCustomerSearch,
 }: ScanRowProps) {
   const [keyboard, setKeyboard] = useState(false);
@@ -81,6 +83,9 @@ export function ScanRow({
         )}
         <button type="button" tabIndex={0} className={styles.tool} onClick={onSearch}>
           <SearchIcon size={20} /> {t("pos.search.advanced")}
+        </button>
+        <button type="button" tabIndex={0} className={styles.tool} onClick={onCommission}>
+          <TagIcon size={20} /> {t("pos.commission.title")}
         </button>
         {!customerLinked && (
           <button

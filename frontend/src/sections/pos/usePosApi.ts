@@ -7,6 +7,7 @@ import type {
   CardLookupResult,
   CardPaymentStart,
   CardTerminalSummary,
+  CommissionGroup,
   DayClosing,
   DayClosingInput,
   LookupResult,
@@ -29,6 +30,8 @@ export interface PosApi {
   ): Promise<RegisterOverview>;
   getTransaction(registerId: string, transactionId: string): Promise<RegisterTransactionDetails>;
   lookup(input: string): Promise<LookupResult>;
+  /** The subcategories and articles of the "Kommissionsware" dialog (feature 017). */
+  getCommissionArticles(): Promise<CommissionGroup[]>;
   recordSale(registerId: string, sale: SaleInput): Promise<RegisterTransactionDetails>;
   /** The register's terminal for the payment step; null when none is assigned (feature 013). */
   getCardTerminal(registerId: string): Promise<CardTerminalSummary | null>;
@@ -95,6 +98,7 @@ export function usePosApi(): PosApi {
         api.getJson<LookupResult>(
           `/api/articles/lookup?${new URLSearchParams({ input, mode: "auto" })}`,
         ),
+      getCommissionArticles: () => api.getJson<CommissionGroup[]>("/api/pos/commission-articles"),
       recordSale: async (registerId, sale) => {
         const { data } = await api.send<RegisterTransactionDetails>(
           "POST",
