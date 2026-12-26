@@ -63,6 +63,7 @@ public static partial class SaleEndpoints
 
         Receipts.ReceiptEndpoints.Map(group);
         CashMovementEndpoints.Map(group);
+        CommissionArticleEndpoints.Map(endpoints);
         OverviewEndpoints.Map(group);
         DayClosingEndpoints.Map(group);
 

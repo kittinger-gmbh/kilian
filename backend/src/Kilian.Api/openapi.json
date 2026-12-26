@@ -56,6 +56,50 @@
         }
       }
     },
+    "/api/pos/commission-articles": {
+      "get": {
+        "tags": [
+          "CommissionArticleEndpoints"
+        ],
+        "summary": "The subcategories and articles of the till's \"Kommissionsware\" dialog (FR-021 to FR-023)",
+        "operationId": "listCommissionArticles",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommissionGroup"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/label-prints": {
       "post": {
         "tags": [
@@ -15446,6 +15490,59 @@
           }
         }
       },
+      "CommissionArticle": {
+        "required": [
+          "id",
+          "name",
+          "sellingPrice",
+          "customerDiscountEligible"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sellingPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CommissionGroup": {
+        "required": [
+          "id",
+          "name",
+          "articles"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommissionArticle"
+            }
+          }
+        }
+      },
       "CompanyProfileInput": {
         "type": "object",
         "properties": {
@@ -22731,6 +22828,9 @@
   "tags": [
     {
       "name": "Kilian.Api"
+    },
+    {
+      "name": "CommissionArticleEndpoints"
     },
     {
       "name": "LabelPrintingEndpoints"

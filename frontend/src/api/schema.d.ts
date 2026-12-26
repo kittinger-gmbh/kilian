@@ -36,6 +36,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pos/commission-articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The subcategories and articles of the till's "Kommissionsware" dialog (FR-021 to FR-023) */
+        get: operations["listCommissionArticles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/label-prints": {
         parameters: {
             query?: never;
@@ -2517,6 +2534,20 @@ export interface components {
             transactionId: string;
             receiptPrint: components["schemas"]["ReceiptPrintRef"] | null;
         };
+        CommissionArticle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            sellingPrice: null | number | string;
+            customerDiscountEligible: boolean;
+        };
+        CommissionGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            articles: components["schemas"]["CommissionArticle"][];
+        };
         CompanyProfileInput: {
             name?: null | string;
             street?: null | string;
@@ -4251,6 +4282,44 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listCommissionArticles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionGroup"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
