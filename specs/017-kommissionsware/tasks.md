@@ -134,8 +134,6 @@
 
 **Checkpoint**: the data interface records commission sales; existing sale tests pass unchanged.
 
-**Interim until phase 10**: a line without a tax rate is never signed or printed (`FiscalGate.CannotSignWithoutTaxRate`). A cash sale, the start of a card payment and a cancellation fail before anything is stored, charged or paid back. A card payment that is already settled (the account changed meanwhile) is recorded unsigned, with an error in the log. Phase 10 removes the three refusals and the unsigned path (`FiscalGate`, `SaleValidation`, `SaleCancellation`), and replaces the `Interim_` tests in `Int/Pos/CommissionSaleTests.cs` with tests that store and sign such lines, including the cash sale and its cancellation.
-
 ---
 
 ## Phase 7: User Story 2 – Sell with the button (P1) 🎯
@@ -201,12 +199,12 @@
 
 **Independent Test**: spec, User Story 5.
 
-- [ ] T064 [P] [US5] Failing tests in `Unit/Pos/DayFiguresTests.cs`: `clearingTotal` null, positive, negative and 0; turnover without it; `grossTurnover + clearingTotal = cashTurnover + cardTurnover`; split payment and cancellation; expected balance unchanged. Existing cases stay unchanged. — Model: Haiku
-- [ ] T065 [P] [US5] Failing tests in `Unit/Receipts/ReceiptRendererTests.cs`: marker "V", row "Verrechnung (ohne USt)" next to a real 0 % row, sum equals the total; day report with and without such amounts. — Model: Haiku
-- [ ] T066 [P] [US5] Failing tests in `Unit/Fiscal/FiscalRequestBuilderTests.cs` and `Int/Fiscal/TransactionSigningTests.cs`: charge item and `VATRate` 0 for Verrechnung lines, never `missingRksvCategory`, also for cancellation and return. — Model: Haiku
-- [ ] T067 [US5] Implement the day figures in `Api/Pos/DayFigures.cs` and `clearingTotal` in `Api/Pos/RegisterTransactionResponse.cs`; closings stored earlier read as null. Regenerate the API types. — Model: Sonnet
-- [ ] T068 [US5] Implement the receipt and day report rows in `Api/Receipts/` (`ReceiptModel.cs`, `ReceiptModelLoader.cs`, `ReceiptLayout.cs`, `DayReportService.cs`). — Model: Sonnet
-- [ ] T069 [US5] Implement the charge item in `Api/Fiscal/FiscalRequestBuilder.cs` and `FiscalGate.cs` with the value confirmed in phase 3. — Model: Haiku
+- [x] T064 [P] [US5] Failing tests in `Unit/Pos/DayFiguresTests.cs`: `clearingTotal` null, positive, negative and 0; turnover without it; `grossTurnover + clearingTotal = cashTurnover + cardTurnover`; split payment and cancellation; expected balance unchanged. Existing cases stay unchanged. — Model: Haiku
+- [x] T065 [P] [US5] Failing tests in `Unit/Receipts/ReceiptRendererTests.cs`: marker "V", row "Verrechnung (ohne USt)" next to a real 0 % row, sum equals the total; day report with and without such amounts. — Model: Haiku
+- [x] T066 [P] [US5] Failing tests in `Unit/Fiscal/FiscalRequestBuilderTests.cs` and `Int/Fiscal/TransactionSigningTests.cs`: charge item and `VATRate` 0 for Verrechnung lines, never `missingRksvCategory`, also for cancellation and return. — Model: Haiku
+- [x] T067 [US5] Implement the day figures in `Api/Pos/DayFigures.cs` and `clearingTotal` in `Api/Pos/RegisterTransactionResponse.cs`; closings stored earlier read as null. Regenerate the API types. — Model: Sonnet
+- [x] T068 [US5] Implement the receipt and day report rows in `Api/Receipts/` (`ReceiptModel.cs`, `ReceiptModelLoader.cs`, `ReceiptLayout.cs`, `DayReportService.cs`). — Model: Sonnet
+- [ ] T069 [US5] Implement the charge item in `Api/Fiscal/FiscalRequestBuilder.cs` and `FiscalGate.cs` with the value confirmed in phase 3. — Model: Haiku (built; value waits for T014)
 - [ ] T070 [US5] Show the amounts in `DayCalculation.tsx`, `DayClosingTables.tsx` (including the footer of "Belege") and `TransactionDetailsPage.tsx` in `frontend/src/sections/pos/`; never "0 %" for a missing rate. Tests in `frontend/tests/unit/pos/`. — Model: Sonnet
 - [ ] T071 [US5] E2E `frontend/tests/e2e/commission-us5-clearing.spec.ts` (journey 5): receipt, details and Tagesabschluss agree to the cent. — Model: Haiku
 
