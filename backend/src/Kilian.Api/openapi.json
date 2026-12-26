@@ -18730,7 +18730,8 @@
           "mainEan",
           "sellingPrice",
           "stockTotal",
-          "customerDiscountEligible"
+          "customerDiscountEligible",
+          "isCommission"
         ],
         "type": "object",
         "properties": {
@@ -18781,6 +18782,9 @@
             "$ref": "#/components/schemas/Quantity"
           },
           "customerDiscountEligible": {
+            "type": "boolean"
+          },
+          "isCommission": {
             "type": "boolean"
           },
           "stockAtLocation": {
@@ -21502,6 +21506,9 @@
             "$ref": "#/components/schemas/LineDiscountSource"
           },
           "customerDiscountEligible": {
+            "type": "boolean"
+          },
+          "priceEntered": {
             "type": "boolean"
           }
         }

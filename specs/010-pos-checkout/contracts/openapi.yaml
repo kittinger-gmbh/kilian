@@ -529,6 +529,7 @@ components:
           default: entered
           description: "Feature 015: `customer` = the customer default (needs a linked customer, `lineDiscount.noCustomer`, and `lineDiscountPercent`); `entered` with `lineDiscount` 0 (or neither) = explicitly no discount"
         customerDiscountEligible: { type: boolean, default: true, description: "Feature 015: eligibility recorded when the line was added (FR-027a)" }
+        priceEntered: { type: boolean, default: false, description: "017: the cashier typed the unit price (commission article without a stored price); not recorded, only kept with a card payment so a restored basket can correct it" }
     DiscountInput:
       type: object
       required: [kind, value]

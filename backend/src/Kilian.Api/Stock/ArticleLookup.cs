@@ -12,6 +12,7 @@ namespace Kilian.Api.Stock;
 /// The <c>LookupArticle</c> schema: an article as the movement editors list it, with its stock. <see cref="SellingPrice"/> is the VK
 /// brutto the register adds to a basket (feature 010, research R9); <c>null</c> when the article has none.
 /// <see cref="CustomerDiscountEligible"/> is <c>false</c> when its category or its parent is marked "Kein Kundenrabatt" (feature 015, FR-027a, R11).
+/// <see cref="IsCommission"/> marks a commission article (feature 017): without a stored price the till asks for one.
 /// </summary>
 public sealed record LookupArticle(
     Guid Id,
@@ -25,6 +26,7 @@ public sealed record LookupArticle(
     decimal? SellingPrice,
     decimal StockTotal,
     bool CustomerDiscountEligible,
+    bool IsCommission,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? StockAtLocation);
 
 /// <summary>
@@ -210,6 +212,7 @@ public static class ArticleLookup
             totals.GetValueOrDefault(a.Id),
             // Feature 015 (FR-027a, research R11): the category or its parent may be marked "Kein Kundenrabatt".
             CustomerDiscountRule.IsEligible(a.Category!),
+            CommissionCategory.IsCommission(a.Category!),
             atLocation is null ? null : atLocation.GetValueOrDefault(a.Id)))
             .ToList();
     }

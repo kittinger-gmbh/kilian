@@ -3305,6 +3305,7 @@ export interface components {
             sellingPrice: null | number | string;
             stockTotal: components["schemas"]["Quantity"];
             customerDiscountEligible: boolean;
+            isCommission: boolean;
             stockAtLocation?: components["schemas"]["Quantity"];
         };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
@@ -3929,6 +3930,7 @@ export interface components {
             lineDiscountPercent?: null | number;
             lineDiscountSource?: components["schemas"]["LineDiscountSource"];
             customerDiscountEligible?: boolean;
+            priceEntered?: boolean;
         };
         SaleLineInputCustomerFields: {
             /** Format: double */

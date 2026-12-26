@@ -123,7 +123,7 @@ public static partial class OpenApiExtensions
 
         Shape(
             "LookupArticle",
-            ["id", "name", "vendor", "isActive", "eans", "mainEan", "sellingPrice", "stockTotal", "customerDiscountEligible"],
+            ["id", "name", "vendor", "isActive", "eans", "mainEan", "sellingPrice", "stockTotal", "customerDiscountEligible", "isCommission"],
             ("stockTotal", "Quantity"),
             ("stockAtLocation", "Quantity"));
         // The movements of an article (feature 005, C8): every property is required, the change is a Quantity.

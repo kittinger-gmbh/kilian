@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kilian.Api.Pos;
 
 namespace Kilian.Api.UnitTests.Pos;
@@ -241,5 +242,32 @@ public sealed class SaleDocumentTests
     public void NoDiscount_HasNoDiscountErrors()
     {
         Assert.Empty(Codes(SaleDocument.Validate(Discounted(null, BasketWithSubtotal23())), "discount"));
+    }
+
+    // Feature 017, research R9: "priceEntered" is not recorded; it only has to survive in the stored request of a card payment.
+
+    [Theory]
+    [InlineData(""", "priceEntered": true""", true)]
+    [InlineData(""", "priceEntered": false""", false)]
+    [InlineData("", false)]
+    public void Read_PriceEntered_IsOptionalAndFalseWhenLeftOut(string member, bool expected)
+    {
+        using var document = JsonDocument.Parse(
+            $$"""{ "id": "{{Guid.NewGuid()}}", "paymentMethod": "cash", "lines": [{ "articleId": "{{Guid.NewGuid()}}", "count": 1, "unitPrice": 4.2{{member}} }] }""");
+
+        var (input, errors) = SaleEndpoints.Read(document.RootElement);
+
+        Assert.Empty(errors);
+        Assert.Equal(expected, Assert.Single(input.Lines!).PriceEntered);
+    }
+
+    [Fact]
+    public void PriceEntered_SurvivesTheStoredRequestOfACardPayment()
+    {
+        var line = Line(unitPrice: 4.20m) with { PriceEntered = true };
+
+        var stored = new CardPaymentRequest(Sale(null, line), 0m, null).ToJson();
+
+        Assert.True(Assert.Single(CardPaymentRequest.Read(stored).Sale.Lines!).PriceEntered);
     }
 }

@@ -15,6 +15,7 @@ export const CANDLE: LookupArticle = {
   sellingPrice: 3.5,
   stockTotal: 2.5,
   customerDiscountEligible: true,
+  isCommission: false,
   stockAtLocation: 1,
 };
 
@@ -30,6 +31,7 @@ export const PAPER: LookupArticle = {
   sellingPrice: null,
   stockTotal: 0,
   customerDiscountEligible: true,
+  isCommission: false,
   stockAtLocation: 0,
 };
 

@@ -885,7 +885,7 @@ components:
 
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal, customerDiscountEligible]
+      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal, customerDiscountEligible, isCommission]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -898,6 +898,7 @@ components:
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
         customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
+        isCommission: { type: boolean, description: "017: the article's category is a subcategory of \"Kommissionsware\"" }
     ArticleLookupResult:
       type: object
       required: [kind]

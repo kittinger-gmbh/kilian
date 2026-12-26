@@ -136,6 +136,8 @@ public static partial class OpenApiExtensions
                 ["lineDiscountPercent"] = new OpenApiSchema { Type = JsonSchemaType.Number | JsonSchemaType.Null, Format = "double" },
                 ["lineDiscountSource"] = Ref("LineDiscountSource"),
                 ["customerDiscountEligible"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                // Feature 017: a price the cashier typed; not recorded (research R9).
+                ["priceEntered"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
             },
         };
         if (schemas.TryGetValue("SaleInput", out var saleInput) && saleInput is OpenApiSchema { Properties: { } saleProperties })

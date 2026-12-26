@@ -24,6 +24,8 @@ public sealed record SaleInput(
 /// <paramref name="LineDiscount"/>); <paramref name="LineDiscountSource"/> is <see cref="LineDiscountSource.CustomerDefault"/> for a line
 /// carrying the customer default, else <see cref="LineDiscountSource.Entered"/> (a removal is entered with 0); a 010 client sends neither
 /// and gets entered and eligible.
+/// <paramref name="PriceEntered"/> (feature 017, research R9) is not recorded: it only survives in the stored request of a card payment, so a
+/// restored basket can still correct the price.
 /// </summary>
 public sealed record SaleLineInput(
     Guid ArticleId,
@@ -33,7 +35,8 @@ public sealed record SaleLineInput(
     string? Ean,
     decimal? LineDiscountPercent = null,
     [property: JsonConverter(typeof(LineDiscountSourceNameConverter))] LineDiscountSource LineDiscountSource = LineDiscountSource.Entered,
-    bool CustomerDiscountEligible = true);
+    bool CustomerDiscountEligible = true,
+    bool PriceEntered = false);
 
 /// <summary>The customer snapshot of a sale request (contract <c>SaleCustomerInput</c>): the id and the discount the till showed at link time.</summary>
 public sealed record SaleCustomerInput(Guid Id, decimal DiscountPercent, string? DiscountLevelName);
