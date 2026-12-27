@@ -25,6 +25,7 @@ const cardFigures: DayFigures = {
   grossTurnover: 55,
   salesGross: 55,
   cancellationsGross: 0,
+  clearingTotal: null,
   returnsTotal: 0,
   cancellationsCount: 0,
   cancellationsTotal: 0,

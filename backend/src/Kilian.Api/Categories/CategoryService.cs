@@ -52,9 +52,9 @@ internal static class CategoryService
             {
                 conflicts["proceedsAccountId"] = ["inactive"];
             }
-            else if (account.Kind != AccountKind.Proceeds)
+            else if (!CommissionCategory.AcceptsAccount(parentId, account.Kind))
             {
-                // Categories take proceeds accounts (4000 to 4999) only; asset accounts (2000 to 2999) belong to registers.
+                // Categories take proceeds accounts (4000 to 4999), commission subcategories also clearing accounts (3000 to 3999); asset accounts (2000 to 2999) belong to registers.
                 conflicts["proceedsAccountId"] = ["accountKind"];
             }
 
@@ -145,14 +145,16 @@ internal static class CategoryService
     internal static async Task<UpdateOutcome> UpdateAsync(KilianDbContext db, Guid id, Category current, CategoryUpdateInput input, Func<byte[], bool> rowVersionIsCurrent, CurrentUser actor, TimeProvider time, ILogger logger, CancellationToken cancellationToken)
     {
         var name = input.TrimmedName!;
-        var accountId = input.ProceedsAccountId!.Value;
-        var accountChanges = accountId != current.ProceedsAccountId;
+        // The built-in category has no account and takes none (feature 017); validation requires one for every other category.
+        var builtIn = id == Category.CommissionId;
+        var accountId = input.ProceedsAccountId;
+        var accountChanges = !builtIn && accountId != current.ProceedsAccountId;
         var parentId = current.ParentId;
 
         return await db.InTransactionAsync(async transaction =>
         {
             // Lock order: new account (only when it changes), then the parent, then the category itself.
-            var newAccount = accountChanges ? await db.LockAsync<ProceedsAccount>(accountId, cancellationToken) : null;
+            var newAccount = accountChanges ? await db.LockAsync<ProceedsAccount>(accountId!.Value, cancellationToken) : null;
             var parent = parentId is { } pid ? await db.LockAsync<Category>(pid, cancellationToken) : null;
             var category = await db.LockAsync<Category>(id, cancellationToken);
             if (category is null)
@@ -166,7 +168,16 @@ internal static class CategoryService
                 return new UpdateOutcome(null, null, new Answer(DomainRefusal.PreconditionFailed()), false);
             }
 
-            var oldAccount = await db.ProceedsAccounts.AsNoTracking().FirstAsync(a => a.Id == category.ProceedsAccountId, cancellationToken);
+            // Only "kein Kundenrabatt" of the built-in category can change (FR-001, FR-002).
+            if (builtIn && (!string.Equals(name, category.Name, StringComparison.Ordinal) || accountId is not null))
+            {
+                return new UpdateOutcome(null, null, new Answer(BuiltInRefusal(logger, HistoryEvent.Changed)), false);
+            }
+
+            // The built-in category has no account (feature 017).
+            var oldAccount = category.ProceedsAccountId is { } oldAccountId
+                ? await db.ProceedsAccounts.AsNoTracking().FirstAsync(a => a.Id == oldAccountId, cancellationToken)
+                : null;
             var before = Copy(category, parent, oldAccount);
             var conflicts = new Dictionary<string, string[]>();
             if (accountChanges)
@@ -179,7 +190,7 @@ internal static class CategoryService
                 {
                     conflicts["proceedsAccountId"] = ["inactive"];
                 }
-                else if (newAccount.Kind != AccountKind.Proceeds)
+                else if (!CommissionCategory.AcceptsAccount(parentId, newAccount.Kind))
                 {
                     conflicts["proceedsAccountId"] = ["accountKind"];
                 }
@@ -194,7 +205,7 @@ internal static class CategoryService
             var account = accountChanges ? newAccount! : oldAccount;
             category.Name = name;
             category.NoCustomerDiscount = input.NoCustomerDiscount;
-            category.ProceedsAccountId = account.Id;
+            category.ProceedsAccountId = account?.Id;
             if (accountChanges)
             {
                 category.ProceedsAccount = newAccount;
@@ -243,12 +254,17 @@ internal static class CategoryService
         {
             // Lock order: own account, parent's account (both only to reactivate, so they stay active until the end), parent, then
             // the category itself and its subcategories. Every writer of the family takes the parent first, so they queue up.
+            // The built-in category has no account to lock (feature 017).
             if (isActive)
             {
-                await db.LockAsync<ProceedsAccount>(ownAccountId, cancellationToken);
+                if (ownAccountId is { } own)
+                {
+                    await db.LockAsync<ProceedsAccount>(own, cancellationToken);
+                }
+
                 if (parentId is { } pid)
                 {
-                    var parentAccountId = await db.Categories.AsNoTracking().Where(c => c.Id == pid).Select(c => (Guid?)c.ProceedsAccountId).FirstOrDefaultAsync(cancellationToken);
+                    var parentAccountId = await db.Categories.AsNoTracking().Where(c => c.Id == pid).Select(c => c.ProceedsAccountId).FirstOrDefaultAsync(cancellationToken);
                     if (parentAccountId is { } accountId && accountId != ownAccountId)
                     {
                         await db.LockAsync<ProceedsAccount>(accountId, cancellationToken);
@@ -273,12 +289,18 @@ internal static class CategoryService
                 return new StatusOutcome(null, new Answer(DomainRefusal.PreconditionFailed()));
             }
 
+            // The built-in category is always active (FR-001).
+            if (!isActive && target.Id == Category.CommissionId)
+            {
+                return new StatusOutcome(null, new Answer(BuiltInRefusal(logger, HistoryEvent.Deactivated)));
+            }
+
             var topLevelId = CategoryFamily.TopLevelId(target);
             var family = await db.Categories.FromSqlRaw(
                     "SELECT * FROM [Categories] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {0} OR [ParentId] = {0}", topLevelId)
                 .AsTracking()
                 .ToListAsync(cancellationToken);
-            var accountIds = family.Select(c => c.ProceedsAccountId).Distinct().ToList();
+            var accountIds = family.Select(c => c.ProceedsAccountId).OfType<Guid>().Distinct().ToList();
             var accounts = await db.ProceedsAccounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, cancellationToken);
 
             // Detached views (the tracked rows are never linked to accounts or parents, so EF cannot try to insert them) feed the
@@ -292,7 +314,7 @@ internal static class CategoryService
                 ParentId = category.ParentId,
                 Parent = category.ParentId is null ? null : topView,
                 ProceedsAccountId = category.ProceedsAccountId,
-                ProceedsAccount = accounts[category.ProceedsAccountId],
+                ProceedsAccount = category.ProceedsAccountId is { } accountId ? accounts[accountId] : null,
                 IsActive = active,
                 RowVersion = category.RowVersion,
             };
@@ -345,13 +367,13 @@ internal static class CategoryService
         await db.Categories.AsNoTracking().AnyAsync(c => c.Id == id, cancellationToken) ? DomainRefusal.PreconditionFailed() : DomainRefusal.NotFound();
 
     /// <summary>A detached view for the history diff; the tracked entity is not linked to the snapshots.</summary>
-    private static Category Copy(Category category, Category? parent, ProceedsAccount account) => new()
+    private static Category Copy(Category category, Category? parent, ProceedsAccount? account) => new()
     {
         Id = category.Id,
         Name = category.Name,
         ParentId = category.ParentId,
         Parent = parent,
-        ProceedsAccountId = account.Id,
+        ProceedsAccountId = account?.Id,
         ProceedsAccount = account,
         IsActive = category.IsActive,
         NoCustomerDiscount = category.NoCustomerDiscount,
@@ -362,6 +384,13 @@ internal static class CategoryService
     {
         logger.LogInformation("Category {Event} refused, {Code}", historyEvent, string.Join(",", errors.Select(e => $"{e.Key}:{e.Value[0]}")));
         return new Answer(null, errors);
+    }
+
+    /// <summary>409 <c>builtInCategory</c>: "Kommissionsware" cannot be renamed, given an account, deactivated or deleted (FR-001, FR-002).</summary>
+    internal static DomainRefusal BuiltInRefusal(ILogger logger, HistoryEvent historyEvent)
+    {
+        logger.LogInformation("Category {Id} {Event} refused, {Code}", Category.CommissionId, historyEvent, "builtInCategory");
+        return DomainRefusal.Conflict("builtInCategory");
     }
 
     internal static DomainRefusal ReactivationBlocked(ILogger logger, Guid id, ProceedsAccount account)

@@ -60,6 +60,10 @@ function toSaleLine(
     ...(percent === null ? { lineDiscount: line.lineDiscountCents / 100 } : {}),
     ean: line.ean,
   } as SaleLineInput & SaleLineCustomerInput;
+  if (line.priceEntered) {
+    // Not recorded; it comes back with a card payment, so the restored basket can still correct the price.
+    base.priceEntered = true;
+  }
   if (line.customerDiscountEligible === false) {
     base.customerDiscountEligible = false;
   }

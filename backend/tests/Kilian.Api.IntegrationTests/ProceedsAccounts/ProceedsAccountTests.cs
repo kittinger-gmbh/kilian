@@ -178,7 +178,7 @@ public sealed class ProceedsAccountTests : IClassFixture<KilianFactory>
     [Theory]
     [InlineData("{}", "accountNumber", "required")]
     [InlineData("{\"accountNumber\":4020.5}", "accountNumber", "invalidFormat")]
-    [InlineData("{\"accountNumber\":3999}", "accountNumber", "outOfRange")]
+    [InlineData("{\"accountNumber\":1999}", "accountNumber", "outOfRange")]
     [InlineData("{\"accountNumber\":5000}", "accountNumber", "outOfRange")]
     [InlineData("{\"accountNumber\":4020}", "name", "required")]
     [InlineData("{\"accountNumber\":4020,\"name\":\"   \"}", "name", "required")]

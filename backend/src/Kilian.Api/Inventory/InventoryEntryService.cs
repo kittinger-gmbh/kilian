@@ -1,5 +1,6 @@
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
@@ -62,6 +63,12 @@ internal static class InventoryEntryService
             if (article is null)
             {
                 return new ScanOutcome(DomainRefusal.Conflict("noArticle", new Dictionary<string, object?> { ["ean"] = normalised }), "noArticle");
+            }
+
+            // Commission articles are not counted (feature 017, FR-017). Refused before the default valuation, which they may not have.
+            if (await CommissionCategory.ArticleIdsAsync(db, [article.Id], cancellationToken) is { Count: > 0 })
+            {
+                return new ScanOutcome(CommissionRefusal(article.Name), "commissionArticle");
             }
 
             // The article row lock (after the run lock, the order of the remember path) until commit: the default valuation read here cannot
@@ -151,6 +158,10 @@ internal static class InventoryEntryService
             : 0;
     }
 
+    /// <summary>409 <c>commissionArticle</c> (feature 017, FR-017): commission goods are not counted; the name tells the user which article.</summary>
+    internal static DomainRefusal CommissionRefusal(string articleName) =>
+        DomainRefusal.Conflict("commissionArticle", new Dictionary<string, object?> { ["name"] = articleName });
+
     /// <summary>400 <c>invalidEntryId</c>: the id belongs to an entry of another run.</summary>
     internal static DomainRefusal InvalidEntryId() =>
         DomainRefusal.Validation(new Dictionary<string, string[]> { ["entryId"] = ["invalidEntryId"] });
@@ -193,6 +204,13 @@ internal static class InventoryEntryService
                 return new EntryOutcome(
                     DomainRefusal.Validation(new Dictionary<string, string[]> { ["articleId"] = ["notFound"] }),
                     "articleNotFound");
+            }
+
+            // Commission articles are not counted (feature 017, FR-017), also when picked through the advanced search. Refused before the
+            // default valuation, which an article without a stored price does not have.
+            if (await CommissionCategory.ArticleIdsAsync(db, [article.Id], cancellationToken) is { Count: > 0 })
+            {
+                return new EntryOutcome(CommissionRefusal(article.Name), "commissionArticle");
             }
 
             await db.Entry(article).Reference(a => a.Vendor).LoadAsync(cancellationToken);

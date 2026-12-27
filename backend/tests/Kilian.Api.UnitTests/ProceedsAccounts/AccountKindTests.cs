@@ -4,8 +4,8 @@ using Kilian.Api.ProceedsAccounts;
 namespace Kilian.Api.UnitTests.ProceedsAccounts;
 
 /// <summary>
-/// Research R2 and data-model "Changed: ProceedsAccounts": the kind is derived from the number (2000 to 2999 asset, 4000 to 4999
-/// proceeds), other numbers are refused, and the tax rate is required for proceeds accounts and forbidden for asset accounts.
+/// Research R2 and data-model "Changed: ProceedsAccounts": the kind is derived from the number (2000 to 2999 asset, 3000 to 3999
+/// clearing (feature 017), 4000 to 4999 proceeds), other numbers are refused, and the tax rate is required for proceeds accounts and forbidden for asset accounts.
 /// Written before the asset rules exist (T034): the asset cases fail on their assertions.
 /// </summary>
 public sealed class AccountKindTests
@@ -24,6 +24,8 @@ public sealed class AccountKindTests
     [Theory]
     [InlineData((short)2000, AccountKind.Asset)]
     [InlineData((short)2999, AccountKind.Asset)]
+    [InlineData((short)3000, AccountKind.Clearing)]
+    [InlineData((short)3999, AccountKind.Clearing)]
     [InlineData((short)4000, AccountKind.Proceeds)]
     [InlineData((short)4999, AccountKind.Proceeds)]
     public void Kind_IsDerivedFromTheNumber(short number, AccountKind expected)
@@ -35,7 +37,6 @@ public sealed class AccountKindTests
 
     [Theory]
     [InlineData("1999")]
-    [InlineData("3000")]
     [InlineData("5000")]
     public void NumbersOutsideBothRanges_AreRefusedWithOutOfRange(string accountNumber)
     {
@@ -60,6 +61,15 @@ public sealed class AccountKindTests
 
         Assert.True(errors.ContainsKey("taxRateId"));
         Assert.Equal(["notAllowed"], errors["taxRateId"]);
+    }
+
+    [Theory]
+    [InlineData("3000")]
+    [InlineData("3999")]
+    public void ClearingNumber_IsValidWithoutTaxRate_AndRefusesOne(string number)
+    {
+        Assert.Empty(Create(Body(number, withTaxRate: false)).Validate());
+        Assert.Equal(["notAllowed"], Create(Body(number, withTaxRate: true)).Validate()["taxRateId"]);
     }
 
     [Fact]

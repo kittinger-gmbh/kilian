@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kilian.Api.Categories;
 using Kilian.Api.IntegrationTests.Categories;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Data.SqlClient;
 
@@ -17,6 +19,7 @@ internal sealed class ArticleApi(KilianFactory factory)
 
     private static int _name;
     private static int _ean;
+    private static int _clearing;
 
     /// <summary>
     /// A new valid EAN-13 in the test range <c>45…</c> with its GS1 check digit. An EAN is the primary key of <c>ArticleEans</c>, so it is unique
@@ -102,6 +105,29 @@ internal sealed class ArticleApi(KilianFactory factory)
 
         return new Seed(vendorId, vendor.Headers.ETag!.Tag, account.Id, parent.Id, leaf.Id, leaf.ETag);
     }
+
+    /// <summary>
+    /// Seeds master data for commission articles (feature 017): a vendor through the API, a Verrechnungskonto and a commission subcategory
+    /// directly in the database. <see cref="Seed.ParentId"/> is the built-in category.
+    /// </summary>
+    public async Task<Seed> SeedCommissionMasterData(HttpClient admin)
+    {
+        var vendor = await admin.PostAsJsonAsync("/api/vendors", new { name = UniqueName("Kommittent"), calculationFactor = 2.5 });
+        Assert.Equal(HttpStatusCode.Created, vendor.StatusCode);
+        var vendorId = (await ReadJson(vendor)).GetProperty("id").GetGuid();
+
+        // Above the numbers single tests take for themselves; a number is unique in the database, so every call takes its own.
+        var accountId = await PosTestData.SeedClearingAccountAsync(factory, (short)(3500 + Interlocked.Increment(ref _clearing) % 500));
+        var categoryId = await PosTestData.SeedCommissionCategoryAsync(factory, accountId);
+        var category = await admin.GetAsync($"/api/categories/{categoryId}");
+        Assert.Equal(HttpStatusCode.OK, category.StatusCode);
+
+        return new Seed(vendorId, vendor.Headers.ETag!.Tag, accountId, Category.CommissionId, categoryId, category.Headers.ETag!.Tag);
+    }
+
+    /// <summary><see cref="Body"/> for a commission article: without prices unless given.</summary>
+    public static JsonObject CommissionBody(Seed seed, string? name = null, decimal? buyingPrice = null, decimal? sellingPrice = null) =>
+        Body(seed, name, new JsonObject { ["buyingPrice"] = buyingPrice, ["sellingPrice"] = sellingPrice });
 
     /// <summary>Creates an article as Admin through the API and returns its id and ETag.</summary>
     public async Task<(Guid Id, string ETag)> CreateArticle(HttpClient admin, Seed seed, string? name = null)

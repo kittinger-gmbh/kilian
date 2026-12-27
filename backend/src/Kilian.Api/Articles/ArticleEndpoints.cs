@@ -149,7 +149,7 @@ public static class ArticleEndpoints
         new("status", JsonSchemaType.String, "`active` (default), `inactive` or `all`."),
         new("stock", JsonSchemaType.String, "`all` (default), `inStock` (total stock above 0), `noStock` (total stock 0) or `negative` (total stock below 0)."),
         new("stockLocationId", JsonSchemaType.String, "Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item."),
-        new("sort", JsonSchemaType.String, "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id."),
+        new("sort", JsonSchemaType.String, "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` (articles without a price last) or `stock`. Ties fall back to name, then id."),
         new("dir", JsonSchemaType.String, "Direction of `sort`: `asc` (default) or `desc`; ignored without `sort`."),
         new("page", JsonSchemaType.Integer, "1-based page; beyond the last page the last page is returned."),
     ];

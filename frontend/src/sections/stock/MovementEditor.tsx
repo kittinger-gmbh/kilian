@@ -15,6 +15,7 @@ import { EditorActionBar } from "./EditorActionBar";
 import { EditorDialogs } from "./EditorDialogs";
 import {
   articleInactiveProblems,
+  commissionArticleProblems,
   cellKey,
   countsAt,
   lineTotal,
@@ -144,6 +145,12 @@ export function MovementEditor({
     setMessage({ tone: "error", text: t("stock.error.checkMarked") });
   };
 
+  /** The server found lines with commission goods (save or finalize, feature 017 FR-016): said at the lines, like the inactive ones. */
+  const markCommissionArticle = (lineIds: readonly string[]) => {
+    setServerProblems(commissionArticleProblems(lineIds));
+    setMessage({ tone: "error", text: t("stock.error.checkMarked") });
+  };
+
   const autosave = useAutosave<StockMovementDocument>({
     type: state.type,
     client: api,
@@ -175,6 +182,11 @@ export function MovementEditor({
       if (error instanceof ConflictError && error.code === "articleInactive") {
         // Like vendorMismatch: said at the lines, no retry until the document changes.
         markArticleInactive(error.lineIds ?? []);
+        return true;
+      }
+      if (error instanceof ConflictError && error.code === "commissionArticle") {
+        // Like articleInactive: said at the lines, no retry until the document changes.
+        markCommissionArticle(error.lineIds ?? []);
         return true;
       }
       if (error instanceof ConflictError && error.code === "vendorMismatch") {
@@ -296,6 +308,7 @@ export function MovementEditor({
     setServerProblems,
     setMessage,
     markArticleInactive,
+    markCommissionArticle,
     markVendorMismatch,
     showProblems: () => {
       setShowProblems(true);

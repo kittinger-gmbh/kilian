@@ -55,10 +55,12 @@ public static class MovementLedger
 
     /// <summary>
     /// One row per line of a sale movement (feature 010, research R8): <c>−quantity</c> at the source location, so a sold count lowers the
-    /// stock and a returned (negative) count raises it. The caller has validated the movement (counts are never zero).
+    /// stock and a returned (negative) count raises it. Commission articles have no stock and get no row (feature 017, research R7), and
+    /// neither does a line whose summed count is 0.
     /// </summary>
-    public static IReadOnlyList<StockEntry> ForSale(StockMovement movement) =>
+    public static IReadOnlyList<StockEntry> ForSale(StockMovement movement, IReadOnlySet<Guid> commissionArticleIds) =>
         movement.Lines
+            .Where(line => line.Quantity!.Value != 0m && !commissionArticleIds.Contains(line.ArticleId!.Value))
             .Select(line => Entry(movement, line.ArticleId!.Value, movement.SourceLocationId!.Value, -line.Quantity!.Value))
             .ToList();
 

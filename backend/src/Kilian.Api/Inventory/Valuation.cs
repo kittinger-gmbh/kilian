@@ -14,7 +14,8 @@ public static class Valuation
     public static (decimal Value, ValueBasis Basis) DefaultFor(Article article) =>
         article.Valuation is { } valuation
             ? (valuation, ValueBasis.Valuation)
-            : (article.BuyingPrice, ValueBasis.BuyingPrice);
+            // Only commission articles may lack a buying price (feature 017), and those are never counted.
+            : (article.BuyingPrice ?? throw new InvalidOperationException($"Article {article.Id} has no buying price and cannot be valued."), ValueBasis.BuyingPrice);
 
     /// <summary>
     /// The adjusted flag of an entry (<c>IsValuationAdjusted</c>): set when the entered valuation differs from the default and the
@@ -62,8 +63,9 @@ public static class Valuation
         var groups = await (
                 from e in db.InventoryEntries.AsNoTracking()
                 join a in db.Articles.AsNoTracking() on e.ArticleId equals a.Id
-                where e.RunId == run.Id && !e.IsValuationAdjusted && e.Valuation != (a.Valuation ?? a.BuyingPrice)
-                group e by new { a.Id, a.Name, Old = e.Valuation, New = a.Valuation ?? a.BuyingPrice } into g
+                // An article without a default value (commission, feature 017) is never counted; the filter keeps the value below non-null.
+                where e.RunId == run.Id && !e.IsValuationAdjusted && (a.Valuation ?? a.BuyingPrice) != null && e.Valuation != (a.Valuation ?? a.BuyingPrice)
+                group e by new { a.Id, a.Name, Old = e.Valuation, New = (a.Valuation ?? a.BuyingPrice)!.Value } into g
                 select new { g.Key.Id, g.Key.Name, g.Key.Old, g.Key.New, Count = g.Count() })
             .ToListAsync(cancellationToken);
         return new RevaluationPreviewResponse(groups
@@ -80,9 +82,11 @@ public static class Valuation
         db.InventoryEntries
             .Where(e => e.RunId == runId
                 && !e.IsValuationAdjusted
-                && e.Valuation != db.Articles.Where(a => a.Id == e.ArticleId).Select(a => a.Valuation ?? a.BuyingPrice).First())
+                // As in the preview: only articles that have a default value.
+                && db.Articles.Any(a => a.Id == e.ArticleId && (a.Valuation ?? a.BuyingPrice) != null)
+                && e.Valuation != db.Articles.Where(a => a.Id == e.ArticleId).Select(a => (a.Valuation ?? a.BuyingPrice)!.Value).First())
             .ExecuteUpdateAsync(
-                set => set.SetProperty(e => e.Valuation, e => db.Articles.Where(a => a.Id == e.ArticleId).Select(a => a.Valuation ?? a.BuyingPrice).First()),
+                set => set.SetProperty(e => e.Valuation, e => db.Articles.Where(a => a.Id == e.ArticleId).Select(a => (a.Valuation ?? a.BuyingPrice)!.Value).First()),
                 cancellationToken);
 }
 

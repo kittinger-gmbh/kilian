@@ -1,0 +1,65 @@
+{
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a2",
+  "ftQueueItemID": "4bddf274-d6ed-4bfa-ae29-af1374d84a17",
+  "ftQueueRow": 5,
+  "ftCashBoxIdentification": "fiskaltrust1",
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "bb6b91a4-f431-4614-8239-37d17338dada",
+  "ftReceiptIdentification": "ft4#1",
+  "ftReceiptMoment": "2026-12-27T11:53:43.30927Z",
+  "ftSignatures": [
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Zero-Receipt",
+      "Data": "Sign: True Counter:True"
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "Counter Add",
+      "Data": "0"
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099776,
+      "Caption": "S A N D B O X",
+      "Data": "00000000-0000-0000-0000-0000000000a2"
+    },
+    {
+      "ftSignatureFormat": 3,
+      "ftSignatureType": 4707422694881099777,
+      "Caption": "www.fiskaltrust.at",
+      "Data": "_R1-AT100_fiskaltrust1_ft4#1_2026-12-27T12:53:43_0,00_0,00_0,00_0,00_0,00_67x0Goc=_6f202b252965c9e2c91adf04b468f7d94a8c2d80_S9uS2CYYevo=_jtRT4DH/J789K/Q0rTlLeJA9YImOQTLg2ae4fW9MTY7iSrkfsgz6/IX+w+TyMpxPJazfx/0I0pVGjldjj/zx2A=="
+    },
+    {
+      "ftSignatureFormat": 1,
+      "ftSignatureType": 4707422694881099778,
+      "Caption": "Startbeleg",
+      "Data": "Startbeleg"
+    },
+    {
+      "ftSignatureFormat": 8,
+      "ftSignatureType": 4707422694881099779,
+      "Caption": "Aktivierung (Inbetriebnahme) einer Sicherheitseinrichtung 00000000-0000-0000-0000-0000000000a2 nach RKSV. (Queue)",
+      "Data": "{\"ActionJournalId\":\"93eac475-de73-480d-9abc-afc8e837006b\",\"Type\":\"0x4154000000000003-FonActivateQueue\",\"Data\":{\"CashBoxId\":\"00000000-0000-0000-0000-000000000000\",\"QueueId\":\"00000000-0000-0000-0000-0000000000a2\",\"Moment\":\"2026-12-27T11:53:43.3971881Z\",\"CashBoxIdentification\":\"fiskaltrust1\",\"DEPValue\":\"\",\"IsStartReceipt\":true}}"
+    },
+    {
+      "ftSignatureFormat": 8,
+      "ftSignatureType": 4707422694881099779,
+      "Caption": "Prüfen der Signatur eyJhbGciOiJFUzI1NiJ9.X1IxLUFUMTAwX2Zpc2thbHRydXN0MV9mdDQjMV8yMDI2LTEyLTI3VDEyOjUzOjQzXzAsMDBfMCwwMF8wLDAwXzAsMDBfMCwwMF82N3gwR29jPV82ZjIwMmIyNTI5NjVjOWUyYzkxYWRmMDRiNDY4ZjdkOTRhOGMyZDgwX1M5dVMyQ1lZZXZvPQ.jtRT4DH_J789K_Q0rTlLeJA9YImOQTLg2ae4fW9MTY7iSrkfsgz6_IX-w-TyMpxPJazfx_0I0pVGjldjj_zx2A mittels FON.",
+      "Data": "{\"ActionJournalId\":\"97c50f71-5c5a-4195-9ba9-e7c1b06bb8c0\",\"Type\":\"0x4154000000000003-FonVerifySignature\",\"Data\":{\"CashBoxId\":\"00000000-0000-0000-0000-000000000000\",\"QueueId\":\"00000000-0000-0000-0000-0000000000a2\",\"DEPValue\":\"eyJhbGciOiJFUzI1NiJ9.X1IxLUFUMTAwX2Zpc2thbHRydXN0MV9mdDQjMV8yMDI2LTEyLTI3VDEyOjUzOjQzXzAsMDBfMCwwMF8wLDAwXzAsMDBfMCwwMF82N3gwR29jPV82ZjIwMmIyNTI5NjVjOWUyYzkxYWRmMDRiNDY4ZjdkOTRhOGMyZDgwX1M5dVMyQ1lZZXZvPQ.jtRT4DH_J789K_Q0rTlLeJA9YImOQTLg2ae4fW9MTY7iSrkfsgz6_IX-w-TyMpxPJazfx_0I0pVGjldjj_zx2A\",\"CashBoxIdentification\":\"fiskaltrust1\"}}"
+    }
+  ],
+  "ftState": 4707422694881099776,
+  "ftStateData": {
+    "AT": {
+      "Number": -1,
+      "Exception": "",
+      "Signing": true,
+      "Counting": true,
+      "ZeroReceipt": true
+    }
+  }
+}

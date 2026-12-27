@@ -56,6 +56,50 @@
         }
       }
     },
+    "/api/pos/commission-articles": {
+      "get": {
+        "tags": [
+          "CommissionArticleEndpoints"
+        ],
+        "summary": "The subcategories and articles of the till's \"Kommissionsware\" dialog (FR-021 to FR-023)",
+        "operationId": "listCommissionArticles",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommissionGroup"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/label-prints": {
       "post": {
         "tags": [
@@ -4284,7 +4328,7 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list",
+        "summary": "All accounts (proceeds, asset and clearing), active and deactivated, by account number; `kind` narrows the list",
         "operationId": "listProceedsAccounts",
         "parameters": [
           {
@@ -4297,7 +4341,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "`asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both",
+            "description": "`asset` (2000 to 2999), `clearing` (3000 to 3999) or `proceeds` (4000 to 4999); any other value lists all",
             "schema": {
               "type": "string"
             }
@@ -4343,7 +4387,7 @@
         "tags": [
           "ProceedsAccountEndpoints"
         ],
-        "summary": "Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without)",
+        "summary": "Add a proceeds account (4000 to 4999, with an active tax rate), an asset account (2000 to 2999) or a Verrechnungskonto (3000 to 3999), both without",
         "operationId": "createProceedsAccount",
         "requestBody": {
           "content": {
@@ -5591,7 +5635,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id.",
+            "description": "Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` (articles without a price last) or `stock`. Ties fall back to name, then id.",
             "schema": {
               "type": "string"
             }
@@ -13801,6 +13845,7 @@
       "AccountKind": {
         "enum": [
           "asset",
+          "clearing",
           "proceeds"
         ],
         "type": "string"
@@ -13897,6 +13942,7 @@
           "isActive",
           "stockTotal",
           "customerDiscountEligible",
+          "isCommission",
           "etag"
         ],
         "type": "object",
@@ -13923,6 +13969,7 @@
           "buyingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -13931,6 +13978,7 @@
           "sellingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -13940,9 +13988,19 @@
             "type": "boolean"
           },
           "stockTotal": {
-            "$ref": "#/components/schemas/Quantity"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quantity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "customerDiscountEligible": {
+            "type": "boolean"
+          },
+          "isCommission": {
             "type": "boolean"
           },
           "etag": {
@@ -13966,6 +14024,7 @@
           "isActive",
           "stockTotal",
           "customerDiscountEligible",
+          "isCommission",
           "etag",
           "eans",
           "created",
@@ -13996,6 +14055,7 @@
           "buyingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -14004,6 +14064,7 @@
           "sellingPrice": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -14022,9 +14083,19 @@
             "type": "boolean"
           },
           "stockTotal": {
-            "$ref": "#/components/schemas/Quantity"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quantity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "customerDiscountEligible": {
+            "type": "boolean"
+          },
+          "isCommission": {
             "type": "boolean"
           },
           "etag": {
@@ -14241,7 +14312,8 @@
           "finalizedAt",
           "reason",
           "location",
-          "change"
+          "change",
+          "count"
         ],
         "type": "object",
         "properties": {
@@ -14260,6 +14332,16 @@
           },
           "change": {
             "$ref": "#/components/schemas/Quantity"
+          },
+          "count": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quantity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -15018,6 +15100,8 @@
           "subcategoryCount",
           "activeArticleCount",
           "noCustomerDiscount",
+          "isBuiltIn",
+          "isCommission",
           "etag"
         ],
         "type": "object",
@@ -15040,7 +15124,14 @@
             "format": "uuid"
           },
           "proceedsAccount": {
-            "$ref": "#/components/schemas/AccountRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -15067,6 +15158,12 @@
           "noCustomerDiscount": {
             "type": "boolean"
           },
+          "isBuiltIn": {
+            "type": "boolean"
+          },
+          "isCommission": {
+            "type": "boolean"
+          },
           "etag": {
             "type": "string"
           }
@@ -15084,6 +15181,8 @@
           "subcategoryCount",
           "activeArticleCount",
           "noCustomerDiscount",
+          "isBuiltIn",
+          "isCommission",
           "etag",
           "created",
           "lastChanged",
@@ -15110,7 +15209,14 @@
             "format": "uuid"
           },
           "proceedsAccount": {
-            "$ref": "#/components/schemas/AccountRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountRef"
+              }
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -15135,6 +15241,12 @@
             "format": "int32"
           },
           "noCustomerDiscount": {
+            "type": "boolean"
+          },
+          "isBuiltIn": {
+            "type": "boolean"
+          },
+          "isCommission": {
             "type": "boolean"
           },
           "etag": {
@@ -15400,6 +15512,59 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "CommissionArticle": {
+        "required": [
+          "id",
+          "name",
+          "sellingPrice",
+          "customerDiscountEligible"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sellingPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "customerDiscountEligible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CommissionGroup": {
+        "required": [
+          "id",
+          "name",
+          "articles"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommissionArticle"
+            }
           }
         }
       },
@@ -16651,7 +16816,8 @@
           "paymentMethods",
           "cardPayments",
           "salesGross",
-          "cancellationsGross"
+          "cancellationsGross",
+          "clearingTotal"
         ],
         "type": "object",
         "properties": {
@@ -16720,6 +16886,16 @@
           },
           "cancellationsGross": {
             "$ref": "#/components/schemas/Money"
+          },
+          "clearingTotal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -18590,7 +18766,8 @@
           "mainEan",
           "sellingPrice",
           "stockTotal",
-          "customerDiscountEligible"
+          "customerDiscountEligible",
+          "isCommission"
         ],
         "type": "object",
         "properties": {
@@ -18643,6 +18820,9 @@
           "customerDiscountEligible": {
             "type": "boolean"
           },
+          "isCommission": {
+            "type": "boolean"
+          },
           "stockAtLocation": {
             "$ref": "#/components/schemas/Quantity"
           }
@@ -18672,7 +18852,8 @@
                   "hasRegisterTransactions",
                   "dayOpen",
                   "accountLocked",
-                  "locationInactive"
+                  "locationInactive",
+                  "builtInCategory"
                 ],
                 "type": "string"
               },
@@ -20900,6 +21081,16 @@
                 "$ref": "#/components/schemas/SaleCustomerResponse"
               }
             ]
+          },
+          "clearingTotal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -21274,6 +21465,7 @@
           "taxRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -21360,6 +21552,9 @@
             "$ref": "#/components/schemas/LineDiscountSource"
           },
           "customerDiscountEligible": {
+            "type": "boolean"
+          },
+          "priceEntered": {
             "type": "boolean"
           }
         }
@@ -21962,7 +22157,8 @@
         "required": [
           "id",
           "article",
-          "articleName"
+          "articleName",
+          "hasStock"
         ],
         "type": "object",
         "properties": {
@@ -21982,6 +22178,9 @@
           },
           "articleName": {
             "type": "string"
+          },
+          "hasStock": {
+            "type": "boolean"
           },
           "location": {
             "$ref": "#/components/schemas/LocationRef"
@@ -22686,6 +22885,9 @@
   "tags": [
     {
       "name": "Kilian.Api"
+    },
+    {
+      "name": "CommissionArticleEndpoints"
     },
     {
       "name": "LabelPrintingEndpoints"

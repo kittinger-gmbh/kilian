@@ -196,7 +196,7 @@ public sealed class ReceiptModelLoaderPaymentTests : IDisposable
 
         Assert.Equal(
             stored.Select(t => (t.TaxRate, t.Gross, t.Net, t.Tax)).OrderBy(t => t.TaxRate),
-            table.Select(r => (TaxRate: r.Rate, r.Gross, r.Net, r.Tax)).OrderBy(t => t.TaxRate));
+            table.Select(r => (TaxRate: r.Rate!.Value, r.Gross, Net: r.Net!.Value, Tax: r.Tax!.Value)).OrderBy(t => t.TaxRate));
     }
 
     [Fact]

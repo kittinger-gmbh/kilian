@@ -35,7 +35,8 @@ import { articleHistoryFormat } from "./articleHistory";
 import { formatForDisplay } from "../../lib/ean";
 import { formatQuantity } from "../../lib/formatQuantity";
 import type { ArticleDetails } from "./types";
-import { formatEuro } from "../../lib/formatEuro";
+import { formatEuro, formatOptionalEuro } from "../../lib/formatEuro";
+import { formatSellingPrice } from "../../lib/formatSellingPrice";
 import { handedOver } from "./handedOver";
 import { readArticle } from "./readArticle";
 import articleStyles from "./ArticleDetailsPage.module.css";
@@ -193,11 +194,19 @@ export function ArticleDetailsPage() {
               [t("articles.details.manufacturerNumber"), article.manufacturerNumber ?? "—"],
               [
                 t("articles.form.category"),
-                reference(
-                  category.displayName,
-                  category.isActive,
-                  hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
-                ),
+                <>
+                  {reference(
+                    category.displayName,
+                    category.isActive,
+                    hasPermission("categories.manage") ? `/admin/kategorien/${category.id}` : null,
+                  )}
+                  {article.isCommission && (
+                    <>
+                      {" "}
+                      <Badge>{t("articles.details.commission")}</Badge>
+                    </>
+                  )}
+                </>,
               ],
               [
                 t("common.status"),
@@ -209,8 +218,8 @@ export function ArticleDetailsPage() {
         <Group title={t("articles.details.group.prices")}>
           <Terms
             items={[
-              [t("articles.form.buyingPrice"), formatEuro(Number(article.buyingPrice))],
-              [t("articles.form.sellingPrice"), formatEuro(Number(article.sellingPrice))],
+              [t("articles.form.buyingPrice"), formatOptionalEuro(article.buyingPrice)],
+              [t("articles.form.sellingPrice"), formatSellingPrice(article.sellingPrice)],
               [
                 t("articles.form.valuation"),
                 article.valuation === null || article.valuation === undefined
@@ -257,14 +266,20 @@ export function ArticleDetailsPage() {
           ]}
         />
       </div>
-      <StockSection stock={article.stock} />
+      {/* Commission goods have no stock (feature 017, FR-019): no Bestand block. */}
+      {!article.isCommission && <StockSection stock={article.stock} />}
       {canViewMovements && (
         <Collapsible
           title={t("stock.movements.title")}
           className={styles.wide}
           onToggle={(open) => open && setMovementsOpened(true)}
         >
-          <ArticleMovements api={api} articleId={id} active={movementsOpened} />
+          <ArticleMovements
+            api={api}
+            articleId={id}
+            active={movementsOpened}
+            commission={article.isCommission}
+          />
         </Collapsible>
       )}
       <HistorySection

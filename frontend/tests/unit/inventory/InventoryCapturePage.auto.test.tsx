@@ -299,6 +299,23 @@ describe("InventoryCapturePage: Automatikmodus (US2)", () => {
     expect(playError).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the commission refusal with the article's name as an error and plays the error tone (FR-017)", async () => {
+    const user = userEvent.setup();
+    scanReply = () =>
+      Promise.resolve(
+        json(409, { status: 409, code: "commissionArticle", name: "Kaffeebohnen", traceId: "t" }),
+      );
+    await openAutoMode(user);
+
+    await user.type(field(), `${EAN}{Enter}`);
+
+    await waitFor(() =>
+      expect(alertText()).toContain("„Kaffeebohnen“ ist Kommissionsware und wird nicht gezählt."),
+    );
+    expect(playError).toHaveBeenCalledTimes(1);
+    expect(playSuccess).not.toHaveBeenCalled();
+  });
+
   it("turns the page read-only when the run is no longer open (notOpen)", async () => {
     const user = userEvent.setup();
     scanReply = () => Promise.resolve(json(409, { status: 409, code: "notOpen", traceId: "t" }));

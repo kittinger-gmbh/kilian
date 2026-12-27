@@ -21,6 +21,8 @@ function cat(
     isLeaf: (opts.subs ?? 0) === 0,
     subcategoryCount: opts.subs ?? 0,
     activeArticleCount: 0,
+    isBuiltIn: false,
+    isCommission: false,
     etag: `"${id}"`,
   };
 }

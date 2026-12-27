@@ -207,4 +207,91 @@ public sealed class DayFiguresTests
 
         Assert.Equal(new (string, int, decimal)[] { ("cash", 2, 6.70m), ("card", 0, 0m) }, methods);
     }
+
+    // ---- amounts on a Verrechnungskonto (feature 017, T064, research R6)
+
+    // Sale 14: 12,00 € at 20 % and 5,00 € on a Verrechnungskonto, cash. Sale 15: 10,00 € at 20 % and 8,00 € on a Verrechnungskonto, split
+    // into 6,00 € cash and 12,00 € card. Cancellation 16 of sale 14. Opening balance 10,00 €.
+    private static readonly FigureTransaction ClearingSale14 = new(14, TransactionKind.Sale, 17.00m, null, Total: 17.00m);
+    private static readonly FigureTransaction ClearingSplit15 = new(15, TransactionKind.Sale, 6.00m, null, Total: 18.00m, CardAmount: 12.00m);
+    private static readonly FigureTransaction ClearingCancellation16 = new(16, TransactionKind.Cancellation, -17.00m, null, Total: -17.00m);
+
+    private static FigureLine Taxed(TransactionKind kind, decimal count, decimal total) => new(kind, count, total, 0m);
+
+    private static FigureLine Verrechnung(TransactionKind kind, decimal count, decimal total) => new(kind, count, total, 0m, IsClearing: true);
+
+    private static readonly FigureLine[] Sale14Lines = [Taxed(TransactionKind.Sale, 1m, 12.00m), Verrechnung(TransactionKind.Sale, 1m, 5.00m)];
+    private static readonly FigureLine[] Sale15Lines = [Taxed(TransactionKind.Sale, 1m, 10.00m), Verrechnung(TransactionKind.Sale, 1m, 8.00m)];
+    private static readonly FigureLine[] Cancellation16Lines =
+        [Taxed(TransactionKind.Cancellation, -1m, -12.00m), Verrechnung(TransactionKind.Cancellation, -1m, -5.00m)];
+
+    private static DayFiguresResponse ClearingDay() =>
+        DayFigures.Compute(
+            10.00m,
+            [ClearingSale14, ClearingSplit15, ClearingCancellation16],
+            [.. Sale14Lines, .. Sale15Lines, .. Cancellation16Lines],
+            [new(20m, 12.00m, 10.00m, 2.00m), new(20m, 10.00m, 8.33m, 1.67m), new(20m, -12.00m, -10.00m, -2.00m)]);
+
+    [Fact]
+    public void Clearing_IsNullOnADayWithoutSuchLines() => Assert.Null(Hand().ClearingTotal);
+
+    [Fact]
+    public void Clearing_IsNoTurnover_InTotalOrPerTaxRate()
+    {
+        var figures = DayFigures.Compute(10.00m, [ClearingSale14], Sale14Lines, [new(20m, 12.00m, 10.00m, 2.00m)]);
+
+        Assert.Equal(5.00m, figures.ClearingTotal);
+        Assert.Equal(12.00m, figures.GrossTurnover);
+        Assert.Equal(12.00m, figures.SalesGross);
+        Assert.Equal(12.00m, Assert.Single(figures.TaxTotals).Gross);
+        Assert.Equal(17.00m, figures.CashTurnover);
+        Assert.Equal(27.00m, figures.ExpectedBalance);
+    }
+
+    [Fact]
+    public void Clearing_WithSplitPaymentAndCancellation_TurnoverPlusClearingIsThePayments()
+    {
+        var figures = ClearingDay();
+
+        Assert.Equal(8.00m, figures.ClearingTotal);
+        Assert.Equal(10.00m, figures.GrossTurnover);
+        Assert.Equal(22.00m, figures.SalesGross);
+        Assert.Equal(-12.00m, figures.CancellationsGross);
+        Assert.Equal(figures.GrossTurnover, figures.SalesGross + figures.CancellationsGross);
+        Assert.Equal(figures.CashTurnover + figures.CardTurnover, figures.GrossTurnover + figures.ClearingTotal);
+        Assert.Equal((6.00m, 12.00m), (figures.CashTurnover, figures.CardTurnover));
+    }
+
+    [Fact]
+    public void Clearing_LeavesTheCashBalanceAndTheCancellationFiguresAsTheyWere()
+    {
+        var figures = ClearingDay();
+
+        Assert.Equal(16.00m, figures.ExpectedBalance);
+        Assert.Equal(-17.00m, figures.CancellationsTotal);
+    }
+
+    [Fact]
+    public void Clearing_IsZeroWhenASaleIsCancelled_NotNull()
+    {
+        var figures = DayFigures.Compute(0m, [ClearingSale14, ClearingCancellation16], [.. Sale14Lines, .. Cancellation16Lines], []);
+
+        Assert.Equal(0m, figures.ClearingTotal);
+        Assert.NotNull(figures.ClearingTotal);
+    }
+
+    [Fact]
+    public void Clearing_IsNegativeForAReturn_WhichStillCountsAsAReturn()
+    {
+        var figures = DayFigures.Compute(
+            10.00m,
+            [new FigureTransaction(17, TransactionKind.Sale, -4.00m, null, Total: -4.00m)],
+            [Verrechnung(TransactionKind.Sale, -1m, -4.00m)],
+            []);
+
+        Assert.Equal(-4.00m, figures.ClearingTotal);
+        Assert.Equal(0m, figures.GrossTurnover);
+        Assert.Equal(-4.00m, figures.ReturnsTotal);
+        Assert.Equal(6.00m, figures.ExpectedBalance);
+    }
 }

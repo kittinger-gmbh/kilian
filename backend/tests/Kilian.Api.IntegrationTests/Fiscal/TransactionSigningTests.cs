@@ -149,6 +149,42 @@ public sealed class TransactionSigningTests : IDisposable
     private async Task<JsonObject> BodyOf(Guid id) =>
         JsonNode.Parse(await Scalar<string>("SELECT Body FROM FiscalRequests WHERE OperationId = @id", ("@id", id)))!.AsObject();
 
+    // ------------------------------------------------------------------ Verrechnungskonto (feature 017, T066, research R13)
+
+    private const long ClearingCase = 0x4154_2000_0000_0067;
+    private const long ReturnFlag = 0x0002L << 16;
+    private static int _clearingNumber = 3500;
+
+    private async Task<Guid> ClearingArticleAsync()
+    {
+        var account = await PosTestData.SeedClearingAccountAsync(_factory, (short)Interlocked.Increment(ref _clearingNumber));
+        var category = await PosTestData.SeedCommissionCategoryAsync(_factory, account);
+        return await PosTestData.SeedCommissionArticleAsync(_factory, category, SaleApi.UniqueName("Karte"));
+    }
+
+    [Fact]
+    public async Task ASaleWithOnlyVerrechnungLines_AndAReturnOfOne_IsSignedWithVatRateZero_NeverAMissingCategory()
+    {
+        var setup = await SeedAsync();
+        await _fiscal.SetFakeFiscalCloudAsync("unreachable");
+        var card = await ClearingArticleAsync();
+        var id = Guid.CreateVersion7();
+        using var client = _factory.CreateClientAs(Caller.User);
+
+        using var response = await SaleApi.RecordAsync(
+            client, setup.RegisterId, SaleApi.Sale(id, SaleApi.Line(card, 2m, 5.00m), SaleApi.Line(card, -1m, 3.00m)));
+
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode}: {text}");
+        await AssertOnePendingAsync(id, SaleCase, setup.QueueId);
+        var items = (await BodyOf(id))["cbChargeItems"]!.AsArray();
+        Assert.Equal(
+            [(10.00m, 0m, ClearingCase), (-3.00m, 0m, ClearingCase | ReturnFlag)],
+            items.Select(i => ((decimal)i!["Amount"]!, (decimal)i["VATRate"]!, (long)i["ftChargeItemCase"]!)));
+        await _fiscal.SetFakeFiscalCloudAsync("ok");
+        await WaitSignedAsync(id);
+    }
+
     // ------------------------------------------------------------------ the worker is signalled after the commit
 
     [Fact]

@@ -155,6 +155,10 @@ for (const [viewportName, config] of Object.entries(posViewports)) {
       // The URL changes before the receipt is rendered; axe and the overflow check need the loaded page.
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
+      // The URL changes before the receipt is loaded, while the customer page or the loading state still shows. The newest
+      // row is the cancellation: axe waits for the heading of its receipt.
+      await expect(page.getByRole("heading", { level: 1, name: /^Storno \d+$/ })).toBeVisible();
+
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
     });

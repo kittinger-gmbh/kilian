@@ -11,6 +11,7 @@ import { formatEuro } from "../../lib/formatEuro";
 import { formatQuantity } from "../../lib/formatQuantity";
 import { formatRate, germanDate } from "./posFormat";
 import { newId } from "./newId";
+import { ClearingTaxRow } from "./ClearingTaxRow";
 import { useSession } from "../../session/sessionContext";
 import { useCashApi } from "./useCashApi";
 import { usePosApi } from "./usePosApi";
@@ -232,6 +233,8 @@ export function TransactionDetailsPage() {
   const { transaction } = state;
   const registerPath = `/kassa/${encodeURIComponent(id)}`;
   const { lines, taxTotals, discount } = transaction;
+  // Amounts on a Verrechnungskonto (feature 017): no tax rate, so they are not part of the tax totals.
+  const clearingTotal = transaction.clearingTotal ?? null;
   const customer = (transaction as { customer?: SaleCustomerDetails | null }).customer ?? null;
   // The Storno confirmation: the card part goes back to the card, a cash part is paid out in cash (feature 013 US6).
   const cardPart = transaction.cardAmount != null ? Number(transaction.cardAmount) : 0;
@@ -413,7 +416,10 @@ export function TransactionDetailsPage() {
                     {formatEuro(line.lineTotal)}
                   </td>
                   <td className={tableStyles.numeric} data-label={t("pos.line.col.rate")}>
-                    {formatRate(Number(line.taxRate))}
+                    {/* No rate (Verrechnungskonto, feature 017) is not 0 %. */}
+                    {line.taxRate === null
+                      ? t("pos.clearing.noRate")
+                      : formatRate(Number(line.taxRate))}
                   </td>
                   <td className={tableStyles.labelled} data-label={t("pos.line.col.account")}>
                     {`${line.account.accountNumber} ${line.account.name}`}
@@ -575,7 +581,7 @@ export function TransactionDetailsPage() {
 
       <StatusBar message={receiptNode} onDismiss={receipt.dismiss} />
 
-      {taxTotals !== undefined && taxTotals.length > 0 && (
+      {taxTotals !== undefined && (taxTotals.length > 0 || clearingTotal !== null) && (
         <section className={styles.block} aria-labelledby={taxId}>
           <h2 id={taxId}>{t("pos.details.taxTable")}</h2>
           <table className={tableStyles.table} aria-labelledby={taxId}>
@@ -610,6 +616,7 @@ export function TransactionDetailsPage() {
                   </td>
                 </tr>
               ))}
+              {clearingTotal !== null && <ClearingTaxRow gross={clearingTotal} />}
             </tbody>
           </table>
         </section>

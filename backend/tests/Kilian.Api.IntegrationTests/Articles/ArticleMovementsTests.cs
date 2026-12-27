@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Stock;
 using Kilian.Api.IntegrationTests.Support;
 using Kilian.Api.MovementReasons;
@@ -11,7 +12,8 @@ namespace Kilian.Api.IntegrationTests.Articles;
 /// <summary>
 /// The movements of an article (change plan C8, contracts/openapi.yaml <c>listArticleStockMovements</c>): finalized ledger rows, one per
 /// movement and location with the summed change, newest finalization first, pages of 50, permission <c>stockMovements.view</c>; and
-/// the refusal to deactivate an article with stock (C10, <c>hasStock</c>), also against a concurrent finalize.
+/// the refusal to deactivate an article with stock (C10, <c>hasStock</c>), also against a concurrent finalize. A commission article
+/// (feature 017) has no ledger rows: its rows are its sales and cancellations, with <c>count</c> and <c>change</c> 0.
 /// </summary>
 public sealed class ArticleMovementsTests : IClassFixture<KilianFactory>
 {
@@ -100,6 +102,66 @@ public sealed class ArticleMovementsTests : IClassFixture<KilianFactory>
         var row = Assert.Single(page.GetProperty("items").EnumerateArray());
         Assert.Equal(2.5m, row.GetProperty("change").GetDecimal());
         Assert.Equal(1, page.GetProperty("matchCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task List_OfACommissionArticle_ShowsItsSalesAndCancellations_WithCountAndNoChange()
+    {
+        var sales = new SaleApi(_stock.Factory);
+        var register = await SaleApi.SeedRegisterAsync(_stock.Factory);
+        var article = await SaleApi.SeedCommissionArticleAsync(_stock.Factory);
+        var first = await sales.SellAsync(register.RegisterId, SaleApi.Line(article, 1m, 3m), SaleApi.Line(article, 2m, 4m));
+        await sales.CancelAsync(register.RegisterId, first);
+        // A sale and a return in one basket: the movement keeps its line with 0.
+        await sales.SellAsync(register.RegisterId, SaleApi.Line(article, 1m, 3m), SaleApi.Line(article, -1m, 3m));
+        using var admin = _stock.Admin();
+
+        var page = await ArticleApi.ReadJson(await admin.GetAsync(MovementsOf(article)));
+
+        var items = page.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(3, page.GetProperty("matchCount").GetInt32());
+        Assert.Equal([0m, -3m, 3m], items.Select(i => i.GetProperty("count").GetDecimal()));
+        Assert.All(items, i => Assert.Equal(0m, i.GetProperty("change").GetDecimal()));
+        Assert.Equal(
+            [MovementReason.SaleId, MovementReason.ReversalId, MovementReason.SaleId],
+            items.Select(i => i.GetProperty("reason").GetProperty("id").GetGuid()));
+        Assert.All(items, i => Assert.Equal(register.LocationId, i.GetProperty("location").GetProperty("id").GetGuid()));
+        Assert.All(items, i => Assert.Equal("sale", i.GetProperty("movement").GetProperty("type").GetString()));
+        Assert.All(items, i => Assert.True(i.TryGetProperty("finalizedAt", out _)));
+    }
+
+    [Fact]
+    public async Task List_OfACommissionArticle_PagesBy50()
+    {
+        var sales = new SaleApi(_stock.Factory);
+        var register = await SaleApi.SeedRegisterAsync(_stock.Factory);
+        var article = await SaleApi.SeedCommissionArticleAsync(_stock.Factory);
+        for (var i = 1; i <= 52; i++)
+        {
+            await sales.SellAsync(register.RegisterId, SaleApi.Line(article, i, 1m));
+        }
+
+        using var admin = _stock.Admin();
+
+        var second = await ArticleApi.ReadJson(await admin.GetAsync(MovementsOf(article, "?page=2")));
+
+        Assert.Equal(52, second.GetProperty("matchCount").GetInt32());
+        Assert.Equal(2, second.GetProperty("pageCount").GetInt32());
+        Assert.Equal([2m, 1m], second.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("count").GetDecimal()));
+    }
+
+    [Fact]
+    public async Task List_OfANormalArticle_HasNoCount()
+    {
+        using var admin = _stock.Admin();
+        var (seed, article, _) = await OneArticle(admin);
+        var (location, _) = await _stock.CreateLocation(admin);
+        await _stock.InsertFinalizedDelivery(seed.VendorId, article, location, 4m);
+
+        var page = await ArticleApi.ReadJson(await admin.GetAsync(MovementsOf(article)));
+
+        var row = Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("count").ValueKind);
     }
 
     [Fact]

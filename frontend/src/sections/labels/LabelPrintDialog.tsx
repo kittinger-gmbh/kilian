@@ -244,11 +244,16 @@ export function LabelPrintDialog({
               ) : (
                 <p className={styles.hintText}>{t("labels.dialog.noEan")}</p>
               )}
-              <p className={styles.price}>
-                {t("labels.dialog.price", {
-                  price: formatLabelPrice(Number(article.sellingPrice)),
-                })}
-              </p>
+              {article.sellingPrice !== null ? (
+                <p className={styles.price}>
+                  {t("labels.dialog.price", {
+                    price: formatLabelPrice(Number(article.sellingPrice)),
+                  })}
+                </p>
+              ) : (
+                // A commission article without a stored price (feature 017, FR-020): the label carries the barcode only.
+                <p className={styles.hintText}>{t("labels.dialog.noPrice")}</p>
+              )}
             </>
           )}
           {hint && (

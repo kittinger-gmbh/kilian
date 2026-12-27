@@ -187,7 +187,7 @@ paths:
   /api/proceeds-accounts:
     get:
       operationId: listProceedsAccounts
-      summary: All accounts (proceeds and asset), active and deactivated, by account number
+      summary: All accounts (proceeds, asset and clearing), active and deactivated, by account number
       description: Permission `proceedsAccounts.view`. `kind` narrows the list.
       parameters:
         - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/AccountKind" } }
@@ -203,10 +203,10 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: createProceedsAccount
-      summary: Add a proceeds account (4000–4999, with an active tax rate) or an asset account (2000–2999, without one), active
+      summary: Add a proceeds account (4000–4999, with an active tax rate), an asset account (2000–2999) or a Verrechnungskonto (3000–3999, 017), the last two without one, active
       description: |
         Permission `proceedsAccounts.manage`. 400 `accountNumber: outOfRange` for other numbers; `taxRateId: required` for a
-        proceeds account, `taxRateId: notAllowed` for an asset account. 409 for `accountNumber: duplicate`, `name: duplicate`,
+        proceeds account, `taxRateId: notAllowed` for an asset account or Verrechnungskonto. 409 for `accountNumber: duplicate`, `name: duplicate`,
         `taxRateId: notFound | inactive` (the tax rate is read with an update lock, research R5).
       requestBody:
         required: true
@@ -513,7 +513,7 @@ components:
       description: |
         Refused because of stored state; nothing saved. Either a field error
         (`ValidationProblemDetails`: `duplicate`, `notFound`, `inactive`, `notTopLevel`, `accountKind`) or a
-        `MasterDataRefusal` (`inUse`, `reactivationBlocked`).
+        `MasterDataRefusal` (`inUse`, `reactivationBlocked`, 017: `builtInCategory`).
       content:
         application/problem+json:
           schema:
@@ -611,8 +611,8 @@ components:
 
     AccountKind:
       type: string
-      enum: [asset, proceeds]
-      description: Derived from the number (2000–2999 asset, 4000–4999 proceeds).
+      enum: [asset, clearing, proceeds]
+      description: Derived from the number (2000–2999 asset, 3000–3999 clearing (017), 4000–4999 proceeds).
     AccountRef:
       type: object
       required: [id, accountNumber, name, kind, isActive]
@@ -665,7 +665,7 @@ components:
       required: [name, proceedsAccountId]
       properties:
         name: { type: string, maxLength: 100, description: Trimmed; unique among siblings ignoring capitalisation }
-        proceedsAccountId: { type: string, format: uuid, description: An existing, active proceeds account }
+        proceedsAccountId: { type: string, format: uuid, description: "An existing, active proceeds account; subcategories of \"Kommissionsware\" also a Verrechnungskonto (017)" }
         parentId:
           type: [string, "null"]
           format: uuid
@@ -674,10 +674,12 @@ components:
     CategoryUpdateInput:
       type: object
       required: [name, proceedsAccountId]
-      description: "`parentId` present → 400 `notChangeable`."
+      description: |
+        `parentId` present → 400 `notChangeable`. 017: the built-in category "Kommissionsware" takes `proceedsAccountId: null` and its own
+        name only; a new name or an account → 409 `builtInCategory`.
       properties:
         name: { type: string, maxLength: 100 }
-        proceedsAccountId: { type: string, format: uuid }
+        proceedsAccountId: { type: [string, "null"], format: uuid, description: "Null for the built-in category only (017)" }
         noCustomerDiscount: { type: boolean, default: false, description: "Feature 015 (FR-027a): Admin only" }
     CategoryRef:
       type: object
@@ -688,7 +690,7 @@ components:
         isActive: { type: boolean }
     Category:
       type: object
-      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, noCustomerDiscount, etag]
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, noCustomerDiscount, isBuiltIn, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Kerzen }
@@ -697,11 +699,13 @@ components:
           description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
           example: "Weihnachten | Kerzen"
         parentId: { type: [string, "null"], format: uuid }
-        proceedsAccount: { $ref: "#/components/schemas/AccountRef" }
+        proceedsAccount: { oneOf: [{ $ref: "#/components/schemas/AccountRef" }, { type: "null" }], description: "null only for the built-in category \"Kommissionsware\" (017)" }
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles later }
         subcategoryCount: { type: integer }
         noCustomerDiscount: { type: boolean, description: "Feature 015: set on this category (not inherited); subcategories show it as inherited in the details" }
+        isBuiltIn: { type: boolean, description: "017: the built-in category \"Kommissionsware\"" }
+        isCommission: { type: boolean, description: "017: true for the built-in category and its subcategories" }
         etag: { type: string, description: Changes whenever any category of the family changes }
     CategoryDetails:
       allOf:
@@ -735,7 +739,7 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked] }
+            code: { type: string, enum: [inUse, reactivationBlocked, builtInCategory] }
             count:
               type: integer
               description: "`inUse`: number of accounts using the tax rate and (010) sale lines carrying it; categories and (010) registers and sale lines using the account, or subcategories of the category"

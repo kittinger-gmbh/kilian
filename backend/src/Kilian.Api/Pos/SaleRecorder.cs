@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kilian.Api.Articles;
 using Kilian.Api.Auth;
+using Kilian.Api.Categories;
 using Kilian.Api.Customers;
 using Kilian.Api.Data;
 using Kilian.Api.Fiscal;
@@ -48,12 +49,13 @@ internal sealed record SaleCheck(DomainRefusal? Refusal, decimal Total, Guid? Da
 /// Finalizes a basket as a sale (research R6 to R8): one transaction inside the execution strategy (a deadlock runs it again), idempotent by
 /// the client's transaction id, in the lock order register, state, articles (by id), location. The server recomputes every amount with
 /// <see cref="PosMath"/> and ignores totals of the client; it stores the transaction, its lines (with name, EAN, tax rate and account copied),
-/// the tax totals, one finalized <see cref="MovementType.Sale"/> movement with its ledger rows, and moves balance, turnover and number.
+/// the tax totals, one finalized <see cref="MovementType.Sale"/> movement (one line per article) with the ledger rows of the articles that
+/// have stock (commission articles have none, feature 017), and moves balance, turnover and number.
 /// No call to another system happens inside the transaction (research R15, constraint 1).
 /// </summary>
 internal static partial class SaleRecorder
 {
-    private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, Guid AccountId, Guid TaxRateId, decimal TaxPercentage);
+    private sealed record ArticleFacts(Guid Id, string Name, bool IsActive, bool IsCommission, Guid? AccountId, Guid? TaxRateId, decimal? TaxPercentage);
 
     /// <summary>Records the sale; the request passed validation (<see cref="SaleDocument.Validate"/>, <see cref="ValidateDiscount"/>).</summary>
     public static async Task<SaleOutcome> RecordAsync(
@@ -207,16 +209,7 @@ internal static partial class SaleRecorder
                     false);
             }
 
-            var facts = await db.Articles.AsNoTracking()
-                .Where(a => articleIds.Contains(a.Id))
-                .Select(a => new ArticleFacts(
-                    a.Id,
-                    a.Name,
-                    a.IsActive,
-                    a.Category!.ProceedsAccountId,
-                    a.Category!.ProceedsAccount!.TaxRateId!.Value,
-                    a.Category!.ProceedsAccount!.TaxRate!.Percentage))
-                .ToDictionaryAsync(a => a.Id, cancellationToken);
+            var facts = await LoadArticleFactsAsync(db, articleIds, cancellationToken);
             var inactive = lines.Select(l => facts[l.ArticleId]).FirstOrDefault(a => !a.IsActive);
             if (inactive is not null && mode == RecordMode.Normal)
             {
@@ -232,6 +225,13 @@ internal static partial class SaleRecorder
             {
                 // FR-025: the money is taken, so the sale is recorded anyway; the log names why a cash sale would have been refused.
                 PosLog.SettledDespite(logger, registerId, PosRefusal.ArticleInactive, inactive.Id);
+            }
+
+            // Only commission articles may be on several lines; a settled card payment is recorded as it is.
+            if (mode == RecordMode.Normal && HasRepeatedNormalArticle(lines, facts))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new SaleOutcome(DuplicateArticle("lines"), null, false);
             }
 
             await db.LockIdsAsync<StockLocation>([register.LocationId], cancellationToken);
@@ -269,6 +269,12 @@ internal static partial class SaleRecorder
                 var line = lines[index];
                 var article = facts[line.ArticleId];
                 var count = line.Count!.Value;
+                // Only the built-in category itself has no account, and no article is in it (feature 017).
+                if (article.AccountId is not { } accountId)
+                {
+                    throw new InvalidOperationException($"Article {article.Id}: its category has no account.");
+                }
+
                 saleLines.Add(new RegisterSaleLine
                 {
                     Position = (short)index,
@@ -283,19 +289,14 @@ internal static partial class SaleRecorder
                     CustomerDiscountEligible = line.CustomerDiscountEligible,
                     DistributedDiscount = shares[index],
                     LineTotal = lineTotals[index] - Math.Sign(count) * shares[index],
+                    // Both null on a Verrechnungskonto, which is not the same as 0 % (research R5).
                     TaxRate = article.TaxPercentage,
                     TaxRateId = article.TaxRateId,
-                    AccountId = article.AccountId,
-                });
-                movement.Lines.Add(new StockMovementLine
-                {
-                    Id = Guid.CreateVersion7(),
-                    Position = (short)index,
-                    ArticleId = article.Id,
-                    ArticleName = article.Name,
-                    Quantity = count,
+                    AccountId = accountId,
                 });
             }
+
+            movement.Lines.AddRange(MovementLinesOf(saleLines));
 
             var transactionRow = new RegisterTransaction
             {
@@ -332,23 +333,7 @@ internal static partial class SaleRecorder
                 saleLine.TransactionId = transactionRow.Id;
             }
 
-            var taxTotals = saleLines
-                .GroupBy(l => (l.TaxRateId, l.TaxRate))
-                .Select(group =>
-                {
-                    var gross = group.Sum(l => l.LineTotal);
-                    var split = PosMath.TaxFromGross(gross, group.Key.TaxRate);
-                    return new RegisterSaleTaxTotal
-                    {
-                        TransactionId = transactionRow.Id,
-                        TaxRateId = group.Key.TaxRateId,
-                        TaxRate = group.Key.TaxRate,
-                        Gross = gross,
-                        Net = split.Net,
-                        Tax = split.Tax,
-                    };
-                })
-                .ToList();
+            var taxTotals = TaxTotalsOf(transactionRow.Id, saleLines);
 
             var fiscalRecord = await FiscalGate.RecordAsync(db, gate, register, transactionRow, saleLines, autoPrint: !settledFromUnclear, logger, cancellationToken);
             if (fiscalRecord.Refusal is { } fiscalRefusal)
@@ -357,7 +342,7 @@ internal static partial class SaleRecorder
             }
 
             db.StockMovements.Add(movement);
-            db.StockEntries.AddRange(MovementLedger.ForSale(movement));
+            db.StockEntries.AddRange(MovementLedger.ForSale(movement, facts.Values.Where(a => a.IsCommission).Select(a => a.Id).ToHashSet()));
             db.RegisterTransactions.Add(transactionRow);
             db.RegisterSaleLines.AddRange(saleLines);
             db.RegisterSaleTaxTotals.AddRange(taxTotals);
@@ -396,6 +381,72 @@ internal static partial class SaleRecorder
 
         return outcome;
     }
+
+    /// <summary>
+    /// The lines of the sale movement: one per article with the summed count, also when that sum is 0 (feature 017, FR-015), at the
+    /// position of the article's first line. Without repeats this is one movement line per sale line.
+    /// </summary>
+    internal static List<StockMovementLine> MovementLinesOf(IReadOnlyList<RegisterSaleLine> lines) =>
+        lines
+            .GroupBy(line => line.ArticleId)
+            .Select(group => new StockMovementLine
+            {
+                Id = Guid.CreateVersion7(),
+                Position = group.First().Position,
+                ArticleId = group.Key,
+                ArticleName = group.First().ArticleName,
+                Quantity = group.Sum(line => line.Count),
+            })
+            .ToList();
+
+    /// <summary>The tax totals per rate. A line without a tax rate (Verrechnungskonto) is in none of them (research R5).</summary>
+    internal static List<RegisterSaleTaxTotal> TaxTotalsOf(Guid transactionId, IReadOnlyList<RegisterSaleLine> lines) =>
+        lines
+            .Where(line => line.TaxRateId is not null)
+            .GroupBy(line => line.RequireTaxRate())
+            .Select(group =>
+            {
+                var gross = group.Sum(line => line.LineTotal);
+                var split = PosMath.TaxFromGross(gross, group.Key.Percentage);
+                return new RegisterSaleTaxTotal
+                {
+                    TransactionId = transactionId,
+                    TaxRateId = group.Key.Id,
+                    TaxRate = group.Key.Percentage,
+                    Gross = gross,
+                    Net = split.Net,
+                    Tax = split.Tax,
+                };
+            })
+            .ToList();
+
+    /// <summary>The current names, state, category kind and account of the articles, by id.</summary>
+    private static async Task<Dictionary<Guid, ArticleFacts>> LoadArticleFactsAsync(KilianDbContext db, List<Guid> articleIds, CancellationToken cancellationToken)
+    {
+        var rows = await db.Articles.AsNoTracking()
+            .Where(a => articleIds.Contains(a.Id))
+            .Select(a => new
+            {
+                a.Id,
+                a.Name,
+                a.IsActive,
+                Category = a.Category!,
+                a.Category!.ProceedsAccount!.TaxRateId,
+                Percentage = (decimal?)a.Category!.ProceedsAccount!.TaxRate!.Percentage,
+            })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(
+            a => a.Id,
+            a => new ArticleFacts(
+                a.Id, a.Name, a.IsActive, CommissionCategory.IsCommission(a.Category), a.Category.ProceedsAccountId, a.TaxRateId, a.Percentage));
+    }
+
+    /// <summary>Whether an article outside "Kommissionsware" is on more than one line (research R8).</summary>
+    private static bool HasRepeatedNormalArticle(IReadOnlyList<SaleLineInput> lines, IReadOnlyDictionary<Guid, ArticleFacts> facts) =>
+        lines.GroupBy(line => line.ArticleId).Any(group => group.Count() > 1 && !facts[group.Key].IsCommission);
+
+    private static DomainRefusal DuplicateArticle(string field) =>
+        DomainRefusal.Validation(new Dictionary<string, string[]> { [field] = ["duplicateArticle"] });
 
     /// <summary>
     /// The stored source of a line discount (feature 015): the customer default only with a percent (the CHECK requires it) and a customer;

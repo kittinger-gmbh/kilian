@@ -1,7 +1,10 @@
+using Kilian.Api.Categories;
 using Kilian.Api.MovementReasons;
+using Kilian.Api.ProceedsAccounts;
 using Kilian.Api.Vendors;
 using Kilian.Import.Target;
 using Kilian.Import.Tests.Support;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kilian.Import.Tests.Integration;
 
@@ -20,6 +23,36 @@ public sealed class TargetPreconditionsTests
 
         // The four fixed movement reasons seeded by the migrations do not count as content.
         Assert.Empty(refusals);
+    }
+
+    [Fact]
+    public async Task TargetWithOnlyTheBuiltInCommissionCategoryIsEmpty()
+    {
+        await using var target = await TargetDatabase.CreateAsync();
+        await using var context = target.CreateContext();
+        Assert.Equal(Category.CommissionId, (await context.Categories.SingleAsync()).Id);
+
+        var refusals = await TargetPreconditions.CheckAsync(target.ConnectionString);
+
+        Assert.Empty(refusals);
+    }
+
+    [Fact]
+    public async Task TargetWithAnotherCategoryIsRefusedNamingTheKind()
+    {
+        await using var target = await TargetDatabase.CreateAsync();
+        await using (var context = target.CreateContext())
+        {
+            var account = new ProceedsAccount { AccountNumber = 3000, Name = "Verrechnung" };
+            context.ProceedsAccounts.Add(account);
+            context.Categories.Add(new Category { Name = "Mode Muster", ParentId = Category.CommissionId, ProceedsAccountId = account.Id });
+            await context.SaveChangesAsync();
+        }
+
+        var refusals = await TargetPreconditions.CheckAsync(target.ConnectionString);
+
+        var refusal = Assert.Single(refusals);
+        Assert.Contains("Kategorien", refusal, StringComparison.Ordinal);
     }
 
     [Fact]

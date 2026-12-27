@@ -11,7 +11,7 @@ namespace Kilian.Api.Categories;
 /// </summary>
 public static class CategoryHistory
 {
-    /// <summary><c>name</c>, <c>parent</c> (subcategories only), <c>proceedsAccount</c>, <c>noCustomerDiscount</c> and <c>isActive</c>, each with Old = null.</summary>
+    /// <summary><c>name</c>, <c>parent</c> (subcategories only), <c>proceedsAccount</c> (not for the built-in category), <c>noCustomerDiscount</c> and <c>isActive</c>, each with Old = null.</summary>
     public static IReadOnlyList<HistoryChange> Created(Category category) => HistoryChange.Created(Snapshot(category));
 
     /// <summary>Only <c>name</c>, <c>proceedsAccount</c> and <c>noCustomerDiscount</c> (in one result); empty when none changed.</summary>
@@ -61,19 +61,24 @@ public static class CategoryHistory
 
     private static (string Field, JsonNode? Value)[] Snapshot(Category category)
     {
-        var account = category.ProceedsAccount!;
         var attributes = new List<(string Field, JsonNode? Value)> { ("name", JsonValue.Create(category.Name)) };
         if (category.ParentId is not null)
         {
             attributes.Add(("parent", new JsonObject { ["id"] = category.ParentId, ["name"] = category.Parent!.Name }));
         }
 
-        attributes.Add(("proceedsAccount", new JsonObject
+        // The built-in category has no account and therefore no such field (feature 017); every other one must have it loaded.
+        if (category.ProceedsAccountId is not null)
         {
-            ["id"] = account.Id,
-            ["accountNumber"] = (int)account.AccountNumber,
-            ["name"] = account.Name,
-        }));
+            var account = category.ProceedsAccount ?? throw new InvalidOperationException($"The account of category {category.Id} is not loaded.");
+            attributes.Add(("proceedsAccount", new JsonObject
+            {
+                ["id"] = account.Id,
+                ["accountNumber"] = (int)account.AccountNumber,
+                ["name"] = account.Name,
+            }));
+        }
+
         attributes.Add(("noCustomerDiscount", JsonValue.Create(category.NoCustomerDiscount)));
         attributes.Add(("isActive", JsonValue.Create(category.IsActive)));
         return [.. attributes];

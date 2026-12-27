@@ -90,7 +90,8 @@ public sealed class PosSchemaTests : IClassFixture<KilianFactory>
     [Theory]
     [InlineData(2700, false, true)]
     [InlineData(4020, true, true)]
-    [InlineData(3000, false, false)]
+    [InlineData(3000, false, true)]
+    [InlineData(3001, true, false)]
     [InlineData(2701, true, false)]
     [InlineData(4021, false, false)]
     public async Task ProceedsAccounts_RangeAndTaxRuleAreEnforced(short number, bool withTaxRate, bool accepted)

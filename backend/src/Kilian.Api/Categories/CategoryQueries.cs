@@ -11,7 +11,7 @@ namespace Kilian.Api.Categories;
 /// </summary>
 internal static class CategoryQueries
 {
-    internal sealed record Row(Category Category, ProceedsAccount Account, string? ParentName, int SubcategoryCount, int ActiveArticleCount)
+    internal sealed record Row(Category Category, ProceedsAccount? Account, string? ParentName, int SubcategoryCount, int ActiveArticleCount)
     {
         public CategoryResponse ToResponse()
         {
@@ -27,7 +27,7 @@ internal static class CategoryQueries
             .OrderBy(c => c.ParentId == null ? c.Name : c.Parent!.Name)
             .ThenBy(c => c.ParentId == null ? 0 : 1)
             .ThenBy(c => c.Name)
-            .Select(c => new { Category = c, Account = c.ProceedsAccount!, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id), ArticleCount = db.Articles.Count(a => a.IsActive && (a.CategoryId == c.Id || a.Category!.ParentId == c.Id)) })
+            .Select(c => new { Category = c, Account = c.ProceedsAccount, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id), ArticleCount = db.Articles.Count(a => a.IsActive && (a.CategoryId == c.Id || a.Category!.ParentId == c.Id)) })
             .ToListAsync(cancellationToken);
         return rows.Select(row => new Row(row.Category, row.Account, row.ParentName, row.Count, row.ArticleCount).ToResponse());
     }
@@ -36,7 +36,7 @@ internal static class CategoryQueries
     {
         var row = await db.Categories.AsNoTracking()
             .Where(c => c.Id == id)
-            .Select(c => new { Category = c, Account = c.ProceedsAccount!, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id), ArticleCount = db.Articles.Count(a => a.IsActive && (a.CategoryId == c.Id || a.Category!.ParentId == c.Id)) })
+            .Select(c => new { Category = c, Account = c.ProceedsAccount, ParentName = (string?)c.Parent!.Name, Count = db.Categories.Count(s => s.ParentId == c.Id), ArticleCount = db.Articles.Count(a => a.IsActive && (a.CategoryId == c.Id || a.Category!.ParentId == c.Id)) })
             .FirstOrDefaultAsync(cancellationToken);
         return row is null ? null : new Row(row.Category, row.Account, row.ParentName, row.Count, row.ArticleCount);
     }

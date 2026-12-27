@@ -1,0 +1,33 @@
+{
+  "ftCashBoxID": "00000000-0000-0000-0000-000000000000",
+  "ftQueueID": "00000000-0000-0000-0000-0000000000a1",
+  "cbTerminalID": "00000000-0000-0000-0000-00000000e001",
+  "cbReceiptReference": "855fb30a-ad6f-4ca5-8f99-ed666a03169f",
+  "cbReceiptMoment": "2026-12-27T11:53:44Z",
+  "ftReceiptCase": 4707422694881099777,
+  "cbChargeItems": [
+    {
+      "Quantity": 1,
+      "Description": "Testartikel 20 Prozent",
+      "Amount": 13.0,
+      "VATRate": 20,
+      "ProductNumber": "T014-1",
+      "ftChargeItemCase": 4707422694881099795
+    },
+    {
+      "Quantity": 1,
+      "Description": "Testbetrag Verrechnung",
+      "Amount": 8.0,
+      "VATRate": 0,
+      "ProductNumber": "T014-2",
+      "ftChargeItemCase": 4707422694881099799
+    }
+  ],
+  "cbPayItems": [
+    {
+      "Description": "Bar",
+      "Amount": 21.0,
+      "ftPayItemCase": 4707422694881099777
+    }
+  ]
+}

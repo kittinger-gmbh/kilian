@@ -6,7 +6,8 @@ import type { InventoryEntrySaved } from "./types";
 /** What the server answered for one scan: the saved entry, or a refusal (409/422) with its code. */
 export type ScanResult =
   | { kind: "saved"; input: string; entryId: string; entry: InventoryEntrySaved }
-  | { kind: "refused"; input: string; entryId: string; code: string };
+  /** `articleName`: the commission article of a `commissionArticle` refusal (feature 017, FR-017). */
+  | { kind: "refused"; input: string; entryId: string; code: string; articleName?: string };
 
 export interface ScanQueueOptions {
   runId: string;
@@ -70,6 +71,7 @@ export function useScanQueue(options: ScanQueueOptions): {
               input: scan.input,
               entryId: scan.entryId,
               code: error.code ?? "",
+              articleName: error.articleName,
             };
           }
           const retryable =

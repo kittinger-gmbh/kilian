@@ -229,18 +229,26 @@ internal static class FiscalGate
             return (requestLines, missing);
         }
 
-        var ids = lines.Select(l => l.TaxRateId).Distinct().ToList();
+        var ids = lines.Where(l => l.TaxRateId is not null).Select(l => l.TaxRateId!.Value).Distinct().ToList();
         var categories = await db.TaxRates.AsNoTracking().Where(r => ids.Contains(r.Id)).Select(r => new { r.Id, r.RksvCategory }).ToDictionaryAsync(r => r.Id, r => r.RksvCategory, cancellationToken);
         foreach (var line in lines.OrderBy(l => l.Position))
         {
-            var stored = categories.GetValueOrDefault(line.TaxRateId);
-            if (stored is null)
+            // A line on a Verrechnungskonto has no tax rate (research R13): no category to look up, never a missing one.
+            var rate = line.TaxRate;
+            RksvCategory? category = null;
+            if (line.TaxRateId is { } rateId && rate is { } percentage)
             {
-                var name = PercentName(line.TaxRate);
-                if (!missing.Contains(name))
+                var stored = categories.GetValueOrDefault(rateId);
+                if (stored is null)
                 {
-                    missing.Add(name);
+                    var name = PercentName(percentage);
+                    if (!missing.Contains(name))
+                    {
+                        missing.Add(name);
+                    }
                 }
+
+                category = stored ?? CategoryByPercentage(percentage);
             }
 
             requestLines.Add(new FiscalRequestLine(
@@ -248,8 +256,8 @@ internal static class FiscalGate
                 line.Ean?.Trim() is { Length: > 0 } ean ? ean : line.ArticleId.ToString("D", CultureInfo.InvariantCulture),
                 line.Count,
                 line.LineTotal,
-                line.TaxRate,
-                stored ?? CategoryByPercentage(line.TaxRate)));
+                rate,
+                category));
         }
 
         return (requestLines, missing);

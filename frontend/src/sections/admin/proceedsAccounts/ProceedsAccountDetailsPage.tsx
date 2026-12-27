@@ -102,24 +102,29 @@ export default function ProceedsAccountDetailsPage() {
               isActive={details.isActive}
               extra={[
                 [t("accounts.col.type"), kindLabel(details.kind)],
-                [
-                  t("proceedsAccounts.column.taxRate"),
-                  rate ? (
-                    <>
-                      <Link to={`/admin/steuersaetze/${rate.id}`}>
-                        {formatPercentage(Number(rate.percentage))}
-                      </Link>
-                      {!rate.isActive && (
-                        <>
-                          {" "}
-                          <Badge>{t("common.status.inactive")}</Badge>
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    "–"
-                  ),
-                ],
+                // A Verrechnungskonto has no tax rate, so it has no row for one (feature 017).
+                ...(details.kind === "clearing"
+                  ? []
+                  : [
+                      [
+                        t("proceedsAccounts.column.taxRate"),
+                        rate ? (
+                          <>
+                            <Link to={`/admin/steuersaetze/${rate.id}`}>
+                              {formatPercentage(Number(rate.percentage))}
+                            </Link>
+                            {!rate.isActive && (
+                              <>
+                                {" "}
+                                <Badge>{t("common.status.inactive")}</Badge>
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          "–"
+                        ),
+                      ] as const,
+                    ]),
               ]}
               created={details.created}
               lastChanged={details.lastChanged}

@@ -8,6 +8,7 @@ import { ArticleSearchDialog } from "../articles/ArticleSearchDialog";
 import type { Article } from "../articles/types";
 import { BasketLines } from "./BasketLines";
 import { CashMovementDialog } from "./CashMovementDialog";
+import { CommissionDialog } from "./CommissionDialog";
 import { CustomerBar } from "./CustomerBar";
 import { CustomerSearchDialog } from "./CustomerSearchDialog";
 import { DiscountDialog } from "./DiscountDialog";
@@ -18,15 +19,18 @@ import {
   basketTotals,
   customerDiscountCents,
   initialBasket,
+  isPriceBelowDiscount,
+  matchingLine,
   stepCount,
   type BasketArticle,
 } from "./basketReducer";
 import { newId } from "./newId";
 import { PaymentStep, type SoldReceipt } from "./PaymentStep";
+import { PriceDialog } from "./PriceDialog";
 import { receiptStatusMessage } from "./ReceiptOutcome";
 import { useReceiptPrint } from "./useReceiptPrint";
 import receiptStyles from "./ReceiptOutcome.module.css";
-import type { CustomerSnapshot, PosArticle, TillCustomer } from "./types";
+import type { CommissionArticle, CustomerSnapshot, PosArticle, TillCustomer } from "./types";
 import { useScan } from "./useScan";
 import { useCardResume } from "./useCardResume";
 import { useCardTerminal } from "./useCardTerminal";
@@ -45,6 +49,14 @@ const COARSE_QUERY = "(pointer: coarse)";
 const HIGHLIGHT_MS = 1500;
 /** The hint under the cash buttons while a sale is open; linked to them by `aria-describedby` (feature 012). */
 const BLOCKED_HINT_ID = "pos-blocked-hint";
+
+/** An article that is added; a commission article may come without a price, which is then asked for. */
+type AddedArticle = Omit<BasketArticle, "sellingPrice"> & {
+  sellingPrice: number | null | undefined;
+};
+
+/** What the price dialog is open for: an article to add, or an entered price to correct. */
+type PriceRequest = { kind: "add"; article: AddedArticle } | { kind: "change"; lineId: string };
 
 /** The snapshot the sale keeps of a customer (contract `SaleCustomerInput`): the level can change meanwhile. */
 function snapshotOf(customer: TillCustomer): CustomerSnapshot {
@@ -73,6 +85,10 @@ function SaleScreen({ registerId }: { registerId: string }) {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
+  const [commissionOpen, setCommissionOpen] = useState(false);
+  // Feature 017: the price dialog, and whether the scan field gets the focus once no such dialog is open any more.
+  const [priceRequest, setPriceRequest] = useState<PriceRequest | null>(null);
+  const scanFocusDue = useRef(false);
   const [cashKind, setCashKind] = useState<"deposit" | "withdrawal" | null>(null);
   const [nullOpen, setNullOpen] = useState(false);
   const [notice, setNotice] = useState<StatusMessage | null>(null);
@@ -158,24 +174,33 @@ function SaleScreen({ registerId }: { registerId: string }) {
     }
   }, [canSell, step, resumeChecked, focusScan]);
 
+  // Closing "Kommissionsware" or the price dialog returns to the scan field, not to the element that opened it. This runs
+  // after the dialogs' own effects (child effects run first), and only then is the field focusable again: the page is
+  // inert while a dialog is modal.
+  const modalOpen = commissionOpen || priceRequest !== null;
+  useEffect(() => {
+    if (!modalOpen && scanFocusDue.current) {
+      scanFocusDue.current = false;
+      focusScan();
+    }
+  }, [modalOpen, focusScan]);
+
   const addArticle = useCallback(
-    (
-      article:
-        | BasketArticle
-        | (Omit<BasketArticle, "sellingPrice"> & { sellingPrice: number | null | undefined }),
-    ) => {
-      if (article.sellingPrice === null || article.sellingPrice === undefined) {
-        setNotice({ tone: "error", text: t("pos.scan.noPrice", { name: article.name }) });
+    (article: AddedArticle) => {
+      const { sellingPrice } = article;
+      if (sellingPrice === null || sellingPrice === undefined) {
+        if (article.isCommission) {
+          setPriceRequest({ kind: "add", article });
+        } else {
+          setNotice({ tone: "error", text: t("pos.scan.noPrice", { name: article.name }) });
+        }
         return;
       }
-      const existing = stateRef.current.lines.find((line) => line.articleId === article.id);
+      const priced = { ...article, sellingPrice };
+      const existing = matchingLine(stateRef.current.lines, priced);
       const lineId = existing?.id ?? newId();
       const count = existing ? stepCount(existing.countTenths, 1) : 10;
-      dispatch({
-        type: "add",
-        lineId,
-        article: { ...article, sellingPrice: article.sellingPrice },
-      });
+      dispatch({ type: "add", lineId, article: priced });
       setHighlightId(lineId);
       setAnnouncement(
         t("pos.line.added", {
@@ -208,10 +233,11 @@ function SaleScreen({ registerId }: { registerId: string }) {
         ean: article.mainEan ?? null,
         sellingPrice: article.sellingPrice === null ? null : Number(article.sellingPrice),
         customerDiscountEligible: article.customerDiscountEligible,
+        isCommission: article.isCommission,
       }),
     onSearch: (q) => setSearch({ q }),
-    // Feature 012: no scan while a cash or null receipt dialog is open.
-    paused: cashKind !== null || nullOpen,
+    // Features 012 and 017: no scan while a cash, null receipt, Kommissionsware or price dialog is open.
+    paused: cashKind !== null || nullOpen || modalOpen,
     lookupCard: api.lookupCustomerCard,
     onCustomer: linkCustomer,
   });
@@ -224,7 +250,47 @@ function SaleScreen({ registerId }: { registerId: string }) {
       ean: null,
       sellingPrice: article.sellingPrice,
       customerDiscountEligible: article.customerDiscountEligible,
+      isCommission: article.isCommission,
     });
+  };
+
+  const closeCommission = () => {
+    scanFocusDue.current = true;
+    setCommissionOpen(false);
+  };
+
+  const pickCommission = (article: CommissionArticle) => {
+    // Without a price the list stays open under the price dialog, so that cancel shows it again (US3).
+    if (article.sellingPrice !== null) {
+      closeCommission();
+    }
+    addArticle({
+      id: article.id,
+      name: article.name,
+      ean: null,
+      sellingPrice: article.sellingPrice === null ? null : Number(article.sellingPrice),
+      customerDiscountEligible: article.customerDiscountEligible,
+      isCommission: true,
+    });
+  };
+
+  const applyPrice = (cents: number) => {
+    scanFocusDue.current = true;
+    setPriceRequest(null);
+    if (priceRequest?.kind === "change") {
+      dispatch({ type: "setUnitPrice", lineId: priceRequest.lineId, cents });
+      setChangeCents(null);
+    } else if (priceRequest) {
+      setCommissionOpen(false);
+      addArticle({ ...priceRequest.article, sellingPrice: cents / 100, priceEntered: true });
+    }
+  };
+
+  // Cancel returns to where the dialog was opened: the article list or the price button keep the focus the dialog gives
+  // back; after a scan or a search it is the scan field.
+  const cancelPrice = () => {
+    scanFocusDue.current = priceRequest?.kind === "add" && !commissionOpen;
+    setPriceRequest(null);
   };
 
   // Leaving the page (another route, another register) with lines asks first; a reload or close asks the browser.
@@ -306,6 +372,10 @@ function SaleScreen({ registerId }: { registerId: string }) {
     );
   }
 
+  const priceLine =
+    priceRequest?.kind === "change"
+      ? state.lines.find((line) => line.id === priceRequest.lineId)
+      : undefined;
   const totals = basketTotals(state);
   const lineCount = state.lines.length;
   const customerDiscount = state.customer != null ? customerDiscountCents(state) : 0;
@@ -407,6 +477,12 @@ function SaleScreen({ registerId }: { registerId: string }) {
                   return scan.scan(digits);
                 }}
                 onSearch={() => setSearch({ q: "" })}
+                onCommission={() => {
+                  setChangeCents(null);
+                  setNotice(null);
+                  scan.clearMessage();
+                  setCommissionOpen(true);
+                }}
                 onCustomerSearch={() => setCustomerSearchOpen(true)}
               />
             ) : notFiscalized ? (
@@ -449,6 +525,7 @@ function SaleScreen({ registerId }: { registerId: string }) {
                 dispatch={dispatch}
                 highlightId={highlightId}
                 onDone={focusScan}
+                onChangePrice={(lineId) => setPriceRequest({ kind: "change", lineId })}
                 customerLinked={state.customer != null}
               />
             )}
@@ -492,6 +569,17 @@ function SaleScreen({ registerId }: { registerId: string }) {
           }}
         />
       )}
+      <CommissionDialog open={commissionOpen} onPick={pickCommission} onClose={closeCommission} />
+      <PriceDialog
+        open={priceRequest !== null}
+        name={priceRequest?.kind === "add" ? priceRequest.article.name : (priceLine?.name ?? "")}
+        initialCents={priceLine?.unitPriceCents}
+        check={(cents) =>
+          priceLine && isPriceBelowDiscount(priceLine, cents) ? t("pos.price.belowDiscount") : null
+        }
+        onApply={applyPrice}
+        onClose={cancelPrice}
+      />
       <CustomerSearchDialog
         open={customerSearchOpen}
         onPick={(customer) => {

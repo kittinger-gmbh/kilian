@@ -113,6 +113,7 @@ public static partial class OpenApiExtensions
     private static void ShapeSaleAndDaySchemas(OpenApiDocument document, IDictionary<string, IOpenApiSchema> schemas)
     {
         OpenApiSchemaReference Ref(string name) => new(name, document);
+        OpenApiSchema NullableMoney() => new() { OneOf = [Ref("Money"), new OpenApiSchema { Type = JsonSchemaType.Null }] };
 
         schemas["SaleCount"] = new OpenApiSchema
         {
@@ -136,6 +137,8 @@ public static partial class OpenApiExtensions
                 ["lineDiscountPercent"] = new OpenApiSchema { Type = JsonSchemaType.Number | JsonSchemaType.Null, Format = "double" },
                 ["lineDiscountSource"] = Ref("LineDiscountSource"),
                 ["customerDiscountEligible"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                // Feature 017: a price the cashier typed; not recorded (research R9).
+                ["priceEntered"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
             },
         };
         if (schemas.TryGetValue("SaleInput", out var saleInput) && saleInput is OpenApiSchema { Properties: { } saleProperties })
@@ -190,6 +193,8 @@ public static partial class OpenApiExtensions
             detailProperties["kind"] = Ref("TransactionKind");
             detailProperties["amount"] = Ref("Money");
             detailProperties["balanceAfter"] = Ref("Money");
+            // Feature 017: null without lines on a Verrechnungskonto.
+            detailProperties["clearingTotal"] = NullableMoney();
         }
 
         schemas["DayFigures"] = new OpenApiSchema
@@ -200,7 +205,7 @@ public static partial class OpenApiExtensions
                 "openingBalance", "salesCount", "grossTurnover", "returnsTotal", "cancellationsCount", "cancellationsTotal", "discountsTotal",
                 "taxTotals", "deposits", "withdrawals", "expectedBalance", "lastNumber",
                 "cashTurnover", "cardTurnover", "cardCount", "paymentMethods", "cardPayments",
-                "salesGross", "cancellationsGross",
+                "salesGross", "cancellationsGross", "clearingTotal",
             },
             Properties = new Dictionary<string, IOpenApiSchema>
             {
@@ -224,6 +229,8 @@ public static partial class OpenApiExtensions
                 // Issue #120: the gross sales and cancellations (all payment methods) of the closing calculation.
                 ["salesGross"] = Ref("Money"),
                 ["cancellationsGross"] = Ref("Money"),
+                // Feature 017: the amounts on a Verrechnungskonto; null on a day without such lines.
+                ["clearingTotal"] = NullableMoney(),
             },
         };
 

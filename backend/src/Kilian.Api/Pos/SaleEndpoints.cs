@@ -63,6 +63,7 @@ public static partial class SaleEndpoints
 
         Receipts.ReceiptEndpoints.Map(group);
         CashMovementEndpoints.Map(group);
+        CommissionArticleEndpoints.Map(endpoints);
         OverviewEndpoints.Map(group);
         DayClosingEndpoints.Map(group);
 
@@ -246,7 +247,8 @@ public static partial class SaleEndpoints
                         ean,
                         JsonBody.GetDecimal(element, "lineDiscountPercent"),
                         source,
-                        JsonBody.GetBoolean(element, "customerDiscountEligible") ?? true));
+                        JsonBody.GetBoolean(element, "customerDiscountEligible") ?? true,
+                        JsonBody.GetBoolean(element, "priceEntered") ?? false));
                 }
 
                 index++;

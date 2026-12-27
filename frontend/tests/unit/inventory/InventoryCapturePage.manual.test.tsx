@@ -136,7 +136,7 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 }
 
 /** Fake server: the run, the entries, the lookup (EAN and article id), the save and the advanced search. */
-function serve(options: { ean: "found" | "miss" }) {
+function serve(options: { ean: "found" | "miss"; commission?: boolean }) {
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const parsed = new URL(url, "http://localhost");
@@ -174,6 +174,12 @@ function serve(options: { ean: "found" | "miss" }) {
         return Promise.resolve(json(200, kaffee, { ETag: kaffee.etag }));
       }
       return Promise.resolve(json(422, { status: 422, code: "noArticle", ean: EAN, traceId: "t" }));
+    }
+    if (path === `/api/inventory-runs/${RUN}/entries` && method === "POST" && options.commission) {
+      // Commission goods are never counted (feature 017, FR-017): the save is refused with the article's name.
+      return Promise.resolve(
+        json(409, { status: 409, code: "commissionArticle", name: kaffee.name, traceId: "t" }),
+      );
     }
     if (path === `/api/inventory-runs/${RUN}/entries` && method === "POST") {
       const body = JSON.parse(init!.body as string) as {
@@ -317,6 +323,43 @@ describe("InventoryCapturePage: manual mode", () => {
     await user.click(await screen.findByRole("button", { name: "Auswählen" }));
 
     expect(await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" })).toBeTruthy();
+    expect(saved).toHaveLength(0);
+  });
+
+  it("a save refused as commission goods closes the count dialog and names the article (FR-017)", async () => {
+    const user = userEvent.setup();
+    serve({ ean: "found", commission: true });
+    renderPage();
+    await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
+
+    await user.type(field(), `${EAN}{Enter}`);
+    expect(await screen.findByRole("heading", { level: 2, name: "Kaffeebohnen" })).toBeTruthy();
+    await user.type(countField(), "3");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(
+      await screen.findByText("„Kaffeebohnen“ ist Kommissionsware und wird nicht gezählt."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Kaffeebohnen" })).toBeNull();
+    expect(saved).toHaveLength(0);
+  });
+
+  it("the advanced search refuses commission goods the same way (FR-017)", async () => {
+    const user = userEvent.setup();
+    serve({ ean: "miss", commission: true });
+    renderPage();
+    await screen.findByRole("textbox", { name: "EAN scannen oder eingeben" });
+
+    await user.type(field(), `${EAN}{Enter}`);
+    await user.click(await screen.findByRole("button", { name: "Erweiterte Suche" }));
+    await user.click(screen.getByRole("button", { name: "Suchen" }));
+    await user.click(await screen.findByRole("button", { name: "Auswählen" }));
+    await user.type(await screen.findByRole("textbox", { name: "Anzahl" }), "2");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(
+      await screen.findByText("„Kaffeebohnen“ ist Kommissionsware und wird nicht gezählt."),
+    ).toBeTruthy();
     expect(saved).toHaveLength(0);
   });
 

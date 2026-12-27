@@ -19,7 +19,7 @@ export interface ScanOptions {
   lookupCard?: (cardNumber: string) => Promise<CardLookupResult>;
   /** The customer of a scanned card, to link on the sale. */
   onCustomer?: (customer: TillCustomer) => void;
-  /** While true (a cash or null receipt dialog is open) a scan adds nothing and looks nothing up (feature 012). */
+  /** While true (a cash, null receipt or Kommissionsware dialog is open) a scan adds nothing and looks nothing up (feature 012). */
   paused?: boolean;
 }
 

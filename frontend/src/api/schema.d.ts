@@ -36,6 +36,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pos/commission-articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The subcategories and articles of the till's "Kommissionsware" dialog (FR-021 to FR-023) */
+        get: operations["listCommissionArticles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/label-prints": {
         parameters: {
             query?: never;
@@ -768,10 +785,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All accounts (proceeds and asset), active and deactivated, by account number; `kind` narrows the list */
+        /** All accounts (proceeds, asset and clearing), active and deactivated, by account number; `kind` narrows the list */
         get: operations["listProceedsAccounts"];
         put?: never;
-        /** Add a proceeds account (4000 to 4999, with an active tax rate) or an asset account (2000 to 2999, without) */
+        /** Add a proceeds account (4000 to 4999, with an active tax rate), an asset account (2000 to 2999) or a Verrechnungskonto (3000 to 3999), both without */
         post: operations["createProceedsAccount"];
         delete?: never;
         options?: never;
@@ -2127,7 +2144,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        AccountKind: "asset" | "proceeds";
+        AccountKind: "asset" | "clearing" | "proceeds";
         AccountRef: {
             /** Format: uuid */
             id: string;
@@ -2158,12 +2175,13 @@ export interface components {
             vendor: components["schemas"]["VendorRef"];
             category: components["schemas"]["CategoryRef"];
             /** Format: double */
-            buyingPrice: number | string;
+            buyingPrice: null | number | string;
             /** Format: double */
-            sellingPrice: number | string;
+            sellingPrice: null | number | string;
             isActive: boolean;
-            stockTotal: components["schemas"]["Quantity"];
+            stockTotal: components["schemas"]["Quantity"] | null;
             customerDiscountEligible: boolean;
+            isCommission: boolean;
             etag: string;
             stockAtLocation?: components["schemas"]["Quantity"];
         };
@@ -2175,14 +2193,15 @@ export interface components {
             vendor: components["schemas"]["VendorRef"];
             category: components["schemas"]["CategoryRef"];
             /** Format: double */
-            buyingPrice: number | string;
+            buyingPrice: null | number | string;
             /** Format: double */
-            sellingPrice: number | string;
+            sellingPrice: null | number | string;
             /** Format: double */
             valuation: null | number | string;
             isActive: boolean;
-            stockTotal: components["schemas"]["Quantity"];
+            stockTotal: components["schemas"]["Quantity"] | null;
             customerDiscountEligible: boolean;
+            isCommission: boolean;
             etag: string;
             eans: components["schemas"]["ArticleEan"][];
             created: components["schemas"]["ChangeStamp"];
@@ -2238,6 +2257,7 @@ export interface components {
             reason: components["schemas"]["ReasonRef"];
             location: components["schemas"]["LocationRef"];
             change: components["schemas"]["Quantity"];
+            count: components["schemas"]["Quantity"] | null;
         };
         ArticlePage: {
             items: components["schemas"]["Article"][];
@@ -2417,7 +2437,7 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             parentId: null | string;
-            proceedsAccount: components["schemas"]["AccountRef"];
+            proceedsAccount: null | components["schemas"]["AccountRef"];
             isActive: boolean;
             isLeaf: boolean;
             /** Format: int32 */
@@ -2425,6 +2445,8 @@ export interface components {
             /** Format: int32 */
             activeArticleCount: number | string;
             noCustomerDiscount: boolean;
+            isBuiltIn: boolean;
+            isCommission: boolean;
             etag: string;
         };
         CategoryDetails: {
@@ -2434,7 +2456,7 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             parentId: null | string;
-            proceedsAccount: components["schemas"]["AccountRef"];
+            proceedsAccount: null | components["schemas"]["AccountRef"];
             isActive: boolean;
             isLeaf: boolean;
             /** Format: int32 */
@@ -2442,6 +2464,8 @@ export interface components {
             /** Format: int32 */
             activeArticleCount: number | string;
             noCustomerDiscount: boolean;
+            isBuiltIn: boolean;
+            isCommission: boolean;
             etag: string;
             created: components["schemas"]["ChangeStamp"];
             lastChanged: components["schemas"]["ChangeStamp"];
@@ -2510,6 +2534,20 @@ export interface components {
             /** Format: uuid */
             transactionId: string;
             receiptPrint: components["schemas"]["ReceiptPrintRef"] | null;
+        };
+        CommissionArticle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            sellingPrice: null | number | string;
+            customerDiscountEligible: boolean;
+        };
+        CommissionGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            articles: components["schemas"]["CommissionArticle"][];
         };
         CompanyProfileInput: {
             name?: null | string;
@@ -2802,6 +2840,7 @@ export interface components {
             cardPayments: components["schemas"]["DayCardPayment"][];
             salesGross: components["schemas"]["Money"];
             cancellationsGross: components["schemas"]["Money"];
+            clearingTotal: components["schemas"]["Money"] | null;
         };
         /** @enum {string} */
         DayStatus: "none" | "open" | "closed" | "closingMissing";
@@ -3268,11 +3307,12 @@ export interface components {
             sellingPrice: null | number | string;
             stockTotal: components["schemas"]["Quantity"];
             customerDiscountEligible: boolean;
+            isCommission: boolean;
             stockAtLocation?: components["schemas"]["Quantity"];
         };
         MasterDataRefusal: components["schemas"]["ProblemDetails"] & {
             /** @enum {string} */
-            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns" | "usedByRegisters" | "hasRegisterTransactions" | "dayOpen" | "accountLocked" | "locationInactive";
+            code: "inUse" | "reactivationBlocked" | "hasArticles" | "hasStock" | "fixedReason" | "hasStockMovements" | "hasInventoryRuns" | "usedByRegisters" | "hasRegisterTransactions" | "dayOpen" | "accountLocked" | "locationInactive" | "builtInCategory";
             names?: string[];
             count?: number;
             blockedBy?: {
@@ -3777,6 +3817,7 @@ export interface components {
             /** Format: double */
             discountsTotal?: null | number | string;
             customer?: null | components["schemas"]["SaleCustomerResponse"];
+            clearingTotal?: components["schemas"]["Money"] | null;
         };
         RegisterTransactionLink: {
             /** Format: uuid */
@@ -3868,7 +3909,7 @@ export interface components {
             distributedDiscount: components["schemas"]["Money"];
             lineTotal: components["schemas"]["Money"];
             /** Format: double */
-            taxRate: number | string;
+            taxRate: null | number | string;
             account: components["schemas"]["AccountRef"];
             /** Format: double */
             lineDiscountPercent?: null | number | string;
@@ -3892,6 +3933,7 @@ export interface components {
             lineDiscountPercent?: null | number;
             lineDiscountSource?: components["schemas"]["LineDiscountSource"];
             customerDiscountEligible?: boolean;
+            priceEntered?: boolean;
         };
         SaleLineInputCustomerFields: {
             /** Format: double */
@@ -4039,6 +4081,7 @@ export interface components {
             id: string;
             article: null | components["schemas"]["LineArticle"];
             articleName: string;
+            hasStock: boolean;
             location?: components["schemas"]["LocationRef"];
             quantity?: components["schemas"]["Quantity"];
             counts?: null | components["schemas"]["LineCountResponse"][];
@@ -4245,6 +4288,44 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listCommissionArticles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionGroup"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7796,7 +7877,7 @@ export interface operations {
     listProceedsAccounts: {
         parameters: {
             query?: {
-                /** @description `asset` (2000 to 2999) or `proceeds` (4000 to 4999); any other value lists both */
+                /** @description `asset` (2000 to 2999), `clearing` (3000 to 3999) or `proceeds` (4000 to 4999); any other value lists all */
                 kind?: string;
             };
             header?: never;
@@ -8823,7 +8904,7 @@ export interface operations {
                 stock?: string;
                 /** @description Location (GUID): only articles with stock above 0 there; adds `stockAtLocation` to every item. */
                 stockLocationId?: string;
-                /** @description Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` or `stock`. Ties fall back to name, then id. */
+                /** @description Column to order the whole result by: `name` (default), `vendor`, `category`, `sellingPrice` (articles without a price last) or `stock`. Ties fall back to name, then id. */
                 sort?: string;
                 /** @description Direction of `sort`: `asc` (default) or `desc`; ignored without `sort`. */
                 dir?: string;

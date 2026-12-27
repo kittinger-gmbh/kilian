@@ -382,7 +382,7 @@ describe("ProceedsAccountsPage (US2)", () => {
       expect(description(numberField())).toContain(t("proceedsAccounts.form.numberHint"));
     });
 
-    it.each(["", "abc", "400", "40200", "3999", "5000", "4 020", "4020.5"])(
+    it.each(["", "abc", "400", "40200", "1999", "5000", "4 020", "4020.5"])(
       "refuses the number %j at the field before sending",
       async (input) => {
         renderPage();

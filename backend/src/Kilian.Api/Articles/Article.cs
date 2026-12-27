@@ -29,11 +29,14 @@ public sealed class Article
 
     public Category? Category { get; set; }
 
-    /// <summary>Greater than 0 and at most 99999.99, two decimal places.</summary>
-    public decimal BuyingPrice { get; set; }
+    /// <summary>Greater than 0 and at most 99999.99, two decimal places. <c>null</c> only for a commission article (feature 017).</summary>
+    public decimal? BuyingPrice { get; set; }
 
-    /// <summary>Greater than 0 and at most 99999.99, two decimal places; may be below <see cref="BuyingPrice"/>.</summary>
-    public decimal SellingPrice { get; set; }
+    /// <summary>
+    /// Greater than 0 and at most 99999.99, two decimal places; may be below <see cref="BuyingPrice"/>. <c>null</c> only for a
+    /// commission article whose price is entered at the till (feature 017).
+    /// </summary>
+    public decimal? SellingPrice { get; set; }
 
     /// <summary>Optional "Bewertung": 0.00 to 99999.99, two decimal places; <c>null</c> = none. The default valuation of new entries is <c>Valuation ?? BuyingPrice</c>.</summary>
     public decimal? Valuation { get; set; }

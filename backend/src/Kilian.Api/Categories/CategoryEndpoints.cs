@@ -200,7 +200,7 @@ public static class CategoryEndpoints
         }
 
         var input = CategoryUpdateInput.From(root);
-        var errors = input.Validate();
+        var errors = input.Validate(accountRequired: id != Category.CommissionId);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -312,6 +312,11 @@ public static class CategoryEndpoints
         {
             Refuse = async (_, logger, category, ct) =>
             {
+                if (id == Category.CommissionId)
+                {
+                    return BuiltInRefusal(logger, HistoryEvent.Deleted).ToResult();
+                }
+
                 var subcategories = await db.Categories.AsNoTracking().CountAsync(c => c.ParentId == id, ct);
                 if (subcategories > 0)
                 {
@@ -326,7 +331,10 @@ public static class CategoryEndpoints
                 }
 
                 category.Parent = parent;
-                category.ProceedsAccount = await db.ProceedsAccounts.FirstAsync(a => a.Id == category.ProceedsAccountId, ct);
+                // The built-in category has no account (feature 017).
+                category.ProceedsAccount = category.ProceedsAccountId is { } accountId
+                    ? await db.ProceedsAccounts.FirstAsync(a => a.Id == accountId, ct)
+                    : null;
                 return null;
             },
             Deleted = CategoryHistory.Deleted,

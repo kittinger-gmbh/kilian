@@ -74,7 +74,7 @@ public sealed class DayReportService(KilianDbContext db, PrintJobService jobs, S
     /// The model of the report from stored data only: the closing's figures snapshot, time, name and denominations, the company of the current profile version and the register's name. The numbers of deposits and
     /// withdrawals are counted from the day's transactions up to the closing's last number (the snapshot holds only their sums).
     /// </summary>
-    private async Task<ReceiptModel> LoadModelAsync(RegisterDayClosing closing, DateOnly date, string registerName, CancellationToken cancellationToken)
+    internal async Task<ReceiptModel> LoadModelAsync(RegisterDayClosing closing, DateOnly date, string registerName, CancellationToken cancellationToken)
     {
         var figures = DayClosingResponse.From(closing, date, false).Figures;
         var counts = await db.RegisterTransactions.AsNoTracking()
@@ -100,6 +100,7 @@ public sealed class DayReportService(KilianDbContext db, PrintJobService jobs, S
                 OpeningBalance = figures.OpeningBalance,
                 SalesCount = figures.SalesCount,
                 GrossTurnover = figures.GrossTurnover,
+                ClearingTotal = figures.ClearingTotal,
                 CashTurnover = figures.CashTurnover,
                 CardTurnover = figures.CardTurnover,
                 ReturnsTotal = figures.ReturnsTotal,

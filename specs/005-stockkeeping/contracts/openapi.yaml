@@ -365,6 +365,7 @@ paths:
       operationId: createStockMovement
       summary: Start a draft
       description: |
+        017: a line whose article is commission goods (category under "Kommissionsware") is refused with 409 `commissionArticle` (`lineIds`); see saveStockMovement.
         Permission `stockMovements.edit`. Sent on the first choice in an entry screen (research R4) with the
         document so far. The reason of deliveries and transfers is set by the server; `reasonId` is only
         read for corrections.
@@ -421,7 +422,7 @@ paths:
       description: |
         Permission `stockMovements.edit`. Replaces header and lines with the document; the server writes only
         the differences (by line id) and records them in the history, merged into the caller's open entry
-        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`. A delivery line whose article belongs to another vendor → 409 `vendorMismatch` (`lineIds`); while the stored draft has lines and the document has lines, a changed transfer source or destination, or a changed correction reason or location → 409 `headerLocked` (`fields`).
+        when it is less than 60 s old (research R8). Not a draft → 409 `notDraft`. A delivery line whose article belongs to another vendor → 409 `vendorMismatch` (`lineIds`). Amended by 017: a line whose article is commission goods → 409 `commissionArticle` (`lineIds`, FR-016); while the stored draft has lines and the document has lines, a changed transfer source or destination, or a changed correction reason or location → 409 `headerLocked` (`fields`).
         Amended by 007: the line limit (500, see `StockMovementDocument`) does not apply to the revert draft of an
         inventory booking. That draft may carry as many lines as the original booking (research R8 of 007), and its
         body limit is 4 MB instead of 512 KB. Other drafts keep the 500-line and 512 KB limits.
@@ -462,7 +463,8 @@ paths:
       summary: Book the draft into stock
       description: |
         Permission `stockMovements.edit`. One locked transaction (research R6): all of it or nothing. Exactly
-        once: a repeated request gets 412 or `notDraft`.
+        once: a repeated request gets 412 or `notDraft`. Amended by 017: a line whose article is commission goods
+        (also a line stored before) → 409 `commissionArticle` (`lineIds`); nothing is booked.
       parameters: [{ $ref: "#/components/parameters/IfMatch" }]
       responses:
         "200":
@@ -707,7 +709,7 @@ components:
         isActive: { type: boolean }
     StockMovementLine:
       type: object
-      required: [id, article, articleName]
+      required: [id, article, articleName, hasStock]
       properties:
         id: { type: string, format: uuid }
         article:
@@ -716,6 +718,7 @@ components:
             - $ref: "#/components/schemas/LineArticle"
             - type: "null"
         articleName: { type: string, description: Name at the last save }
+        hasStock: { type: boolean, description: "017: false for a line of a commission article, which changes no stock (\"ohne Bestand\")" }
         location: { $ref: "#/components/schemas/LocationRef", description: Correction only }
         quantity: { $ref: "#/components/schemas/Quantity", description: "Transfer: count; correction: signed change" }
         counts:
@@ -863,9 +866,9 @@ components:
           properties:
             code:
               type: string
-              enum: [notDraft, notFinalized, notRevertable, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive]
+              enum: [notDraft, notFinalized, notRevertable, alreadyReverted, noLines, incomplete, zeroQuantity, articleDeleted, locationInactive, stockChanged, insufficientStock, directionNotAllowed, vendorMismatch, headerLocked, articleInactive, commissionArticle]
             fields: { type: array, items: { type: string }, description: "`incomplete`: missing header fields; `headerLocked`: the locked fields that changed (`sourceLocationId`, `destinationLocationId`, `reasonId`, `locationId`)" }
-            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`" }
+            lineIds: { type: array, items: { type: string, format: uuid }, description: "`zeroQuantity`, `articleDeleted`, `directionNotAllowed`, `vendorMismatch`, `articleInactive`, 017: `commissionArticle` (the lines of commission goods)" }
             direction: { $ref: "#/components/schemas/CorrectionDirection", description: "`directionNotAllowed`: the direction the reason allows (`increase` or `decrease`)" }
             locationIds: { type: array, items: { type: string, format: uuid }, description: "`locationInactive`" }
             movement: { $ref: "#/components/schemas/MovementRef", description: "`alreadyReverted`: the existing revert" }
@@ -885,7 +888,7 @@ components:
 
     LookupArticle:
       type: object
-      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal, customerDiscountEligible]
+      required: [id, name, vendor, isActive, eans, sellingPrice, stockTotal, customerDiscountEligible, isCommission]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -898,6 +901,7 @@ components:
         stockTotal: { $ref: "#/components/schemas/Quantity" }
         stockAtLocation: { $ref: "#/components/schemas/Quantity" }
         customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
+        isCommission: { type: boolean, description: "017: the article's category is a subcategory of \"Kommissionsware\"" }
     ArticleLookupResult:
       type: object
       required: [kind]
@@ -914,13 +918,18 @@ components:
 
     ArticleMovementRow:
       type: object
-      required: [movement, finalizedAt, reason, location, change]
+      required: [movement, finalizedAt, reason, location, change, count]
       properties:
         movement: { $ref: "#/components/schemas/MovementRef" }
         finalizedAt: { type: string, format: date-time, description: "Amended by 007: the effective time (`effectiveAt`) of the movement, which for inventory bookings is the run's cutoff" }
         reason: { $ref: "#/components/schemas/ReasonRef" }
         location: { $ref: "#/components/schemas/LocationRef" }
         change: { $ref: "#/components/schemas/Quantity", description: "Signed change of the article's stock at the location" }
+        count:
+          description: "017: the count sold by the sale or cancellation of a commission article (negative for a cancellation or return), whose `change` is 0; null for other articles"
+          oneOf:
+            - $ref: "#/components/schemas/Quantity"
+            - type: "null"
     ArticleMovementPage:
       type: object
       required: [items, page, pageSize, pageCount, matchCount]
@@ -946,8 +955,8 @@ components:
           description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
         vendorId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
-        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
-        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        buyingPrice: { type: [number, "null"], example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals; null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], example: 10.0, description: "Gross, euros, same rules" }
         eans:
           type: array
           maxItems: 20
@@ -959,19 +968,24 @@ components:
           description: Assign the next custom EAN (2100000…) in addition; refused if `eans` already holds a custom EAN.
     Article:
       type: object
-      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, customerDiscountEligible, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, stockTotal, customerDiscountEligible, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         manufacturerNumber: { type: [string, "null"], description: "Herstellerartikelnummer; `null` when none" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         category: { $ref: "#/components/schemas/CategoryRef" }
-        buyingPrice: { type: number }
-        sellingPrice: { type: number }
+        buyingPrice: { type: [number, "null"], description: "Null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], description: "Null only for a commission article (017): \"freier Preis\"" }
         isActive: { type: boolean }
-        stockTotal: { $ref: "#/components/schemas/Quantity", description: Sum over all locations }
+        stockTotal:
+          description: "Sum over all locations; 017: null for a commission article"
+          oneOf:
+            - $ref: "#/components/schemas/Quantity"
+            - type: "null"
         stockAtLocation: { $ref: "#/components/schemas/Quantity", description: "Only with `stockLocationId`" }
         customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
+        isCommission: { type: boolean, description: "017: the article's category is a subcategory of \"Kommissionsware\"" }
         etag: { type: string, description: Send as `If-Match` for actions from the list }
     ArticleDetails:
       allOf:
@@ -1022,7 +1036,7 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, hasStock, fixedReason, hasStockMovements, hasInventoryRuns, usedByRegisters, hasRegisterTransactions, dayOpen, accountLocked, locationInactive, builtInCategory] }
             count:
               type: integer
               description: |

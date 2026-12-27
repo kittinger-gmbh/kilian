@@ -1,3 +1,4 @@
+using Kilian.Api.Categories;
 using Kilian.Api.Data;
 using Kilian.Api.History;
 using Kilian.Api.Hosting;
@@ -88,7 +89,8 @@ internal static class ArticleQueries
                 chosen = Then(Ordered(a => a.Category!.Parent != null ? a.Category.Parent.Name : a.Category.Name), a => a.Category!.Parent != null ? a.Category.Name : "");
                 break;
             case ArticleSortKey.SellingPrice:
-                chosen = Ordered(a => a.SellingPrice);
+                // Articles without a price come last in both directions (FR-012); SQL Server alone would put NULL first ascending.
+                chosen = Then(articles.OrderBy(a => a.SellingPrice == null), a => a.SellingPrice);
                 break;
             case ArticleSortKey.Stock:
                 chosen = Ordered(a => db.ArticleLocationStocks.Where(s => s.ArticleId == a.Id).Sum(s => (decimal?)s.Quantity) ?? 0m);
@@ -172,6 +174,13 @@ internal static class ArticleQueries
             // Validated to digits and "?" only, so the pattern carries no LIKE wildcard of its own; each "?" is one digit (LIKE "_").
             var like = "%" + ean.Replace('?', '_') + "%";
             articles = articles.Where(a => a.Eans.Any(e => EF.Functions.Like(e.Ean, like)));
+        }
+
+        // Commission articles have no stock (feature 017, FR-018): every stock filter other than "all" leaves them out.
+        if (criteria.Stock != ArticleStockFilter.All)
+        {
+            var commissionCategories = db.Categories.Where(CommissionCategory.IsCommissionExpression).Select(c => c.Id);
+            articles = articles.Where(a => !commissionCategories.Contains(a.CategoryId));
         }
 
         // Stock is the ledger sum (research R5), read from the indexed view ArticleLocationStock: the total for the stock criterion, the sum

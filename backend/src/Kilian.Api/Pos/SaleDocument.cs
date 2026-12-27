@@ -24,6 +24,8 @@ public sealed record SaleInput(
 /// <paramref name="LineDiscount"/>); <paramref name="LineDiscountSource"/> is <see cref="LineDiscountSource.CustomerDefault"/> for a line
 /// carrying the customer default, else <see cref="LineDiscountSource.Entered"/> (a removal is entered with 0); a 010 client sends neither
 /// and gets entered and eligible.
+/// <paramref name="PriceEntered"/> (feature 017, research R9) is not recorded: it only survives in the stored request of a card payment, so a
+/// restored basket can still correct the price.
 /// </summary>
 public sealed record SaleLineInput(
     Guid ArticleId,
@@ -33,7 +35,8 @@ public sealed record SaleLineInput(
     string? Ean,
     decimal? LineDiscountPercent = null,
     [property: JsonConverter(typeof(LineDiscountSourceNameConverter))] LineDiscountSource LineDiscountSource = LineDiscountSource.Entered,
-    bool CustomerDiscountEligible = true);
+    bool CustomerDiscountEligible = true,
+    bool PriceEntered = false);
 
 /// <summary>The customer snapshot of a sale request (contract <c>SaleCustomerInput</c>): the id and the discount the till showed at link time.</summary>
 public sealed record SaleCustomerInput(Guid Id, decimal DiscountPercent, string? DiscountLevelName);
@@ -44,7 +47,9 @@ public sealed record DiscountInput(string? Kind, decimal? Value);
 /// <summary>
 /// Validation of a sale request (data-model "Validation codes", FR-017, FR-019, FR-025): field → codes, empty when the request is valid.
 /// The transaction discount is not validated here (US6); a <c>given</c> amount is checked against the total only when no discount is sent.
-/// The recorder recomputes the total with <see cref="PosMath"/> and checks again (research R6).
+/// The recorder recomputes the total with <see cref="PosMath"/> and checks again (research R6). Whether an article may be on several lines
+/// depends on its category (commission goods, feature 017 research R8), so <c>duplicateArticle</c> is not checked here but by
+/// <see cref="SaleRecorder.CheckAsync"/> and <see cref="SaleRecorder.RecordAsync"/>.
 /// </summary>
 public static class SaleDocument
 {
@@ -53,6 +58,9 @@ public static class SaleDocument
 
     /// <summary>Largest count in absolute value (FR-017).</summary>
     public const decimal MaxCount = 999.9m;
+
+    /// <summary>Largest summed count of one article in absolute value: what the one stock movement line of the article can hold.</summary>
+    public const decimal MaxArticleCount = 99999.9m;
 
     /// <summary>Largest unit price (contract <c>SaleLineInput</c>, FR-016).</summary>
     public const decimal MaxUnitPrice = 99999.99m;
@@ -73,11 +81,6 @@ public static class SaleDocument
                 errors.Add("lines", "tooMany");
             }
 
-            if (lines.GroupBy(line => line.ArticleId).Any(group => group.Count() > 1))
-            {
-                errors.Add("lines", "duplicateArticle");
-            }
-
             if (input.Customer is { } customer)
             {
                 ValidateCustomer(customer, errors);
@@ -87,6 +90,13 @@ public static class SaleDocument
             for (var index = 0; index < lines.Count; index++)
             {
                 allLinesValid &= ValidateLine(lines[index], $"lines[{index}]", input.Customer is not null, errors);
+            }
+
+            // The sum goes into one stock movement line; above its precision the sale could not be recorded, so it must not reach a terminal.
+            if (allLinesValid && lines.Count <= MaxLines
+                && lines.GroupBy(line => line.ArticleId).Any(group => Math.Abs(group.Sum(line => line.Count!.Value)) > MaxArticleCount))
+            {
+                errors.Add("lines", "outOfRange");
             }
 
             if (input.Discount is { } discount && allLinesValid)

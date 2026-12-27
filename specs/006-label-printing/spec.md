@@ -120,9 +120,9 @@ A shipment from "Dekowelt" is being entered in "Lieferung erfassen". The User ha
 
 **Label**
 
-- **FR-008**: A label MUST fit the square label S0929120 (25,4 × 25,4 mm) and show exactly: the main EAN as a barcode of its symbology (EAN-13 or EAN-8) with its digits in human-readable form, and below it the gross selling price formatted with a leading euro sign, a space, German thousands separator and two decimals ("€ 9,90", "€ 1.234,50").
+- **FR-008** *(amended by 017: without a stored selling price a commission article's label shows the barcode and its digits but no price, FR-020 of 017)*: A label MUST fit the square label S0929120 (25,4 × 25,4 mm) and show exactly: the main EAN as a barcode of its symbology (EAN-13 or EAN-8) with its digits in human-readable form, and below it the gross selling price formatted with a leading euro sign, a space, German thousands separator and two decimals ("€ 9,90", "€ 1.234,50").
 - **FR-009**: The printed barcode MUST be readable by the shop's barcode scanners on the first scan and decode to the main EAN.
-- **FR-010**: Labels MUST show the article's main EAN and gross selling price as stored at the moment the print request is processed.
+- **FR-010** *(amended by 017: no price for a commission article without a stored one, FR-020 of 017)*: Labels MUST show the article's main EAN and gross selling price as stored at the moment the print request is processed.
 
 **Printing**
 
@@ -137,7 +137,7 @@ A shipment from "Dekowelt" is being entered in "Lieferung erfassen". The User ha
 
 **Quantity dialog**
 
-- **FR-018**: The quantity dialog MUST show the article name, the main EAN and the price as it will appear on the label, and a field "Anzahl Etiketten" (pre-filled as stated in Story 1 and Story 3), with the actions "Drucken" and "Abbrechen"; it follows the dialog rules of the design guidelines (focus in the field, Enter confirms, Escape cancels, focus returns to the triggering button).
+- **FR-018** *(amended by 017: the dialog says that the label has no price when there is none, FR-020 of 017)*: The quantity dialog MUST show the article name, the main EAN and the price as it will appear on the label, and a field "Anzahl Etiketten" (pre-filled as stated in Story 1 and Story 3), with the actions "Drucken" and "Abbrechen"; it follows the dialog rules of the design guidelines (focus in the field, Enter confirms, Escape cancels, focus returns to the triggering button).
 
 **Article details page**
 

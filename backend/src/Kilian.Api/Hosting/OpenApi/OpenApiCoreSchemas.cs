@@ -149,7 +149,7 @@ public static partial class OpenApiExtensions
                         Required = new HashSet<string> { "code" },
                         Properties = new Dictionary<string, IOpenApiSchema>
                         {
-                            ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns", "usedByRegisters", "hasRegisterTransactions", "dayOpen", "accountLocked", "locationInactive"]),
+                            ["code"] = EnumSchema(["inUse", "reactivationBlocked", "hasArticles", "hasStock", "fixedReason", "hasStockMovements", "hasInventoryRuns", "usedByRegisters", "hasRegisterTransactions", "dayOpen", "accountLocked", "locationInactive", "builtInCategory"]),
                             ["names"] = new OpenApiSchema { Type = JsonSchemaType.Array, Items = new OpenApiSchema { Type = JsonSchemaType.String } },
                             ["count"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
                             ["blockedBy"] = new OpenApiSchema
@@ -319,7 +319,7 @@ public static partial class OpenApiExtensions
 
         // Accounts and registers (feature 010): the kind and the day status are named enums, the cash balance is money, and the
         // open day is absent (not required) while no day is open.
-        schemas["AccountKind"] = EnumSchema(["asset", "proceeds"]);
+        schemas["AccountKind"] = EnumSchema(["asset", "clearing", "proceeds"]);
         schemas["DayStatus"] = EnumSchema(["none", "open", "closed", "closingMissing"]);
         foreach (var accountSchemaName in new[] { "AccountRef", "ProceedsAccount", "ProceedsAccountDetails" })
         {

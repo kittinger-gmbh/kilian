@@ -25,7 +25,8 @@ export const posTexts = {
   "proceedsAccounts.form.addTitle": "Konto hinzufügen",
   "proceedsAccounts.form.editTitle": "Konto bearbeiten",
   "proceedsAccounts.form.number": "Kontonummer",
-  "proceedsAccounts.form.numberHint": "2000 bis 2999 (Aktivkonto) oder 4000 bis 4999 (Erlöskonto)",
+  "proceedsAccounts.form.numberHint":
+    "2000–2999 Aktivkonto, 3000–3999 Verrechnungskonto (nur Kommissionsware), 4000–4999 Erlöskonto",
   "proceedsAccounts.form.name": "Name",
   "proceedsAccounts.form.taxRate": "Steuersatz",
   "proceedsAccounts.form.readOnlyNote": "Kontonummer und Steuersatz können nicht geändert werden.",
@@ -307,6 +308,8 @@ export const posTexts = {
   "pos.tax.gross": "Brutto",
   "pos.tax.net": "Netto",
   "pos.tax.tax": "Steuer",
+  "pos.clearing.label": "Verrechnung (ohne USt)",
+  "pos.clearing.noRate": "ohne USt",
   "pos.tx.number": "Nr",
   "pos.tx.time": "Zeit",
   "pos.tx.kind": "Art",
@@ -498,4 +501,18 @@ export const posTexts = {
   "registers.error.cardTerminal.inactive":
     "Das Kartenterminal ist nicht aktiv. Bitte ein anderes wählen.",
   "pos.card.tile": "Karte: {name} – {status}",
+  "pos.commission.title": "Kommissionsware",
+  "pos.commission.count": "{count} Artikel",
+  "pos.commission.empty": "Es ist noch keine Kommissionsware eingerichtet.",
+  "pos.commission.back": "Zurück zur Auswahl",
+  "pos.commission.add": "„{name}“ hinzufügen",
+  "pos.price.title": "Preis eingeben",
+  "pos.price.field": "Preis (brutto)",
+  "pos.price.apply": "Übernehmen",
+  "pos.price.change": "Preis ändern: {price}",
+  "pos.price.required": "Bitte einen Preis eingeben.",
+  "pos.price.invalid":
+    "Der Preis muss zwischen 0,01 € und 99.999,99 € liegen und darf höchstens zwei Nachkommastellen haben.",
+  "pos.price.belowDiscount":
+    "Der Preis ist niedriger als der Rabatt dieser Zeile. Bitte zuerst den Rabatt ändern.",
 } as const;

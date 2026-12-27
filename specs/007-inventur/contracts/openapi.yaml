@@ -269,6 +269,7 @@ paths:
         Permission `inventory.count`. One request per scan (research R5): EAN seek, default valuation, insert with
         `quantity` 1. A repeated `entryId` returns the stored entry with 200. No article → 422 `noArticle`; 8, 12 or 13
         digits with a wrong check digit, or any other non-EAN input → 422 `invalidEan`; run not open → 409 `notOpen`.
+        Amended by 017: an article whose category is under "Kommissionsware" is not counted → 409 `commissionArticle` (FR-017), nothing saved.
       requestBody:
         required: true
         content:
@@ -340,6 +341,7 @@ paths:
       description: |
         Permission `inventory.count`; with `rememberValuation` also `articles.edit` and a current `articleEtag`.
         A repeated `id` in this run returns the stored entry with 200.
+        Amended by 017: an article of commission goods, also when picked through the advanced search → 409 `commissionArticle` (FR-017), nothing saved.
       requestBody:
         required: true
         content:
@@ -733,7 +735,7 @@ components:
           properties:
             code:
               type: string
-              enum: [runExists, dateNotAfterBooked, locked, booked, hasEntries, notOpen, notClosed, tooEarly, bookingChanged, noArticle, invalidEan]
+              enum: [runExists, dateNotAfterBooked, locked, booked, hasEntries, notOpen, notClosed, tooEarly, bookingChanged, noArticle, invalidEan, commissionArticle]
             run: { $ref: "#/components/schemas/InventoryRunRef", description: "`runExists`" }
             lastBookedDate: { type: string, format: date, description: "`dateNotAfterBooked`" }
             fields: { type: array, items: { type: string, enum: [locationId, inventoryDate] }, description: "`locked`" }
@@ -837,8 +839,8 @@ components:
           description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
         vendorId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
-        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
-        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        buyingPrice: { type: [number, "null"], example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals; null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], example: 10.0, description: "Gross, euros, same rules" }
         valuation:
           type: [number, "null"]
           example: 2.0

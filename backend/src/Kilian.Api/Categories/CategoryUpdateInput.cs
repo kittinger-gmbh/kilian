@@ -22,8 +22,11 @@ public sealed record CategoryUpdateInput(string? Name, Guid? ProceedsAccountId, 
             JsonBody.PresentFixed(root, FixedProperties),
             JsonBody.GetBoolean(root, "noCustomerDiscount") ?? false);
 
-    /// <summary>Field name to error codes; empty when valid. At most one code per field.</summary>
-    public IReadOnlyDictionary<string, string[]> Validate()
+    /// <summary>
+    /// Field name to error codes; empty when valid. At most one code per field. <paramref name="accountRequired"/> is <c>false</c> only for
+    /// the built-in category "Kommissionsware", which has no account (feature 017).
+    /// </summary>
+    public IReadOnlyDictionary<string, string[]> Validate(bool accountRequired = true)
     {
         var errors = new Dictionary<string, string[]>();
         foreach (var field in NotChangeable)
@@ -36,7 +39,7 @@ public sealed record CategoryUpdateInput(string? Name, Guid? ProceedsAccountId, 
             errors["name"] = [nameError];
         }
 
-        if (ProceedsAccountId is null)
+        if (accountRequired && ProceedsAccountId is null)
         {
             errors["proceedsAccountId"] = ["required"];
         }

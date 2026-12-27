@@ -51,7 +51,7 @@ internal static class ReceiptModelLoader
         if (transaction.Kind is TransactionKind.Sale or TransactionKind.Cancellation)
         {
             var stored = await db.RegisterSaleLines.AsNoTracking().Where(l => l.TransactionId == transactionId).OrderBy(l => l.Position).ToListAsync(cancellationToken);
-            var rateIds = stored.Select(l => l.TaxRateId).Distinct().ToList();
+            var rateIds = stored.Where(l => l.TaxRateId is not null).Select(l => l.TaxRateId!.Value).Distinct().ToList();
             var categories = await db.TaxRates.AsNoTracking().Where(r => rateIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.RksvCategory, cancellationToken);
             foreach (var line in stored)
             {
@@ -63,7 +63,10 @@ internal static class ReceiptModelLoader
                     Discount = Math.Sign(line.Count) * line.LineDiscount,
                     DiscountedTotal = line.LineTotal,
                     TaxRate = line.TaxRate,
-                    TaxMarker = Marker(categories.GetValueOrDefault(line.TaxRateId), line.TaxRate),
+                    // A line on a Verrechnungskonto has no rate (feature 017, research R12).
+                    TaxMarker = line.TaxRateId is { } rateId && line.TaxRate is { } rate
+                        ? Marker(categories.GetValueOrDefault(rateId), rate)
+                        : ReceiptLayout.ClearingMarker,
                 });
             }
         }

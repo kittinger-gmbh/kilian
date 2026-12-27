@@ -278,6 +278,30 @@ public sealed class LabelPrintEndpointTests : IClassFixture<LabelRelayFixture>
     }
 
     [Fact]
+    public async Task CommissionArticleWithoutPrice_PrintsTheBarcodeAndNoPrice()
+    {
+        // FR-020: a commission article without a stored selling price is printed with its barcode only; its snapshot has no price.
+        var admin = Admin();
+        var seed = await _api.Articles.SeedCommissionMasterData(admin);
+        var ean = ArticleApi.NewEan();
+        var articleBody = ArticleApi.CommissionBody(seed, null, null, null);
+        articleBody["eans"] = LabelApi.Strings(ean);
+        using var created = await admin.PostAsync(ArticleApi.Url, ArticleApi.Json(articleBody.ToJsonString()));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var articleId = (await ArticleApi.ReadJson(created)).GetProperty("id").GetGuid();
+        var jobId = Guid.NewGuid();
+
+        var body = await _api.PrintAndSend(admin, Connector(), jobId, (articleId, 2));
+
+        Assert.Equal("sent", body.GetProperty("outcome").GetString());
+        var row = await _api.Job(jobId);
+        Assert.NotNull(row);
+        var item = JsonDocument.Parse(row!.Items).RootElement.EnumerateArray().Single();
+        Assert.Equal(ean, item.GetProperty("ean").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("price").ValueKind);
+    }
+
+    [Fact]
     public async Task DeactivatedArticle_CanBePrinted()
     {
         var admin = Admin();

@@ -41,6 +41,9 @@ export function lineMessages(
   };
   if (line.article === null) add(t("stock.error.articleDeleted"));
   if (line.article !== null && !line.article.isActive) add(t("stock.error.articleInactive"));
+  if (problems.some((p) => p.code === "commissionArticle" && p.lineId === line.id)) {
+    add(t("stock.lookup.commission", { name: line.articleName }));
+  }
 
   if (state.type === "delivery") {
     for (const locationId of state.locationIds) {
@@ -86,6 +89,8 @@ export function lineMessages(
   for (const problem of problems) {
     if (!("lineId" in problem) || problem.lineId !== line.id || problem.code === "articleDeleted")
       continue;
+    // Said above with the article's name.
+    if (problem.code === "commissionArticle") continue;
     // A correction's zero change is said by its own message above.
     if (state.type === "correction" && problem.code === "zeroQuantity") continue;
     // The stock checks are said by the line's own messages above (`onlyAvailable`, `belowZero`).

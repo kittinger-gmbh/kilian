@@ -8,6 +8,8 @@ interface SellingPriceFieldProps {
   idOf: (suffix: string) => string;
   inputRef: Ref<HTMLInputElement>;
   hasVendor: boolean;
+  /** A commission article may stay without a price (feature 017). */
+  optional: boolean;
   /** The shown text: the typed one, or the suggestion until the field was touched. */
   sellingText: string;
   /** The suggested price in cents, the "exceeds maximum" marker, or null without a suggestion. */
@@ -29,6 +31,7 @@ export function SellingPriceField({
   idOf,
   inputRef,
   hasVendor,
+  optional,
   sellingText,
   suggestion,
   suggestedText,
@@ -41,7 +44,9 @@ export function SellingPriceField({
 }: SellingPriceFieldProps) {
   return (
     <div className={styles.field}>
-      <label htmlFor={idOf("sellingPrice")}>{t("articles.form.sellingPrice")}</label>
+      <label htmlFor={idOf("sellingPrice")}>
+        {t(optional ? "articles.form.sellingPrice.optional" : "articles.form.sellingPrice")}
+      </label>
       <input
         ref={inputRef}
         id={idOf("sellingPrice")}
@@ -54,6 +59,7 @@ export function SellingPriceField({
         aria-describedby={describedBy(
           "sellingPrice",
           !hasVendor && idOf("sellingPrice-hint"),
+          optional && idOf("sellingPrice-optional"),
           hasVendor && !!suggestion && idOf("sellingPrice-suggestion"),
           belowBuying && idOf("sellingPrice-below"),
         )}
@@ -62,6 +68,11 @@ export function SellingPriceField({
       {!hasVendor && (
         <p id={idOf("sellingPrice-hint")} className={styles.hint}>
           {t("articles.form.buyingPrice.needsVendor")}
+        </p>
+      )}
+      {optional && (
+        <p id={idOf("sellingPrice-optional")} className={styles.hint}>
+          {t("articles.form.sellingPrice.optionalHint")}
         </p>
       )}
       {typeof suggestion === "number" && (

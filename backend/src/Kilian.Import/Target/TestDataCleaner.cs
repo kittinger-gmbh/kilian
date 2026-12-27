@@ -6,8 +6,8 @@ namespace Kilian.Import.Target;
 
 /// <summary>
 /// <c>--clear-test-data</c> (FR-019a replacement): deletes every data row of the target inside the import transaction, before the
-/// master data is written. Keeps <c>__EFMigrationsHistory</c> and the fixed movement reasons seeded by the migrations, together with their
-/// history entries (entity type 6, written by the migration). All SQL is
+/// master data is written. Keeps <c>__EFMigrationsHistory</c> and what the migrations seed, the fixed movement reasons and the built-in
+/// category "Kommissionsware" (<c>Category.CommissionId</c>), together with their history entries (entity types 6 and 3). All SQL is
 /// constant; the order respects the foreign keys (the cycle between stock movements and inventory runs is cut by clearing
 /// <c>StockMovements.InventoryRunId</c> first). Because it runs in the transaction, a trial rolls the deletion back.
 /// </summary>
@@ -69,7 +69,7 @@ public static class TestDataCleaner
         ("Artikel", "SELECT COUNT(*) AS [Value] FROM [Articles]"),
         ("EANs", "SELECT COUNT(*) AS [Value] FROM [ArticleEans]"),
         ("Lieferanten", "SELECT COUNT(*) AS [Value] FROM [Vendors]"),
-        ("Kategorien", "SELECT COUNT(*) AS [Value] FROM [Categories]"),
+        ("Kategorien", "SELECT COUNT(*) AS [Value] FROM [Categories] WHERE [Id] <> '00000000-0000-7000-8000-000000000101'"),
         ("Steuersätze", "SELECT COUNT(*) AS [Value] FROM [TaxRates]"),
         ("Erlöskonten", "SELECT COUNT(*) AS [Value] FROM [ProceedsAccounts]"),
         ("Kassen", "SELECT COUNT(*) AS [Value] FROM [Registers]"),
@@ -80,7 +80,7 @@ public static class TestDataCleaner
         ("Bewegungsgründe (eigene)", "SELECT COUNT(*) AS [Value] FROM [MovementReasons] WHERE [FixedKind] IS NULL"),
         ("Inventuren", "SELECT COUNT(*) AS [Value] FROM [InventoryRuns]"),
         ("Etikettendrucke", "SELECT COUNT(*) AS [Value] FROM [PrintJobs]"),
-        ("Verlaufseinträge", "SELECT COUNT(*) AS [Value] FROM [HistoryEntries] WHERE NOT ([EntityType] = 6 AND [EntityId] IN (SELECT [Id] FROM [MovementReasons] WHERE [FixedKind] IS NOT NULL))"),
+        ("Verlaufseinträge", "SELECT COUNT(*) AS [Value] FROM [HistoryEntries] WHERE NOT ([EntityType] = 6 AND [EntityId] IN (SELECT [Id] FROM [MovementReasons] WHERE [FixedKind] IS NOT NULL)) AND NOT ([EntityType] = 3 AND [EntityId] = '00000000-0000-7000-8000-000000000101')"),
     ];
 
     /// <summary>The deletes, children before parents. Self references (categories, reverted movements) go in one statement each.</summary>
@@ -126,10 +126,10 @@ public static class TestDataCleaner
         "DELETE FROM [PrinterStates]",
         "DELETE FROM [PrinterCommands]",
         "DELETE FROM [Printers]",
-        "DELETE FROM [HistoryEntries] WHERE NOT ([EntityType] = 6 AND [EntityId] IN (SELECT [Id] FROM [MovementReasons] WHERE [FixedKind] IS NOT NULL))",
+        "DELETE FROM [HistoryEntries] WHERE NOT ([EntityType] = 6 AND [EntityId] IN (SELECT [Id] FROM [MovementReasons] WHERE [FixedKind] IS NOT NULL)) AND NOT ([EntityType] = 3 AND [EntityId] = '00000000-0000-7000-8000-000000000101')",
         "DELETE FROM [ArticleEans]",
         "DELETE FROM [Articles]",
-        "DELETE FROM [Categories]",
+        "DELETE FROM [Categories] WHERE [Id] <> '00000000-0000-7000-8000-000000000101'",
         "DELETE FROM [ProceedsAccounts]",
         "DELETE FROM [TaxRates]",
         "DELETE FROM [Vendors]",
@@ -154,7 +154,7 @@ public static class TestDataCleaner
         return counts;
     }
 
-    /// <summary>Deletes every data row (not the migration history, not the fixed movement reasons).</summary>
+    /// <summary>Deletes every data row (not the migration history, not what the migrations seed).</summary>
     /// <param name="context">A context with the open import transaction.</param>
     /// <param name="cancellationToken">Cancels the statements.</param>
     public static async Task ClearAsync(KilianDbContext context, CancellationToken cancellationToken)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kilian.Api.Pos;
 
 namespace Kilian.Api.UnitTests.Pos;
@@ -36,11 +37,25 @@ public sealed class SaleDocumentTests
     }
 
     [Fact]
-    public void Lines_TheSameArticleTwice_AreDuplicate()
+    public void Lines_TheSameArticleTwice_AreLeftToTheCheckThatKnowsTheCategory()
     {
+        // Feature 017: a commission article may repeat; SaleRecorder refuses a repeated normal article (CommissionSaleTests).
         var article = Guid.NewGuid();
 
-        Assert.Contains("duplicateArticle", Codes(SaleDocument.Validate(Sale(null, Line(article: article), Line(article: article))), "lines"));
+        Assert.Empty(SaleDocument.Validate(Sale(null, Line(article: article), Line(article: article))));
+    }
+
+    [Theory]
+    [InlineData(100, "999.9", false)]
+    [InlineData(101, "999.9", true)]
+    [InlineData(101, "-999.9", true)]
+    public void Lines_TheSummedCountOfAnArticle_MustFitItsMovementLine(int repeats, string count, bool refused)
+    {
+        var article = Guid.NewGuid();
+        var each = decimal.Parse(count, System.Globalization.CultureInfo.InvariantCulture);
+        var lines = Enumerable.Range(0, repeats).Select(_ => Line(count: each, unitPrice: 0.01m, article: article)).ToArray();
+
+        Assert.Equal(refused, Codes(SaleDocument.Validate(Sale(null, lines)), "lines").Contains("outOfRange"));
     }
 
     [Fact]
@@ -75,6 +90,10 @@ public sealed class SaleDocumentTests
 
         Assert.Empty(Codes(errors, "lines[0].count"));
     }
+
+    [Fact]
+    public void UnitPrice_Missing_IsRequired() =>
+        Assert.Contains("required", Codes(SaleDocument.Validate(Sale(null, Line(unitPrice: null))), "lines[0].unitPrice"));
 
     [Theory]
     [InlineData("0")]
@@ -227,5 +246,32 @@ public sealed class SaleDocumentTests
     public void NoDiscount_HasNoDiscountErrors()
     {
         Assert.Empty(Codes(SaleDocument.Validate(Discounted(null, BasketWithSubtotal23())), "discount"));
+    }
+
+    // Feature 017, research R9: "priceEntered" is not recorded; it only has to survive in the stored request of a card payment.
+
+    [Theory]
+    [InlineData(""", "priceEntered": true""", true)]
+    [InlineData(""", "priceEntered": false""", false)]
+    [InlineData("", false)]
+    public void Read_PriceEntered_IsOptionalAndFalseWhenLeftOut(string member, bool expected)
+    {
+        using var document = JsonDocument.Parse(
+            $$"""{ "id": "{{Guid.NewGuid()}}", "paymentMethod": "cash", "lines": [{ "articleId": "{{Guid.NewGuid()}}", "count": 1, "unitPrice": 4.2{{member}} }] }""");
+
+        var (input, errors) = SaleEndpoints.Read(document.RootElement);
+
+        Assert.Empty(errors);
+        Assert.Equal(expected, Assert.Single(input.Lines!).PriceEntered);
+    }
+
+    [Fact]
+    public void PriceEntered_SurvivesTheStoredRequestOfACardPayment()
+    {
+        var line = Line(unitPrice: 4.20m) with { PriceEntered = true };
+
+        var stored = new CardPaymentRequest(Sale(null, line), 0m, null).ToJson();
+
+        Assert.True(Assert.Single(CardPaymentRequest.Read(stored).Sale.Lines!).PriceEntered);
     }
 }

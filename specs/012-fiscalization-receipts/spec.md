@@ -358,7 +358,7 @@ A customer asks for their receipt again, or the printer ran out of paper. The Us
 - **FR-013**: Signing MUST happen in the order of recording per register and MUST be idempotent: repeating a signing request for the same transaction MUST NOT create a second fiscal receipt.
 - **FR-014**: For each transaction KILIAN MUST store, unchangeably and for at least seven years: the fiscal receipt number, the signature data to be printed, the signature status (pending, signed, signed late, device failed) and the time of signing.
 - **FR-015**: A cancellation MUST be signed as a void that refers to the original's fiscal receipt. A sale with return lines MUST mark them as returns. Deposits and withdrawals MUST be signed as cash transfers without turnover.
-- **FR-016**: Each tax rate MUST be mapped to the RKSV rate category (normal, reduced 1, reduced 2, zero, special). The mapping MUST be set for every active tax rate before a start receipt can be created, and the receipt's rate amounts MUST follow it.
+- **FR-016** *(amended by 017: amounts on a Verrechnungskonto are reported in the RKSV category for 0 % and have no tax rate, FR-044 of 017)*: Each tax rate MUST be mapped to the RKSV rate category (normal, reduced 1, reduced 2, zero, special). The mapping MUST be set for every active tax rate before a start receipt can be created, and the receipt's rate amounts MUST follow it.
 
 **Outage**
 
@@ -402,7 +402,7 @@ A customer asks for their receipt again, or the printer ran out of paper. The Us
   - the signature as a QR code (or the failure marking);
   - for special receipts their title ("Startbeleg", "Nullbeleg", "Sammelbeleg", "Monatsbeleg {Monat}", "Jahresbeleg {Jahr}", "Schlussbeleg").
 - **FR-031**: Every receipt MUST also show the company logo (when one is set), name, address, UID number, phone, e-mail and website (when set), the header and footer text (when set), the register's name, and the receipt type ("Rechnung", "Storno zu Beleg {Nummer}", "Einlage", "Entnahme" or the special receipt's title).
-- **FR-032**: Sale and cancellation receipts MUST show each line with count, name, unit price, line discount (if any) and line total. They MUST also show the transaction discount (if any), the total, a tax table (rate, net, tax, gross per rate) and the payment parts (feature 013 FR-017):
+- **FR-032** *(amended by 017: the tax table has its own row "Verrechnung (ohne USt)" with the gross amounts of Verrechnungskonto lines, FR-043 of 017)*: Sale and cancellation receipts MUST show each line with count, name, unit price, line discount (if any) and line total. They MUST also show the transaction discount (if any), the total, a tax table (rate, net, tax, gross per rate) and the payment parts (feature 013 FR-017):
   - a cash part as "Bar {Betrag}", with "Gegeben" and "Rückgeld";
   - a card part as "Karte {Betrag}", with SumUp's transaction reference and the card brand and last four digits as SumUp reports them ("{Marke} •••• {letzte 4}"); when SumUp reports neither, the line is left out;
   - on a cancellation, a refunded card part as "Karte −{Betrag} (Erstattung)", with the original payment's SumUp reference and the original card's brand and last four digits, and a cash part as paid out;

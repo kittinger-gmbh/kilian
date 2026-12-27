@@ -237,8 +237,8 @@ components:
     ArticleValidationProblem:
       description: |
         Invalid input or query; nothing saved. `errors` maps fields to codes: `name`: required | tooLong |
-        invalidCharacters; `manufacturerNumber`: tooLong; `vendorId`, `categoryId`: required; `buyingPrice`, `sellingPrice`: required |
-        outOfRange | tooManyDecimals; `eans`: tooMany | customLimit; `eans[i]`: invalidFormat | invalidLength |
+        invalidCharacters; `manufacturerNumber`: tooLong; `vendorId`, `categoryId`: required; `buyingPrice`, `sellingPrice`: required (not for commission articles, 017) |
+        outOfRange | tooManyDecimals; `valuation`: notAllowed (commission article, 017); `eans`: tooMany | customLimit; `eans[i]`: invalidFormat | invalidLength |
         invalidCheckDigit | duplicateInList | customerRange (feature 015); `isActive`: required; query fields: invalidNumber | outOfRange |
         rangeReversed | invalidPattern | tooManyWords | invalidValue; `""`: invalidBody.
       content:
@@ -247,7 +247,8 @@ components:
     ArticleConflict:
       description: |
         Refused because of stored state; nothing saved. Either a field error (`ValidationProblemDetails`:
-        `vendorId` / `categoryId`: notFound | inactive | notLeaf) or an `ArticleRefusal`
+        `vendorId` / `categoryId`: notFound | inactive | notLeaf, 017: `categoryId`: builtInCategory |
+        commissionBoundary) or an `ArticleRefusal`
         (`eanAssigned`, `customRangeExhausted`, `manufacturerNumberAssigned`).
       content:
         application/problem+json:
@@ -285,8 +286,8 @@ components:
           description: Optional; trimmed, an empty value means none; unique per vendor ignoring capitalisation (409 `manufacturerNumberAssigned`)
         vendorId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
-        buyingPrice: { type: number, example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals" }
-        sellingPrice: { type: number, example: 10.0, description: "Gross, euros, same rules" }
+        buyingPrice: { type: [number, "null"], example: 3.98, description: "Net, euros, > 0, ≤ 99999.99, two decimals; null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], example: 10.0, description: "Gross, euros, same rules" }
         eans:
           type: array
           maxItems: 20
@@ -311,17 +312,18 @@ components:
         isCustom: { type: boolean }
     Article:
       type: object
-      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, customerDiscountEligible, etag]
+      required: [id, name, manufacturerNumber, vendor, category, buyingPrice, sellingPrice, isActive, customerDiscountEligible, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         manufacturerNumber: { type: [string, "null"], description: "Herstellerartikelnummer; `null` when none" }
         vendor: { $ref: "#/components/schemas/VendorRef" }
         category: { $ref: "#/components/schemas/CategoryRef" }
-        buyingPrice: { type: number }
-        sellingPrice: { type: number }
+        buyingPrice: { type: [number, "null"], description: "Null only for a commission article (017)" }
+        sellingPrice: { type: [number, "null"], description: "Null only for a commission article (017): \"freier Preis\"" }
         isActive: { type: boolean }
         customerDiscountEligible: { type: boolean, description: "Feature 015 (R11, FR-027a): false when the category or its parent is marked 'kein Kundenrabatt'" }
+        isCommission: { type: boolean, description: "017: the article's category is a subcategory of \"Kommissionsware\"" }
         etag: { type: string, description: Send as `If-Match` for actions from the list }
     ArticleDetails:
       allOf:
@@ -389,7 +391,7 @@ components:
             lastChanged: { $ref: "#/components/schemas/ChangeStamp" }
     Category:
       type: object
-      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, noCustomerDiscount, etag]
+      required: [id, name, displayName, parentId, proceedsAccount, isActive, isLeaf, subcategoryCount, activeArticleCount, noCustomerDiscount, isBuiltIn, isCommission, etag]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Kerzen }
@@ -398,12 +400,14 @@ components:
           description: "`name` for top-level categories, `{parent name} | {name}` for subcategories; always current."
           example: "Weihnachten | Kerzen"
         parentId: { type: [string, "null"], format: uuid }
-        proceedsAccount: { $ref: "#/components/schemas/AccountRef" }
+        proceedsAccount: { oneOf: [{ $ref: "#/components/schemas/AccountRef" }, { type: "null" }], description: "null only for the built-in category \"Kommissionsware\" (017)" }
         isActive: { type: boolean }
         isLeaf: { type: boolean, description: No subcategories (of any status); only active leaves can take articles }
         subcategoryCount: { type: integer }
         activeArticleCount: { type: integer, description: Active articles; for a parent the sum over its subcategories }
         noCustomerDiscount: { type: boolean, description: "Feature 015 (FR-027a): set on this category; subcategories show it as inherited" }
+        isBuiltIn: { type: boolean, description: "017: the built-in category \"Kommissionsware\"" }
+        isCommission: { type: boolean, description: "017: true for the built-in category and its subcategories" }
         etag: { type: string, description: Changes whenever any category of the family changes }
     CategoryDetails:
       allOf:
@@ -427,7 +431,7 @@ components:
         - type: object
           required: [code]
           properties:
-            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles] }
+            code: { type: string, enum: [inUse, reactivationBlocked, hasArticles, builtInCategory] }
             count:
               type: integer
               description: |

@@ -11,7 +11,7 @@ public sealed class ProceedsAccountConfiguration : IEntityTypeConfiguration<Proc
     {
         account.ToTable("ProceedsAccounts", table => table.HasCheckConstraint(
             "CK_ProceedsAccounts_AccountNumber",
-            "([AccountNumber] BETWEEN 2000 AND 2999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 4000 AND 4999 AND [TaxRateId] IS NOT NULL)"));
+            "([AccountNumber] BETWEEN 2000 AND 2999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 3000 AND 3999 AND [TaxRateId] IS NULL) OR ([AccountNumber] BETWEEN 4000 AND 4999 AND [TaxRateId] IS NOT NULL)"));
         account.HasKey(a => a.Id);
         account.Property(a => a.Id).ValueGeneratedNever();
         account.Property(a => a.AccountNumber).HasColumnType("smallint");

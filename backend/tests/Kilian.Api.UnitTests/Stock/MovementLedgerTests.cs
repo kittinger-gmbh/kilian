@@ -168,4 +168,45 @@ public sealed class MovementLedgerTests
         Assert.Equal(2, changes[0].New!.GetValue<int>());
         Assert.Equal(5m, changes[1].New!.GetValue<decimal>());
     }
+
+    // ---- sale (features 010 and 017)
+
+    private static StockMovement Sale(params (Guid Article, decimal Quantity)[] sold) => new()
+    {
+        Id = Movement,
+        Type = MovementType.Sale,
+        Status = MovementStatus.Finalized,
+        SourceLocationId = Shelf,
+        Lines = sold.Select((line, index) =>
+        {
+            var row = Line((short)index, line.Article, "Artikel");
+            row.Quantity = line.Quantity;
+            return row;
+        }).ToList(),
+    };
+
+    [Fact]
+    public void Sale_BooksTheNegatedQuantityAtTheSource()
+    {
+        var entries = MovementLedger.ForSale(Sale((Candle, 2m), (Paper, -1m)), new HashSet<Guid>());
+
+        Assert.Equal([(Candle, Shelf, -2m), (Paper, Shelf, 1m)], entries.Select(e => (e.ArticleId, e.LocationId, e.Delta)));
+    }
+
+    [Fact]
+    public void Sale_SkipsTheCommissionArticles()
+    {
+        var entries = MovementLedger.ForSale(Sale((Candle, 2m), (Paper, 3m), (Ribbon, 0m)), new HashSet<Guid> { Paper, Ribbon });
+
+        Assert.Equal(Candle, Assert.Single(entries).ArticleId);
+    }
+
+    [Fact]
+    public void Sale_ALineWithZeroBooksNothing()
+    {
+        // The summed line of a sale and a return of the same article; the ledger refuses a change of 0.
+        var entries = MovementLedger.ForSale(Sale((Candle, 0m), (Paper, 1m)), new HashSet<Guid>());
+
+        Assert.Equal(Paper, Assert.Single(entries).ArticleId);
+    }
 }

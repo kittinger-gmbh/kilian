@@ -36,6 +36,7 @@ not be recorded and stay provisional; they are listed below.
 | lookup-found | flag `0x8000` on the sale: **201**, the stored response of the sale |
 | lookup-not-found | flag `0x8000`, unknown reference: **400**, problem body (`detail` "Empty response from Middleware."), no `ftState` |
 | late-sale | flag `0x0001`: 201; `ftState` `0x…08` (see below) |
+| clearing-start, clearing-0067, clearing-0017 | recorded on 2026-12-27 (T014 of feature 017, `clearing_capture.py --start`, new queue, Kassen-ID `fiskaltrust1`): 201, `ftState` `0x…00`, QR item on all three, also on the start receipt. Both Verrechnung amounts are in the 0 % group |
 | journal-status | 200; `QueueATList` (`CashBoxIdentification`, `LastSignature…`, counters), `SignaturCreationUnitATList` |
 | journal-dep7, journal-dep7-7days, journal-dep7-queue2 | **500** on all three variants, body "Unhandled error while processing request." |
 

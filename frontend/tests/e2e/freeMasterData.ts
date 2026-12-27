@@ -6,13 +6,27 @@ import { expect, type Page } from "@playwright/test";
  * accounts; the clash keeps the "Erlöskonto hinzufügen" dialog open. Reads the accounts as admin first.
  */
 export async function freeAccountNumbers(page: Page, count: number): Promise<number[]> {
+  return freeNumbersFrom(page, count, 4000, 4999);
+}
+
+/** As `freeAccountNumbers`, for Verrechnungskonten (3000..3999, feature 017). */
+export async function freeClearingAccountNumbers(page: Page, count: number): Promise<number[]> {
+  return freeNumbersFrom(page, count, 3000, 3999);
+}
+
+async function freeNumbersFrom(
+  page: Page,
+  count: number,
+  min: number,
+  max: number,
+): Promise<number[]> {
   const used = new Set(
     (await readAll<{ accountNumber: number }>(page, "/api/proceeds-accounts")).map(
       (a) => a.accountNumber,
     ),
   );
   const starts: number[] = [];
-  for (let first = 4000; first + count - 1 <= 4999; first++) {
+  for (let first = min; first + count - 1 <= max; first++) {
     if (Array.from({ length: count }, (_, i) => first + i).every((n) => !used.has(n))) {
       starts.push(first);
     }

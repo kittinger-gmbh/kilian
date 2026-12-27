@@ -27,7 +27,7 @@ public sealed record SaleLineResponse(
     decimal LineDiscount,
     decimal DistributedDiscount,
     decimal LineTotal,
-    decimal TaxRate,
+    decimal? TaxRate,
     ProceedsAccountRef Account,
     decimal? LineDiscountPercent,
     string LineDiscountSource,
@@ -117,6 +117,12 @@ public sealed record RegisterTransactionDetails(
 
     /// <summary>Sales and cancellations: the customer of the transaction with the snapshot it stored; <c>null</c> without customer and for cash movements.</summary>
     public SaleCustomerResponse? Customer { get; init; }
+
+    /// <summary>
+    /// The sum of the lines on a Verrechnungskonto (feature 017), which are in no tax total: <see cref="Total"/> is the gross of
+    /// <see cref="TaxTotals"/> plus this. <c>null</c> without such lines.
+    /// </summary>
+    public decimal? ClearingTotal { get; init; }
 
     /// <summary>The contract's <c>PaymentMethod</c> value of a stored payment method (<c>cash</c>, <c>card</c>, <c>cashAndCard</c>); <c>null</c> for cash movements.</summary>
     public static string? PaymentMethodName(Pos.PaymentMethod? method) => method switch
@@ -238,6 +244,7 @@ public sealed record RegisterTransactionDetails(
             ReturnsTotal = isSaleKind ? lines.Where(l => DayFigures.IsReturnLine(row.Kind, l.Count)).Sum(l => l.LineTotal) : null,
             DiscountsTotal = isSaleKind ? DayFigures.Sign(row.Kind) * ((row.DiscountAmount ?? 0m) + lines.Sum(l => l.LineDiscount)) : null,
             Customer = customer,
+            ClearingTotal = lines.Any(l => l.TaxRateId is null) ? lines.Where(l => l.TaxRateId is null).Sum(l => l.LineTotal) : null,
         };
     }
 }

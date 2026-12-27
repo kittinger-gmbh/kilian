@@ -5,7 +5,8 @@ import type {
   HistoryValue,
 } from "../../components/HistoryList";
 import { t } from "../../i18n/de";
-import { formatEuro } from "../../lib/formatEuro";
+import { formatEuro, formatOptionalEuro } from "../../lib/formatEuro";
+import { formatSellingPrice } from "../../lib/formatSellingPrice";
 import { formatForDisplay } from "../../lib/ean";
 
 /** The EAN snapshot in an `ean` change: `old` or `new` of a Created, Changed or Deleted entry. */
@@ -30,11 +31,14 @@ export const articleHistoryFormat: HistoryFormat = {
   formatValue: (field: string, value: HistoryValue): string => {
     // The main EAN without a value (none before, or none now) reads as a dash.
     if (field === "mainEan") return value === null ? "—" : formatForDisplay(String(value));
+    // A removed or not yet entered price (commission article, feature 017) is said, not left empty.
+    if (field === "sellingPrice") return formatSellingPrice(value as number | string | null);
+    if (field === "buyingPrice") return formatOptionalEuro(value as number | string | null);
     if (value === null) return "";
     if (field === "isActive") {
       return t(value === true ? "common.status.active" : "common.status.inactive");
     }
-    if (field === "buyingPrice" || field === "sellingPrice" || field === "valuation") {
+    if (field === "valuation") {
       return formatEuro(Number(value));
     }
     if (field === "vendor") {

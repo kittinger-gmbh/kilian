@@ -711,8 +711,8 @@ public sealed class ReceiptRendererTests
             Assert.Contains(
                 document.Rows,
                 r => r.Text.Contains(row.Marker, StringComparison.Ordinal)
-                    && r.Text.Contains(Money(row.Net), StringComparison.Ordinal)
-                    && r.Text.Contains(Money(row.Tax), StringComparison.Ordinal)
+                    && r.Text.Contains(Money(row.Net!.Value), StringComparison.Ordinal)
+                    && r.Text.Contains(Money(row.Tax!.Value), StringComparison.Ordinal)
                     && r.Text.Contains(Money(row.Gross), StringComparison.Ordinal));
         }
     }
@@ -1054,6 +1054,104 @@ public sealed class ReceiptRendererTests
         }
 
         Assert.Contains(3, runs);
+    }
+
+    // ----- amounts on a Verrechnungskonto (feature 017, T065, FR-043, research R12) -----
+
+    /// <summary>A line with the count 1; without a rate it is on a Verrechnungskonto.</summary>
+    private static ReceiptLine Item(string name, decimal amount, decimal? rate, string marker, decimal? discounted = null) => new()
+    {
+        Name = name,
+        Quantity = Math.Sign(amount),
+        UnitPrice = Math.Abs(amount),
+        TaxRate = rate,
+        TaxMarker = marker,
+        DiscountedTotal = discounted ?? amount,
+    };
+
+    private static ReceiptModel SaleOf(params ReceiptLine[] lines) =>
+        Load("no-logo").Model with { Lines = lines, TransactionDiscount = 0m, Given = null, Total = lines.Sum(l => l.DiscountedTotal) };
+
+    [Fact]
+    public void A_Verrechnung_line_has_the_marker_V_and_its_own_row_with_the_gross_amount_only()
+    {
+        var model = SaleOf(Item("Karte", 5m, null, "V"), Item("Kerze", 12m, 20m, "A"), Item("Spende", 3m, 0m, "D"));
+
+        var document = ReceiptRenderer.Describe(model);
+
+        Assert.Equal(
+            [
+                new ReceiptTaxRow("A", 20m, 10m, 2m, 12m),
+                new ReceiptTaxRow("D", 0m, 3m, 0m, 3m),
+                new ReceiptTaxRow("V", null, null, null, 5m),
+            ],
+            document.TaxTable);
+        Assert.Equal(model.Total, document.TaxTable.Sum(r => r.Gross));
+        var row = PairRow(document.Rows, "V Verrechnung (ohne USt)", "5,00");
+        Assert.Equal("V Verrechnung (ohne USt)" + new string(' ', 20) + "5,00", row.Text);
+        Assert.True(RowOf(document.Rows, "D 0%") < RowOf(document.Rows, "V Verrechnung"));
+        PairRow(document.Rows, "1 x 5,00", "5,00 V");
+    }
+
+    [Fact]
+    public void A_receipt_with_only_Verrechnung_lines_has_only_that_row_and_no_rate()
+    {
+        var document = ReceiptRenderer.Describe(SaleOf(Item("Karte", 5m, null, "V")));
+
+        Assert.Equal([new ReceiptTaxRow("V", null, null, null, 5m)], document.TaxTable);
+        Assert.DoesNotContain(document.Rows, r => r.Text.Contains('%'));
+    }
+
+    [Fact]
+    public void A_returned_or_discounted_Verrechnung_line_is_summed_from_the_stored_totals()
+    {
+        var model = SaleOf(Item("Karte", 5m, null, "V", discounted: 4.50m), Item("Karte zurück", -8m, null, "V", discounted: -7.20m))
+        with
+        { TransactionDiscount = -0.30m };
+
+        var row = Assert.Single(ReceiptRenderer.Describe(model).TaxTable);
+
+        Assert.Equal(-2.70m, row.Gross);
+        PairRow(ReceiptRenderer.Describe(model).Rows, "V Verrechnung (ohne USt)", "-2,70");
+    }
+
+    [Fact]
+    public void The_day_report_shows_Verrechnung_and_the_total_taken_between_turnover_and_payments()
+    {
+        var model = Load("day-report-total").Model;
+
+        var rows = ReceiptRenderer.Describe(model with { DayReport = model.DayReport! with { ClearingTotal = 5m, CashTurnover = 64.6m } }).Rows;
+
+        var turnover = RowOf(rows, "Umsatz brutto");
+        PairRow(rows, "Umsatz brutto", "59,60");
+        Assert.Equal(turnover + 1, RowOf(rows, "Verrechnung (ohne USt)"));
+        PairRow(rows, "Verrechnung (ohne USt)", "5,00");
+        Assert.Equal(turnover + 2, RowOf(rows, "Eingenommen gesamt"));
+        PairRow(rows, "Eingenommen gesamt", "64,60");
+        Assert.Equal(turnover + 3, RowOf(rows, "davon Bar"));
+        Assert.Equal(turnover + 4, RowOf(rows, "davon Karte"));
+    }
+
+    [Theory]
+    [InlineData("0", "0,00", "59,60")]
+    [InlineData("-9.60", "-9,60", "50,00")]
+    public void The_day_report_shows_a_Verrechnung_amount_of_zero_or_below(string clearing, string shown, string total)
+    {
+        var model = Load("day-report-total").Model;
+
+        var rows = ReceiptRenderer.Describe(
+            model with { DayReport = model.DayReport! with { ClearingTotal = decimal.Parse(clearing, CultureInfo.InvariantCulture) } }).Rows;
+
+        PairRow(rows, "Verrechnung (ohne USt)", shown);
+        PairRow(rows, "Eingenommen gesamt", total);
+    }
+
+    [Fact]
+    public void The_day_report_without_Verrechnung_amounts_is_as_before()
+    {
+        var text = Text(Load("day-report-total").Model);
+
+        Assert.DoesNotContain(text, t => t.Contains("Verrechnung", StringComparison.Ordinal) || t.Contains("Eingenommen", StringComparison.Ordinal));
     }
 
     // ----- helpers -----

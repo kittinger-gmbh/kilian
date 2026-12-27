@@ -101,6 +101,19 @@ function LineCells({ movement, line }: { movement: StockMovement; line: StockMov
   }
   const change = line.quantity ?? 0;
   const base = line.baseStock;
+  if (!line.hasStock) {
+    // A commission article's sale changes no stock (feature 017, FR-015): the stock columns say so, and the count stays visible.
+    return (
+      <>
+        {article}
+        <td className={tableStyles.labelled} data-label={t("stock.lines.column.location")} />
+        <td colSpan={3} className={tableStyles.numeric} data-label={t("stock.lines.column.stock")}>
+          {t("stock.lines.withoutStock")} ·{" "}
+          {t("stock.lines.countOf", { count: formatQuantity(change) })}
+        </td>
+      </>
+    );
+  }
   return (
     <>
       {article}

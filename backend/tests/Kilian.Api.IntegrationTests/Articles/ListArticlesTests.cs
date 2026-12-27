@@ -3,6 +3,7 @@ using System.Text.Json;
 using Kilian.Api.Articles;
 using Kilian.Api.Data;
 using Kilian.Api.IntegrationTests.Categories;
+using Kilian.Api.IntegrationTests.Pos;
 using Kilian.Api.IntegrationTests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using static Kilian.Api.IntegrationTests.Articles.ArticleApi;
@@ -394,6 +395,26 @@ public sealed class ListArticlesTests : IClassFixture<KilianFactory>
         Assert.Equal(new[] { 5m, 10m }, Prices(between));
         Assert.Equal(new[] { 10m, 20m }, Prices(fromOnly));
         Assert.Equal(new[] { 1m, 5m }, Prices(toOnly));
+    }
+
+    [Theory]
+    [InlineData("sellingPriceFrom", "0")]
+    [InlineData("sellingPriceTo", "99999.99")]
+    [InlineData("buyingPriceFrom", "0")]
+    [InlineData("buyingPriceTo", "99999.99")]
+    public async Task APriceFilter_ExcludesArticlesWithoutThatPrice(string filter, string value)
+    {
+        var seed = await Master();
+        using var admin = _api.Admin();
+        var category = await PosTestData.SeedCommissionCategoryAsync(_factory, seed.AccountId);
+        var priced = await PosTestData.SeedCommissionArticleAsync(_factory, category, ArticleApi.UniqueName(), buyingPrice: 2m, sellingPrice: 3m);
+        var free = await PosTestData.SeedCommissionArticleAsync(_factory, category, ArticleApi.UniqueName());
+
+        var all = Ids(await List(admin, Query(("categoryId", category.ToString()))));
+        var filtered = Ids(await List(admin, Query(("categoryId", category.ToString()), (filter, value))));
+
+        Assert.Equal(new[] { priced, free }.Order(), all.Order());
+        Assert.Equal([priced], filtered);
     }
 
     [Fact]

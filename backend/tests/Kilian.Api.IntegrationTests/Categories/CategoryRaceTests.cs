@@ -1,4 +1,5 @@
 using System.Net;
+using Kilian.Api.Categories;
 using Kilian.Api.IntegrationTests.Support;
 using static Kilian.Api.IntegrationTests.Categories.CategoryApi;
 
@@ -78,7 +79,7 @@ public sealed class CategoryRaceTests : IClassFixture<KilianFactory>
                 Assert.Equal(["notFound"], Errors(await ReadJson(create), "proceedsAccountId"));
             }
 
-            Assert.Equal(0, await _api.Scalar<int>("SELECT COUNT(*) FROM Categories c WHERE NOT EXISTS (SELECT 1 FROM ProceedsAccounts a WHERE a.Id = c.ProceedsAccountId)"));
+            Assert.Equal(0, await _api.Scalar<int>("SELECT COUNT(*) FROM Categories c WHERE c.Id <> @builtIn AND NOT EXISTS (SELECT 1 FROM ProceedsAccounts a WHERE a.Id = c.ProceedsAccountId)", ("@builtIn", Category.CommissionId)));
         }
     }
 

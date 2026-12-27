@@ -23,6 +23,10 @@ export interface BasketArticle {
   sellingPrice: number;
   /** False for an article in a category without customer discount (FR-026); absent means eligible. Kept on the line. */
   customerDiscountEligible?: boolean;
+  /** A commission article (feature 017): it has one line per unit price instead of one line. */
+  isCommission?: boolean;
+  /** The cashier typed `sellingPrice` in the price dialog; only such a price can be corrected. */
+  priceEntered?: boolean;
 }
 
 /**
@@ -52,6 +56,10 @@ export interface BasketLine {
   customerDiscountEligible?: boolean;
   /** The cashier removed the discount of this line: no customer default is applied again until a new one is entered. */
   discountRemoved?: boolean;
+  /** A commission article (feature 017); a restored line knows it only for an entered price. */
+  isCommission?: boolean;
+  /** The unit price was typed by the cashier and can be corrected until payment starts (FR-030). */
+  priceEntered?: boolean;
 }
 
 export type TransactionDiscount =
@@ -67,8 +75,10 @@ export interface BasketState {
 }
 
 export type BasketAction =
-  /** A scan or a search pick: a new line with count 1 at the article's price, or the existing line raised by 1. */
+  /** A scan or a pick: a new line with count 1 at the article's price, or the `matchingLine` raised by 1. */
   | { type: "add"; lineId: string; article: BasketArticle }
+  /** Corrects an entered price; refused for other lines, out of range and below a euro line discount (FR-030, FR-031). */
+  | { type: "setUnitPrice"; lineId: string; cents: number }
   /** Direct count entry as typed: comma or point, one decimal, −999,9 … 999,9, zero refused. */
   | { type: "setCount"; lineId: string; text: string }
   /** The "−" and "+" buttons: one whole unit; 0 is skipped. */
@@ -112,6 +122,32 @@ export const initialBasket: BasketState = {
 };
 
 const MAX_TENTHS = 9999;
+
+/** Largest unit price the till takes, 99.999,99 € (FR-027). */
+export const MAX_UNIT_PRICE_CENTS = 9_999_999;
+
+/**
+ * The line an added article raises (FR-029): for a commission article the first one with the same article and unit price,
+ * for every other article the line of the article.
+ */
+export function matchingLine(
+  lines: BasketLine[],
+  article: Pick<BasketArticle, "id" | "sellingPrice" | "isCommission">,
+): BasketLine | undefined {
+  const cents = Math.round(article.sellingPrice * 100);
+  return lines.find(
+    (line) =>
+      line.articleId === article.id && (!article.isCommission || line.unitPriceCents === cents),
+  );
+}
+
+/** Whether the euro discount of a line would exceed the line amount at this unit price (FR-031). */
+export function isPriceBelowDiscount(line: BasketLine, cents: number): boolean {
+  return (
+    line.discount?.kind === "amount" &&
+    Math.abs(lineAmountCents(line.countTenths, cents)) < line.lineDiscountCents
+  );
+}
 
 /** One whole unit up or down from `countTenths`; 0 is skipped (1 − 1 → −1, −1 + 1 → 1). */
 export function stepCount(countTenths: number, delta: 1 | -1): number {
@@ -266,7 +302,7 @@ function normalize(state: BasketState): BasketState {
 export function basketReducer(state: BasketState, action: BasketAction): BasketState {
   switch (action.type) {
     case "add": {
-      const existing = state.lines.find((line) => line.articleId === action.article.id);
+      const existing = matchingLine(state.lines, action.article);
       if (existing) {
         return withCount(state, existing.id, stepCount(existing.countTenths, 1));
       }
@@ -281,10 +317,33 @@ export function basketReducer(state: BasketState, action: BasketAction): BasketS
         discount: null,
         customerDiscountEligible: action.article.customerDiscountEligible ?? true,
         discountRemoved: false,
+        isCommission: action.article.isCommission ?? false,
+        priceEntered: action.article.priceEntered ?? false,
       };
       return normalize({
         ...state,
         lines: [...state.lines, applyDiscount(line, state.customer ?? null)],
+      });
+    }
+    case "setUnitPrice": {
+      const { lineId, cents } = action;
+      const line = state.lines.find((item) => item.id === lineId);
+      if (
+        !line?.priceEntered ||
+        !Number.isInteger(cents) ||
+        cents < 1 ||
+        cents > MAX_UNIT_PRICE_CENTS ||
+        isPriceBelowDiscount(line, cents)
+      ) {
+        return state;
+      }
+      return normalize({
+        ...state,
+        lines: state.lines.map((item) =>
+          item.id === lineId
+            ? applyDiscount({ ...item, unitPriceCents: cents }, state.customer ?? null)
+            : item,
+        ),
       });
     }
     case "setCount": {
@@ -388,6 +447,9 @@ export function basketFromSale(
         customerDiscountEligible: line.customerDiscountEligible ?? true,
         // "entered" without an amount or percent is the explicit removal (contract SaleLineInputCustomerFields).
         discountRemoved: discount === null && source === "entered" && customer !== null,
+        // Only a commission article can carry an entered price.
+        isCommission: line.priceEntered === true,
+        priceEntered: line.priceEntered === true,
       },
       customer,
     );

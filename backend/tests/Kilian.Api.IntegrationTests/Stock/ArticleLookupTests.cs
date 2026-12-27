@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Kilian.Api.IntegrationTests.Articles;
 using Kilian.Api.IntegrationTests.Support;
@@ -414,6 +415,32 @@ public sealed class ArticleLookupTests : IClassFixture<KilianFactory>
         Assert.Equal(10m, byEan.GetProperty("match").GetProperty("sellingPrice").GetDecimal());
         var match = Assert.Single(byText.GetProperty("matches").EnumerateArray(), m => m.GetProperty("id").GetGuid() == article);
         Assert.Equal(10m, match.GetProperty("sellingPrice").GetDecimal());
+    }
+
+    /// <summary>Feature 017 (FR-027): the till asks for a price only for a commission article, so the lookup says which one is.</summary>
+    [Fact]
+    public async Task LookupArticle_MarksCommissionArticles_ByEanAndByText()
+    {
+        using var admin = _api.Admin();
+        var commission = await _api.Articles.SeedCommissionMasterData(admin);
+        var normal = await _api.Articles.SeedMasterData(admin);
+        var word = "Kommissionskarte" + Guid.NewGuid().ToString("N")[..10];
+        var commissionEan = ArticleApi.NewEan();
+        var normalEan = ArticleApi.NewEan();
+        var body = ArticleApi.CommissionBody(commission, $"{word} frei");
+        body["eans"] = new System.Text.Json.Nodes.JsonArray(commissionEan);
+        var created = await admin.PostAsJsonAsync(ArticlesUrl, body);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await _api.CreateArticle(admin, normal, $"{word} normal", normalEan);
+
+        var free = (await Lookup(admin, $"input={commissionEan}")).GetProperty("match");
+        var priced = (await Lookup(admin, $"input={normalEan}")).GetProperty("match");
+        var matches = (await Lookup(admin, $"input={word}")).GetProperty("matches").EnumerateArray().ToArray();
+
+        Assert.True(free.GetProperty("isCommission").GetBoolean());
+        Assert.True(Absent(free, "sellingPrice"));
+        Assert.False(priced.GetProperty("isCommission").GetBoolean());
+        Assert.Equal([true, false], matches.Select(m => m.GetProperty("isCommission").GetBoolean()));
     }
 
     [Fact]

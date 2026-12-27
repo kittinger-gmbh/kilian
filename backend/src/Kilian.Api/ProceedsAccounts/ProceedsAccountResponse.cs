@@ -16,8 +16,14 @@ public sealed record ProceedsAccountRef(Guid Id, int AccountNumber, string Name,
     public static ProceedsAccountRef From(ProceedsAccount account) =>
         new(account.Id, account.AccountNumber, account.Name, account.IsActive, Wire(account.Kind));
 
-    /// <summary>The <c>AccountKind</c> value of the contract: <c>asset</c> or <c>proceeds</c>.</summary>
-    public static string Wire(AccountKind kind) => kind == AccountKind.Asset ? "asset" : "proceeds";
+    /// <summary>The <c>AccountKind</c> value of the contract: <c>asset</c>, <c>clearing</c> or <c>proceeds</c>.</summary>
+    public static string Wire(AccountKind kind) => kind switch
+    {
+        AccountKind.Asset => "asset",
+        AccountKind.Clearing => "clearing",
+        AccountKind.Proceeds => "proceeds",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown account kind."),
+    };
 }
 
 /// <summary>The <c>ProceedsAccount</c> schema of the API contract; <see cref="Etag"/> is what <c>If-Match</c> expects for actions from the list.</summary>

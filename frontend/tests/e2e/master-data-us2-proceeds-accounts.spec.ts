@@ -236,7 +236,7 @@ test.describe("Proceeds accounts US2: maintain proceeds accounts", () => {
     ).toBeVisible();
     await expect(numberField(page)).toHaveAttribute("aria-invalid", "true");
     await expectNoAxeViolations(page);
-    for (const bad of ["3999", "5000", "400", "40200", "abc"]) {
+    for (const bad of ["1999", "5000", "400", "40200", "abc"]) {
       await numberField(page).fill(bad);
       await saveButton(addDialog(page)).click();
       // Four digits outside both ranges get the range message, anything else the format message.

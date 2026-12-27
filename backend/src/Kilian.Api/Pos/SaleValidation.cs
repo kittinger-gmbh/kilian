@@ -54,7 +54,7 @@ internal static partial class SaleRecorder
 
     /// <summary>
     /// The read-only half of <see cref="RecordAsync"/> (feature 013 start): the register exists and is active, the day rules allow a sale now
-    /// (no day is created), every article exists and is active. Takes no lock and writes nothing; the answer can be outdated a moment later,
+    /// (no day is created), every article exists and is active, and only commission articles are on more than one line. Takes no lock and writes nothing; the answer can be outdated a moment later,
     /// which is fine because the payment start repeats the register and day rules under the lock and the settled sale is never refused.
     /// </summary>
     public static async Task<SaleCheck> CheckAsync(
@@ -104,8 +104,8 @@ internal static partial class SaleRecorder
 
         var lines = input.Lines!;
         var articleIds = lines.Select(l => l.ArticleId).Distinct().ToList();
-        var articles = await db.Articles.AsNoTracking().Where(a => articleIds.Contains(a.Id)).Select(a => new { a.Id, a.Name, a.IsActive }).ToListAsync(cancellationToken);
-        var deleted = lines.FirstOrDefault(l => articles.All(a => a.Id != l.ArticleId));
+        var articles = await LoadArticleFactsAsync(db, articleIds, cancellationToken);
+        var deleted = lines.FirstOrDefault(l => !articles.ContainsKey(l.ArticleId));
         if (deleted is not null)
         {
             return new SaleCheck(
@@ -114,7 +114,7 @@ internal static partial class SaleRecorder
                 null);
         }
 
-        var inactive = articles.FirstOrDefault(a => !a.IsActive);
+        var inactive = lines.Select(l => articles[l.ArticleId]).FirstOrDefault(a => !a.IsActive);
         if (inactive is not null)
         {
             return new SaleCheck(
@@ -123,6 +123,13 @@ internal static partial class SaleRecorder
                     new Dictionary<string, object?> { ["article"] = new Dictionary<string, object?> { ["id"] = inactive.Id, ["name"] = inactive.Name } }),
                 0m,
                 null);
+        }
+
+        // The last moment to refuse: a card payment that SumUp settled is recorded as it is.
+        if (HasRepeatedNormalArticle(lines, articles))
+        {
+            // Only the card payment start reads this answer, and it names the request's fields with the prefix of its sale.
+            return new SaleCheck(DuplicateArticle("sale.lines"), 0m, null);
         }
 
         if (input.Customer is { } customer)

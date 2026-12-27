@@ -184,8 +184,8 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 - **FR-004**: An article MUST NOT show a system-assigned article number anywhere (amended by 005; the database keeps the column for one release, never read or written). An article MAY have a manufacturer number ("Herstellerartikelnummer"): any characters, leading and trailing spaces removed, at most 50 characters; empty means none. When set it MUST be unique per vendor, ignoring capitalisation, enforced at the moment of saving even for simultaneous saves; a refusal names the article that holds it. Changing the vendor re-checks it at the new vendor. It is shown and edited in the form (after the name), on the details page, in the list ("Hersteller-Nr."), in the advanced search (criterion and result column) and in the history ("Herstellerartikelnummer").
 - **FR-005**: Every article MUST have a name of 1 to 200 characters (leading and trailing spaces removed). Names need not be unique.
-- **FR-006**: Every article MUST be assigned to exactly one vendor and exactly one category. When creating, and when changing either, only active vendors and active leaf categories (feature 003, FR-019) MUST be offered and accepted; an unchanged assignment to a since-deactivated vendor or category MUST be kept on save.
-- **FR-007**: Every article MUST have a net buying price ("EK netto") and a gross selling price ("VK brutto") in euros, each greater than 0 and at most 99.999,99, with at most two decimal places.
+- **FR-006** *(amended by 017: a commission article's category is an active subcategory of "Kommissionsware", and the category cannot be changed between commission and normal goods, FR-008)*: Every article MUST be assigned to exactly one vendor and exactly one category. When creating, and when changing either, only active vendors and active leaf categories (feature 003, FR-019) MUST be offered and accepted; an unchanged assignment to a since-deactivated vendor or category MUST be kept on save.
+- **FR-007** *(amended by 017: both prices are optional for a commission article, FR-007 of 017; they stay required for all other articles)*: Every article MUST have a net buying price ("EK netto") and a gross selling price ("VK brutto") in euros, each greater than 0 and at most 99.999,99, with at most two decimal places.
 - **FR-008**: Every article MUST have a status, active or deactivated. A new article is active. In this feature the status only affects display (list default, badges, counts), with one exception from feature 005: an article whose total stock is not 0 MUST NOT be deactivated (refused with the stock named, checked in the same transaction).
 - **FR-009**: The system MUST record when and by whom each article was created and last changed, and exactly one history entry for every successful creation, change, deactivation, reactivation and deletion, stating what happened, when, by whom, and the old and new values of every changed attribute (including EANs added and removed). History entries MUST NOT be changeable through the application and MUST be kept when the article is deleted. Refused actions create no entries.
 - **FR-010**: Every change of an existing article MUST use the optimistic concurrency rule of the constitution; a stale change is refused with the German "changed in the meantime" message and the current state is shown.
@@ -193,7 +193,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 **Price suggestion**
 
 - **FR-011**: When a vendor is chosen and a buying price entered, the form MUST show a suggested selling price: buying price × the vendor's calculation factor, rounded to the nearest 0,10 € (amounts exactly halfway rounded up), at least 0,10 €.
-- **FR-012**: While creating, the selling price MUST be pre-filled with the suggestion and follow changes of the buying price or vendor until the User edits the selling price themselves. While editing an existing article, the selling price MUST NOT change automatically. In both cases the current suggestion MUST be visible next to the selling price with an action to take it over.
+- **FR-012** *(amended by 017: no suggestion is filled in for a commission article, FR-009 of 017)*: While creating, the selling price MUST be pre-filled with the suggestion and follow changes of the buying price or vendor until the User edits the selling price themselves. While editing an existing article, the selling price MUST NOT change automatically. In both cases the current suggestion MUST be visible next to the selling price with an action to take it over.
 - **FR-013**: The selling price MUST be freely editable within FR-007 (not limited to multiples of 0,10 €). A selling price below the buying price MUST be accepted, with a German hint shown before saving.
 - **FR-014**: Changing a vendor's calculation factor MUST NOT change the prices of existing articles.
 
@@ -208,7 +208,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 **Article list ("Artikelliste")**
 
-- **FR-021**: The list MUST be a table with the columns name (link to the details page, "Deaktiviert" badge when deactivated), vendor, category (display name), selling price (right-aligned, German format) and row actions (edit, deactivate/reactivate, and delete for Admins), sorted by name ignoring capitalisation, then by id, and the manufacturer number as a column after the name ("Hersteller-Nr.").
+- **FR-021** *(amended by 017: a missing selling price of a commission article reads "freier Preis", FR-011 of 017)*: The list MUST be a table with the columns name (link to the details page, "Deaktiviert" badge when deactivated), vendor, category (display name), selling price (right-aligned, German format) and row actions (edit, deactivate/reactivate, and delete for Admins), sorted by name ignoring capitalisation, then by id, and the manufacturer number as a column after the name ("Hersteller-Nr.").
 - **FR-022**: Above the table there MUST be: a search field matching the name (substring, ignoring capitalisation) or any EAN (digit substring); quick filters for name (substring), vendor, category (a parent category includes its subcategories) and selling price (from/to, inclusive); the "Deaktivierte anzeigen" switch (off by default); and an action to reset all filters. All set criteria combine with AND.
 - **FR-023**: The list MUST show the total number of articles and the number matching the current search, filters and switch, over all pages (for example "38 von 120 Artikeln"); changes of the count MUST be announced to screen readers.
 - **FR-024**: The list MUST be paged with 50 articles per page, with previous/next and page-number navigation and the current position ("Seite 2 von 3"). Filtering, searching or toggling the switch MUST return to page 1. Only the current page's articles are loaded.
@@ -226,7 +226,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 
 - **FR-031**: The advanced search MUST offer, all optional and combined with AND: name words (each word must occur in the name, any order, ignoring capitalisation), manufacturer number (contains, ignoring capitalisation), vendor, category (a parent includes its subcategories), selling price from/to, buying price from/to (inclusive, open-ended when one side is empty), EAN pattern, and status (all / active / deactivated, default all).
 - **FR-032**: The EAN pattern MUST match every article that has an EAN containing the pattern, where each "?" stands for exactly one digit and all other characters must be digits.
-- **FR-033**: Results MUST be shown as a table (name, manufacturer number, vendor, category, buying price, selling price, status) with the result count, sorted and paged like the list; the criteria MUST stay in the form and in the page address.
+- **FR-033** *(amended by 017: "freier Preis" for a missing selling price and "–" for a missing buying price, FR-011 of 017)*: Results MUST be shown as a table (name, manufacturer number, vendor, category, buying price, selling price, status) with the result count, sorted and paged like the list; the criteria MUST stay in the form and in the page address.
 - **FR-034**: Invalid criteria (a "von" above its "bis", letters in a price or EAN pattern) MUST be refused with a German message at the field, without searching.
 
 **Vendors and categories**
@@ -238,7 +238,7 @@ An Admin looking after vendors and categories wants to see how many active artic
 **General**
 
 - **FR-038**: All screens MUST follow `.specify/memory/design-guidelines.md` (layout, colours, status bar, dialogs, accessibility, phone layout from 360 px without horizontal scrolling) and use German texts; names in the data interface and stored data are English.
-- **FR-039**: Every rule above (required fields, price ranges, EAN validity and uniqueness, custom EAN limit, selectable vendors and categories, permissions) MUST be enforced by the data interface as well, not only by the screens.
+- **FR-039** *(amended by 017: the required prices of FR-007 apply to other articles only)*: Every rule above (required fields, price ranges, EAN validity and uniqueness, custom EAN limit, selectable vendors and categories, permissions) MUST be enforced by the data interface as well, not only by the screens.
 
 ### Key Entities _(include if feature involves data)_
 

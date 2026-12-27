@@ -36,7 +36,7 @@ export default function ProceedsAccountsPage() {
     useAdminResource(proceedsAccountResource);
   const { loadTaxRates, loadAccount } = useProceedsAccountFormLoaders(resource.api, get);
   const [dialog, setDialog] = useState<{ open: boolean; edit?: string }>({ open: false });
-  /** "all" or one kind: asset accounts (2000 to 2999) and proceeds accounts (4000 to 4999). */
+  /** "all" or one kind: asset (2000 to 2999), clearing (3000 to 3999) or proceeds accounts (4000 to 4999). */
   const [kindFilter, setKindFilter] = useState<AccountKind | "all">("all");
   const items = useMemo(
     () =>
@@ -108,6 +108,7 @@ export default function ProceedsAccountsPage() {
             options={[
               { value: "all", label: t("accounts.filter.all") },
               { value: "asset", label: t("accounts.filter.asset") },
+              { value: "clearing", label: t("accounts.filter.clearing") },
               { value: "proceeds", label: t("accounts.filter.proceeds") },
             ]}
           />

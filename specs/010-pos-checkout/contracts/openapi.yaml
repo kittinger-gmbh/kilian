@@ -31,12 +31,18 @@ info:
     euro amounts only (FR-028); a customer that is missing or inactive at payment is refused (`customerNotFound`,
     `customerInactive`). Sales stored before the deploy read as `entered`, eligible.
 
+    Feature 017 amendments (in this file, rules as in 017): `SaleLine.taxRate` is nullable (a line on a Verrechnungskonto has
+    no tax rate), `RegisterTransactionDetails` and `DayFigures` (+ `clearingTotal`), `SaleLineInput` (+ `priceEntered`, not
+    recorded). Validation codes of the sale of 017 (field `lines`): `duplicateArticle` for an article outside "Kommissionsware"
+    on more than one line (commission articles may repeat); `outOfRange` when the counts of one article, summed over the
+    lines, exceed 99999,9 in absolute value.
+
     Reused: `Unauthorized`, `Forbidden`, `ProblemDetails`, `ValidationProblemDetails`, `ChangeStamp`, `IfMatch`, `ETag`,
     `Location`, `PreconditionRequired`, `ActiveInput`, `History`, `MasterDataNotFound`, `MasterDataPreconditionFailed`,
     `LocationRef`, `ItemId`. `SaleCustomerInput`, `CustomerLink` and `SaleCustomer` are defined in 015's contract.
 
     Changed operations of earlier features (added to their contract files in the implementing PR):
-    `listProceedsAccounts` gains `?kind=asset|proceeds`; `createProceedsAccount` accepts 2000–2999 without `taxRateId`
+    `listProceedsAccounts` gains `?kind=asset|proceeds` (+ `clearing`, 017); `createProceedsAccount` accepts 2000–2999 and (017) 3000–3999 without `taxRateId`
     (`taxRateId: notAllowed` when sent) and answers `accountNumber: outOfRange` for other numbers; `deleteProceedsAccount`
     409 `inUse` counts registers and sale lines; `createCategory` / `updateCategory` answer `proceedsAccountId: accountKind` for an
     asset account; `setStockLocationActive` (deactivate) answers 409 `usedByRegisters`; `listStockMovements` accepts
@@ -447,8 +453,8 @@ components:
       description: Not 0; negative = return line.
     AccountKind:
       type: string
-      enum: [asset, proceeds]
-      description: Derived from the number (2000–2999 asset, 4000–4999 proceeds).
+      enum: [asset, clearing, proceeds]
+      description: Derived from the number (2000–2999 asset, 3000–3999 clearing (017), 4000–4999 proceeds).
     AccountRef:
       type: object
       required: [id, accountNumber, name, kind, isActive]
@@ -529,6 +535,7 @@ components:
           default: entered
           description: "Feature 015: `customer` = the customer default (needs a linked customer, `lineDiscount.noCustomer`, and `lineDiscountPercent`); `entered` with `lineDiscount` 0 (or neither) = explicitly no discount"
         customerDiscountEligible: { type: boolean, default: true, description: "Feature 015: eligibility recorded when the line was added (FR-027a)" }
+        priceEntered: { type: boolean, default: false, description: "017: the cashier typed the unit price (commission article without a stored price); not recorded, only kept with a card payment so a restored basket can correct it" }
     DiscountInput:
       type: object
       required: [kind, value]
@@ -540,7 +547,12 @@ components:
       required: [id, lines, paymentMethod]
       properties:
         id: { type: string, format: uuid, description: Client-generated (UUIDv7) when the payment step opens }
-        lines: { type: array, minItems: 1, maxItems: 200, items: { $ref: "#/components/schemas/SaleLineInput" } }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          description: "017: `duplicateArticle` (field `lines`) when an article outside \"Kommissionsware\" is on more than one line; `outOfRange` (field `lines`) when the summed counts of one article exceed 99999,9"
+          items: { $ref: "#/components/schemas/SaleLineInput" }
         discount: { oneOf: [{ $ref: "#/components/schemas/DiscountInput" }, { type: "null" }] }
         paymentMethod: { type: string, enum: [cash] }
         given: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
@@ -600,7 +612,7 @@ components:
         lineDiscount: { $ref: "#/components/schemas/Money" }
         distributedDiscount: { $ref: "#/components/schemas/Money" }
         lineTotal: { $ref: "#/components/schemas/Money" }
-        taxRate: { type: number }
+        taxRate: { type: [number, "null"], description: "Feature 017: null for a line on a Verrechnungskonto, which is not the same as 0" }
         account: { $ref: "#/components/schemas/AccountRef" }
         lineDiscountPercent: { type: [number, "null"], minimum: 0, maximum: 100, multipleOf: 0.01, description: "Feature 015: set when the discount was entered or defaulted as a percentage" }
         lineDiscountSource: { type: string, enum: [none, entered, customer], description: "Feature 015: `entered` with `lineDiscount` 0 and no percent is the explicit removal" }
@@ -634,6 +646,7 @@ components:
                     amount: { $ref: "#/components/schemas/Money" }
                 - { type: "null" }
             total: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
+            clearingTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Feature 017: the sum of the lines on a Verrechnungskonto, which are in no tax total; null without such lines" }
             taxTotals: { type: array, items: { $ref: "#/components/schemas/TaxTotal" } }
             paymentMethod: { type: [string, "null"], enum: [cash, card, cashAndCard, null] }
             cardAmount: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }], description: "Feature 013: the card part of a sale (negative on a cancellation); null without one" }
@@ -659,7 +672,10 @@ components:
         (refunds negative), cardCount the number of sales with a card part, paymentMethods the cash and card rows (a split
         sale counts under both) and cardPayments the card parts in transaction order. expectedBalance moves by cash only.
         A closing snapshot written before 013 has none of the card fields: they read as 0 and empty lists.
-      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments, salesGross, cancellationsGross]
+        Feature 017: clearingTotal is the sum of the lines on a Verrechnungskonto, null on a day without such lines (also in
+        a closing stored before). grossTurnover, salesGross, cancellationsGross and taxTotals do not contain these amounts;
+        cashTurnover, cardTurnover, paymentMethods and expectedBalance do: grossTurnover + clearingTotal = cashTurnover + cardTurnover.
+      required: [openingBalance, salesCount, grossTurnover, returnsTotal, cancellationsCount, cancellationsTotal, discountsTotal, taxTotals, deposits, withdrawals, expectedBalance, lastNumber, cashTurnover, cardTurnover, cardCount, paymentMethods, cardPayments, salesGross, cancellationsGross, clearingTotal]
       properties:
         openingBalance: { $ref: "#/components/schemas/Money" }
         salesCount: { type: integer }
@@ -680,6 +696,7 @@ components:
         cardPayments: { type: array, items: { $ref: "#/components/schemas/DayCardPayment" } }
         salesGross: { $ref: "#/components/schemas/Money" }
         cancellationsGross: { $ref: "#/components/schemas/Money" }
+        clearingTotal: { oneOf: [{ $ref: "#/components/schemas/Money" }, { type: "null" }] }
     RegisterOverview:
       type: object
       required: [register, balance, dayStatus, transactions, page, totalCount]

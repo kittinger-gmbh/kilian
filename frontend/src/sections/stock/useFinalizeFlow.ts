@@ -24,6 +24,8 @@ export interface FinalizeFlowOptions {
   setServerProblems: (problems: Problem[]) => void;
   setMessage: (message: StatusMessage | null) => void;
   markArticleInactive: (lineIds: readonly string[]) => void;
+  /** A finalize that names commission goods (`commissionArticle`, feature 017 FR-016): said at the lines. */
+  markCommissionArticle: (lineIds: readonly string[]) => void;
   markVendorMismatch: (lineIds: readonly string[]) => void;
   /** A refusal that points at what the user can fix: show all problems and focus the first. */
   showProblems: () => void;
@@ -92,6 +94,11 @@ export function useFinalizeFlow(options: FinalizeFlowOptions) {
       if (error instanceof ConflictError && error.code === "articleInactive") {
         setFinalizeOpen(false);
         options.markArticleInactive(error.lineIds ?? []);
+        return false;
+      }
+      if (error instanceof ConflictError && error.code === "commissionArticle") {
+        setFinalizeOpen(false);
+        options.markCommissionArticle(error.lineIds ?? []);
         return false;
       }
       if (error instanceof ConflictError && error.code === "vendorMismatch") {

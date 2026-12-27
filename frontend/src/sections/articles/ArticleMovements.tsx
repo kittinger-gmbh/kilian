@@ -35,10 +35,13 @@ export function ArticleMovements({
   api,
   articleId,
   active,
+  commission = false,
 }: {
   api: ApiClient;
   articleId: string;
   active: boolean;
+  /** A commission article: its sales and cancellations are listed with their count (column "Anzahl") and no stock change (feature 017). */
+  commission?: boolean;
 }) {
   const [state, setState] = useState<State>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
@@ -131,7 +134,9 @@ export function ArticleMovements({
             <th scope="col">{t("stock.list.column.reason")}</th>
             <th scope="col">{t("articles.details.stock.location")}</th>
             <th scope="col" className={tableStyles.numeric}>
-              {t("articles.details.movements.change")}
+              {commission
+                ? t("articles.details.movements.count")
+                : t("articles.details.movements.change")}
             </th>
             <th scope="col" className={tableStyles.actionsHeader}>
               {t("stock.list.column.actions")}
@@ -140,7 +145,11 @@ export function ArticleMovements({
         </thead>
         <tbody>
           {state.rows.map((row) => (
-            <MovementRow key={`${row.movement.id}:${row.location.id}`} row={row} />
+            <MovementRow
+              key={`${row.movement.id}:${row.location.id}`}
+              row={row}
+              commission={commission}
+            />
           ))}
         </tbody>
       </table>
@@ -165,7 +174,7 @@ export function ArticleMovements({
   );
 }
 
-function MovementRow({ row }: { row: ArticleMovementRow }) {
+function MovementRow({ row, commission }: { row: ArticleMovementRow; commission: boolean }) {
   const { movement, location } = row;
   const title = movementRefName(movement);
   const label = t("stock.list.action.view.label", { title });
@@ -186,8 +195,19 @@ function MovementRow({ row }: { row: ArticleMovementRow }) {
         {location.name}
         {!location.isActive && ` ${t("articles.details.inactiveReference")}`}
       </td>
-      <td className={tableStyles.numeric} data-label={t("articles.details.movements.change")}>
-        {formatSignedQuantity(Number(row.change))}
+      <td
+        className={tableStyles.numeric}
+        data-label={
+          commission
+            ? t("articles.details.movements.count")
+            : t("articles.details.movements.change")
+        }
+      >
+        {commission
+          ? row.count === null
+            ? ""
+            : formatSignedQuantity(Number(row.count))
+          : formatSignedQuantity(Number(row.change))}
       </td>
       <td className={tableStyles.actions}>
         <Link

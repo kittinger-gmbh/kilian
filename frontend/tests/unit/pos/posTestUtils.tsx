@@ -178,6 +178,7 @@ export const KERZE: PosArticle = {
   mainEan: EAN_KERZE,
   stockTotal: 4,
   customerDiscountEligible: true,
+  isCommission: false,
   sellingPrice: 9.9,
 };
 
@@ -202,6 +203,8 @@ const searchRow = (article: PosArticle) => ({
   buyingPrice: 2.5,
   sellingPrice: article.sellingPrice,
   isActive: article.isActive,
+  isCommission: article.isCommission,
+  customerDiscountEligible: article.customerDiscountEligible,
   stockTotal: article.stockTotal,
   etag: '"a1"',
 });

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Kilian.Api.Categories;
 using Kilian.Api.History;
 using Kilian.Api.Inventory;
 using Kilian.Api.Labels;
@@ -153,6 +154,39 @@ public sealed class ClearTestDataTests
         Assert.Equal(fixedReasons, await RowCountsFixedAsync(target));
         Assert.Equal(fixedReasons, await context.HistoryEntries.LongCountAsync(entry => entry.EntityType == HistoryEntityType.MovementReason && entry.ActorId == "system"));
         Assert.Equal(context.Database.GetMigrations().Count(), (await context.Database.GetAppliedMigrationsAsync()).Count());
+    }
+
+    [Fact]
+    public async Task ClearingTestDataKeepsTheBuiltInCommissionCategoryAndItsHistory()
+    {
+        await using var target = await TargetDatabase.CreateAsync();
+        await using var source = await LegacyDatabaseBuilder.CreateAsync();
+        source.Clean();
+        var backup = await source.BackupAsync();
+        await SeedOldDataAsync(target, backup);
+        await using (var context = target.CreateContext())
+        {
+            // A commission subcategory is test data like any other category, although its parent stays.
+            var accountId = (await context.ProceedsAccounts.FirstAsync()).Id;
+            context.Categories.Add(new Category { Name = "Mode Muster", ParentId = Category.CommissionId, ProceedsAccountId = accountId });
+            await context.SaveChangesAsync();
+        }
+
+        using var folder = new TempFolder();
+
+        var run = await RunAsync(target.ConnectionString, backup, folder, ImportMode.Import, clearTestData: true);
+
+        Assert.Equal(ExitCodes.Ok, run.Result.ExitCode);
+        // Five imported categories and the subcategory; the built-in one is neither counted nor deleted.
+        Assert.Contains("Kategorien 6", run.Console, StringComparison.Ordinal);
+        await using var after = target.CreateContext();
+        var builtIn = await after.Categories.SingleAsync(category => category.Id == Category.CommissionId);
+        Assert.Equal(Category.CommissionName, builtIn.Name);
+        Assert.False(await after.Categories.AnyAsync(category => category.Name == "Mode Muster"));
+        var history = await after.HistoryEntries
+            .SingleAsync(entry => entry.EntityType == HistoryEntityType.Category && entry.EntityId == Category.CommissionId);
+        Assert.Equal(HistoryEvent.Created, history.Event);
+        Assert.Equal("system", history.ActorId);
     }
 
     [Fact]

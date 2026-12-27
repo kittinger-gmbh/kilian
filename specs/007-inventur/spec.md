@@ -224,8 +224,8 @@ A helper counts the shelves in "Keller" with a phone and no barcode scanner. Nex
 
 - **FR-007**: An open run's page MUST offer an EAN input field that has focus when the page opens and gets it back after every save, dialog, message and click outside an interactive element, and a checkbox "Automatikmodus" whose state is remembered per device.
 - **FR-008**: The lookup MUST find an article by any of its EANs (after removing spaces and hyphens, as in feature 004), including deactivated articles, across all vendors, within the response times of SC-001.
-- **FR-009**: In auto mode a found EAN MUST immediately save an entry with count 1 and the article's default valuation; a miss or an invalid EAN MUST save nothing and give error feedback (FR-012). Scans MUST be processed strictly in order, each exactly once.
-- **FR-010**: In manual mode a found EAN MUST open the count dialog (Story 3, scenario 1); a miss or any non-EAN input MUST offer the advanced search of feature 004 in a dialog, from which a picked article opens the count dialog. Enter MUST save the entry from any field of the count dialog; Escape MUST cancel.
+- **FR-009** *(amended by 017: a commission article is refused with the reason, nothing saved, FR-017 of 017)*: In auto mode a found EAN MUST immediately save an entry with count 1 and the article's default valuation; a miss or an invalid EAN MUST save nothing and give error feedback (FR-012). Scans MUST be processed strictly in order, each exactly once.
+- **FR-010** *(amended by 017: a commission article is refused with the reason, also when picked through the advanced search, FR-017 of 017)*: In manual mode a found EAN MUST open the count dialog (Story 3, scenario 1); a miss or any non-EAN input MUST offer the advanced search of feature 004 in a dialog, from which a picked article opens the count dialog. Enter MUST save the entry from any field of the count dialog; Escape MUST cancel.
 - **FR-011**: A count MUST be greater than 0 with at most three decimal places and at most 99.999,999; decimal counts MUST be confirmed as in feature 005 (FR-018, FR-019). A valuation MUST be from 0,00 to 99.999,99 € with at most two decimal places.
 - **FR-012**: Every attempt to add or change an entry MUST give both visual feedback (a status bar message naming the article and count, or the reason of the failure, announced to screen readers) and an audible tone, one for success and a clearly different one for failure. Sound MUST never be the only cue.
 - **FR-013**: The whole counting workflow (field, checkbox, dialogs, advanced search, table, paging, edit, delete) MUST be fully operable with the keyboard only; auto mode MUST be fully operable with a barcode scanner (digits + Enter) as the only input device, without any confirmation step.
@@ -233,7 +233,7 @@ A helper counts the shelves in "Keller" with a phone and no barcode scanner. Nex
 
 **Article valuation**
 
-- **FR-015**: Articles (feature 004) MUST gain an optional valuation ("Bewertung", 0,00–99.999,99 €). It MUST be shown in the "Preise" group of the article details page, be editable in the article form (empty means none), and its changes MUST be recorded in the article history.
+- **FR-015** *(amended by 017: no valuation is offered for a commission article, FR-009 of 017)*: Articles (feature 004) MUST gain an optional valuation ("Bewertung", 0,00–99.999,99 €). It MUST be shown in the "Preise" group of the article details page, be editable in the article form (empty means none), and its changes MUST be recorded in the article history.
 - **FR-016**: The default valuation of a new entry MUST be the article's valuation when set, otherwise its EK netto. Ticking "Bewertung merken" in the count dialog (when adding or editing an entry) MUST store the entered valuation on the article in the same step as saving the entry.
 - **FR-017**: An entry whose valuation was set to something other than the article's default without remembering MUST be marked as individually adjusted and keep its valuation. When the article's default valuation changes (remembered valuation, valuation or EK netto changed in the article form), the entries of that article in open runs that are not individually adjusted MUST take the new default in the same step; entries of closed and booked runs MUST NOT change (closed runs catch up when reopened, FR-006).
 
@@ -243,7 +243,7 @@ A helper counts the shelves in "Keller" with a phone and no barcode scanner. Nex
 
 **Evaluation (Auswertung)**
 
-- **FR-019**: Every run MUST have an evaluation page listing every article with stock other than 0 at the run's location at the Stichzeitpunkt or with entries in the run, with Artikel, Lieferant, Kalkulation, Wert (with its basis "Bewertung" or "EK netto" as text), Bestand at the Stichzeitpunkt, Gezählt and Differenz (Story 5).
+- **FR-019** *(amended by 017: commission articles are not counted and do not appear in the evaluation or the booking, FR-017 of 017)*: Every run MUST have an evaluation page listing every article with stock other than 0 at the run's location at the Stichzeitpunkt or with entries in the run, with Artikel, Lieferant, Kalkulation, Wert (with its basis "Bewertung" or "EK netto" as text), Bestand at the Stichzeitpunkt, Gezählt and Differenz (Story 5).
 - **FR-020**: Bestand MUST include exactly the finalized movements effective up to and including the Stichzeitpunkt and none after it; while the Stichzeitpunkt has not been reached it is the current stock. After booking it is frozen at the values used for the booking.
 - **FR-021**: The evaluation MUST offer the three-way toggle "Alle anzeigen" / "Nur Differenzen anzeigen" / "Nur Fehlende anzeigen", the column filters of Story 5, scenario 4, a count line, and the value summary of Story 5, scenario 5; toggle and filters are kept in the page address.
 
@@ -256,7 +256,7 @@ A helper counts the shelves in "Keller" with a phone and no barcode scanner. Nex
 
 **Negative stock in the article list**
 
-- **FR-028**: The quick filter "Bestand" of the article list (feature 005, FR-015) MUST offer a fourth option "Negativer Bestand": articles whose total stock is below 0. It combines with the other filters and is kept in the page address like the other options. "Mit Bestand" (total greater than 0) and "Ohne Bestand" (total equal to 0) keep their meaning.
+- **FR-028** *(amended by 017: the stock filters other than "Alle" exclude commission articles, FR-018 of 017)*: The quick filter "Bestand" of the article list (feature 005, FR-015) MUST offer a fourth option "Negativer Bestand": articles whose total stock is below 0. It combines with the other filters and is kept in the page address like the other options. "Mit Bestand" (total greater than 0) and "Ohne Bestand" (total equal to 0) keep their meaning.
 
 **Camera scanner**
 

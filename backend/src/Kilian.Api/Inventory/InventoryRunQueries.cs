@@ -98,8 +98,10 @@ internal static class InventoryRunQueries
             : db.Articles.Where(a =>
                 db.InventoryEntries.Any(e => e.RunId == runId && e.ArticleId == a.Id)
                 || db.ArticleLocationStocks.Any(s => s.LocationId == locationId && s.ArticleId == a.Id && s.Quantity != 0));
+        // Commission articles (feature 017), the only ones without a buying price, are not part of an Inventur.
         var articles = (await candidates.AsNoTracking()
-                .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice, new List<string>()))
+                .Where(a => a.BuyingPrice != null)
+                .Select(a => new EvaluationArticle(a.Id, a.Name, a.ManufacturerNumber, a.IsActive, a.VendorId, a.Vendor!.Name, a.Vendor.CalculationFactor, a.Valuation, a.BuyingPrice!.Value, new List<string>()))
                 .ToListAsync(cancellationToken))
             .Where(a => wanted.Contains(a.Id))
             .ToList();

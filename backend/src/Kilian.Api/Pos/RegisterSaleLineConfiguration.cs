@@ -13,6 +13,9 @@ public sealed class RegisterSaleLineConfiguration : IEntityTypeConfiguration<Reg
         line.ToTable("RegisterSaleLines", table =>
         {
             table.HasCheckConstraint("CK_RegisterSaleLines_Count", "[Count] <> 0");
+            table.HasCheckConstraint(
+                "CK_RegisterSaleLines_TaxRate",
+                "([TaxRate] IS NULL AND [TaxRateId] IS NULL) OR ([TaxRate] IS NOT NULL AND [TaxRateId] IS NOT NULL)");
             // Feature 015. No "Source = 0 <=> LineDiscount = 0": a percentage that rounds to 0.00 and an explicit removal are Source 1 with 0.
             table.HasCheckConstraint("CK_RegisterSaleLines_DiscountSource", "[LineDiscountSource] BETWEEN 0 AND 2");
             table.HasCheckConstraint("CK_RegisterSaleLines_NoDiscount", "[LineDiscountSource] <> 0 OR ([LineDiscount] = 0 AND [LineDiscountPercent] IS NULL)");
