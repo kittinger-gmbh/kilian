@@ -52,9 +52,11 @@ public sealed class FiscalQueueProbe(FiscalCloudClient cloud, FiscalConnectionRe
                 : Refused("journal", exception, FailureCode(exception.Kind));
         }
 
-        if (answer.StatusCode is not (200 or 201) || CashBoxOf(answer.Body, queueId) is not { } cashBox)
+        string? problem = "unexpectedStatus";
+        if (answer.StatusCode is not (200 or 201) || CashBoxOf(answer.Body, queueId, out problem) is not { } cashBox)
         {
-            logger.LogInformation("Fiscal queue check journal answered {StatusCode} without a usable Kassen-ID", answer.StatusCode);
+            // The reason only, never the body: the status journal carries the AES key of the queue in clear.
+            logger.LogInformation("Fiscal queue check journal answered {StatusCode} without a usable Kassen-ID, {Problem}", answer.StatusCode, problem);
             return new FiscalQueueProbeResult(null, FiscalRefusal.QueueUnknown);
         }
 
@@ -99,26 +101,42 @@ public sealed class FiscalQueueProbe(FiscalCloudClient cloud, FiscalConnectionRe
         $$"""{"ftCashBoxID":"{{FiscalRequestBuilder.CashBoxPlaceholder}}","ftQueueID":"{{queueId:D}}","ftJournalType":{{StatusJournalType}}}""";
 
     /// <summary>
-    /// The Kassen-ID of the answer, or <c>null</c> when the body is not a JSON object, names another queue, or carries no usable Kassen-ID
-    /// (1 to 50 characters, no underscore, slash or backslash, no surrounding spaces).
+    /// The Kassen-ID of the status journal (recorded in spike S1): <c>CashBoxIdentification</c> of the <c>QueueATList</c> entry whose <c>ftQueueATId</c> is
+    /// <paramref name="queueId"/>. The cloud answers with the queue of the cashbox whichever queue was asked for, so the id must match. <c>null</c> when the body has
+    /// another shape, does not list the queue, or carries no usable Kassen-ID (1 to 50 characters, no underscore, slash or backslash, no surrounding spaces);
+    /// <paramref name="problem"/> then names the reason for the log.
     /// </summary>
-    internal static string? CashBoxOf(string body, Guid queueId)
+    internal static string? CashBoxOf(string body, Guid queueId, out string? problem)
     {
+        problem = "unexpectedAnswer";
         try
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("QueueATList", out var queues) || queues.ValueKind != JsonValueKind.Array)
             {
                 return null;
             }
 
-            if (Text(root, "ftQueueID") is { } answered && !(Guid.TryParse(answered, out var parsed) && parsed == queueId))
+            foreach (var queue in queues.EnumerateArray())
             {
+                if (queue.ValueKind != JsonValueKind.Object || !Guid.TryParse(Text(queue, "ftQueueATId"), out var listed) || listed != queueId)
+                {
+                    continue;
+                }
+
+                if (Text(queue, "CashBoxIdentification") is { } cashBox && IsUsable(cashBox))
+                {
+                    problem = null;
+                    return cashBox;
+                }
+
+                problem = "kassenIdMissingOrUnusable";
                 return null;
             }
 
-            return Text(root, "ftCashBoxIdentification") is { } cashBox && IsUsable(cashBox) ? cashBox : null;
+            problem = "queueNotListed";
+            return null;
         }
         catch (JsonException)
         {

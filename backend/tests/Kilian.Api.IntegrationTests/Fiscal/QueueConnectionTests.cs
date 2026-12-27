@@ -68,7 +68,7 @@ public sealed class QueueConnectionTests : IDisposable
     private Task<(Guid? Queue, string? CashBox, int FiscalRows)> RegisterRow(Guid registerId) => RegisterRowOf(_factory, registerId);
 
     private static string JournalAnswer(Guid queue, string cashBox = CashBox) =>
-        $$"""{"ftCashBoxIdentification":"{{cashBox}}","ftQueueID":"{{queue:D}}","Kassen-ID":"{{cashBox}}","Belege-Gruppe":[]}""";
+        $$"""{"QueueATList":[{"ftQueueATId":"{{queue:D}}","CashBoxIdentification":"{{cashBox}}"}],"SignaturCreationUnitATList":[]}""";
 
     // ------------------------------------------------------------------ success
 
@@ -258,7 +258,7 @@ public sealed class QueueConnectionTests : IDisposable
                 "journalRefused" => (HttpStatusCode.NotFound, """{"title":"not found"}"""),
                 "journalWithoutTheQueue" => (HttpStatusCode.OK, JournalAnswer(Guid.NewGuid())),
                 "journalNotJson" => (HttpStatusCode.OK, "<html>nope</html>"),
-                "journalWithoutKassenId" => (HttpStatusCode.OK, $$"""{"ftQueueID":"{{queue:D}}"}"""),
+                "journalWithoutKassenId" => (HttpStatusCode.OK, $$"""{"QueueATList":[{"ftQueueATId":"{{queue:D}}","CashBoxIdentification":null}]}"""),
                 _ => (HttpStatusCode.OK, JournalAnswer(queue, "KILIAN_1")),
             };
         };
