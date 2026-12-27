@@ -31,6 +31,7 @@ import s1_cloud_capture as s1
 SANDBOX_HOST = urllib.parse.urlsplit(s1.DEFAULT_BASE_URL).hostname
 
 SALE_CASE = 0x4154_2000_0000_0001
+START_CASE = 0x4154_2000_0000_4001
 NORMAL_GOODS_CASE = 0x4154_2000_0000_0013
 CASH_PAY_CASE = 0x4154_2000_0000_0001
 ERROR_STATE_LOW = 0xEEEE_EEEE
@@ -154,6 +155,20 @@ def build_sale(sale: Sale, creds: s1.Credentials) -> Dict[str, Any]:
     }
 
 
+def build_start(creds: s1.Credentials) -> Dict[str, Any]:
+    """The start receipt (Startbeleg), as recorded by S1: no items."""
+    return {
+        "ftCashBoxID": creds.cashbox_id,
+        "ftQueueID": creds.queue_1,
+        "cbTerminalID": TERMINAL_ID,
+        "cbReceiptReference": str(uuid.uuid4()),
+        "cbReceiptMoment": s1.iso_utc(s1.utc_now()),
+        "ftReceiptCase": START_CASE,
+        "cbChargeItems": [],
+        "cbPayItems": [],
+    }
+
+
 def redaction_pairs(creds: s1.Credentials) -> List[tuple]:
     """The s1 pairs plus the JSON-escaped and URL-encoded spellings of each value."""
     pairs = []
@@ -213,6 +228,32 @@ class Run:
         self.emit("Kein Verkauf gesendet.")
         return False
 
+    def start(self) -> bool:
+        """Puts a new sandbox queue into operation. True when the queue answers as in operation."""
+        body = build_start(self.creds)
+        status, text, _, error = self.post(s1.RECEIPT_PATH, body)
+        data = s1.parse_object(text)
+        self.hide_ids_of(data)
+        self.save("clearing-start.request.json", json.dumps(body, ensure_ascii=False, indent=2))
+        self.save("clearing-start.response.json", s1.format_response(text, error))
+        state = data.get("ftState")
+        known = isinstance(state, int) and not isinstance(state, bool)
+        started = (
+            status in (200, 201)
+            and known
+            and state & 0xFFFF_FFFF != ERROR_STATE_LOW
+            and not state & OUT_OF_OPERATION_BIT
+        )
+        self.emit(
+            f"Startbeleg: {'in Ordnung' if started else 'nicht angenommen'} "
+            f"(HTTP {status if status is not None else 'keine Antwort'}, "
+            f"ftState {s1.format_state(state) if known else 'keiner'}, "
+            f"Kassen-ID {data.get('ftCashBoxIdentification') or 'unbekannt'})"
+        )
+        if not started:
+            self.emit("Kein Verkauf gesendet.")
+        return started
+
     def sell(self, sale: Sale) -> Result:
         body = build_sale(sale, self.creds)
         status, text, _, error = self.post(s1.RECEIPT_PATH, body)
@@ -248,8 +289,8 @@ class Run:
             if qr is None:
                 out = " (ftState: außer Betrieb)" if result.state & OUT_OF_OPERATION_BIT else ""
                 result.problem = (
-                    f"Der Beleg wurde nicht signiert{out}. Vermutlich wurde Queue 1 nie gestartet "
-                    "(kein Startbeleg) oder schon stillgelegt (Schlussbeleg)."
+                    f"Der Beleg wurde nicht signiert{out}. Vermutlich wurde die Queue dieser Cashbox "
+                    "nie gestartet (kein Startbeleg) oder schon stillgelegt (Schlussbeleg)."
                 )
             else:
                 result.accepted = True
@@ -279,12 +320,14 @@ class Run:
         if result.problem:
             self.emit(f"  {result.problem}")
 
-    def run(self) -> int:
+    def run(self, start: bool = False) -> int:
         # Never leave the files of an earlier run next to the answers of this one.
         for sale in SALES:
             for kind in ("request", "response"):
                 (self.folder / f"clearing-{sale.key}.{kind}.json").unlink(missing_ok=True)
         if not self.echo():
+            return 1
+        if start and not self.start():
             return 1
         results = []
         for number, sale in enumerate(SALES, 1):
@@ -319,6 +362,7 @@ class Run:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="T014: Verrechnung charge item check in the fiskaltrust sandbox.")
     parser.add_argument("--dry-run", action="store_true", help="print the planned requests, send and save nothing")
+    parser.add_argument("--start", action="store_true", help="first send a start receipt (only for a new sandbox queue)")
     parser.add_argument("--base-url", default=s1.DEFAULT_BASE_URL, help="only the sandbox host is accepted")
     parser.add_argument("--out", type=Path, default=s1.FIXTURE_DIR, help="folder that receives recorded/")
     args = parser.parse_args(argv)
@@ -343,13 +387,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     run = Run(s1.load_credentials(env), args.base_url, args.out)
 
     if args.dry_run:
+        if args.start:
+            run.emit(f"[dry-run] POST {run.base_url}{s1.RECEIPT_PATH}")
+            run.emit(json.dumps(build_start(run.creds), ensure_ascii=False, indent=2))
         for sale in SALES:
             run.emit(f"[dry-run] POST {run.base_url}{s1.RECEIPT_PATH}")
             run.emit(json.dumps(build_sale(sale, run.creds), ensure_ascii=False, indent=2))
         run.emit("Probelauf: nichts gesendet, nichts gespeichert.")
         return 0
     urllib.request.install_opener(urllib.request.build_opener(NoRedirect))
-    return run.run()
+    return run.run(args.start)
 
 
 def safe_main(argv: Optional[List[str]] = None) -> int:

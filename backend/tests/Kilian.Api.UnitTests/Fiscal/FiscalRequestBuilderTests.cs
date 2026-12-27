@@ -127,6 +127,19 @@ public sealed class FiscalRequestBuilderTests
         Assert.Equal(total, item.GetProperty("Amount").GetDecimal());
     }
 
+    /// <summary>The sandbox run of T014: the recorded sale carries the case that the builder sends, and its RKSV code has the amount in the 0 % group.</summary>
+    [Fact]
+    public void Build_VerrechnungLine_UsesTheCaseThatTheSandboxCountedInTheZeroGroup()
+    {
+        using var sent = JsonDocument.Parse(FiscalFixtures.Request("clearing-0067"));
+        var recorded = sent.RootElement.GetProperty("cbChargeItems")[1];
+        var built = Build(Sale(Clearing(1, 7m))).GetProperty("cbChargeItems")[0];
+
+        Assert.Equal(recorded.GetProperty("ftChargeItemCase").GetInt64(), built.GetProperty("ftChargeItemCase").GetInt64());
+        Assert.Equal(recorded.GetProperty("VATRate").GetDecimal(), built.GetProperty("VATRate").GetDecimal());
+        Assert.Contains("_12,00_0,00_0,00_7,00_0,00_", FiscalFixtures.Response("clearing-0067"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_CancelledVerrechnungLine_IsVoided()
     {

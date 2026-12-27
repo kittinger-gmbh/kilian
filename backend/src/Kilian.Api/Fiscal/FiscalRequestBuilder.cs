@@ -77,9 +77,8 @@ public static class FiscalRequestBuilder
     /// <summary>
     /// A line on a Verrechnungskonto (feature 017, research R13): "not own sales" with zero VAT, sent with <c>VATRate</c> 0.
     /// <para>
-    /// UNCONFIRMED: the combined value is derived from the documented digits, no fiskaltrust page lists it, and the sandbox check (T014) has
-    /// not confirmed that it is accepted and counted in the 0 % group. If it is not, use the fallback <c>0x4154_2000_0000_0017</c> (goods,
-    /// zero rate), which 0 % sales already use.
+    /// No fiskaltrust page lists the combined value. The sandbox accepted it on 2026-12-27 and counted the amount in the 0 % group (T014,
+    /// fixture <c>clearing-0067</c>).
     /// </para>
     /// </summary>
     private const long ClearingChargeItem = Country | 0x0067;

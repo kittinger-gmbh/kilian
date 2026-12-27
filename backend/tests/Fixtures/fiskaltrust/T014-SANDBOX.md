@@ -4,10 +4,12 @@
 `0x4154_2000_0000_0067`, then 13,00 € plus 8,00 € with the fallback `0x4154_2000_0000_0017`. It reads
 from each RKSV signature whether the Verrechnung amount is in the 0 % group (research R13).
 
-**Queue:** use queue 1 of the sandbox CloudCashBox. It must be started (start receipt sent) and not
-stopped. The S1 run started it and sent no stop receipt. If you stopped it since, or the script says
-the receipt was not signed, use the id of another started sandbox queue. The script sends no start
-and no stop receipt.
+**Done on 2026-12-27**: both values were signed in the 0 % group, the app uses `0x4154_2000_0000_0067` (research R13). The
+answers are `clearing-*.json` in this folder.
+
+**Queue:** the answers came from the same queue whichever queue id was entered, so the cashbox seems to decide it. That queue
+must be started and not stopped. For a new sandbox cashbox add `--start` once: it sends a start receipt first, which cannot be
+undone. The script never sends a stop receipt.
 
 Enter the four values (`read -s` hides them and writes nothing to disk):
 

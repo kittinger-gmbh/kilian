@@ -70,7 +70,7 @@
 ## Phase 3: Setup of PR C
 
 - [x] T013 Rebase `017-kommissionsware` onto `origin/main` with PR A and PR B merged, run all suites once and note failures that already exist. — Model: Haiku
-- [ ] T014 Confirm the charge item for Verrechnung amounts in the fiskaltrust sandbox (research R13): send a sale with a line `0x4154_2000_0000_0067` and check that it is accepted and lands in the 0 % group of the signature; otherwise use `0x4154_2000_0000_0017`. Record request, answer and decision in `specs/017-kommissionsware/research.md` and the recorded answer in `backend/tests/Fixtures/fiskaltrust/`. If no sandbox access is available, ask the maintainer; only the signature task of US5 waits for this. — Model: Sonnet
+- [x] T014 Confirm the charge item for Verrechnung amounts in the fiskaltrust sandbox (research R13): send a sale with a line `0x4154_2000_0000_0067` and check that it is accepted and lands in the 0 % group of the signature; otherwise use `0x4154_2000_0000_0017`. Record request, answer and decision in `specs/017-kommissionsware/research.md` and the recorded answer in `backend/tests/Fixtures/fiskaltrust/`. If no sandbox access is available, ask the maintainer; only the signature task of US5 waits for this. — Model: Sonnet
 
 ---
 
@@ -204,7 +204,7 @@
 - [x] T066 [P] [US5] Failing tests in `Unit/Fiscal/FiscalRequestBuilderTests.cs` and `Int/Fiscal/TransactionSigningTests.cs`: charge item and `VATRate` 0 for Verrechnung lines, never `missingRksvCategory`, also for cancellation and return. — Model: Haiku
 - [x] T067 [US5] Implement the day figures in `Api/Pos/DayFigures.cs` and `clearingTotal` in `Api/Pos/RegisterTransactionResponse.cs`; closings stored earlier read as null. Regenerate the API types. — Model: Sonnet
 - [x] T068 [US5] Implement the receipt and day report rows in `Api/Receipts/` (`ReceiptModel.cs`, `ReceiptModelLoader.cs`, `ReceiptLayout.cs`, `DayReportService.cs`). — Model: Sonnet
-- [ ] T069 [US5] Implement the charge item in `Api/Fiscal/FiscalRequestBuilder.cs` and `FiscalGate.cs` with the value confirmed in phase 3. — Model: Haiku (built; value waits for T014)
+- [x] T069 [US5] Implement the charge item in `Api/Fiscal/FiscalRequestBuilder.cs` and `FiscalGate.cs` with the value confirmed in phase 3. — Model: Haiku
 - [x] T070 [US5] Show the amounts in `DayCalculation.tsx`, `DayClosingTables.tsx` (including the footer of "Belege") and `TransactionDetailsPage.tsx` in `frontend/src/sections/pos/`; never "0 %" for a missing rate. Tests in `frontend/tests/unit/pos/`. — Model: Sonnet
 - [x] T071 [US5] E2E `frontend/tests/e2e/commission-us5-clearing.spec.ts` (journey 5): receipt, details and Tagesabschluss agree to the cent. — Model: Haiku
 

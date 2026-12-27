@@ -84,7 +84,8 @@ Based on the code of `main` at `6e91499`. Paths are below `backend/src/Kilian.Ap
 
 - **Decision**: a line on a Verrechnungskonto is sent with `VATRate` 0 and the charge item type "not own sales" with zero VAT: `0x4154_2000_0000_0067`. It never counts as a "missing RKSV category".
 - **Rationale**: fiskaltrust describes service type 6 as "Not own sales / Agency business" and VAT digit 7 as the zero rate ([charge item cases](https://docs.fiskaltrust.eu/docs/poscreators/middleware-doc/austria/reference-tables/ftchargeitemcase)). Its older table has "not own sales" as a type of its own ([v0 tables](https://docs.fiskaltrust.eu/docs/poscreators/middleware-doc/austria/reference-tables-v0)).
-- **Open until tested**: the combined value is derived from the documented digits; no page lists it. A sandbox call must confirm that it is accepted and that the amount lands in the 0 % group of the signature. **Fallback**: `0x4154_2000_0000_0017` (goods, zero rate), which the app already uses for 0 % sales. The value is one constant.
+- **Confirmed in the sandbox on 2026-12-27** (T014, `clearing_capture.py --start`): no page lists the combined value, so two cash sales were sent to a newly started sandbox queue. 12,00 € at 20 % plus 7,00 € with `0x4154_2000_0000_0067`, and 13,00 € plus 8,00 € with `0x4154_2000_0000_0017`. Both were signed (`ftState` `0x4154_2000_0000_0000`), and the RKSV code has the second amount in the 0 % group both times (`12,00_0,00_0,00_7,00_0,00` and `13,00_0,00_0,00_8,00_0,00`). Requests and answers: `backend/tests/Fixtures/fiskaltrust/clearing-*.json`. `0x…0067` stays, because it names the kind of amount; `0x…0017` (goods, zero rate) would work too.
+- **Still open**: the sandbox only shows how fiskaltrust signs the value. Whether these amounts belong in the 0 % group and outside the turnover is a question for the tax advisor before go-live.
 
 ## R14 – Legacy import tool
 
