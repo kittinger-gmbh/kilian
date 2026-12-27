@@ -1298,7 +1298,8 @@ A form page (3e) for the one company record, with a live receipt preview beside 
   region (`aria-labelledby` the `h1`).
 - **Fields**: 3e rules (label above, hint, error text with `aria-describedby`, `aria-invalid`). The required fields
   (name, street, PLZ, Ort, Land) show "Bitte …" texts; the UID number has the hint "z. B. ATU12345678" and the error
-  "Die UID-Nummer hat kein gültiges Format." The two text areas show the counter "{n}/200, max. 4 Zeilen".
+  "Die UID-Nummer hat kein gültiges Format." The name is a text area of two rows with the hint "Höchstens 2 Zeilen";
+  a third line shows "Bitte höchstens 2 Zeilen eingeben." The two text areas show the counter "{n}/200, max. 4 Zeilen".
 - **Incomplete data**: a warning line with an alert icon and text, above the form, while name or address are missing.
 - **Logo**: a block "Logo" with "Logo hochladen …" (secondary button) and "Logo entfernen" (quiet button); the upload
   is a dialog (section 5) with the file input, the threshold slider, the "Raster (für Fotos)" switch and the 1-bit

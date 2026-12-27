@@ -14,7 +14,7 @@ namespace Kilian.Api.IntegrationTests.Company;
 /// <remarks>
 /// Each test runs on its own database (a new factory per test), so the singleton profile starts empty in every test.
 /// Validation codes the implementation must produce, per field (<c>errors.&lt;field&gt;</c>): <c>required</c>, <c>tooLong</c>,
-/// <c>invalidFormat</c> (postal code, VAT ID, e-mail), <c>tooManyLines</c> (header and footer text), and for the logo <c>invalidPbm</c>
+/// <c>invalidFormat</c> (postal code, VAT ID, e-mail), <c>tooManyLines</c> (name, header and footer text), and for the logo <c>invalidPbm</c>
 /// and <c>logoTooLarge</c> (the codes of <c>Pbm</c>).
 /// </remarks>
 public sealed class CompanyProfileEndpointTests : IDisposable
@@ -238,6 +238,7 @@ public sealed class CompanyProfileEndpointTests : IDisposable
     [Theory]
     [InlineData("name", "", "required")]
     [InlineData("name", "__101__", "tooLong")]
+    [InlineData("name", "Zeile 1\nZeile 2\nZeile 3", "tooManyLines")]
     [InlineData("street", null, "required")]
     [InlineData("street", "", "required")]
     [InlineData("postalCode", "", "required")]
@@ -284,6 +285,19 @@ public sealed class CompanyProfileEndpointTests : IDisposable
         var response = await Put(client, body, ifNoneMatch: "*");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Save_NameOf2Lines_IsAccepted_WithNormalisedLineBreak()
+    {
+        using var client = Admin();
+        var body = ValidInput();
+        body["name"] = "Kaffeehaus Beispiel\r\nInh. Erika Muster";
+
+        var response = await Put(client, body, ifNoneMatch: "*");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Kaffeehaus Beispiel\nInh. Erika Muster", (await ReadJson(response)).GetProperty("name").GetString());
     }
 
     [Fact]

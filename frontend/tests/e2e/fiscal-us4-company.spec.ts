@@ -19,6 +19,15 @@ async function signInAs(page: Page, persona: string, path: string) {
   await expect(page.getByText(t("loading"))).toHaveCount(0);
 }
 
+/** The receipt picture was decoded: a broken image (for example one that the CSP blocks) is "visible" too, but 0 px wide. */
+async function expectPreviewLoaded(page: Page) {
+  const preview = page.getByRole("img", { name: t("company.preview.alt") });
+  await expect(preview).toBeVisible({ timeout: 10_000 });
+  await expect
+    .poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(576);
+}
+
 test.describe("US4 company data (feature 012)", () => {
   test("Admin fills in the company data, applies the logo, saves and sees it after a reload", async ({
     page,
@@ -27,7 +36,8 @@ test.describe("US4 company data (feature 012)", () => {
       test.info().project.name !== "phone",
       "one company record per E2E database: the phone project (360 px) runs the mutating flow",
     );
-    const name = `Kilian Testbetrieb ${Math.random().toString(36).slice(2, 8)}`;
+    // Two lines: the most the name allows.
+    const name = `Kilian Testbetrieb\nInh. ${Math.random().toString(36).slice(2, 8)}`;
     const main = page.getByRole("main");
 
     await signInAs(page, "admin", "/admin");
@@ -74,8 +84,7 @@ test.describe("US4 company data (feature 012)", () => {
     await dialog.getByRole("button", { name: t("company.logo.apply") }).click();
     await expect(dialog).toBeHidden();
 
-    const preview = page.getByRole("img", { name: t("company.preview.alt") });
-    await expect(preview).toBeVisible({ timeout: 10_000 });
+    await expectPreviewLoaded(page);
 
     await page.getByRole("button", { name: t("company.save") }).click();
     await expect(page.getByText(t("company.saved"), { exact: true })).toBeVisible();
@@ -87,9 +96,7 @@ test.describe("US4 company data (feature 012)", () => {
     await expect(field(t("company.field.vatId"))).toHaveValue("ATU12345678");
     await expect(field(t("company.field.header"))).toHaveValue("Danke für Ihren Einkauf");
     await expect(page.getByText(t("company.logo.present"))).toBeVisible();
-    await expect(page.getByRole("img", { name: t("company.preview.alt") })).toBeVisible({
-      timeout: 10_000,
-    });
+    await expectPreviewLoaded(page);
     await expect(banner).toHaveCount(0);
 
     // The tile line is "Vollständig" now.

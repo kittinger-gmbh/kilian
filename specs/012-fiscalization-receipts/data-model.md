@@ -226,7 +226,7 @@ Reminder rule: no `Ready` export with `To ≥ today − 92 days` (R9).
 | Column | Type | Rules |
 |---|---|---|
 | `Id` | `tinyint` PK `CHECK (Id = 1)` | |
-| `Name` | `nvarchar(100)` | required |
+| `Name` | `nvarchar(100)` | required; at most 2 lines |
 | `Street` | `nvarchar(100)` | required |
 | `PostalCode` | `nvarchar(10)` | required; 4 digits when `Country` is "Österreich" |
 | `Town` | `nvarchar(100)` | required |
@@ -250,7 +250,7 @@ Reminder rule: no `Ready` export with `To ≥ today − 92 days` (R9).
   | Field | Codes |
   |---|---|
   | `name`, `street`, `postalCode`, `town` | `required` |
-  | `name` (over 100) | `tooLong` |
+  | `name` | `tooLong` (over 100), `tooManyLines` (over 2) |
   | `postalCode` (not 4 digits for Österreich) | `invalidFormat` |
   | `vatId` | `invalidFormat` |
   | `email` | `invalidFormat` |

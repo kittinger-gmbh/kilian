@@ -20,6 +20,7 @@ import { useCompanyProfile, type CompanyProfileInput } from "./useCompanyProfile
 /** Country of a company that has none yet (the default of the form). */
 const DEFAULT_COUNTRY = "Österreich";
 const MAX_SHORT = 100;
+const MAX_NAME_LINES = 2;
 const MAX_TEXT = 200;
 const MAX_VAT = 20;
 const MAX_PHONE = 100;
@@ -130,6 +131,9 @@ function validate(values: FormValues): Partial<Record<FieldName, FieldError>> {
     if (!found[field] && values[field].trim().length > max) {
       found[field] = { key: "company.error.tooLong", params: { max } };
     }
+  }
+  if (!found.name && values.name.trim().split("\n").length > MAX_NAME_LINES) {
+    found.name = { key: "company.error.tooManyLines", params: { max: MAX_NAME_LINES } };
   }
   if (
     !found.postalCode &&
@@ -259,7 +263,7 @@ export default function CompanyProfilePage() {
   const renderField = (
     field: FieldName,
     label: string,
-    options: { hint?: string; multiline?: boolean; counter?: boolean } = {},
+    options: { hint?: string; multiline?: boolean; rows?: number; counter?: boolean } = {},
   ) => {
     const error = errors[field];
     const required = REQUIRED[field] !== undefined;
@@ -288,7 +292,7 @@ export default function CompanyProfilePage() {
         {options.multiline ? (
           <textarea
             {...common}
-            rows={3}
+            rows={options.rows ?? 3}
             ref={(element) => {
               inputs.current[field] = element;
             }}
@@ -347,7 +351,11 @@ export default function CompanyProfilePage() {
       )}
       <div className={styles.layout}>
         <form noValidate className={styles.form} onSubmit={(event) => void submit(event)}>
-          {renderField("name", t("company.field.name"))}
+          {renderField("name", t("company.field.name"), {
+            hint: t("company.field.nameHint"),
+            multiline: true,
+            rows: MAX_NAME_LINES,
+          })}
           {renderField("street", t("company.field.street"))}
           {renderField("postalCode", t("company.field.postalCode"))}
           {renderField("town", t("company.field.city"))}

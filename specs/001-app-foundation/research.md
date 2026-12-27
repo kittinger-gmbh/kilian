@@ -280,7 +280,7 @@ from 2026-10-27; see R2 and R6 for the alternatives that were dropped.
 ## R14. Security headers and request hardening (Principle IV)
 
 - **Decision**: A small in-repo middleware sets these headers on all responses:
-  - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+  - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
     connect-src 'self' https://login.microsoftonline.com; frame-src 'self' https://login.microsoftonline.com;
     frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'`
   - `Strict-Transport-Security: max-age=31536000; includeSubDomains`

@@ -419,6 +419,29 @@ public sealed class ReceiptRendererTests
         Assert.InRange(caption.Length - caption.TrimStart().Length - (ReceiptRenderer.Columns - caption.Trim().Length) / 2, 0, 0);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Line_breaks_in_the_company_texts_start_a_new_row(string lineBreak)
+    {
+        var model = Load("sale-mixed-rates").Model;
+        var company = model.Company with
+        {
+            Name = $"Muster GmbH{lineBreak}Inh. Erika Muster",
+            HeaderText = $"Kopf eins{lineBreak}Kopf zwei",
+            FooterText = $"Fuß eins{lineBreak}Fuß zwei",
+        };
+
+        var rows = ReceiptRenderer.Describe(model with { Company = company }).Rows;
+
+        Assert.Equal(["Muster GmbH", "Inh. Erika Muster"], rows.Where(r => r.Style == ReceiptRowStyle.Bold).Take(2).Select(r => r.Text.Trim()));
+        var texts = rows.Select(r => r.Text.Trim()).ToArray();
+        Assert.Contains("Kopf eins", texts);
+        Assert.Contains("Kopf zwei", texts);
+        Assert.Contains("Fuß eins", texts);
+        Assert.Contains("Fuß zwei", texts);
+    }
+
     [Fact]
     public void The_total_is_drawn_at_double_width_and_height()
     {

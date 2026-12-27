@@ -414,7 +414,7 @@ A customer asks for their receipt again, or the printer ran out of paper. The Us
 **Company data**
 
 - **FR-034**: Admins MUST be able to maintain the company data on a new page "Admin › Firmendaten":
-  - required: name, street, postcode, town, country;
+  - required: name (at most 2 lines), street, postcode, town, country;
   - optional: UID number (format-checked for Austrian UIDs "ATU" + 8 digits), phone, e-mail, website, header text and footer text (each at most 200 characters, at most 4 lines);
   - optional logo: PNG, JPEG or SVG, at most 2 MB.
 
