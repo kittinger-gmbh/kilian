@@ -98,7 +98,6 @@ public sealed class FakeFiscalCloud : HttpMessageHandler
     {
         public int Counter;
         public string? LastSignature;
-        public readonly List<string> Compact = [];
     }
 
     private sealed record Stored(string RequestBody, string ResponseBody);
@@ -244,7 +243,7 @@ public sealed class FakeFiscalCloud : HttpMessageHandler
             case "echo":
                 return await ProbeAnswerAsync(call, cancellationToken, () => Answer(HttpStatusCode.OK, body.Length > 0 ? body : """{"Message":"Hello fiskaltrust!"}"""));
             case "journal":
-                return await ProbeAnswerAsync(call, cancellationToken, () => Answer(HttpStatusCode.OK, Journal()));
+                return await ProbeAnswerAsync(call, cancellationToken, () => Answer(HttpStatusCode.OK, Journal(call.Queue)));
             case "sign":
                 return await SignAsync(call, parsedRequest, mode == FakeFiscalCloudMode.DeviceFailed, body, cancellationToken);
             default:
@@ -359,10 +358,6 @@ public sealed class FakeFiscalCloud : HttpMessageHandler
             : Base64(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         var data = $"{payload}_{signature}";
         queue.LastSignature = signature;
-        if (!failed)
-        {
-            queue.Compact.Add(data);
-        }
 
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -402,42 +397,28 @@ public sealed class FakeFiscalCloud : HttpMessageHandler
     /// <summary>What the cloud answers to a lookup of an unknown receipt (spike S1, fixture <c>lookup-not-found</c>): HTTP 400 and a problem body without <c>ftState</c>.</summary>
     private const string LookupNotFoundBody = """{"type":"https://tools.ietf.org/html/rfc9110","title":"Error","status":400,"detail":"\" Empty response from Middleware.\""}""";
 
-    /// <summary>A small DEP-7-like journal: the Kassen-ID and the compact receipts signed so far (all queues, ordered by queue and number).</summary>
-    private string Journal()
+    /// <summary>The status journal in the shape recorded in spike S1 (fixture <c>journal-status</c>), reduced to the fields that matter: the queue asked for, as the only one of the cashbox.</summary>
+    private static string Journal(string queue)
     {
-        lock (_lock)
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
         {
-            using var stream = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(stream))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("ftCashBoxIdentification", CashBoxIdentification);
-                writer.WriteString("Kassen-ID", CashBoxIdentification);
-                writer.WriteStartArray("Belege-Gruppe");
-                foreach (var (_, state) in _queues.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-                {
-                    writer.WriteStartObject();
-                    writer.WriteString("Signaturzertifikat", CertificateSerial);
-                    // The real status journal carries the queue's AES key in clear (spike S1): KILIAN must never store, log or return it.
-                    writer.WriteString("EncryptionKeyBase64", EncryptionKeyBase64);
-                    writer.WriteStartArray("Zertifizierungsstellen");
-                    writer.WriteEndArray();
-                    writer.WriteStartArray("Belege-kompakt");
-                    foreach (var compact in state.Compact)
-                    {
-                        writer.WriteStringValue(compact);
-                    }
-
-                    writer.WriteEndArray();
-                    writer.WriteEndObject();
-                }
-
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }
-
-            return Encoding.UTF8.GetString(stream.ToArray());
+            writer.WriteStartObject();
+            writer.WriteStartArray("QueueATList");
+            writer.WriteStartObject();
+            writer.WriteString("ftQueueATId", queue);
+            writer.WriteString("CashBoxIdentification", CashBoxIdentification);
+            // The real status journal carries the queue's AES key in clear (spike S1): KILIAN must never store, log or return it.
+            writer.WriteString("EncryptionKeyBase64", EncryptionKeyBase64);
+            writer.WriteString("LastSignatureCertificateSerialNumber", CertificateSerial);
+            writer.WriteEndObject();
+            writer.WriteEndArray();
+            writer.WriteStartArray("SignaturCreationUnitATList");
+            writer.WriteEndArray();
+            writer.WriteEndObject();
         }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static string Base64(byte[] bytes) => Convert.ToBase64String(bytes);
