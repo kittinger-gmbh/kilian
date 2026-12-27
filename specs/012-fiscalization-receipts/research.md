@@ -583,7 +583,7 @@ Two kinds, both recorded in **`FiscalOutages`** (one open outage per register at
   - It shows the result in the receipt preview and uploads the 1-bit image as PBM (`image/x-portable-bitmap`, ≤ 15 KB).
   - The server validates the header, width ≤ 576, height ≤ 200 and the byte count.
 - **Validation**:
-  - name 1–100 characters;
+  - name 1–100 characters, ≤ 2 lines;
   - street, postal code (4 digits for Austria, else 3–10) and town are required;
   - UID `^ATU\d{8}$` when the country is Austria (other EU formats accepted as free text, 2 letters + 2–12
     characters);

@@ -203,7 +203,10 @@ describe("Firmendaten (admin)", () => {
     ]) {
       const input = field(label);
       expect(input.getAttribute("aria-invalid")).toBe("true");
-      const message = document.getElementById(input.getAttribute("aria-describedby") ?? "");
+      const message = document.getElementById(
+        // The error follows the hint, when the field has one.
+        input.getAttribute("aria-describedby")?.split(" ").at(-1) ?? "",
+      );
       expect(message?.textContent ?? "").toMatch(/^Bitte /);
     }
     expect(callsTo("PUT")).toHaveLength(0);
@@ -219,6 +222,26 @@ describe("Firmendaten (admin)", () => {
 
     expect(await screen.findByText(t("company.error.vatId"))).toBeTruthy();
     expect(callsTo("PUT")).toHaveLength(0);
+  });
+
+  it("saves a company name of two lines and refuses a third line", async () => {
+    renderPage();
+    await screen.findByDisplayValue("Muster GmbH");
+    const user = userEvent.setup();
+    const name = field(t("company.field.name"));
+
+    await user.type(name, "{Enter}Zweite Zeile{Enter}Dritte Zeile");
+    await user.click(screen.getByRole("button", { name: t("company.save") }));
+
+    expect(await screen.findByText(t("company.error.tooManyLines", { max: 2 }))).toBeTruthy();
+    expect(callsTo("PUT")).toHaveLength(0);
+
+    await user.clear(name);
+    await user.type(name, "Muster GmbH{Enter}Zweite Zeile");
+    await user.click(screen.getByRole("button", { name: t("company.save") }));
+
+    expect(await screen.findByText(t("company.saved"))).toBeTruthy();
+    expect(bodyOf(firstInit("PUT"))).toMatchObject({ name: "Muster GmbH\nZweite Zeile" });
   });
 
   it("shows the incomplete banner while the name or the address is missing", async () => {

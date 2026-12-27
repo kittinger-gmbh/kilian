@@ -40,7 +40,7 @@ the form.
 
 | Field | Required | Notes |
 |---|---|---|
-| "Firmenname" | ✓ | |
+| "Firmenname" | ✓ | multi-line, hint "Höchstens 2 Zeilen" |
 | "Straße und Hausnummer" | ✓ | |
 | "PLZ" | ✓ | |
 | "Ort" | ✓ | |

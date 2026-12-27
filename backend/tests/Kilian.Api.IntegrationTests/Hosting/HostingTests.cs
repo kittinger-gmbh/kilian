@@ -7,8 +7,9 @@ namespace Kilian.Api.IntegrationTests.Hosting;
 public sealed class HostingTests : IClassFixture<KilianFactory>
 {
     // 'wasm-unsafe-eval' lets the self-hosted barcode decoder (camera scanner, research R17) compile its WebAssembly; it allows no eval of strings.
+    // img-src blob: shows the receipt pictures and the chosen logo file, which the app loads through object URLs.
     private const string ExpectedCsp =
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; " +
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; " +
         "connect-src 'self' https://login.microsoftonline.com; frame-src 'self' https://login.microsoftonline.com; " +
         "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'";
 

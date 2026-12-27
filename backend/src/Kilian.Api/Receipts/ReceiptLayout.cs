@@ -429,7 +429,8 @@ internal static class ReceiptLayout
 
     private static IEnumerable<string> Wrap(string text)
     {
-        foreach (var paragraph in Sanitize(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", "\u0001", StringComparison.Ordinal)).Split('\u0001'))
+        // Split first: Sanitize turns every control character, so also a line break, into a space.
+        foreach (var paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n').Select(Sanitize))
         {
             var current = new StringBuilder();
             foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))

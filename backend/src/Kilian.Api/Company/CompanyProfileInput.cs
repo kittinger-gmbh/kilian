@@ -37,7 +37,7 @@ public sealed record CompanyProfileInput
 }
 
 /// <summary>What <see cref="CompanyProfileValidator.Validate"/> accepted: normalised values, and how to treat the logo.</summary>
-/// <param name="Name">Trimmed name.</param>
+/// <param name="Name">Trimmed name with <c>\n</c> line breaks, at most 2 lines.</param>
 /// <param name="Street">Trimmed street.</param>
 /// <param name="PostalCode">Trimmed postal code.</param>
 /// <param name="Town">Trimmed town.</param>
@@ -76,6 +76,7 @@ public static partial class CompanyProfileValidator
     public const string TooManyLines = "tooManyLines";
 
     public const int NameMaxLength = 100;
+    public const int NameMaxLines = 2;
     public const int PostalCodeMaxLength = 10;
     public const int CountryMaxLength = 60;
     public const int VatIdMaxLength = 20;
@@ -130,7 +131,12 @@ public static partial class CompanyProfileValidator
         var found = new Dictionary<string, string[]>();
         errors = found;
 
-        var name = RequiredText(input.Name, NameMaxLength, "name", found);
+        var name = RequiredText(input.Name is null ? null : NormalizeLineBreaks(input.Name), NameMaxLength, "name", found);
+        if (name is not null && name.Split('\n').Length > NameMaxLines)
+        {
+            found["name"] = [TooManyLines];
+        }
+
         var street = RequiredText(input.Street, NameMaxLength, "street", found);
         var town = RequiredText(input.Town, NameMaxLength, "town", found);
         var country = RequiredText(input.Country, CountryMaxLength, "country", found);
@@ -221,7 +227,7 @@ public static partial class CompanyProfileValidator
             return null;
         }
 
-        var text = value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim('\n', ' ');
+        var text = NormalizeLineBreaks(value).Trim('\n', ' ');
         if (text.Length > TextMaxLength)
         {
             errors[field] = [TooLong];
@@ -233,6 +239,9 @@ public static partial class CompanyProfileValidator
 
         return text;
     }
+
+    private static string NormalizeLineBreaks(string value) =>
+        value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     private static bool TryDecode(string base64, out byte[] bytes)
     {
