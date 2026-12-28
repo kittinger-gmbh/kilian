@@ -25,7 +25,7 @@
         "react-router": "^8.5.0"
     },
     "devDependencies": {
-        "@axe-core/playwright": "^4.10.0",
+        "@axe-core/playwright": "^4.14.1",
         "@eslint/js": "^10.0.1",
         "@playwright/test": "^1.50.0",
         "@testing-library/react": "^16.0.0",
